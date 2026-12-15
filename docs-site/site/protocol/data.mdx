@@ -1,9 +1,36 @@
 ---
 title: The data
-description: What a trade leaves on the chain and what stays with its parties, how to check any content against the fingerprint the chain holds, how to publish content, and the SDK's convention for sealing content to a counterparty.
+description: What a trade's data gives its parties, what it leaves on the chain and what stays with them, how to check any content against the fingerprint the chain holds, how to publish content, and the SDK's convention for sealing content to a counterparty.
 ---
 
 The chain holds what the mechanism needs and fingerprints of the rest. The content behind a fingerprint stays with the party that produced it: public content where a party publishes it, private content with its holder, which travels sealed to the counterparty and is disclosed by its holder's choice — to a forum, or to a buyer of data in a trade of its own. No contract reads content, on either path.
+
+## What you can derive for a party
+
+A party's books, its audit trail and its evidence are folds over what was signed, paid and attested. Derive them at read time and store none of them.
+
+| What a party gets | Read | Derive with |
+|---|---|---|
+| Financial statements for each token: a seller's balance sheet, income statement and cash flow; the process's own balance sheet and cash flow; or one wallet's position across every process | `OrderCommitted`, `OrderResolved` | `projectFinancialStatements`, `projectAllFinancialStatements` (`@figaro-protocol/sdk/derive`) |
+| An invoice from each seller, on the core of EN 16931-1:2017 | The priced lines of the signed agreement; the order's parties, payment and token | The reference frontend's layout, `frontend/lib/data/audit/documentLayouts.ts` |
+| The audit trail, and the evidence a forum reads | Every event of the process on both paths, and the content the party holds | The reference frontend's `frontend/lib/data/audit/`: the timeline at `/audit/view` and `/evidence-display`, and the file a party hands a forum |
+| What a law, a standard or a regulation asks for | A clause that names it, and the `Attestation` events under that clause | The clause's own spec: `figaro-emissions` commits an accounting method and attests the grams of CO2e |
+
+```ts
+import { projectFinancialStatements } from "@figaro-protocol/sdk/derive";
+import { OrderState } from "@figaro-protocol/sdk";
+
+const seller = "0x2222222222222222222222222222222222222222";
+const books = projectFinancialStatements([{
+  orderHash: "0x01", buyer: "0x1111111111111111111111111111111111111111", seller,
+  token: "0x3333333333333333333333333333333333333333",
+  payment: 100n, runningTotal: 100n, state: OrderState.Resolved,
+}], { kind: "seller", seller });
+
+books.byToken[0].incomeStatement; // one row: payments received, 100n
+```
+
+Two limits. The tax number, the rate and the category of an invoice depend on the jurisdiction, so a clause written for that jurisdiction supplies them. An attestation shows what a party attested, never that it is true.
 
 ## What the chain carries
 

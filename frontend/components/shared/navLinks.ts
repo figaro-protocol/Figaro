@@ -46,11 +46,10 @@ interface NavDoor {
  * the "Your wallet" menu (`NAV_LINKS_APP_PRIMARY`). `(reference)` is footer
  * chrome, never nav; papers are reached through Working Groups — the corpus
  * has ONE surface.
- * The mechanical half is no door page in its own menu, no app page in a door's
+ * What must hold: no door page in its own menu, no app page in a door's
  * menu, every page of a door listed or declared behind a listed entry, the
- * seven-entry cap, label==metadata.title and breadcrumb doorways
- * (`scripts/lint-nav-structure.sh`); section order and names are the
- * maintainer's word.
+ * seven-entry cap, label==metadata.title and breadcrumb doorways. Section
+ * order and names are the maintainer's word.
  * ONE source, two renderings: `NavTreeRow` (desktop disclosure submenus) and
  * `NAV_LINKS_MARKETING_DRAWER` (mobile, flattened with section headers).
  */
@@ -100,8 +99,8 @@ export const NAV_LINKS: NavLink[] = MARKETING_MAP.map((group) => ({ href: group.
 /** The name of the app pages' own menu, on desktop and in both drawers. */
 export const WALLET_MENU = "Your wallet";
 
-// The "Your wallet" menu. Every entry MUST be a route that lives in `app/(app)/`
-// (`scripts/lint-nav-structure.sh` holds it); no door's menu lists one. The
+// The "Your wallet" menu. Every entry MUST be a route that lives in `app/(app)/`;
+// no door's menu lists one. The
 // marketing tier renders these as plain links and loads no wallet
 // (`tests/lib/marketingWalletScope.test.ts`). Connecting is a signing
 // prerequisite, never a login: every page here reads before a wallet connects.
