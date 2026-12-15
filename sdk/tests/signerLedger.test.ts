@@ -211,3 +211,132 @@ describe("ledger custody", () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 });
+
+describe("ledger custody — the edges of each check", () => {
+    const PUB = secp256k1.getPublicKey(hexToBytes(KEY), false);
+    const STATUS_OK = [0x90, 0x00];
+    const ascii = (text: string) => new TextEncoder().encode(text);
+
+    /** A GET_ETH_PUBLIC_ADDRESS reply: the key, the address as text, then whatever follows it. */
+    const addressReply = (pub: Uint8Array, addrText: string, trailing: number[] = []) =>
+        new Uint8Array([pub.length, ...pub, addrText.length, ...ascii(addrText), ...trailing, ...STATUS_OK]);
+
+    /** The mock device, with `change` applied to each reply. */
+    const reshaped = (change: (apdu: Uint8Array, reply: Uint8Array) => Uint8Array, opts: Parameters<typeof mockLedger>[0] = {}) => {
+        const device = mockLedger(opts);
+        const transport: LedgerTransport = { exchange: async (apdu) => change(apdu, await device.transport.exchange(apdu)) };
+        return { transport, seen: device.seen };
+    };
+    /** A device whose address reply is `reply`. */
+    const answering = (reply: Uint8Array) => reshaped((apdu, r) => (apdu[1] === 0x02 ? reply : r)).transport;
+    /** A device whose signature replies have `change` applied to their 65 bytes. */
+    const signing = (change: (vrs: Uint8Array) => Uint8Array) =>
+        reshaped((apdu, r) => (apdu[1] === 0x02 ? r : new Uint8Array([...change(r.slice(0, -2)), ...STATUS_OK]))).transport;
+
+    it("takes a path component up to 2^31 - 1 and refuses the next, a negative one and a fraction", () => {
+        expect(toHex(encodeBip32Path("m/2147483647"))).toBe("0x017fffffff");
+        expect(toHex(encodeBip32Path("m/2147483647'"))).toBe("0x01ffffffff");
+        for (const p of ["m/2147483648", "m/2147483649", "m/-1", "m/1.5", "m/2147483648'"]) {
+            expect(() => encodeBip32Path(p)).toThrow("ledger: not a path component");
+        }
+    });
+
+    it("refuses an empty path, and a path too long for one APDU", async () => {
+        await expect(ledgerCustody({ transport: mockLedger().transport, path: "" })).rejects.toThrow("starts with m/");
+        const long = "m/" + Array.from({ length: 64 }, () => "0").join("/");
+        await expect(ledgerCustody({ transport: mockLedger().transport, path: long })).rejects.toThrow("ledger: an APDU carries at most 255 bytes");
+    });
+
+    it("uses the default path when none is named", async () => {
+        const { transport, seen } = mockLedger();
+        await ledgerCustody({ transport });
+        expect(toHex(seen[0].slice(5))).toBe(toHex(encodeBip32Path(PATH)));
+    });
+
+    it("refuses a reply with no status word, and names a status it does not know in four hex digits", async () => {
+        for (const reply of [new Uint8Array(), new Uint8Array([0x90])]) {
+            await expect(ledgerCustody({ transport: answering(reply), path: PATH })).rejects.toThrow("ledger: the device sent no status word");
+        }
+        await expect(ledgerCustody({ transport: mockLedger({ status: 0x9001 }).transport, path: PATH }))
+            .rejects.toThrow("ledger: status 0x9001 — the device refused the request");
+        await expect(ledgerCustody({ transport: mockLedger({ status: 0x0123 }).transport, path: PATH }))
+            .rejects.toThrow("ledger: status 0x0123 — the device refused the request");
+    });
+
+    it("reads the address by its own length, whatever follows it in the reply", async () => {
+        const chainCode = Array.from({ length: 32 }, (_, i) => 0x30 + (i % 10));
+        const custody = await ledgerCustody({ transport: answering(addressReply(PUB, WALLET.slice(2), chainCode)), path: PATH });
+        expect(custody.address).toBe(WALLET);
+    });
+
+    it("refuses a public key that is not 65 bytes beginning with 0x04, each defect alone", async () => {
+        const refusal = "ledger: the device's public key is not uncompressed secp256k1";
+        const first = (b: number) => new Uint8Array([b, ...PUB.slice(1)]);
+        const keys = [PUB.slice(0, 64), new Uint8Array([...PUB, 0x00]), first(0x03), first(0x05), secp256k1.getPublicKey(hexToBytes(KEY), true)];
+        for (const pub of keys) {
+            await expect(ledgerCustody({ transport: answering(addressReply(pub, WALLET.slice(2))), path: PATH })).rejects.toThrow(refusal);
+        }
+    });
+
+    it("refuses an address that is not the public key's, whichever sorts first", async () => {
+        for (const claimed of ["0".repeat(40), "f".repeat(40), privateKeyToAccount(OTHER_KEY).address.slice(2)]) {
+            await expect(ledgerCustody({ transport: answering(addressReply(PUB, claimed)), path: PATH }))
+                .rejects.toThrow("ledger: the device's address is not its public key's — refused");
+        }
+    });
+
+    it("refuses a signature shorter than 65 bytes by name, and reads the first 65 of a longer one", async () => {
+        const short = await ledgerCustody({ transport: signing((vrs) => vrs.slice(0, 64)), path: PATH });
+        await expect(short.signTypedData(typedCommitment())).rejects.toThrow("ledger: the device's signature is short");
+        const long = await ledgerCustody({ transport: signing((vrs) => new Uint8Array([...vrs, 0x00])), path: PATH });
+        const typedData = typedCommitment();
+        expect(await long.signTypedData(typedData)).toBe(await privateKeyToAccount(KEY).signTypedData(typedData));
+    });
+
+    it("signs typed data as the raw key does at both parities", async () => {
+        const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
+        const last = new Set<string>();
+        for (let salt = 0n; salt < 24n; salt++) {
+            const base = typedCommitment();
+            const typedData = { ...base, message: { ...base.message, salt } };
+            const sig = await custody.signTypedData(typedData);
+            expect(sig).toBe(await privateKeyToAccount(KEY).signTypedData(typedData as never));
+            last.add(sig.slice(-2));
+        }
+        expect(last).toEqual(new Set(["1b", "1c"]));
+    });
+
+    it("signs a legacy transaction as the raw key does at both parities, with a chain id and with none", async () => {
+        const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
+        for (const chainId of [11155111, undefined]) {
+            const parities = new Set<bigint>();
+            for (let nonce = 0; nonce < 24; nonce++) {
+                const tx: TransactionSerializable = {
+                    to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, nonce, type: "legacy",
+                    ...(chainId !== undefined && { chainId }),
+                };
+                const signed = await custody.signTransaction(tx);
+                expect(signed).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
+                parities.add(parseTransaction(signed).v! % 2n);
+            }
+            expect(parities).toEqual(new Set([0n, 1n]));
+        }
+    });
+
+    it("sends a transaction whose bytes fill the last APDU exactly in that many APDUs and no more", async () => {
+        const { transport, seen } = mockLedger();
+        const custody = await ledgerCustody({ transport, path: PATH });
+        const txOf = (bytes: number): TransactionSerializable => ({
+            to: CORE, data: (APPROVE_SELECTOR + "ab".repeat(bytes)) as Hex, value: 0n,
+            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: 11155111, type: "eip1559",
+        });
+        const payloadBytes = (tx: TransactionSerializable) => 21 + (serializeTransaction(tx).length - 2) / 2;
+        const bytes = Array.from({ length: 255 }, (_, i) => 300 + i).find((n) => payloadBytes(txOf(n)) % 255 === 0);
+        expect(bytes).toBeDefined();
+        const tx = txOf(bytes!);
+        expect(await custody.signTransaction(tx)).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
+        const signs = seen.filter((a) => a[1] === 0x04);
+        expect(signs.length).toBe(payloadBytes(tx) / 255);
+        for (const a of signs) expect(a[4]).toBe(255);
+    });
+});
