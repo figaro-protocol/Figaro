@@ -552,3 +552,113 @@ describe("checkSellerBindsProcess — the seller's own bound assemblies, read at
         expect(check.reason).toMatch(/has not bound/);
     });
 });
+
+describe("member profile — the edges of each check", () => {
+    const HASH = `0x${"ab".repeat(32)}` as const;
+    const HIGHER = `0x${"cd".repeat(32)}` as const;
+    const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+    const CLAUSE = `0x${"cd".repeat(32)}`;
+    const SWIFT = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955";
+    const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
+    const coSeller = (extra: Record<string, unknown>) => ({ name: "Bob", processBindings: [binding({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] })] });
+
+    it("keeps each field's own value, never its label", () => {
+        const parsed = parseMemberProfileDocument({
+            name: "Bob",
+            subjectAddress: SUBJECT,
+            specialty: "Italian",
+            catalogURI: "ipfs://QmCatalog123",
+            location: { geohash: "dr5reg", addressText: "Manhattan, NY" },
+            assets: { imageBaseURI: "ipfs://QmImages/" },
+            acceptedTokens: [SWIFT],
+            defaultTokenAddress: SWIFT,
+            processBindings: [binding()],
+        });
+        expect(parsed.subjectAddress).toBe(SUBJECT);
+        expect(parsed.specialty).toBe("Italian");
+        expect(parsed.catalogURI).toBe("ipfs://QmCatalog123");
+        expect(parsed.location).toEqual({ geohash: "dr5reg", addressText: "Manhattan, NY" });
+        expect(parsed.assets).toEqual({ imageBaseURI: "ipfs://QmImages/" });
+        // A bare address reads as that address with no symbol.
+        expect(parsed.acceptedTokens).toEqual([{ address: SWIFT, symbol: "" }]);
+        expect(parsed.processBindings?.[0]?.bindingId).toBe("b-1");
+    });
+
+    it("refuses null where a field is an object, a list or an address: null is no absence", () => {
+        for (const field of ["subjectAddress", "location", "branding", "assets", "acceptedTokens", "profileClauseValues", "processBindings", "buyerProcessDesigns", "services", "handoffSealingKey"]) {
+            expect(() => parseMemberProfileDocument({ name: "Bob", [field]: null }), field).toThrow();
+        }
+        expect(() => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ paths: null })] })).toThrow(/paths must be an array/);
+        expect(() => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ coSellerBindings: null })] })).toThrow();
+        expect(() => parseMemberProfileDocument(coSeller({ itemIds: null }))).toThrow();
+    });
+
+    it("names what is wrong with a co-seller binding's addresses and its item ids", () => {
+        expect(() => parseMemberProfileDocument(coSeller({ addresses: "none" }))).toThrow(/coSellerBindings\[0\]\.addresses must be an array of addresses/);
+        expect(() => parseMemberProfileDocument(coSeller({ itemIds: { [SWIFT.toLowerCase()]: undefined } }))).toThrow(/itemIds\.0x14dc.* must be a string/);
+    });
+
+    it("leaves out a path it does not know wherever its name sorts, and refuses an entry that is no string", () => {
+        const paths = (list: unknown) => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ paths: list })] }).processBindings?.[0]?.paths;
+        expect(paths(["zzz", "batch"])).toEqual(["batch"]);
+        expect(paths(["zzz"])).toBeUndefined();
+        expect(() => paths([undefined])).toThrow(/paths\[0\] must be a string/);
+    });
+
+    it("a sealing key under an unknown scheme is left out wherever the scheme's name sorts, and a null signature is refused", () => {
+        for (const scheme of ["!", "~"]) {
+            expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { scheme, publicKeyHex: "not a key" } }).handoffSealingKey).toBeUndefined();
+        }
+        const publicKeyHex = bytesToHex(secp256k1.getPublicKey(secp256k1.utils.randomPrivateKey(), true));
+        const key = { scheme: "figaro:sealed-message:v1", publicKeyHex };
+        expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: key }).handoffSealingKey).toEqual(key);
+        expect(() => parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { ...key, signature: null } })).toThrow(/signature must be a 65-byte signature/);
+    });
+
+    it("an empty list of accepted tokens needs no default, and a default is refused unless it is one of them", () => {
+        expect(parseMemberProfileDocument({ name: "Bob", acceptedTokens: [] }).acceptedTokens).toEqual([]);
+        const low = "0x0000000000000000000000000000000000000001";
+        const high = "0xffffffffffffffffffffffffffffffffffffffff";
+        expect(() => parseMemberProfileDocument({ name: "Bob", acceptedTokens: [low, high], defaultTokenAddress: SWIFT })).toThrow(/defaultTokenAddress must be one of acceptedTokens/);
+    });
+
+    it("keeps only the services and the capabilities that are strings, and reads services from a plain object alone", () => {
+        expect(Object.keys(parseMemberProfileDocument({ name: "Bob", services: { relay: "https://r", other: undefined } }).services!)).toEqual(["relay"]);
+        const projected = projectAgentServices({ services: { relay: "https://r", other: undefined }, capabilities: ["quote", undefined] });
+        expect(Object.keys(projected.services)).toEqual(["relay"]);
+        expect(projected.capabilities).toEqual(["quote"]);
+        const unreachable = { services: {}, capabilities: [], reachable: false };
+        for (const services of [null, "x", 7, ["https://r"]]) expect(projectAgentServices({ services })).toEqual(unreachable);
+        expect(projectAgentServices(Object.assign(() => 0, { services: { relay: "https://r" } }))).toEqual(unreachable);
+        expect(projectAgentServices(Object.assign([], { services: { relay: "https://r" } }))).toEqual(unreachable);
+    });
+
+    it("reads the paths of the binding that names the design, not of one whose hash sorts after it", () => {
+        const profile: Pick<MemberProfileMetadata, "processBindings"> = {
+            processBindings: [
+                { bindingId: "b-0", subjectAddress: SUBJECT, processDesignHash: HIGHER, paths: ["batch"] },
+                { bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH },
+            ],
+        };
+        expect(acceptedPaths(profile, HASH)).toEqual(["direct"]);
+    });
+
+    it("a relay that is blank, or no string, is no relay", () => {
+        expect(profileRelayUrl({ services: { relay: "   " } })).toBeNull();
+        expect(profileRelayUrl({ services: { relay: 7 as never } })).toBeNull();
+        expect(profileRelayUrl({ services: { relay: " https://r " } })).toBe("https://r");
+    });
+
+    it("a seller that binds only a design whose hash sorts after the order's has not bound the order's", async () => {
+        const seller = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+        const agreement: Agreement = {
+            version: "a1", buyer: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", seller, clauses: [],
+            provenance: { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: HASH },
+        };
+        const check = await checkSellerBindsProcess(agreement, seller, async () => ({
+            name: "Seller", processBindings: [{ bindingId: "b", subjectAddress: seller, processDesignHash: HIGHER }],
+        }));
+        expect(check.ok).toBe(false);
+        expect(check.reason).toMatch(/has not bound/);
+    });
+});
