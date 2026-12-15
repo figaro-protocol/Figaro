@@ -14,6 +14,7 @@ import {
     MAX_SEQUENCER_RESPONSE_BYTES,
     RELAY_WIRE_FORMAT_VERSION,
     batchAttestationTypedData,
+    parseSequencerStatus,
 } from "../src/agent/sequencer.js";
 import { keccak256, recoverTypedDataAddress, stringToHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -563,5 +564,95 @@ describe("SequencerClient reads every response under MAX_SEQUENCER_RESPONSE_BYTE
             fetch: (async () => new Response(JSON.stringify({ error: "bad signature" }), { status: 400 })) as typeof globalThis.fetch,
         });
         await expect(client.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG)).rejects.toThrow("bad signature");
+    });
+});
+
+describe("the relay client — the edges of each check", () => {
+    const GOOD = {
+        wire_format_version: RELAY_WIRE_FORMAT_VERSION,
+        chain_id: 1,
+        batch_verifier: "0x00000000000000000000000000000000000000b7",
+        program_vkey: `0x${"5a".repeat(32)}`,
+        browser_submit_origins: [],
+        state_root: "0xabc",
+        pending_ops: 0,
+        pending_usage_claims: 0,
+        batches_settled: 0,
+    };
+    const refusal = (body: unknown): string => {
+        try {
+            parseSequencerStatus(body, 200);
+        } catch (e) {
+            expect(e).toBeInstanceOf(SequencerError);
+            return (e as Error).message;
+        }
+        return "accepted";
+    };
+    const said = (what: string) => `the relay's /status answer ${what}`;
+    const answering = (res: Response | Record<string, unknown>) =>
+        new SequencerClient({ url: "http://relay.test", fetch: (async () => res) as unknown as typeof globalThis.fetch });
+
+    it("takes the smallest answer the format allows, a chain id of 1 and every count at 0", () => {
+        expect(parseSequencerStatus(GOOD)).toEqual(GOOD);
+        expect(refusal({ ...GOOD, dropped_ops: [{ id: 0, reason: "r" }] })).toBe("accepted");
+    });
+
+    it("refuses by name a body that is no object", () => {
+        for (const body of [null, 7, "text", [], undefined]) expect(refusal(body)).toBe(said("is not an object"));
+    });
+
+    it("refuses a chain id that is zero, negative, a fraction or a string", () => {
+        for (const chain_id of [0, -1, 1.5, "1"]) expect(refusal({ ...GOOD, chain_id })).toBe(said("names no chain id"));
+    });
+
+    it("refuses a browser origin that is no string, a number or an absent value alike", () => {
+        for (const origin of [7, undefined, null]) {
+            expect(refusal({ ...GOOD, browser_submit_origins: ["http://a.example", origin] })).toBe(said("names no list of browser origins"));
+        }
+    });
+
+    it("refuses a state root that is absent or a number", () => {
+        for (const state_root of [undefined, 7]) expect(refusal({ ...GOOD, state_root })).toBe(said("names no state root"));
+    });
+
+    it("refuses each count that is absent, negative, a fraction or a string, by the count's name", () => {
+        for (const count of ["pending_ops", "pending_usage_claims", "batches_settled"]) {
+            for (const value of [undefined, -1, 1.5, "3"]) {
+                expect(refusal({ ...GOOD, [count]: value })).toBe(said(`carries no ${count} count`));
+            }
+        }
+    });
+
+    it("refuses a dropped operation that is null, a list or a number, and one whose reason is a number", () => {
+        for (const entry of [null, [], 7, { id: 4, reason: 7 }]) {
+            expect(refusal({ ...GOOD, dropped_ops: [{ id: 1, reason: "r" }, entry] })).toBe(said("carries a dropped_ops that is not a list of ids with reasons"));
+        }
+    });
+
+    it("refuses a signature longer than 65 bytes", () => {
+        expect(() => toSequencerSig(`${DUMMY_SIG}00`)).toThrow("Invalid signature length: expected 130 hex chars, got 132");
+    });
+
+    it("names a refusal after the response: the status text for a body that is no JSON, the error field as it is, the status otherwise", async () => {
+        const refused = async (body: string) => {
+            const res = new Response(body, { status: 500, statusText: "Relay Down" });
+            return answering(res).submitUsageClaim({ order: toSequencerCommitment(testCommitment), provenance: null }).catch((e: SequencerError) => e);
+        };
+        for (const [body, message] of [["not json", "Relay Down"], ["", "Relay Down"], ["7", "Sequencer returned 500"], ['{"error":""}', ""], ['{"error":"full"}', "full"]]) {
+            const error = await refused(body) as SequencerError;
+            expect(error).toBeInstanceOf(SequencerError);
+            expect([error.name, error.message, error.statusCode]).toEqual(["SequencerError", message, 500]);
+        }
+    });
+
+    it("status waits for the refused body to be let go before it throws, and names the status", async () => {
+        let released = false;
+        const res = {
+            ok: false, status: 503, statusText: "Busy",
+            body: { cancel: () => new Promise<void>((resolve) => setTimeout(() => { released = true; resolve(); }, 10)) },
+        };
+        const error = await answering(res).status().catch((e: SequencerError) => e) as SequencerError;
+        expect([error.message, error.statusCode]).toEqual(["Status request failed: Busy", 503]);
+        expect(released).toBe(true);
     });
 });
