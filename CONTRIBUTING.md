@@ -60,7 +60,7 @@ cd sdk && npm test
 # Run prover tests
 cd prover && cargo test
 
-# Mythril analysis (Docker)
+# Mythril analysis (Docker, on Linux x86-64)
 ./scripts/mythril-docker.sh src/rewards/FlorinToken.sol
 ```
 
