@@ -1006,6 +1006,80 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
 
 // ── The signer's directory ──────────────────────────────────────────────────
 
+describe("socket account against a scripted signer", () => {
+    // A server that answers each connection as the test says, in place of the
+    // daemon: the replies a real daemon never sends are the ones tested here.
+    async function withSigner<T>(
+        answer: (conn: import("node:net").Socket) => void,
+        run: (socketPath: string) => Promise<T>,
+    ): Promise<T> {
+        const net = await import("node:net");
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-script-"));
+        const socketPath = path.join(dir, "s.sock");
+        const server = net.createServer((conn) => {
+            conn.on("error", () => undefined);
+            conn.once("data", () => answer(conn));
+        });
+        await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+        try {
+            return await run(socketPath);
+        } finally {
+            await new Promise<void>((resolve) => server.close(() => resolve()));
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    const message = (run: Promise<unknown>) => run.then(() => "resolved", (e: Error) => `rejected: ${e.message}`);
+
+    it("reads a reply that arrives in two pieces", async () => {
+        const reply = JSON.stringify({ ok: true, result: { status: "ok", address: WALLET } });
+        const h = await withSigner((conn) => {
+            conn.write(reply.slice(0, 10));
+            setTimeout(() => conn.write(`${reply.slice(10)}\n`), 50);
+        }, (socketPath) => signerHealth({ socketPath, timeoutMs: 2_000 }));
+        expect(h).toEqual({ status: "ok", address: WALLET });
+    });
+
+    it("takes a refusal as a refusal, even with a result attached", async () => {
+        const out = await withSigner(
+            (conn) => conn.write(`${JSON.stringify({ ok: false, result: { signature: "0x01" }, error: "over the ceiling" })}\n`),
+            (socketPath) => message(signerHealth({ socketPath, timeoutMs: 2_000 })),
+        );
+        expect(out).toBe("rejected: over the ceiling");
+    });
+
+    it("refuses a grant that carries no result, and names a refusal that gives no reason", async () => {
+        const noResult = await withSigner(
+            (conn) => conn.write(`${JSON.stringify({ ok: true })}\n`),
+            (socketPath) => message(signerHealth({ socketPath, timeoutMs: 2_000 })),
+        );
+        expect(noResult).toBe("rejected: signer refused");
+        const noReason = await withSigner(
+            (conn) => conn.write(`${JSON.stringify({ ok: false, error: "" })}\n`),
+            (socketPath) => message(signerHealth({ socketPath, timeoutMs: 2_000 })),
+        );
+        expect(noReason).toBe("rejected: signer refused");
+    });
+
+    it("rejects an empty first line at once, without waiting for the time limit", async () => {
+        const out = await withSigner(
+            (conn) => conn.write("\n"),
+            (socketPath) => message(signerHealth({ socketPath, timeoutMs: 1_500 })),
+        );
+        expect(out).toMatch(/^rejected: /);
+        expect(out).not.toMatch(/did not answer/);
+    });
+
+    it("keeps a time limit of zero", async () => {
+        const started = Date.now();
+        const out = await withSigner(
+            () => undefined,
+            (socketPath) => message(signerHealth({ socketPath, timeoutMs: 0 })),
+        );
+        expect(out).toBe("rejected: signer did not answer within 0ms");
+        expect(Date.now() - started).toBeLessThan(2_000);
+    });
+});
+
 describe("audit log", () => {
     // The owner names the log's path, and its folder need not exist yet: a
     // decision that cannot be written would be a decision with no record.
@@ -1066,6 +1140,42 @@ describe("the signer's directory", () => {
         expect(() => assertPrivateDir(shared)).toThrow(/writable by other users/);
         // The shared temp directory itself (sticky, world-writable).
         expect(() => assertPrivateDir("/tmp")).toThrow(/writable by other users|belongs to another user/);
+    });
+
+    it("takes an empty directory or socket name as none", () => {
+        const home = "/home/owner";
+        expect(resolveSignerPaths({ dir: "" }, home)).toEqual(resolveSignerPaths({}, home));
+        expect(resolveSignerPaths({ socket: "" }, home)).toEqual(resolveSignerPaths({}, home));
+    });
+
+    it("refuses a directory of another user, whichever of the two ids is the larger", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-owner-"));
+        fs.chmodSync(dir, 0o700);
+        const uid = fs.statSync(dir).uid;
+        const getuid = process.getuid;
+        try {
+            for (const other of [uid + 1, uid - 1]) {
+                process.getuid = () => other;
+                expect(() => assertPrivateDir(dir)).toThrow(/belongs to another user/);
+            }
+            process.getuid = () => uid;
+            expect(() => assertPrivateDir(dir)).not.toThrow();
+        } finally {
+            process.getuid = getuid;
+        }
+    });
+
+    it("checks no owner and no mode on Windows, which has neither", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-win-"));
+        fs.chmodSync(dir, 0o777);
+        const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+        try {
+            Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+            expect(() => assertPrivateDir(dir)).not.toThrow();
+        } finally {
+            Object.defineProperty(process, "platform", platform);
+        }
+        expect(() => assertPrivateDir(dir)).toThrow(/writable by other users/);
     });
 
     it("refuses a directory another user owns", () => {
