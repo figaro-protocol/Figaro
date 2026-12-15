@@ -84,6 +84,20 @@ closed-world tell second.
    designs) is checked against the list of keys, and a claim the list does not
    hold is not shown; the member is surfaced all the same.
 
+8. **A token is an ASSET, and the value a process exists for passes OFF the chain.** A
+   token's worth is read in a fiat currency, where it rises or falls with the economy of
+   those who hold and use it. Every bond is refunded at the closing (`resolveProcess`,
+   `src/core/kernel/FigaroCore.sol`), and each bond is twice the off-chain value its party
+   could hold (`docs/THEORY.md` § "The boundary"). *Tell:* a token treated as currency, a
+   bond counted as a cost, an amount of a token taken as worth something by itself.
+
+9. **No rule and no number does what only people can do.** No contract sees whether value
+   passed off the chain, so no formula tells a real use from a fabricated one. A stake
+   prices an identity and stops nothing. What answers a gamed count is the public events
+   and the people who read them (`docs/DESIGN_DECISIONS.md` § 48). *Tell:* a floor, a cap
+   or a ceiling taken to stop gaming; a score proposed to guard the reserve; a value asked
+   for that nobody can know beforehand.
+
 ### Calibration — the SSoT violation predicate (patterns 2 + 7)
 
 A surface violates the network-is-SSoT rule when it **renders a collection, count,
