@@ -215,3 +215,50 @@ describe("recordProcessUsage", () => {
         expect(report.failures[0]).toMatch(/^agreement: .*0x12/);
     });
 });
+
+describe("recordProcessUsage — the edges of each check", () => {
+    it("refuses a wallet with no account before any read", async () => {
+        const { publicClient, walletClient, reads } = clients();
+        const noAccount = { ...walletClient, account: undefined } as unknown as WalletClient;
+        await expect(recordProcessUsage(noAccount, publicClient, COUNTER, [{ commitment: ROOT, agreement: ROOT_AGREEMENT }]))
+            .rejects.toThrow("recordProcessUsage: wallet has no account");
+        expect(reads).toEqual([]);
+    });
+
+    it("gives an empty report for no entry, and sends nothing", async () => {
+        const { publicClient, walletClient, sent } = clients();
+        expect(await recordProcessUsage(walletClient, publicClient, COUNTER, [])).toEqual({ recorded: [], deferred: [], failures: [] });
+        expect(sent).toEqual([]);
+    });
+
+    it("counts a call that mined and reverted as a failure: no seller recorded, no design attributed", async () => {
+        const { publicClient, walletClient } = clients();
+        const reverting = { ...publicClient, waitForTransactionReceipt: async () => ({ status: "reverted" }) } as unknown as PublicClient;
+        const report = await recordProcessUsage(walletClient, reverting, COUNTER, [
+            { commitment: ROOT, agreement: ROOT_AGREEMENT },
+            { commitment: SECOND, agreement: SECOND_AGREEMENT },
+        ]);
+        const tx = `0x${"1".repeat(64)}`;
+        expect(report).toEqual({
+            recorded: [], deferred: [],
+            failures: [`seller ${SELLER}: recordUse reverted on-chain (tx ${tx})`, `seller ${OTHER_SELLER}: recordUse reverted on-chain (tx ${tx})`],
+        });
+    });
+
+    it("for a first order with no provenance, asks the counter for the process id FigaroCore derives on this chain", async () => {
+        const { publicClient, walletClient } = clients({ attributedTo: DESIGN });
+        const bare = agreement(SELLER);
+        const root = order(5n, SELLER, ZERO, computeCheckoutHash(bare));
+        const asked: unknown[] = [];
+        const inner = publicClient.readContract as (request: { functionName: string; args?: readonly unknown[] }) => Promise<unknown>;
+        const watching = {
+            ...publicClient,
+            readContract: async (request: { functionName: string; args?: readonly unknown[] }) => {
+                if (request.functionName === "processUse") asked.push(request.args![0]);
+                return inner(request);
+            },
+        } as unknown as PublicClient;
+        await recordProcessUsage(walletClient, watching, COUNTER, [{ commitment: root, agreement: bare }]);
+        expect(asked).toEqual([computeCommitmentProcessId(root, CHAIN_ID, CORE)]);
+    });
+});

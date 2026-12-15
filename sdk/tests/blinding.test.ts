@@ -401,4 +401,28 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
     it("prepareAttestationContent refuses a private stage of a hand-built spec with no blinding field", () => {
         expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/exactly one blinding field/);
     });
+
+    it("prepareAttestationContent names the set it refuses: the stage when one is given, the committed fields otherwise", () => {
+        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/^\$\.stages\.1: /);
+        expect(() => prepareAttestationContent(HAND_BUILT, { grade: "b" })).toThrow(/^\$\.fields: /);
+    });
+
+    it("prepareAttestationContent checks the blinding field alone: a public 32-byte value of zero is content", () => {
+        const zero = `0x${"00".repeat(32)}`;
+        const spec = viewOf({
+            ...PRIVATE_RAW, clauseId: "test-public-reference",
+            stages: { "1": [{ name: "reference", type: "string", format: "bytes32-hex", required: true }] },
+        });
+        expect(prepareAttestationContent(spec, { reference: zero }, { stage: 1 }).values).toEqual({ reference: zero });
+    });
+
+    it("prepareAttestationContent compares with the committed blinding value alone, never with a committed field marked as no blinding", () => {
+        const reference = `0x${"7a".repeat(32)}`;
+        const marked = {
+            ...PRIVATE,
+            fields: [...PRIVATE.fields, { name: "reference", type: "string", format: "bytes32-hex", required: true, blinding: false }],
+        } as unknown as typeof PRIVATE;
+        const committed = { grade: "b", blinding: `0x${"3c".repeat(32)}`, reference };
+        expect(prepareAttestationContent(marked, { reading: 7, blinding: reference }, { stage: 1, committed }).values.blinding).toBe(reference);
+    });
 });
