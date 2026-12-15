@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { encodeAbiParameters, encodeEventTopics, getAddress, parseAbiParameters, type Log, type PublicClient } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
 import {
@@ -543,5 +543,108 @@ describe("FigaroContext — sync folds the chain incrementally", () => {
         expect(ctx.getMyProcesses(OTHER)).toEqual([]);
         expect(ctx.getProcessesAsBuyer(BUYER).map((p) => p.processId)).toEqual([id(1)]);
         expect(ctx.getOrdersAsSeller(SELLER).map((o) => o.orderHash)).toEqual([id(1)]);
+    });
+});
+
+describe("FigaroContext — the edges of each check", () => {
+    const KEYS = "0x00000000000000000000000000000000000000e1" as Address;
+    const MEMBERS = "0x00000000000000000000000000000000000000e2" as Address;
+    const result = (newCommits: number, newResolutions: number) =>
+        ({ newCommits, newResolutions, newClauses: 0, newMembers: 0, newAssemblies: 0, newAgreements: 0, syncedToBlock: 50n });
+
+    it("reads block 0 when the head is block 0", async () => {
+        const client = twoContractClient([committed(CORE, 1, 0n, 0)]);
+        vi.mocked(client.getBlockNumber).mockResolvedValue(0n);
+        const ctx = new FigaroContext(client, { core: CORE });
+        expect((await ctx.sync()).newCommits).toBe(1);
+        expect(client.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 0n, toBlock: 0n });
+    });
+
+    it("reads each configured registry over the same blocks, and hands what it read to the discovery graph", async () => {
+        const client = twoContractClient([]);
+        const ctx = new FigaroContext(client, { core: CORE, keyRegistry: KEYS, membersRegistry: MEMBERS });
+        const applied = vi.spyOn(ctx.discovery, "applyEvents");
+        await ctx.sync();
+        expect(client.getLogs).toHaveBeenCalledWith({ address: KEYS, fromBlock: 0n, toBlock: 50n });
+        expect(client.getLogs).toHaveBeenCalledWith({ address: MEMBERS, fromBlock: 0n, toBlock: 50n });
+        expect(applied).toHaveBeenCalledTimes(1);
+        expect(applied.mock.calls[0][0]).toEqual({
+            clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
+            assemblyRegistered: [], assemblyWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [],
+        });
+    });
+
+    it("gives the active processes, and each catalog as the discovery graph holds it", async () => {
+        const ctx = new FigaroContext(twoContractClient([committed(CORE, 1, 3n, 0)]), { core: CORE });
+        await ctx.sync();
+        expect(ctx.getActiveProcesses().map((p) => p.processId)).toEqual([id(1)]);
+        const held = { clauses: [{}], members: [{}], designs: [{}], agreements: [{}], binding: {} } as never as Record<string, never>;
+        vi.spyOn(ctx.discovery, "getClauses").mockReturnValue(held.clauses);
+        vi.spyOn(ctx.discovery, "getMembers").mockReturnValue(held.members);
+        vi.spyOn(ctx.discovery, "getAssemblies").mockReturnValue(held.designs);
+        vi.spyOn(ctx.discovery, "getAgreements").mockReturnValue(held.agreements);
+        const binding = vi.spyOn(ctx.discovery, "getAgreementBinding").mockReturnValue(held.binding);
+        expect(ctx.getClauses()).toBe(held.clauses);
+        expect(ctx.getMembers()).toBe(held.members);
+        expect(ctx.getAssemblies()).toBe(held.designs);
+        expect(ctx.getAgreements()).toBe(held.agreements);
+        expect(ctx.getAgreementBinding(id(7))).toBe(held.binding);
+        expect(binding).toHaveBeenCalledWith(id(7));
+    });
+
+    it("finds no process for a wallet whose address sorts after the buyer's and the seller's", async () => {
+        const ctx = new FigaroContext(twoContractClient([committed(CORE, 1, 3n, 0)]), { core: CORE });
+        await ctx.sync();
+        expect(ctx.getMyProcesses(`0x${"ff".repeat(20)}` as Address)).toEqual([]);
+    });
+
+    describe("watching", () => {
+        const watched = () => {
+            vi.useFakeTimers();
+            const ctx = new FigaroContext(twoContractClient([]), { core: CORE });
+            const sync = vi.spyOn(ctx, "sync");
+            const told: unknown[] = [];
+            return { ctx, sync, told, onSync: (r: unknown) => { told.push(r); } };
+        };
+        afterEach(() => { vi.useRealTimers(); });
+
+        it("syncs once at each interval, however many times watching is started, and stops when told", async () => {
+            const { ctx, sync, onSync } = watched();
+            sync.mockResolvedValue(result(0, 0));
+            ctx.startWatching(1000, onSync);
+            ctx.startWatching(1000, onSync);
+            await vi.advanceTimersByTimeAsync(999);
+            expect(sync).toHaveBeenCalledTimes(0);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(sync).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(sync).toHaveBeenCalledTimes(2);
+            ctx.stopWatching();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(sync).toHaveBeenCalledTimes(2);
+            // Stopped, it can be started again; stopping twice is harmless.
+            ctx.startWatching(1000, onSync);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(sync).toHaveBeenCalledTimes(3);
+            ctx.stopWatching();
+            ctx.stopWatching();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(sync).toHaveBeenCalledTimes(3);
+        });
+
+        it("tells the caller of a sync with a new commit or a new resolution, and of no other", async () => {
+            const { ctx, sync, told, onSync } = watched();
+            sync.mockResolvedValueOnce(result(0, 0)).mockResolvedValueOnce(result(1, 0)).mockResolvedValueOnce(result(0, 1)).mockResolvedValue(result(0, 0));
+            ctx.startWatching(1000, onSync);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(told).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(told).toEqual([result(1, 0)]);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(told).toEqual([result(1, 0), result(0, 1)]);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(told).toHaveLength(2);
+            ctx.stopWatching();
+        });
     });
 });
