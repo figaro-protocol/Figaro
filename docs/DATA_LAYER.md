@@ -10,7 +10,8 @@ is reached by a URI the chain never carries, so a stranger reads it only where a
 party publishes it. The private detail belongs to the parties, who keep it sealed or
 sell it on their own terms.
 
-This document states the seam and why it falls where it does. It does not enumerate
+This document states what the data gives the parties, then the seam and why it falls
+where it does. It does not enumerate
 graphs: a reader derives a graph from the data it can reach, so what can be drawn
 changes as the clauses in the list of keys change. How an agent performs that
 reading is `ecosystem-agents/figaro-analyst.md`. The builder's account of the same
@@ -18,6 +19,34 @@ data (what to check content with, how to publish it, the sealing key's format) i
 the public manual's page `docs-site/site/protocol/data.mdx`.
 
 ---
+
+## What the data gives the parties
+
+With this data a party answers its accountant, its auditor, a regulator or a court,
+and the process depends on none of them. Each row below is derived when it is read, from
+what the parties signed, paid and attested. Nothing is written up a second time, so
+two readers of the same data derive the same books.
+
+| What a party gets | Derived from | Where in the code |
+|---|---|---|
+| An invoice from each seller, on the core of EN 16931-1:2017 | The seller's orders and the priced lines both parties signed | `frontend/lib/data/audit/documentLayouts.ts` |
+| Financial statements, kept apart for each token: a seller's balance sheet, income statement and cash flow, and the process's own balance sheet and cash flow | The commitment and resolution events alone | `projectAllFinancialStatements`, `sdk/src/derive/statements.ts` |
+| The figures a tax return starts from: each counterparty, amount, token and time | The same events | `sdk/src/derive/statements.ts`, `frontend/lib/data/audit/processTimeline.ts` |
+| A split of what a seller was paid, for instance a share it sets aside for tax | The seller's own transfer after resolution, through a contract it names | `frontend/lib/composability/payoutRouting.ts` |
+| The audit trail: every commitment, attestation and resolution in order, with its time, its transaction and its path | The events of both paths | `frontend/lib/data/audit/processTimeline.ts`, the page `/audit/view` |
+| The evidence a forum reads: the same timeline on a page it can embed, and a file with the agreement, the attestations and every fingerprint with how to recompute it | The events and the content the party holds | the page `/evidence-display`; `frontend/lib/data/audit/auditBundle.ts`, `hashAppendix.ts` |
+| A check that both parties signed the commitment | On the direct path, the signatures in the commit transaction; on the batch path, the proof the verifier accepted, whose program checks both | `frontend/lib/data/audit/signatureVerdicts.ts`, the page `/audit/view` |
+| What a law, a standard or a regulation asks for | A clause that names it, which the parties sign, and the attestations made under it | `clauses/`: emissions under a named accounting method (`figaro-emissions.json`), dangerous goods, delivery terms, the applicable law |
+| Privacy | Fingerprints on the chain, private fields sealed to the counterparty | § "The public side, and the rule that decides it" |
+| An income | A sale of content its buyer checks against the fingerprint | § "The sealed side is the owner's asset" |
+
+A requirement with no clause yet is met the same way: anyone writes a clause that names
+it, registers it, and the parties sign it.
+
+Two limits. The invoice carries the core alone: the tax number, the rate and the
+category depend on the jurisdiction, and a clause written for that jurisdiction supplies
+them. An attestation shows what a party attested, never that it is true
+(§ "Truth boundaries — what a row is worth").
 
 ## The public side, and the rule that decides it
 
