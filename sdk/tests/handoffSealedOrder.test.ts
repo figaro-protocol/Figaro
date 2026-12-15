@@ -374,3 +374,130 @@ describe("sealed order — the size bound", () => {
         })).rejects.toThrow(/MAX_COMMITMENT_PAYLOAD_BYTES/);
     });
 });
+
+describe("sealed order — the edges of each check", () => {
+    const sealedTo = async (recipient: Address, payload: string) => {
+        const key = generateOrderKeypair();
+        const message = await sealOrder({ recipientAddress: recipient, recipientPublicKeyHex: key.publicKeyHex, payload });
+        return { key, message };
+    };
+    /** The golden order with `b` as its buyer and `s` as its seller. */
+    const orderBetween = (b: Address, s: Address): string => {
+        const p = deserializeCommitmentPayload(order());
+        p.commitment.buyer = b;
+        p.commitment.seller = s;
+        return serializeCommitmentPayload(p);
+    };
+    const malformed = expect.objectContaining({ refusal: "malformed" });
+
+    it("the message bound is 1,399,163 bytes", () => {
+        expect(MAX_SEALED_ORDER_MESSAGE_BYTES).toBe(1_399_163);
+    });
+
+    it("a text that is JSON and no object is malformed", () => {
+        for (const text of ["null", "5", '"SEALED_COMMITMENT_PAYLOAD"', "[]", "true"]) {
+            expect(() => parseSealedOrderMessage(text)).toThrow(malformed);
+        }
+    });
+
+    it("a type that sorts after the message's own, and sealed bytes that are no string, are malformed", async () => {
+        const { message } = await sealedTo(seller.address, order());
+        const { sealedB64: _dropped, ...withoutSealed } = message;
+        for (const v of [{ ...message, type: "ZZZ" }, { ...message, sealedB64: 5 }, withoutSealed]) {
+            expect(() => parseSealedOrderMessage(JSON.stringify(v))).toThrow(malformed);
+        }
+    });
+
+    it("a message with keys the format does not read parses to its own four fields", async () => {
+        const { message } = await sealedTo(seller.address, order());
+        expect(parseSealedOrderMessage(JSON.stringify({ ...message, valueOf: 1, toString: 1 }))).toStrictEqual(message);
+    });
+
+    it("bytes that are not UTF-8 are malformed, wherever they sit", async () => {
+        const { message } = await sealedTo(seller.address, order());
+        const json = serializeSealedOrderMessage(message);
+        const head = new TextEncoder().encode('{"x":"');
+        const tail = new TextEncoder().encode(`",${json.slice(1)}`);
+        const wire = new Uint8Array([...head, 0xff, ...tail]);
+        expect(() => parseSealedOrderMessage(wire)).toThrow(malformed);
+        // The same bytes with a valid character in that place parse.
+        expect(parseSealedOrderMessage(new Uint8Array([...head, 0x41, ...tail]))).toStrictEqual(message);
+    });
+
+    it("sealed bytes of exactly the bound pass the size check and fail later; one more is too large", async () => {
+        const { key, message } = await sealedTo(seller.address, order());
+        const open = (sealedB64: string) => refusalOf(openSealedOrder({
+            message: { ...message, sealedB64 }, recipientAddress: seller.address, recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT,
+        }));
+        expect(await open("A".repeat(MAX_SEALED_ORDER_MESSAGE_BYTES))).not.toBe("too-large");
+        expect(await open("A".repeat(MAX_SEALED_ORDER_MESSAGE_BYTES + 1))).toBe("too-large");
+    });
+
+    it("a thread id that is empty or not in its one spelling is not sealed", async () => {
+        const key = generateOrderKeypair();
+        for (const threadId of ["", "0xABC", `0x${"AB".repeat(32)}`]) {
+            await expect(sealOrder({
+                recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order(), threadId,
+            })).rejects.toThrow("A thread id is 0x and 64 lowercase hex characters.");
+        }
+    });
+
+    it("a recipient that is no address is refused by name before anything is opened", async () => {
+        const { key, message } = await sealedTo(seller.address, order());
+        await expect(openSealedOrder({
+            message, recipientAddress: "seller.eth", recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT,
+        })).rejects.toThrow("Not an address: seller.eth");
+    });
+
+    it("an opened payload of exactly MAX_COMMITMENT_PAYLOAD_BYTES is within the bound", async () => {
+        const { key, message } = await sealedTo(seller.address, "a".repeat(MAX_COMMITMENT_PAYLOAD_BYTES));
+        expect(await refusalOf(openSealedOrder({
+            message, recipientAddress: seller.address, recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT,
+        }))).toBe("not-an-order");
+    });
+
+    it("an order whose buyer or whose seller is no address is not an order", async () => {
+        const bad = (field: "buyer" | "seller", value: unknown): string => {
+            const raw = JSON.parse(order());
+            raw.commitment[field] = value;
+            return JSON.stringify(raw);
+        };
+        for (const payload of [bad("buyer", 5), bad("buyer", "0x12"), bad("seller", 5), bad("seller", "0x12"), bad("seller", null)]) {
+            const { key, message } = await sealedTo(seller.address, payload);
+            expect(await refusalOf(openSealedOrder({
+                message, recipientAddress: seller.address, recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT,
+            }))).toBe("not-an-order");
+        }
+    });
+
+    it("a party is told from a stranger whichever address sorts first, and its counterparty is the other one", async () => {
+        // seller < third < buyer, as addresses sort.
+        const [low, mid, high] = [seller.address, third.address, buyer.address];
+        expect([high, low, mid].map((x) => x.toLowerCase()).sort()).toEqual([low, mid, high].map((x) => x.toLowerCase()));
+        const open = async (payload: string, recipient: Address) => {
+            const { key, message } = await sealedTo(recipient, payload);
+            return openSealedOrder({ message, recipientAddress: recipient, recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT });
+        };
+        // A stranger above both parties, between them, and below both, with the buyer on either side of the seller.
+        for (const [b, s, stranger] of [[low, mid, high], [mid, low, high], [low, high, mid], [high, low, mid], [mid, high, low], [high, mid, low]]) {
+            expect(await refusalOf(open(orderBetween(b, s), stranger))).toBe("not-a-party");
+        }
+        // Each party, with the buyer sorting below the seller and above it.
+        for (const [b, s] of [[low, high], [high, low]]) {
+            expect((await open(orderBetween(b, s), s)).counterparty).toBe(b);
+            expect((await open(orderBetween(b, s), b)).counterparty).toBe(s);
+        }
+    });
+
+    it("an order with no signed reply key draws a named refusal that carries its reason; a key that is no point draws another error", async () => {
+        const { key, message } = await sealedTo(seller.address, order());
+        const opened = await openSealedOrder({
+            message, recipientAddress: seller.address, recipientPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT,
+        });
+        await expect(sealAnswer({ opened, payload: "ok" })).rejects.toMatchObject({ name: "ReplyKeyRefusedError", refusal: "absent" });
+        await expect(sealAnswer({ opened: { ...opened, replyRefusal: "bad-signature" }, payload: "ok" }))
+            .rejects.toMatchObject({ name: "ReplyKeyRefusedError", refusal: "bad-signature" });
+        const digits = sealAnswer({ opened: { ...opened, replyTo: `02${"1".repeat(64)}`, replyRefusal: null }, payload: "ok" });
+        await expect(digits).rejects.not.toBeInstanceOf(ReplyKeyRefusedError);
+    });
+});
