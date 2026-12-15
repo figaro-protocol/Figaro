@@ -28,9 +28,18 @@ name: Rust and SDK Mutation, mewt (dispatch)
 # sdk/src 93 (no declaration files), so `both` makes 101 jobs, queued under
 # the account's limit on jobs at once. The runtime is not known before a
 # first run: a Rust mutant rebuilds the crate and its tests, and an SDK
-# mutant runs the whole unit selection. A file that does not finish in 355
-# minutes is split by mutation group, as mewt-dispatch.yml splits its
-# contracts.
+# mutant runs the whole unit selection, about half a minute.
+#
+# The split. mewt has no shard option. In the first whole run (49343598302)
+# seven SDK files did not finish in the 355 minutes of one job. The input
+# `files` names the files of a run, and `split` runs each of them once for
+# each of four groups of mutation types, as mewt-dispatch.yml splits its
+# contracts. The groups name every type that run made in Rust or in
+# TypeScript; a type mewt makes that no group names is not run in a split
+# job, so a file is split only after a whole run of its suite has listed the
+# types. The mewt step ends itself after 330 minutes, before the job's own
+# limit, so a file still too large keeps its partial results: its job fails
+# with the count of mutants left untested.
 
 on:
     workflow_dispatch:
@@ -44,12 +53,20 @@ on:
                 type: choice
                 options: [both, rust, sdk]
                 default: both
+            files:
+                description: "Optional: the source files to run, separated by spaces, each a file of the suite. Empty runs every file of the suite"
+                type: string
+                default: ""
+            split:
+                description: "Run each file once for each group of mutation types (for a file one job does not finish)"
+                type: boolean
+                default: false
 
 permissions:
     contents: read
 
 concurrency:
-    group: mewt-rust-sdk-${{ inputs.commit }}-${{ inputs.suite }}
+    group: mewt-rust-sdk-${{ inputs.commit }}-${{ inputs.suite }}-${{ inputs.split }}-${{ inputs.files }}
     cancel-in-progress: false
 
 env:
@@ -94,6 +111,8 @@ jobs:
               id: files
               env:
                   SUITE: ${{ inputs.suite }}
+                  FILES: ${{ inputs.files }}
+                  SPLIT: ${{ inputs.split }}
               run: |
                   set -euo pipefail
                   rust=$(git ls-files 'prover/lib/src/*.rs' \
@@ -106,13 +125,27 @@ jobs:
                       both) include=$(jq -cn --argjson a "$rust" --argjson b "$sdk" '$a + $b') ;;
                       *) echo "::error::suite must be rust, sdk or both"; exit 1 ;;
                   esac
+                  # The files the input names, each of which must be a file of the suite.
+                  if [ -n "${FILES// /}" ]; then
+                      want=$(tr -s ' ' '\n' <<< "$FILES" | sed '/^$/d' | jq -R . | jq -cs .)
+                      missing=$(jq -cn --argjson all "$include" --argjson want "$want" '$want - [$all[].target]')
+                      [ "$missing" = "[]" ] || { echo "::error::not a file of the suite: $missing"; exit 1; }
+                      include=$(jq -cn --argjson all "$include" --argjson want "$want" '[$all[] | select(.target as $t | $want | index($t))]')
+                  fi
+                  # One job for each file, or with `split` one for each file and group of types.
+                  if [ "$SPLIT" = "true" ]; then
+                      groups='["COS","CR,ER","AOS,AS,AAOS,BAOS","IF,IT,LOS,NR,NCR,BL,AWR,LC,SOS,BOS,WF,RBR"]'
+                  else
+                      groups='[""]'
+                  fi
+                  include=$(jq -cn --argjson all "$include" --argjson groups "$groups" '[$all[] as $f | $groups[] | $f + {group: .}]')
                   n=$(jq length <<< "$include")
                   (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
                   echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
                   echo "jobs: $n"
 
     mewt:
-        name: mewt ${{ matrix.target }}
+        name: mewt ${{ matrix.target }} ${{ matrix.group }}
         needs: preflight
         runs-on: ubuntu-24.04
         timeout-minutes: 355
@@ -123,6 +156,7 @@ jobs:
             COMMIT: ${{ needs.preflight.outputs.sha }}
             SUITE: ${{ matrix.suite }}
             TARGET: ${{ matrix.target }}
+            GROUP: ${{ matrix.group }}
         steps:
             - name: Checkout the commit
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -170,7 +204,12 @@ jobs:
                   if [ "$SUITE" = "rust" ]; then cmd="$RUST_TEST_CMD"; timeout=1800; else cmd="$SDK_TEST_CMD"; timeout=600; fi
                   out="$RUNNER_TEMP/mewt"
                   mkdir -p "$out"
-                  mewt run --db "$out/mewt.sqlite" --comprehensive \
+                  types=()
+                  if [ -n "$GROUP" ]; then types=(--mutations "$GROUP"); fi
+                  # 330 minutes: the step ends before the job's limit, and the steps below
+                  # still write and upload what the run reached.
+                  timeout --signal=INT --kill-after=120 330m \
+                      mewt run --db "$out/mewt.sqlite" --comprehensive "${types[@]}" \
                       --test.timeout "$timeout" --test.cmd "$cmd" "$TARGET" > "$out/console.log" 2>&1
                   code=$?
                   tail -40 "$out/console.log"
@@ -194,7 +233,7 @@ jobs:
               run: |
                   out="$RUNNER_TEMP/mewt"
                   {
-                      echo "## mewt $TARGET"
+                      echo "## mewt $TARGET${GROUP:+, types $GROUP}"
                       echo ""
                       echo "- Commit: \`$COMMIT\`"
                       echo "- mewt at \`$MEWT_REV\`, exit ${CODE:-none}"
