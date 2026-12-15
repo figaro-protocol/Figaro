@@ -74,12 +74,22 @@ describe("safeJson — untrusted JSON loses its prototype keys", () => {
         expect(strippedKeyPath(JSON.parse('{"__proto__":{}}'))).toBe("$.__proto__");
         expect(strippedKeyPath({ fields: [{ name: "x" }] })).toBeNull();
     });
+
+    it("strippedKeyPath reads past a null, at the top or inside", () => {
+        expect(strippedKeyPath(null)).toBeNull();
+        expect(strippedKeyPath({ a: null, b: [null, { constructor: 1 }] })).toBe("$.b[1].constructor");
+    });
 });
 
 describe("topology — order over parent edges", () => {
     // a ← b, a ← c, b,c ← d: a diamond, listed out of order.
     const parents: Record<string, string[]> = { a: [], b: ["a"], c: ["a"], d: ["b", "c"] };
     const of = (id: string) => parents[id] ?? [];
+
+    it("a depth counts a parent in the set whatever its name's order, and no parent outside the set", () => {
+        const named = (id: string) => (id === "b" ? ["z"] : ["outside"]);
+        expect([...depthsOverParents(["b", "z"], named)]).toEqual([["z", 0], ["b", 1]]);
+    });
 
     it("places every node after its parents, ready nodes in input order", () => {
         expect(topologicalOrder(["d", "c", "b", "a"], of, "throw")).toEqual(["a", "c", "b", "d"]);

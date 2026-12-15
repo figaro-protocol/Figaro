@@ -25,6 +25,17 @@ describe("the shape predicates (src/types.ts)", () => {
         expect(sdk.isDecimalIntegerString(12)).toBe(false);
     });
 
+    it("each string predicate refuses a value that is no string, even one that prints as a match", () => {
+        const hash = `0x${"ab".repeat(32)}`;
+        const address = `0x${"ab".repeat(20)}`;
+        expect(sdk.isBytes32Hex([hash])).toBe(false);
+        expect(sdk.isAddressHex([address])).toBe(false);
+        for (const predicate of [sdk.isBytes32Hex, sdk.isAddressHex, sdk.isDecimalIntegerString, sdk.isDecimalAmountString]) {
+            expect(predicate(Symbol("s"))).toBe(false);
+            expect(predicate(undefined)).toBe(false);
+        }
+    });
+
     it("isPlainRecord takes an object, never null or an array", () => {
         expect(sdk.isPlainRecord({})).toBe(true);
         expect(sdk.isPlainRecord(Object.create(null))).toBe(true);
