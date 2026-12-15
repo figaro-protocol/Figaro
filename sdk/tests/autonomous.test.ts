@@ -307,3 +307,96 @@ describe("prepareAttestationContent — the headless attestation preflight", () 
         expect(() => prepareAttestationContent(spec, {}, { stage: 2 })).toThrow(/checkpoint/);
     });
 });
+
+describe("the agent's writes — the edges of each check", () => {
+    const VERIFIER = "0x000000000000000000000000000000000000ba7c" as Address;
+    const resolveAction = (commitments: Commitment[], path?: "batch"): ResolveProcessAction => ({
+        type: "resolve-process", description: "", processId: PROCESS, caller: BUYER, commitments, settlements: [],
+        totalBuyerPayout: 0n, totalSellerPayout: 0n, ...(path ? { path } : {}),
+    });
+    const initiate: InitiateProcessAction = { type: "initiate-process", description: "", processId: ZERO_PROCESS_ID, buyer: BUYER, processDesignHash: `0x${"ab".repeat(32)}` as Hex, contentURI: "ipfs://x", registeredBy: SELLER };
+    const chainPub = { getChainId: async () => CHAIN } as unknown as PublicClient;
+    const second = orderToCommitment(mkOrder({ salt: 8n, runningTotal: 300n }));
+    const third = orderToCommitment(mkOrder({ salt: 9n, runningTotal: 100n }));
+
+    it("resolveProcess writes a call with no commitments as it is, and reads no buyer from it", async () => {
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
+        await resolveProcess(buyerWallet, CORE, PROCESS, []);
+        expect(calls.map((c) => c.args)).toEqual([[PROCESS, []]]);
+    });
+
+    it("resolveProcess refuses a wallet whose address sorts before the buyer's", async () => {
+        const low = "0x0000000000000000000000000000000000000001" as Address;
+        const { wallet: other, calls } = recordingWallet({ address: low });
+        await expect(resolveProcess(other, CORE, PROCESS, [second])).rejects.toThrow(`wallet account ${low} is not the rootBuyer ${BUYER}`);
+        expect(calls).toHaveLength(0);
+    });
+
+    it("a resolve takes the caller's commitments before the action's own", async () => {
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
+        const result = await executeAction(buyerWallet, chainPub, addresses, resolveAction([third]), { commitments: [second] });
+        expect(result).toEqual({ sent: "transaction", hash: TX });
+        expect(calls.map((c) => c.args)).toEqual([[PROCESS, [second]]]);
+    });
+
+    it("an initiation refuses, in the same words, a missing commitment, a missing buyer signature and a missing seller signature", async () => {
+        const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
+        const words = "initiate-process: requires a signed commitment plus BOTH buyer and seller signatures. " +
+            "Originating a process is a two-party handshake — gather the counterparty signature via a coordination channel and pass " +
+            "{ commitment, buyerSig, sellerSig }. The SDK will not fabricate a signature.";
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
+        for (const inputs of [
+            { buyerSig: BUYER_SIG, sellerSig: SELLER_SIG },
+            { commitment: root, sellerSig: SELLER_SIG },
+            { commitment: root, buyerSig: BUYER_SIG },
+        ]) {
+            const refused = await executeAction(buyerWallet, pub, addresses, initiate, inputs).catch((e: Error) => e.message);
+            expect(refused).toBe(words);
+        }
+        expect(calls).toHaveLength(0);
+    });
+
+    it("an initiation and each attestation give back the transaction's hash, and the commit goes to FigaroCore", async () => {
+        const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
+        const withCoordinator: FigaroAddresses = { core: CORE, attestationCoordinator: COORDINATOR };
+        expect(await executeAction(buyerWallet, pub, withCoordinator, initiate, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG }))
+            .toEqual({ sent: "transaction", hash: TX });
+        expect(calls[0].address).toBe(CORE);
+        const attestation = { target: orderToCommitment(mkOrder()), clauseId: CLAUSE_ID, stage: 1, clauseDataHash: `0x${"cd".repeat(32)}` as Hex, proof: [], contentRef: `0x${"ce".repeat(32)}` as Hex };
+        for (const type of ["attest-as-seller", "attest-as-buyer"] as const) {
+            const action: AttestAction = { type, description: "", processId: PROCESS, attester: BUYER, orderHashes: [] };
+            expect(await executeAction(buyerWallet, pub, withCoordinator, action, { attestation })).toEqual({ sent: "transaction", hash: TX });
+        }
+        expect(calls.map((c) => c.functionName)).toEqual(["commit", "attestAsSeller", "attestAsBuyer"]);
+    });
+
+    it("on the batch path, a relay with no verifier address or no account to sign with is refused by name", async () => {
+        const relay = { submitResolve: async () => ({ id: 1 }) } as never;
+        const { wallet: buyerWallet } = recordingWallet({ address: BUYER });
+        const noVerifier = await executeAction(buyerWallet, chainPub, addresses, resolveAction([second], "batch"), {}, { relay }).catch((e: Error) => e.message);
+        expect(noVerifier).toBe(
+            `resolve-process: process ${PROCESS} is on the batch path, and its operations are ` +
+            "signed under the batch verifier's domain: addresses.batchVerifier is not configured.",
+        );
+        const { wallet: noAccount } = recordingWallet(undefined);
+        const unsigned = await executeAction(noAccount, pub, { core: CORE, batchVerifier: VERIFIER }, resolveAction([second], "batch"), {}, { relay }).catch((e: Error) => e.message);
+        expect(unsigned).toBe("resolve-process: the wallet client has no account to sign with.");
+    });
+
+    it("on the batch path, the resolve signs the largest running total wherever it stands, over the caller's commitments", async () => {
+        const signed: { message: { runningTotal: bigint } }[] = [];
+        const signer = {
+            account: { address: BUYER },
+            signTypedData: async (request: { message: { runningTotal: bigint } }) => { signed.push(request); return BUYER_SIG; },
+        } as unknown as WalletClient;
+        const submitted: unknown[][] = [];
+        const relay = { submitResolve: async (...args: unknown[]) => { submitted.push(args); return { id: 3 }; } } as never;
+        const result = await executeAction(
+            signer, chainPub, { core: CORE, batchVerifier: VERIFIER }, resolveAction([third], "batch"), { commitments: [second, third] }, { relay },
+        );
+        expect(result).toEqual({ sent: "relay", operationId: 3 });
+        expect(signed.map((r) => r.message.runningTotal)).toEqual([300n]);
+        expect(submitted).toEqual([[PROCESS, 300n, [second, third], BUYER_SIG]]);
+    });
+});
