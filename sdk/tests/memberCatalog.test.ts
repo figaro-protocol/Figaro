@@ -110,3 +110,20 @@ describe("parseMemberCatalogDocument (strict)", () => {
         expect(parsed.unitSystem).toBe("imperial");
     });
 });
+
+describe("parseMemberCatalogDocument — the edges of each check", () => {
+    it("keeps each text field of an item as its own value, and names the field it refuses", () => {
+        const item = { id: "item1", name: "Margherita", description: "Classic pizza", price: "0.01", category: "Pizza", image: "ipfs://picture", available: true };
+        const parsed = parseMemberCatalogDocument({ ...VALID_DOC, items: [item] });
+        expect(parsed.items[0]).toMatchObject(item);
+        for (const field of ["id", "description", "category", "image"]) {
+            expect(() => parseMemberCatalogDocument({ ...VALID_DOC, items: [{ ...item, [field]: 7 }] } as never)).toThrow(`.${field} must be a string.`);
+        }
+    });
+
+    it("refuses a pricing policy or a unit system of null: null is not absent", () => {
+        const item = VALID_DOC.items[0];
+        expect(() => parseMemberCatalogDocument({ ...VALID_DOC, items: [{ ...item, pricingPolicy: null }] } as never)).toThrow(/pricingPolicy must be a string\./);
+        expect(() => parseMemberCatalogDocument({ ...VALID_DOC, unitSystem: null } as never)).toThrow(/unitSystem must be a string\./);
+    });
+});

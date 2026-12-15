@@ -145,6 +145,18 @@ describe("fetchEndpointLogAgreement", () => {
         expect(short.getLogs).toHaveBeenCalledWith({ address: ADDRESS, fromBlock: 100n, toBlock: 200n });
     });
 
+    it("a log in block 0, or first in its block, is not the log with no block or no index", async () => {
+        const range = { address: ADDRESS, fromBlock: 0n, toBlock: 200n };
+        const answering = (log: unknown) => ({ getLogs: vi.fn(async () => [log]) }) as unknown as PublicClient;
+        const verdict = async (one: unknown, other: unknown) => (await fetchEndpointLogAgreement(
+            [{ endpoint: "https://one.example", client: answering(one) }, { endpoint: "https://other.example", client: answering(other) }], range,
+        )).verdict;
+        const log = { blockNumber: 0n, transactionHash: "0xaaa", logIndex: 0, address: ADDRESS };
+        expect(await verdict(log, { ...log })).toBe("agree");
+        expect(await verdict(log, { ...log, blockNumber: null })).toBe("diverge");
+        expect(await verdict(log, { ...log, logIndex: null })).toBe("diverge");
+    });
+
     it("identical answers agree", async () => {
         const report = await fetchEndpointLogAgreement(
             [

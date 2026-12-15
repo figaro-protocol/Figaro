@@ -629,6 +629,10 @@ describe("the relay client — the edges of each check", () => {
         }
     });
 
+    it("refuses a dropped_ops of null: null is not absent", () => {
+        expect(refusal({ ...GOOD, dropped_ops: null })).toBe(said("carries a dropped_ops that is not a list of ids with reasons"));
+    });
+
     it("refuses a signature longer than 65 bytes", () => {
         expect(() => toSequencerSig(`${DUMMY_SIG}00`)).toThrow("Invalid signature length: expected 130 hex chars, got 132");
     });

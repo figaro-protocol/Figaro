@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { keccak256, toHex } from "viem";
-import { asAddress, asArrayOf, asClauseKey, asEnum, asOptionalNumber, asRecord, asString } from "../src/documentParse.js";
+import { asAddress, asArrayOf, asBoolean, asClauseKey, asEnum, asOptionalAddress, asOptionalNumber, asOptionalString, asRecord, asString } from "../src/documentParse.js";
 import { strippedKeyPath, strippingReviver } from "../src/safeJson.js";
 import { depthsOverParents, topologicalOrder } from "../src/topology.js";
 import { witnessContentCid, witnessContentCidBase32 } from "../src/derive/witnessContent.js";
@@ -38,6 +38,26 @@ describe("documentParse — each helper refuses the wrong shape, naming the path
         expect(() => asAddress(`0x${"ab".repeat(19)}`, "$.a")).toThrow("$.a must be a 20-byte hex address.");
         expect(asClauseKey(`0x${"cd".repeat(32)}`, "$.k")).toBe(`0x${"cd".repeat(32)}`);
         expect(() => asClauseKey(`0x${"cd".repeat(20)}`, "$.k")).toThrow("$.k must be a 32-byte clause key.");
+    });
+
+    it("a boolean is true or false and nothing else; a number is no string, object, boolean or bigint", () => {
+        expect(asBoolean(true, "$.b")).toBe(true);
+        expect(asBoolean(false, "$.b")).toBe(false);
+        for (const value of [1n, 1, "true", null, undefined]) expect(() => asBoolean(value, "$.b")).toThrow("$.b must be a boolean.");
+        expect(asOptionalNumber(0, "$.n")).toBe(0);
+        for (const value of ["5", {}, null, true, 5n]) expect(() => asOptionalNumber(value, "$.n")).toThrow("$.n must be a number.");
+    });
+
+    it("an optional value may be absent, and null is not absent", () => {
+        expect(asOptionalString(undefined, "$.s")).toBeUndefined();
+        expect(() => asOptionalString(null, "$.s")).toThrow("$.s must be a string.");
+        expect(asOptionalAddress(undefined, "$.a")).toBeUndefined();
+        expect(() => asOptionalAddress(null, "$.a")).toThrow("$.a must be a string.");
+    });
+
+    it("an address in mixed case with no valid checksum is still an address", () => {
+        const mixed = "0x70997970C51812dc3a010c7d01b50e0d17dc79c8";
+        expect(asAddress(mixed, "$.a")).toBe(mixed);
     });
 });
 
