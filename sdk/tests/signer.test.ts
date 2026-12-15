@@ -1006,6 +1006,29 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
 
 // ── The signer's directory ──────────────────────────────────────────────────
 
+describe("audit log", () => {
+    // The owner names the log's path, and its folder need not exist yet: a
+    // decision that cannot be written would be a decision with no record.
+    it("writes one line per entry, creating the folder the path names", async () => {
+        const { appendAudit } = await import("../src/signer/audit.js");
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "figaro-audit-"));
+        try {
+            const file = path.join(root, "not", "yet", "there", "audit.jsonl");
+            const first = { ts: "t1", op: "signTypedData", allow: true, reason: "within policy" };
+            const second = { ts: "t2", op: "signTransaction", allow: false, reason: "over the ceiling", subject: "0xabc" };
+            appendAudit(file, first);
+            appendAudit(file, second);
+            const lines = fs.readFileSync(file, "utf8").split("\n");
+            expect(lines).toHaveLength(3);
+            expect(lines[2]).toBe("");
+            expect(JSON.parse(lines[0])).toEqual(first);
+            expect(JSON.parse(lines[1])).toEqual(second);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("the signer's directory", () => {
     it("puts the socket, the audit log and the journal in one directory", () => {
         const home = "/home/owner";

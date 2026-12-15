@@ -99,6 +99,27 @@ describe("buildCommitment", () => {
         expect(commitment.commitDeadline).toBe(1_900_000_000n);
     });
 
+    // A salt is part of what both parties sign. A caller that passes zero
+    // signs zero: a random salt in its place would be another order.
+    it("keeps a salt of zero the caller gave", () => {
+        const { commitment } = buildCommitment(
+            {
+                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
+                buyer: BUYER,
+                seller: SELLER,
+                token: TOKEN,
+                payment: 1000n,
+                runningTotal: 1000n,
+                checkoutHash: AGREEMENT,
+                salt: 0n,
+                commitDeadline: 9999n,
+            },
+            domain,
+        );
+
+        expect(commitment.salt).toBe(0n);
+    });
+
 });
 
 describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
