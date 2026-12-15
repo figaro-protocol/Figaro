@@ -99,6 +99,10 @@ describe("assertApprovalCoversBond", () => {
         const calc = calculateSubOrderApproval(5n, 27n);
         const buggyApproval = { buyerApproval: calc.buyerApproval - 1n, sellerApproval: calc.sellerApproval };
         expect(() => assertApprovalCoversBond(buggyApproval, calc)).toThrow(/Buyer approval/);
+        // The message says what to do, to the buyer as to the seller.
+        expect(() => assertApprovalCoversBond(buggyApproval, calc)).toThrow(
+            /FigaroCore pulls the full per-order bond on every commit — never approve only the increment since a prior order\./,
+        );
     });
 
     it("works against calculateRootApproval too", () => {
