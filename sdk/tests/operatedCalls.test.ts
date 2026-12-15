@@ -162,6 +162,49 @@ describe("checkPolicyCalls — a published policy against the source and its rec
         expect(c.mismatched).toEqual([{ key: null, address: A(0xdead), policyOnly: ["0x12345678"], sourceOnly: [] }]);
     });
 
+    it("reads every granted contract, whatever stands before it in the policy", () => {
+        // Two contracts under record keys the source does not name, then two
+        // addresses the record does not hold, each pair listed first: every
+        // one is reported, and the mismatch after them is still found.
+        const record = { ...fullRecord(), clauseRegistry: A(0xc1), agreementRegistry: A(0xc2) };
+        const derived = derivedPolicy(record);
+        const p = {
+            ...derived,
+            contracts: {
+                [A(0xc1)]: ["0x48cf704a" as Hex],
+                [A(0xc2)]: ["0x48cf704b" as Hex],
+                [A(0xdead)]: ["0x12345678" as Hex],
+                [A(0xbeef)]: ["0x87654321" as Hex],
+                ...derived.contracts,
+            } as Record<Address, Hex[]>,
+        };
+        delete p.contracts[record.membersRegistry as Address];
+        const c = checkPolicyCalls(p, record);
+        expect(c.unnamed.map((u) => u.key)).toEqual(["clauseRegistry", "agreementRegistry"]);
+        expect(c.mismatched.map((m) => [m.key, m.address])).toEqual([
+            [null, A(0xdead)],
+            [null, A(0xbeef)],
+            ["membersRegistry", record.membersRegistry],
+        ]);
+    });
+
+    it("names the approve target as the token, and no other contract so", () => {
+        // A token below every contract in address order, where the other
+        // tests' token stands above them all.
+        const record = fullRecord();
+        const low = A(0);
+        const calls = policyCallsFromRecord(record, low);
+        const p = { verifyingContracts: calls.verifyingContracts, contracts: calls.contracts, token: low };
+        p.contracts[low] = [APPROVE_SELECTOR, "0xdeadbeef" as Hex];
+        delete p.contracts[record.membersRegistry as Address];
+        const c = checkPolicyCalls(p, record);
+        expect(c.mismatched.map((m) => [m.key, m.address, m.policyOnly])).toEqual(expect.arrayContaining([
+            ["token", low, ["0xdeadbeef"]],
+            ["membersRegistry", record.membersRegistry, []],
+        ]));
+        expect(c.mismatched).toHaveLength(2);
+    });
+
     it("fails a verifying contract set that differs from the source's", () => {
         const record = fullRecord();
         const p = derivedPolicy(record);
