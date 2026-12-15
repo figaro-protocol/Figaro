@@ -1,0 +1,18 @@
+# Read by necessist when it runs at the repository root, which is the Foundry
+# suite of .github/workflows/necessist-dispatch.yml.
+#
+# `ignored_tests` names each test in which one removal makes `forge` itself
+# panic. necessist stops at such a removal, so the statements after it in the
+# file would never be reached. Each entry gives the removal, the panic and
+# what the test's removals do when each is made by hand.
+#
+# test_aCoordinatorDeployedWithAZeroCoreCommitsNothing
+#   (test/composability/WitnessSwapAndCommitCoordinatorTest.t.sol). Without
+#   its first statement, `_fundInput(buyer, buyerInput, 2 * P);`, forge 1.5.1
+#   aborts: "range end index 4 out of range for slice of length 0", at
+#   alloy-dyn-abi 1.4.1, src/dynamic/error.rs line 85. The test expects an
+#   empty revert (`vm.expectRevert(bytes(""))`) and the call then reverts with
+#   data. By hand, one statement removed at a time: the test fails without
+#   the call to `swapAndCommit`; it passes without either `vm.expectCall`,
+#   without `vm.prank(relayer)` and without `_nothingMoved(...)`.
+ignored_tests = ["test_aCoordinatorDeployedWithAZeroCoreCommitsNothing"]

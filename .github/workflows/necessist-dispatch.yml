@@ -48,7 +48,14 @@ name: Necessist (dispatch)
 # and the rust suite 19, so `both` makes 58 jobs. The runtime is not known
 # before a first run. Each job stops at 355 minutes; a file that does not
 # finish is run again with `--resume` from its uploaded necessist.db (not
-# wired here).
+# wired here). The input `files` names the test files of a run, so one file
+# runs again without the others.
+#
+# The tests left out. necessist.toml at the repository root lists, under
+# `ignored_tests`, each Foundry test in which a removal makes `forge` itself
+# panic: necessist stops at such a removal and the rest of the file is never
+# reached. The file gives the removal and the panic for each test it names,
+# and that test's removals are run by hand.
 
 on:
     workflow_dispatch:
@@ -62,12 +69,16 @@ on:
                 type: choice
                 options: [both, foundry, rust]
                 default: both
+            files:
+                description: "Optional: the test files to run, separated by spaces, each as the suite lists it (test/... for foundry, lib/tests/... for rust). Empty runs every file of the suite"
+                type: string
+                default: ""
 
 permissions:
     contents: read
 
 concurrency:
-    group: necessist-${{ inputs.commit }}-${{ inputs.suite }}
+    group: necessist-${{ inputs.commit }}-${{ inputs.suite }}-${{ inputs.files }}
     cancel-in-progress: false
 
 env:
@@ -119,6 +130,7 @@ jobs:
               id: files
               env:
                   SUITE: ${{ inputs.suite }}
+                  FILES: ${{ inputs.files }}
               run: |
                   set -euo pipefail
                   foundry=$(git ls-files 'test/*.t.sol' | grep -v '/Halmos[^/]*\.t\.sol$' | grep -v 'ForkTest\.t\.sol$' \
@@ -139,6 +151,13 @@ jobs:
                       both) include=$(jq -cn --argjson a "$foundry" --argjson b "$rust" '$a + $b') ;;
                       *) echo "::error::suite must be foundry, rust or both"; exit 1 ;;
                   esac
+                  # The files the input names, each of which must be a file of the suite.
+                  if [ -n "${FILES// /}" ]; then
+                      want=$(tr -s ' ' '\n' <<< "$FILES" | sed '/^$/d' | jq -R . | jq -cs .)
+                      missing=$(jq -cn --argjson all "$include" --argjson want "$want" '$want - [$all[].file]')
+                      [ "$missing" = "[]" ] || { echo "::error::not a file of the suite: $missing"; exit 1; }
+                      include=$(jq -cn --argjson all "$include" --argjson want "$want" '[$all[] | select(.file as $f | $want | index($f))]')
+                  fi
                   n=$(jq length <<< "$include")
                   (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
                   echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
