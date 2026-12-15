@@ -77,3 +77,10 @@ describe("readCappedBytes — the one capped read the SDK, frontend and runtime 
         expect(await readCappedBytes(new Response(null), 5)).toEqual(new Uint8Array(0));
     });
 });
+
+describe("readCappedResponseText — a body under the cap, however short", () => {
+    it("reads an empty body as the empty text, and a body of one digit as that digit", async () => {
+        expect(await readCappedResponseText(new Response(""))).toBe("");
+        expect(await readCappedResponseText(new Response("5"))).toBe("5");
+    });
+});

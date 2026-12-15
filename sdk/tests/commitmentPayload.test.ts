@@ -84,3 +84,17 @@ describe("CommitmentPayload — the presentations a party carries beside the com
         expect(bytes).toBeLessThanOrEqual(MAX_COMMITMENT_PAYLOAD_BYTES);
     });
 });
+
+describe("deserializeCommitmentPayload — the edges of each check", () => {
+    it("revives only a numeric field written as 0x hex, and leaves a number, a decimal text and an absent field as they are", () => {
+        const payload = deserializeCommitmentPayload(JSON.stringify({
+            commitment: { payment: "0x64", salt: 7, commitDeadline: "12" },
+            buyerFunding: { maxInput: "0x5", permitNonce: 7, permitDeadline: "12" },
+        })) as unknown as { commitment: Record<string, unknown>; buyerFunding: Record<string, unknown> };
+        expect(payload.commitment).toEqual({ payment: 100n, salt: 7, commitDeadline: "12" });
+        expect("runningTotal" in payload.commitment).toBe(false);
+        expect(payload.buyerFunding).toEqual({ maxInput: 5n, permitNonce: 7, permitDeadline: "12" });
+        const absent = deserializeCommitmentPayload(JSON.stringify({ commitment: {}, buyerFunding: {} })) as unknown as { commitment: object; buyerFunding: object };
+        expect(absent).toEqual({ commitment: {}, buyerFunding: {} });
+    });
+});
