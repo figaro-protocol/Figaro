@@ -31,7 +31,7 @@ import {
     type BitchatTransport,
 } from "../src/agent/bitchatChannel.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
-import { serializeCommitmentPayload } from "../src/agent/coordination.js";
+import { MAX_COMMITMENT_PAYLOAD_BYTES, serializeCommitmentPayload } from "../src/agent/coordination.js";
 import {
     answerOffer,
     answerRefusalText,
@@ -785,5 +785,151 @@ describe("the A2A responder", () => {
             expect(out.answer).toEqual({ outcome: "refused", refusal: "malformed" });
         }
         expect(runs()).toBe(0);
+    });
+});
+
+describe("the sealed offer — the edges of each check", () => {
+    /** What an unsealed order that was read draws from a responder with no profile reader. */
+    const READ = { outcome: "no-answer-key", replyRefusal: "absent", buyerProfile: "no-reader" };
+    const refused = (refusal: string) => ({ outcome: "refused", refusal });
+    const never: OfferHandler = async () => { throw new Error("the handler ran"); };
+    const HIGH = `0x${"ff".repeat(20)}` as Address;
+    /** The offer's serialized text padded to `length` bytes with one more field. */
+    const paddedTo = (offer: CommitmentPayload, length: number): string => {
+        const fields = JSON.parse(serializeCommitmentPayload(offer));
+        const empty = JSON.stringify({ ...fields, pad: "" });
+        const text = JSON.stringify({ ...fields, pad: "x".repeat(length - empty.length) });
+        expect(new TextEncoder().encode(text).byteLength).toBe(length);
+        return text;
+    };
+    const ownKeyOnly = (offer: CommitmentPayload) => prepareOffer(SELLER.address, offer, {
+        sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, openingKeyHex: BUYER_KEY.privateKeyHex },
+    });
+    const toBuyer = async (payload: string, threadId: string) => serializeSealedOrderMessage(await sealOrder({
+        recipientAddress: BUYER.address, recipientPublicKeyHex: BUYER_KEY.publicKeyHex, payload, threadId,
+    }));
+    const threadOf = (wire: string) => parseSealedOrderMessage(wire).threadId;
+
+    it("reads an unsealed order from bytes, and refuses bytes that are too many or no UTF-8 by their own reason", async () => {
+        const text = serializeCommitmentPayload(await buildOffer());
+        expect(await answerOffer(new TextEncoder().encode(text), never, {})).toEqual(READ);
+        const tooMany = new Uint8Array(MAX_SEALED_ORDER_MESSAGE_BYTES + 1).fill(0xff);
+        expect(await answerOffer(tooMany, never, {})).toEqual(refused("too-large"));
+        const bytes = new TextEncoder().encode('{"commitment":{},"note":"X"}');
+        bytes[bytes.indexOf(0x58)] = 0xff;
+        expect(await answerOffer(bytes, never, {})).toEqual(refused("malformed"));
+    });
+
+    it("reads an unsealed order at the payload ceiling, and refuses one a byte past it", async () => {
+        const offer = await buildOffer();
+        expect(await answerOffer(paddedTo(offer, MAX_COMMITMENT_PAYLOAD_BYTES), never, {})).toEqual(READ);
+        expect(await answerOffer(paddedTo(offer, MAX_COMMITMENT_PAYLOAD_BYTES + 1), never, {})).toEqual(refused("too-large"));
+    });
+
+    it("refuses an unsealed message whose commitment is a string, a number or a boolean", async () => {
+        for (const commitment of ['"abc"', "7", "true"]) {
+            expect(await answerOffer(`{"commitment":${commitment}}`, never, {})).toEqual(refused("malformed"));
+        }
+    });
+
+    it("prepareOffer checks the offer's length before its seller, and its seller before the profile reader", async () => {
+        const offer = await buildOffer();
+        const padded = (length: number) => ({ ...offer, pad: "x".repeat(length - serializeCommitmentPayload({ ...offer, pad: "" } as never).length) }) as never;
+        await expect(prepareOffer(HIGH, padded(MAX_COMMITMENT_PAYLOAD_BYTES + 1))).rejects.toThrow(`The offer is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
+        await expect(prepareOffer(HIGH, padded(MAX_COMMITMENT_PAYLOAD_BYTES))).rejects.toThrow(`The offer's commitment names another seller than ${HIGH}.`);
+        await expect(prepareOffer(SELLER.address, padded(MAX_COMMITMENT_PAYLOAD_BYTES))).rejects.toThrow(/No profile reader is given/);
+        for (const seller of [undefined, 7]) {
+            const unnamed = { ...offer, commitment: { ...offer.commitment, seller } } as never;
+            await expect(prepareOffer(SELLER.address, unnamed)).rejects.toThrow(`The offer's commitment names another seller than ${SELLER.address}.`);
+        }
+    });
+
+    it("prepareOffer says what is missing when no key could open the answer, and passes on a signer's own refusal", async () => {
+        const offer = await buildOffer();
+        await expect(prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT } })).rejects.toThrow(
+            "A sealed offer needs a way to open its answer: a reply key the buyer's wallet signs (signReplyKey) " +
+            "or the private half of the buyer's own published sealing key (openingKeyHex).",
+        );
+        const refusing = async (): Promise<Hex> => { throw new Error("the signer refused"); };
+        await expect(prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: refusing } }))
+            .rejects.toThrow("the signer refused");
+    });
+
+    it("the buyer refuses an unsealed answer as malformed, and a sealed answer that is no order by that name", async () => {
+        const offer = await buildOffer();
+        const prepared = await ownKeyOnly(offer);
+        await expect(prepared.readAnswer(serializeCommitmentPayload(offer))).rejects.toMatchObject({ refusal: "malformed" });
+        await expect(prepared.readAnswer(await toBuyer("no order", threadOf(prepared.wire)))).rejects.toMatchObject({ refusal: "not-an-order" });
+    });
+
+    it("the buyer holding a reply key and its own key opens an answer sealed to its own key", async () => {
+        const offer = await buildOffer();
+        const prepared = await prepareOffer(SELLER.address, offer, {
+            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns, openingKeyHex: BUYER_KEY.privateKeyHex },
+        });
+        const opened = await prepared.readAnswer(await toBuyer(serializeCommitmentPayload(offer), threadOf(prepared.wire)));
+        expect(opened.commitment.checkoutHash).toBe(offer.commitment.checkoutHash);
+    });
+
+    it("the buyer refuses a whole answer to another of its offers, whichever of the two thread ids sorts first", async () => {
+        const offer = await buildOffer();
+        const [one, two] = [await ownKeyOnly(offer), await ownKeyOnly(offer)];
+        const text = serializeCommitmentPayload(offer);
+        await expect(one.readAnswer(await toBuyer(text, threadOf(two.wire)))).rejects.toMatchObject({ refusal: "malformed" });
+        await expect(two.readAnswer(await toBuyer(text, threadOf(one.wire)))).rejects.toMatchObject({ refusal: "malformed" });
+    });
+
+    it("the buyer refuses an answer whose order names another seller, whichever of the two addresses sorts first", async () => {
+        const offer = await buildOffer();
+        const prepared = await ownKeyOnly(offer);
+        for (const seller of [ATTACKER.address, HIGH]) {
+            const other = serializeCommitmentPayload({ ...offer, commitment: { ...offer.commitment, seller } });
+            await expect(prepared.readAnswer(await toBuyer(other, threadOf(prepared.wire)))).rejects.toMatchObject({ refusal: "not-a-party" });
+        }
+    });
+
+    it("a responder whose address sorts before the seller's refuses an offer that names the seller", async () => {
+        const key = generateOrderKeypair();
+        const copy = await sealOrder({
+            recipientAddress: ATTACKER.address, recipientPublicKeyHex: key.publicKeyHex,
+            payload: serializeCommitmentPayload({ ...(await buildOffer()), commitment: { ...(await buildOffer()).commitment, buyer: ATTACKER.address } }),
+        });
+        const answer = await answerOffer(serializeSealedOrderMessage(copy), never, {
+            sealing: { address: ATTACKER.address, sealingPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT }, readProfile: BOTH_PUBLISH,
+        });
+        expect(answer).toEqual(refused("not-a-party"));
+    });
+
+    it("a responder that holds a signed reply key reads no profile for the buyer", async () => {
+        const offer = await buildOffer();
+        const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
+        const read = vi.fn(BOTH_PUBLISH);
+        const answer = await answerOffer(prepared.wire, countingHandler().handler, { sealing: SELLER_SEALING, readProfile: read });
+        expect(answer).toMatchObject({ outcome: "signed", answeredAs: "reply-key" });
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it("an answer too long to seal is a rejection with its reason, never a throw", async () => {
+        const offer = await buildOffer();
+        const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
+        const long: OfferHandler = async (o) => ({ ...o, pad: "x".repeat(1024 * 1024 + 1) }) as never;
+        const answer = await answerOffer(prepared.wire, long, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        expect(answer).toEqual({ outcome: "rejected", inbound: "sealed", reason: expect.stringMatching(/\S/) });
+    });
+
+    it("answerRefusalText gives each result its own sentence", () => {
+        const noKey = "no key to seal the answer to: the buyer signed no reply key";
+        const text = (answer: unknown) => answerRefusalText(answer as never);
+        expect(text(refused("malformed"))).toBe("malformed offer envelope");
+        expect(text(refused("cannot-open"))).toBe("offer refused: cannot-open");
+        expect(text(refused("too-large"))).toBe("offer refused: too-large");
+        const unanswered = (buyerProfile?: string) => text({ outcome: "no-answer-key", replyRefusal: "absent", ...(buyerProfile ? { buyerProfile } : {}) });
+        expect(unanswered("failed")).toBe(`${noKey}, and its member profile could not be read`);
+        expect(unanswered("no-reader")).toBe(`${noKey}, and this responder reads no member profile`);
+        expect(unanswered("no-chain")).toBe(`${noKey}, and this responder names no chain to check the buyer's published key on`);
+        expect(unanswered("unsigned")).toBe(`${noKey}, and its published sealing key is not signed by its wallet`);
+        expect(unanswered("bad-signature")).toBe(`${noKey}, and its published sealing key is not signed by its wallet`);
+        expect(unanswered()).toBe(`${noKey} and publishes no sealing key`);
+        expect(text({ outcome: "rejected", inbound: "sealed", reason: "a term" })).toBe("offer rejected");
     });
 });
