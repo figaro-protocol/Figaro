@@ -126,3 +126,54 @@ describe("projectFinancialStatements: the wallet scope", () => {
         expect(row(s, other, "Payments paid (ΣP resolved)")).toBe(7n);
     });
 });
+
+describe("projectFinancialStatements: the edges of each check", () => {
+    it("a seller's scope is empty over orders it only buys in, and holds no token it has no order in", () => {
+        const s = projectFinancialStatements(processB(OrderState.Resolved), { kind: "seller", seller: SELLER });
+        expect(s.cashFlow).toEqual([]);
+        expect(s.byToken).toEqual([]);
+        expect(s.legend).toEqual([]);
+    });
+
+    it("a seller's scope leaves out the orders of a seller whose address sorts after its own", () => {
+        const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "seller", seller: SELLER });
+        expect(s.cashFlow.map((c) => [c.kind, c.orderHash, c.party, c.amount])).toEqual([
+            ["commit-seller-deposit", "0xa1", SELLER, 200n],
+            ["resolve-seller-payout", "0xa1", SELLER, 300n],
+        ]);
+        expect(s.byToken).toEqual([{
+            token: TOKEN,
+            balanceSheet: [{ key: "Own bonds held by the Core (Σ2G)", value: 0n }],
+            incomeStatement: [{ key: "Payments received (ΣP resolved)", value: 100n }],
+        }]);
+    });
+
+    it("a wallet's scope counts the buyer side only where the wallet is the buyer, whichever address sorts first", () => {
+        const wallet = { kind: "wallet", wallet: SELLER } as const;
+        // The buyer of process A sorts before the wallet.
+        const a = projectFinancialStatements(processA(OrderState.Active), wallet);
+        expect(a.cashFlow.map((c) => [c.kind, c.orderHash])).toEqual([["commit-seller-deposit", "0xa1"]]);
+        expect(row(a, TOKEN, "Own bonds as buyer held by the Core (Σ2P)")).toBe(0n);
+        // A buyer that sorts after the wallet.
+        const later = projectFinancialStatements([order({ orderHash: "0xd1", buyer: SELLER2, state: OrderState.Active })], wallet);
+        expect(later.cashFlow.map((c) => [c.kind, c.orderHash])).toEqual([["commit-seller-deposit", "0xd1"]]);
+    });
+
+    it("a wallet's scope counts the seller side only where the wallet is the seller", () => {
+        const s = projectFinancialStatements(processB(OrderState.Active), { kind: "wallet", wallet: SELLER });
+        expect(s.cashFlow.map((c) => [c.kind, c.party, c.amount])).toEqual([["commit-buyer-deposit", SELLER, 80n]]);
+        expect(row(s, TOKEN, "Own bonds held by the Core (Σ2G)")).toBe(0n);
+    });
+
+    it("refunds the buyer its bond less the payment", () => {
+        const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "process", processId: "0xP" });
+        expect(s.cashFlow.filter((c) => c.kind === "resolve-buyer-refund").map((c) => [c.orderHash, c.amount])).toEqual([["0xa1", 100n], ["0xa2", 150n]]);
+    });
+
+    it("projectAllFinancialStatements names a seller of two orders once", () => {
+        const orders = [...processA(OrderState.Active), order({ orderHash: "0xa3", payment: 10n, runningTotal: 260n })];
+        expect(projectAllFinancialStatements(orders, "0xP").map((s) => s.scope)).toEqual([
+            { kind: "seller", seller: SELLER }, { kind: "seller", seller: SELLER2 }, { kind: "process", processId: "0xP" },
+        ]);
+    });
+});
