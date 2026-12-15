@@ -109,6 +109,15 @@ function start(args: string[], opts: { home: string; passphrase?: string; stdin?
     return { child, out: () => out, err: () => err, ended, printed };
 }
 
+/** Wait until the signer has printed its three lines and answers on its
+ *  socket. The entrypoint sets its signal handlers right after it prints, so
+ *  a reply shows they are set: a signal sent on the printed line alone can
+ *  arrive first and end the process by the signal's default. */
+async function ready(r: Running, socketPath: string): Promise<void> {
+    await r.printed("window.jsonl\n");
+    await signerHealth({ socketPath });
+}
+
 /** Run to the end; the exit code and both streams. */
 async function run(args: string[], opts: { home: string; passphrase?: string; config?: string }) {
     const r = start(args, opts);
@@ -186,7 +195,7 @@ describe("figaro-signer — a started signer", () => {
         const h = home();
         const dir = path.join(h.dir, "named");
         const r = start(["--keystore", h.keystorePath, "--dir", dir, "--policy", h.policyPath], { home: h.dir, passphrase: PASS });
-        await r.printed("window.jsonl\n");
+        await ready(r, path.join(dir, "signer.sock"));
         expect(r.out()).toBe(banner(dir));
         expect(fs.existsSync(path.join(h.dir, ".figaro-signer"))).toBe(false);
         r.child.kill("SIGINT");
@@ -213,7 +222,7 @@ describe("figaro-signer — a started signer", () => {
     it("asks for the passphrase when the environment holds none, and never prints what is typed", async () => {
         const h = home();
         const r = start(["--policy", h.policyPath, "--keystore", h.keystorePath], { home: h.dir, stdin: `${PASS}\n` });
-        await r.printed("window.jsonl\n");
+        await ready(r, path.join(h.dir, ".figaro-signer", "signer.sock"));
         const out = r.out();
         const dir = path.join(h.dir, ".figaro-signer");
         expect(out).toContain("keystore passphrase: ");
@@ -237,7 +246,7 @@ describe("figaro-signer — a started signer", () => {
         const h = home();
         const socketPath = path.join(h.dir, ".figaro-signer", "signer.sock");
         const r = start(["--policy", h.policyPath, "--keystore", h.keystorePath], { home: h.dir, passphrase: PASS });
-        await r.printed("window.jsonl\n");
+        await ready(r, socketPath);
         expect(fs.existsSync(socketPath)).toBe(true);
         r.child.kill("SIGTERM");
         expect(await r.ended).toBe(0);
@@ -248,7 +257,7 @@ describe("figaro-signer — a started signer", () => {
         const h = home();
         const socketPath = path.join(h.dir, ".figaro-signer", "signer.sock");
         const r = start(["--policy", h.policyPath, "--keystore", h.keystorePath], { home: h.dir, passphrase: PASS });
-        await r.printed("window.jsonl\n");
+        await ready(r, socketPath);
         const conn = net.createConnection(socketPath);
         await new Promise<void>((resolve, reject) => { conn.once("connect", () => resolve()); conn.once("error", reject); });
         r.child.kill("SIGTERM");
@@ -329,7 +338,7 @@ describe("figaro-signer — Ledger custody, with a stand-in for the transport pa
         const log = path.join(h.dir, "apdus.log");
         const config = transportPackage(h.dir, device(log));
         const r = start(["--policy", h.policyPath, "--ledger", "--hd-path", "m/44'/60'/7'/0/3"], { home: h.dir, config });
-        await r.printed("window.jsonl\n");
+        await ready(r, path.join(h.dir, ".figaro-signer", "signer.sock"));
         expect(pathSent(log)).toBe(hexOf("m/44'/60'/7'/0/3"));
         r.child.kill("SIGTERM");
         expect(await r.ended).toBe(0);
