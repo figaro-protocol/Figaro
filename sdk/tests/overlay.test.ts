@@ -219,3 +219,32 @@ describe("extractOverlays — the agreement's provenance leaf", () => {
         expect(graph.provenanceLeaf).toBe(false);
     });
 });
+
+describe("extractOverlays — the edges of each check", () => {
+    const COUNT_SPEC_JSON = {
+        clauseId: "acme-count",
+        version: 1,
+        title: "A count",
+        description: "Third-party clause family invented for this test.",
+        fields: [{ name: "count", type: "integer", required: true, min: 0, max: 10 }],
+    };
+    const spec = parsedSpec(COUNT_SPEC_JSON);
+
+    it("a clause key that sorts before the provenance leaf's is an ordinary clause, read by its spec", () => {
+        const lowKey = `0x${"00".repeat(31)}01` as Hex;
+        expect(lowKey < PROVENANCE_LEAF_KEY.toLowerCase()).toBe(true);
+        const content = encodeContentFromSpec(spec, { count: 3 });
+        const [graph] = extractOverlays([recovered(lowKey, content)], specSourceOf([{ ...spec, clauseKey: lowKey }]));
+        expect(graph.provenanceLeaf).toBe(false);
+        expect(graph.spec?.clauseId).toBe("acme-count");
+        expect(graph.entries[0].decoded).toEqual({ count: 3 });
+    });
+
+    it("decodes a content whose every byte is zero", () => {
+        const key = computeClauseKey(COUNT_SPEC_JSON);
+        const content = encodeContentFromSpec(spec, { count: 0 });
+        expect(BigInt(content)).toBe(0n);
+        const [graph] = extractOverlays([recovered(key, content)], specSourceOf([{ ...spec, clauseKey: key }]));
+        expect(graph.entries[0].decoded).toEqual({ count: 0 });
+    });
+});

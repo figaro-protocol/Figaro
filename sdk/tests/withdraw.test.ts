@@ -216,3 +216,67 @@ for (const [label, derive, key, other] of [
         });
     });
 }
+
+// ── The edges of each check ─────────────────────────────────────────────────
+
+describe("the withdraw gates — the edges of each check", () => {
+    const ORDER_2 = ("0x" + "22".repeat(32)) as Hex;
+    const ORDER_3 = ("0x" + "33".repeat(32)) as Hex;
+    const LOW_KEY = ("0x" + "00".repeat(32)) as Hex;
+
+    it("lists the active orders of an open process, and passes over one whose own resolution was read", () => {
+        // The process's ProcessResolved is not among the logs read; the
+        // resolution of its second order is.
+        const events = coreEvents({
+            orderCommitted: [
+                committed(),
+                committed({ orderHash: ORDER_2, payment: 500n, runningTotal: 1500n, blockNumber: 2 }),
+                committed({ orderHash: ORDER_3, payment: 500n, runningTotal: 2000n, blockNumber: 3 }),
+            ],
+            orderResolved: [{ orderHash: ORDER_2, processId: PROC_A, sellerPayout: 3500n, buyerPayout: 500n, blockNumber: 4 } as OrderResolvedEvent],
+        });
+        expect(deriveInFlightOrders(events).map((r) => r.orderHash)).toEqual([ORDER_1, ORDER_3]);
+    });
+
+    it("the clause gate reads on after an agreement it could not verify", () => {
+        expect(deriveClauseWithdrawGate(keyOf("figaro-emissions"), [
+            { processId: PROC_A, agreement: null },
+            { processId: PROC_B, agreement: agreementWith(["figaro-emissions"]) },
+        ])).toEqual({ canWithdraw: false, inFlightCount: 1, unverifiedCount: 1 });
+    });
+
+    for (const [label, derive, key, named] of [
+        ["deriveProcessWithdrawGate", deriveProcessWithdrawGate, COMPOSITION, (k: Hex) => instantiated(AGREEMENT_HASH, k)],
+        ["deriveAgreementWithdrawGate", deriveAgreementWithdrawGate, AGREEMENT_HASH, (k: Hex) => instantiated(k, COMPOSITION)],
+    ] as const) {
+        it(`${label} reads every order of a process, the earlier ones too`, () => {
+            expect(derive(key, [
+                { processId: PROC_A, agreement: named(key) },
+                { processId: PROC_A, agreement: agreementWith(["figaro-commerce"]) },
+            ])).toEqual({ canWithdraw: false, inFlightCount: 1, unverifiedCount: 0 });
+        });
+
+        it(`${label} reads every order of a process, the later ones too`, () => {
+            expect(derive(key, [
+                { processId: PROC_A, agreement: agreementWith(["figaro-commerce"]) },
+                { processId: PROC_A, agreement: named(key) },
+            ])).toEqual({ canWithdraw: false, inFlightCount: 1, unverifiedCount: 0 });
+            expect(derive(key, [
+                { processId: PROC_A, agreement: named(key) },
+                { processId: PROC_A, agreement: null },
+                { processId: PROC_B, agreement: named(key) },
+            ])).toEqual({ canWithdraw: false, inFlightCount: 1, unverifiedCount: 1 });
+        });
+
+        it(`${label} reads on after a process it could not verify`, () => {
+            expect(derive(key, [
+                { processId: PROC_A, agreement: null },
+                { processId: PROC_B, agreement: named(key) },
+            ])).toEqual({ canWithdraw: false, inFlightCount: 1, unverifiedCount: 1 });
+        });
+
+        it(`${label} does not match a key that sorts before its own`, () => {
+            expect(derive(key, [{ processId: PROC_A, agreement: named(LOW_KEY) }])).toEqual({ canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 });
+        });
+    }
+});
