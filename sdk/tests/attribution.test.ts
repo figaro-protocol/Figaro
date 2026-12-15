@@ -88,3 +88,60 @@ describe("attributeProcessDesigns", () => {
         expect(attributeProcessDesigns({ overlays: [other] }).byProcess.size).toBe(0);
     });
 });
+
+describe("attributeProcessDesigns — the edges of each check", () => {
+    const BAD = "0x1234" as Hex;
+    const undecoded = [graph([entry(P1, DESIGN_A, SELLER, { decoded: false })])];
+
+    it("passes over a loaded design or an agreement whose hash is no 32 bytes, and reads the ones after it", () => {
+        const { byProcess } = attributeProcessDesigns({
+            overlays: undecoded,
+            designs: [
+                { processDesignHash: BAD, agreementHashes: [AGREEMENT] },
+                { processDesignHash: DESIGN_A, agreementHashes: [BAD, AGREEMENT] },
+            ],
+        });
+        expect([...byProcess]).toEqual([[P1.toLowerCase(), { processDesignHash: DESIGN_A, source: "attestation" }]]);
+    });
+
+    it("passes over a counter record whose design hash is no 32 bytes, and reads the ones after it", () => {
+        const { byProcess } = attributeProcessDesigns({
+            overlays: [],
+            counterAttributions: [{ processDesignHash: BAD, processId: P1 }, { processDesignHash: DESIGN_B, processId: P2 }],
+        });
+        expect([...byProcess]).toEqual([[P2.toLowerCase(), { processDesignHash: DESIGN_B, source: "usage-counter" }]]);
+    });
+
+    it("reads the provenance leaf's graph wherever it stands among the overlays", () => {
+        const other: OverlayGraph = { ...graph([entry(P2, DESIGN_B, BUYER)]), clauseKey: h("a clause"), provenanceLeaf: false };
+        const { byProcess } = attributeProcessDesigns({ overlays: [other, graph([entry(P1, DESIGN_A, BUYER)])] });
+        expect([...byProcess.keys()]).toEqual([P1.toLowerCase()]);
+    });
+
+    it("never takes decoded bytes whose fingerprint sorts before or after the one attested", () => {
+        for (const [attested, decoded] of [[DESIGN_A, DESIGN_B], [DESIGN_B, DESIGN_A]]) {
+            const forged = { ...entry(P1, attested, BUYER), decoded: { agreementHash: AGREEMENT, processDesignHash: decoded } };
+            expect(attributeProcessDesigns({ overlays: [graph([forged])] }).byProcess.size).toBe(0);
+        }
+    });
+
+    it("an attestation that names no known design does not end the reading of the ones after it", () => {
+        const { byProcess } = attributeProcessDesigns({
+            overlays: [graph([entry(P1, DESIGN_A, SELLER, { decoded: false }), entry(P2, DESIGN_B, BUYER)])],
+        });
+        expect([...byProcess.keys()]).toEqual([P2.toLowerCase()]);
+    });
+
+    it("a process the counter attributes, or a contested one, does not end the reading of the ones after it", () => {
+        const counted = attributeProcessDesigns({
+            overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P2, DESIGN_B, BUYER)])],
+            counterAttributions: [{ processDesignHash: DESIGN_B, processId: P1 }],
+        });
+        expect(counted.byProcess.get(P2.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "attestation" });
+        const contested = attributeProcessDesigns({
+            overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P1, DESIGN_B, SELLER), entry(P2, DESIGN_B, BUYER)])],
+        });
+        expect([...contested.contested]).toEqual([P1.toLowerCase()]);
+        expect(contested.byProcess.get(P2.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "attestation" });
+    });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { projectProcessGraph, projectResolutionGraph } from "../src/derive/graphs.js";
+import { commitOrder, projectProcessGraph, projectResolutionGraph } from "../src/derive/graphs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
 import type { VenueEvent, SwapLeg } from "../src/derive/composition.js";
 import { marketShape, walletRecord } from "../src/derive/queries.js";
@@ -109,6 +109,47 @@ describe("projectResolutionGraph", () => {
     });
 });
 
+describe("commitOrder", () => {
+    /** The commit order of the three commits, for each of the six orders the
+     *  process's map can hold them in. The topology replays commits by block,
+     *  so the map is rebuilt here in each order. */
+    const everyMapOrder = (commits: OrderCommittedEvent[]): Hex[][] => {
+        const process = projectProcessGraph(mkEvents({ orderCommitted: commits })).processes.get(PID)!;
+        const [a, b, c] = [...process.orders];
+        return [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]
+            .map((held) => commitOrder({ ...process, orders: new Map(held) }).map((o) => o.orderHash));
+    };
+    const six = (order: Hex[]) => Array.from({ length: 6 }, () => order);
+
+    it("orders by the running total alone when the totals differ, whatever the blocks say", () => {
+        expect(everyMapOrder([
+            mkCommit({ blockNumber: 9 }),
+            mkCommit({ orderHash: OHASH2, payment: 150n, runningTotal: 250n, blockNumber: 2 }),
+            mkCommit({ orderHash: OHASH3, payment: 50n, runningTotal: 300n, blockNumber: 1 }),
+        ])).toEqual(six([OHASH, OHASH2, OHASH3]));
+    });
+
+    it("orders the commits of one running total by their blocks", () => {
+        expect(everyMapOrder([
+            mkCommit({ blockNumber: 2 }),
+            mkCommit({ orderHash: OHASH2, blockNumber: 7 }),
+            mkCommit({ orderHash: OHASH3, blockNumber: 8 }),
+        ])).toEqual(six([OHASH, OHASH2, OHASH3]));
+    });
+});
+
+describe("projectResolutionGraph — an observed payout of zero", () => {
+    it("is carried as zero, never as an absent payout", () => {
+        const graph = projectResolutionGraph(mkEvents({
+            orderCommitted: [mkCommit()],
+            orderResolved: [{ orderHash: OHASH, processId: PID, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 5 }],
+        }));
+        const [entry] = graph.chains.get(PID)!.orders;
+        expect(entry.sellerPayout).toBe(0n);
+        expect(entry.buyerPayout).toBe(0n);
+    });
+});
+
 // ── Value flow (composition) ────────────────────────────────────────────────
 
 describe("projectValueFlow", () => {
@@ -171,6 +212,17 @@ describe("projectValueFlow", () => {
                 volumeOut: 13n,
             },
         ]);
+    });
+
+    it("sums every resolved order of a token into its one edge, and passes over an order still active", () => {
+        const whole = projectValueFlow(projectResolutionGraph(resolvedChainEvents()), [], []);
+        expect(whole.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 2, settledVolume: 250n }]);
+        expect(whole.nodes).toEqual([{ token: TOKEN, processCount: 1, settledOrderCount: 2, settledVolume: 250n, pinned: false }]);
+
+        // The first order in commit order is still active; the one after it counts.
+        const events = resolvedChainEvents();
+        const mixed = projectValueFlow(projectResolutionGraph({ ...events, orderResolved: [events.orderResolved[1]], processResolved: [] }), [], []);
+        expect(mixed.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 1, settledVolume: 150n }]);
     });
 
     it("no venue logs supplied means no venue edges — absence, never a bundled venue", () => {
