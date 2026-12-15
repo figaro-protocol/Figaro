@@ -8,14 +8,18 @@
  * each expected value is written out or computed outside the module.
  */
 import { describe, expect, it } from "vitest";
-import { keccak256, toHex, type Address } from "viem";
+import { keccak256, parseSignature, toHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     handoffMessageTypedData,
+    sealingKeyTypedData,
+    signedSealingKey,
     verifyHandoffMessage,
+    verifyPublishedSealingKey,
     type HandoffDeployment,
     type HandoffMessageFields,
 } from "../src/handoff/auth.js";
+import { generateOrderKeypair } from "../src/handoff/ecdh.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "../src/handoff/messages.js";
 
 const seller = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -137,5 +141,100 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
     it("refuses a malformed signature without throwing", async () => {
         const msg = { ...(await sellerOffer()), sig: "0x1234" };
         expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
+    });
+
+    it("accepts the counterparty's wrapped key, whose signed body is the blob", async () => {
+        const fields: HandoffMessageFields = {
+            kind: "ECDH_WRAPPED_KEY", ceremony: CEREMONY, sender: seller.address,
+            recipient: buyer.address, ts: 1_000, body: "blob",
+        };
+        const wrapped: EcdhWrappedKeyMessage = {
+            type: "ECDH_WRAPPED_KEY", orderId: CEREMONY, wrappedKeyB64: "blob",
+            senderAddress: seller.address, ts: 1_000,
+            sig: await seller.signTypedData(handoffMessageTypedData(fields, DEPLOYMENT)),
+        };
+        expect(await verifyHandoffMessage(wrapped, buyerExpects)).toEqual({ accepted: true });
+    });
+
+    it("refuses a kind that is no ceremony message, even when the counterparty signed it as that kind", async () => {
+        // A kind that sorts below both ceremony kinds, signed over the body
+        // the receiver would read: only the check of the kind refuses it.
+        const kind = "A_KIND" as unknown as HandoffMessageFields["kind"];
+        const fields: HandoffMessageFields = {
+            kind, ceremony: CEREMONY, sender: seller.address, recipient: buyer.address, ts: 1_000, body: "blob",
+        };
+        const msg = {
+            type: kind, orderId: CEREMONY, wrappedKeyB64: "blob", senderAddress: seller.address, ts: 1_000,
+            sig: await seller.signTypedData(handoffMessageTypedData(fields, DEPLOYMENT)),
+        } as unknown as EcdhWrappedKeyMessage;
+        expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
+    });
+
+    it("names the ceremony as the refusal for a ceremony that sorts before the expected one", async () => {
+        const msg = { ...(await sellerOffer()), orderId: "0x00" };
+        expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "wrong-ceremony" });
+    });
+
+    it("refuses a sender that is no string without throwing", async () => {
+        for (const senderAddress of [undefined, 5, null, {}]) {
+            const msg = { ...(await sellerOffer()), senderAddress } as unknown as EcdhPubkeyMessage;
+            expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "wrong-sender" });
+        }
+    });
+
+    it("refuses a time older than one already accepted", async () => {
+        const msg = await sellerOffer();
+        expect(await verifyHandoffMessage(msg, { ...buyerExpects, after: 5_000 })).toEqual({ accepted: false, refusal: "not-newer" });
+    });
+
+    it("accepts a time of zero", async () => {
+        const msg = { ...(await sellerOffer({ ts: 0 })), ts: 0 };
+        expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: true });
+    });
+});
+
+describe("handoff auth — a published sealing key", () => {
+    const CHAIN = 31337;
+    const key = generateOrderKeypair().publicKeyHex;
+    const signed = () => signedSealingKey({
+        member: seller.address, chainId: CHAIN, publicKeyHex: key, sign: (td) => seller.signTypedData(td),
+    });
+    const expects = { member: seller.address, chainId: CHAIN };
+    const unbound = { status: "unbound", reason: "bad-signature" };
+
+    it("takes the key its member signed", async () => {
+        expect(await verifyPublishedSealingKey(await signed(), expects)).toEqual({ status: "present", publicKeyHex: key });
+    });
+
+    it("builds no typed data for a key that is not in the canonical spelling", () => {
+        expect(() => sealingKeyTypedData({ member: seller.address, chainId: CHAIN, publicKeyHex: key.toUpperCase() }))
+            .toThrow("The sealing key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+    });
+
+    it("reads a key under a scheme that sorts before this one as absent, whatever its signature", async () => {
+        const field = { ...(await signed()), scheme: "a:scheme" };
+        expect(await verifyPublishedSealingKey(field, expects)).toEqual({ status: "absent" });
+    });
+
+    it("reads a signature that is null as a bad signature, and a missing one as unsigned", async () => {
+        const field = await signed();
+        expect(await verifyPublishedSealingKey({ ...field, signature: null as unknown as string }, expects)).toEqual(unbound);
+        expect(await verifyPublishedSealingKey({ scheme: field.scheme, publicKeyHex: key }, expects))
+            .toEqual({ status: "unbound", reason: "unsigned" });
+    });
+
+    it("takes a signature in the 65-byte spelling alone", async () => {
+        const field = await signed();
+        const { r, s, yParity } = parseSignature(field.signature as Hex);
+        // The same signature as an object, and in the 64-byte compact form.
+        const asObject = { r, s, yParity } as unknown as string;
+        const compact = `${r}${(BigInt(s) | (BigInt(yParity) << 255n)).toString(16).padStart(64, "0")}`;
+        expect(await verifyPublishedSealingKey({ ...field, signature: asObject }, expects)).toEqual(unbound);
+        expect(await verifyPublishedSealingKey({ ...field, signature: compact }, expects)).toEqual(unbound);
+    });
+
+    it("reads a 65-byte signature that is no signature as a bad one, without throwing", async () => {
+        const field = { ...(await signed()), signature: `0x${"00".repeat(65)}` };
+        expect(await verifyPublishedSealingKey(field, expects)).toEqual(unbound);
     });
 });
