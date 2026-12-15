@@ -121,4 +121,9 @@ describe("truth boundaries — every projection names one the gloss explains", (
         expect(named).toEqual(["protocol-enforced", "protocol-enforced", "composition-derived", "protocol-derived", "protocol-derived"]);
         for (const boundary of named) expect(TRUTH_BOUNDARY_GLOSS[boundary].length).toBeGreaterThan(0);
     });
+
+    it("a declaration's gloss ends with what stands behind it, and an attestation's with the buyer's decision", () => {
+        expect(TRUTH_BOUNDARY_GLOSS["institution-declared"]).toMatch(/^the runtime encodes it, .*; what stands behind it is that both parties signed it into the agreement at commit; .* resolution histories\.$/);
+        expect(TRUTH_BOUNDARY_GLOSS["protocol-derived"]).toMatch(/^the anchoring is on-chain .*; what stands behind a seller's attestation is the buyer's decision: .* resolution history\.$/);
+    });
 });
