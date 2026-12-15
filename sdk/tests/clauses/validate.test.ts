@@ -328,7 +328,7 @@ describe("validateContent — a value of another type, by the refusal's own word
 });
 
 describe("validateSignedContent — the empty anchor", () => {
-    const anchored = { ...specOf([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true };
+    const anchored = { ...specOf([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true as const };
 
     it("is the empty object and nothing else, whatever the type of the other value", () => {
         expect(validateSignedContent({}, anchored).ok).toBe(true);
