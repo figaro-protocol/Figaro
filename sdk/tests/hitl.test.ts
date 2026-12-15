@@ -164,3 +164,60 @@ describe("ActionQueue", () => {
         expect(queue.get(999)).toBeUndefined();
     });
 });
+
+describe("ActionQueue — the edges of each check", () => {
+    /** Four items: 1 approved, 2 executed, 3 pending, 4 rejected. */
+    const oneOfEach = () => {
+        const queue = new ActionQueue();
+        queue.enqueueAll([mkAction(), mkAction(), mkAction(), mkAction()]);
+        queue.approve(1);
+        queue.approve(2);
+        queue.markExecuted(2);
+        queue.reject(4);
+        return queue;
+    };
+
+    it("enqueueAll keeps a bare action as the item's action", () => {
+        const queue = new ActionQueue();
+        const action = mkAction();
+        queue.enqueueAll([action]);
+        expect(queue.get(1)?.action).toBe(action);
+    });
+
+    it("finds an item by its own id alone: an id below or above every item names none", () => {
+        const queue = new ActionQueue();
+        queue.enqueueAll([mkAction(), mkAction()]);
+        expect(queue.get(0)).toBeUndefined();
+        expect(() => queue.approve(0)).toThrow("Queue item 0 not found");
+        expect(() => queue.reject(0)).toThrow("Queue item 0 not found");
+        expect(() => queue.markExecuted(0)).toThrow("Queue item 0 not found");
+        expect(() => queue.reject(999)).toThrow("Queue item 999 not found");
+        expect(() => queue.markExecuted(999)).toThrow("Queue item 999 not found");
+        expect(queue.reject(2).id).toBe(2);
+        expect(queue.all().map((i) => [i.id, i.status])).toEqual([[1, "pending"], [2, "rejected"]]);
+    });
+
+    it("decides a pending item only, whatever the other status is", () => {
+        const queue = oneOfEach();
+        expect(() => queue.approve(4)).toThrow("Queue item 4 is rejected, not pending");
+        expect(() => queue.approve(2)).toThrow("Queue item 2 is executed, not pending");
+        expect(() => queue.reject(1)).toThrow("Queue item 1 is approved, not pending");
+        expect(() => queue.reject(2)).toThrow("Queue item 2 is executed, not pending");
+        expect(() => queue.reject(4)).toThrow("Queue item 4 is rejected, not pending");
+    });
+
+    it("a rejection records when it was decided", () => {
+        const queue = new ActionQueue();
+        queue.enqueue(mkAction());
+        const before = Date.now();
+        expect(queue.reject(1).decidedAt).toBeGreaterThanOrEqual(before);
+    });
+
+    it("counts the pending items alone, and prune keeps the pending and the approved", () => {
+        const queue = oneOfEach();
+        expect(queue.pendingCount).toBe(1);
+        expect(queue.pending().map((i) => i.id)).toEqual([3]);
+        expect(queue.prune()).toBe(2);
+        expect(queue.all().map((i) => [i.id, i.status])).toEqual([[1, "approved"], [3, "pending"]]);
+    });
+});
