@@ -51,7 +51,7 @@ function request(
                     ok: boolean; result?: Record<string, unknown>; error?: string;
                 };
                 if (res.ok && res.result) resolve(res.result);
-                else reject(new Error(res.error ?? "signer refused"));
+                else reject(new Error(res.error || "signer refused"));
             } catch (e) {
                 reject(e);
             }

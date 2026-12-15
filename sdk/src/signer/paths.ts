@@ -32,9 +32,11 @@ export function resolveSignerPaths(
     args: { dir?: string; socket?: string },
     home: string,
 ): SignerPaths {
-    const dir = args.socket ? path.dirname(args.socket) : (args.dir ?? path.join(home, SIGNER_DIRNAME));
+    // An empty name is no name: it would resolve to the working directory,
+    // which may be the one a sandbox grants its agent.
+    const dir = args.socket ? path.dirname(args.socket) : (args.dir || path.join(home, SIGNER_DIRNAME));
     return {
-        socketPath: args.socket ?? path.join(dir, "signer.sock"),
+        socketPath: args.socket || path.join(dir, "signer.sock"),
         auditPath: path.join(dir, "audit.jsonl"),
         journalPath: path.join(dir, "window.jsonl"),
     };
