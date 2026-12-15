@@ -95,6 +95,12 @@ describe("witnessContent — the content address of a witness is its fingerprint
         expect(witnessContentCid(ref.toUpperCase().replace("0X", "0x") as `0x${string}`)).toBe(`f01551b20${ref.slice(2)}`);
         expect(() => witnessContentCid("0x1234")).toThrow("not a bytes32 contentRef: 0x1234");
     });
+
+    it("carries the last three bits of the fingerprint into the last base32 letter", () => {
+        // Both worked outside the SDK (RFC 4648, lower case, no padding).
+        expect(witnessContentCidBase32(`0x${"ff".repeat(32)}`)).toBe("bafkrwih777777777777777777777777777777777777777777777777774");
+        expect(witnessContentCidBase32(`0x${"00".repeat(31)}07`)).toBe("bafkrwiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4");
+    });
 });
 
 describe("truth boundaries — every projection names one the gloss explains", () => {
