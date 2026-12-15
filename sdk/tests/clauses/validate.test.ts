@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
-import { validateContent } from "../../src/clauses/validate.js";
+import { validateContent, validateSignedContent } from "../../src/clauses/validate.js";
 import { narrow } from "../narrow.js";
 
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */
@@ -278,5 +278,62 @@ describe("validateContent — a lone UTF-16 surrogate", () => {
     it("accepts a surrogate pair", () => {
         expect(validateContent(JSON.parse('{"s":"\\ud83d\\ude9a"}'), spec).ok).toBe(true);
         expect(validateContent({ s: "🚚" }, spec).ok).toBe(true);
+    });
+});
+
+describe("validateContent — a value of another type, by the refusal's own words", () => {
+    const messages = (r: ReturnType<typeof validateContent>) => (r.ok ? [] : r.errors.map((e) => `${e.path} ${e.message}`));
+    const one = (field: object) => specOf([{ name: "v", required: true, ...field }]);
+    const list = (items: object) => specOf([{ name: "v", type: "array", required: true, items }]);
+
+    it("names the type it got for an integer, a bigint, an enum and a boolean", () => {
+        expect(messages(validateContent({ v: "x" }, one({ type: "integer" })))).toEqual(["$.v expected integer, got string"]);
+        expect(messages(validateContent({ v: 1.5 }, one({ type: "integer" })))).toEqual(["$.v expected integer, got number"]);
+        expect(messages(validateContent({ v: 5 }, one({ type: "bigint" })))).toEqual(["$.v expected bigint as decimal string, got number"]);
+        expect(messages(validateContent({ v: 5 }, one({ type: "enum", values: ["a", "5"] })))).toEqual(["$.v expected enum string, got number"]);
+        expect(messages(validateContent({ v: 5n }, one({ type: "boolean" })))).toEqual(["$.v expected boolean, got bigint"]);
+    });
+
+    it("refuses a list item that is undefined, which no JSON text holds, once and by its type", () => {
+        const content = { v: [undefined] };
+        expect(messages(validateContent(content, list({ type: "string" })))).toEqual(["$.v[0] expected string, got undefined"]);
+        expect(messages(validateContent(content, list({ type: "string", format: "geohash" })))).toEqual(["$.v[0] expected string, got undefined"]);
+        expect(messages(validateContent(content, list({ type: "bigint" })))).toEqual(["$.v[0] expected bigint as decimal string, got undefined"]);
+        expect(messages(validateContent(content, list({ type: "enum", values: ["a"] })))).toEqual(["$.v[0] expected enum string, got undefined"]);
+    });
+
+    it("admits a content whose pattern work is exactly the bound, and refuses the next value", () => {
+        // `a{64}` has an expanded size of 128; a value of 1,024 characters costs 2^17, and 128 of them 2^24.
+        const spec = list({ type: "string", pattern: "a{64}" });
+        const value = "a".repeat(1024);
+        expect(validateContent({ v: Array.from({ length: 128 }, () => value) }, spec).ok).toBe(true);
+        expect(messages(validateContent({ v: Array.from({ length: 129 }, () => value) }, spec))).toEqual(["$ content too long for its patterns"]);
+    });
+
+    it("reads a list item's grain from its own format when the field it names carries no value", () => {
+        const spec = specOf([
+            { name: "std", type: "string", required: false },
+            { name: "v", type: "array", required: true, items: { type: "string", formatFromField: "std", format: "geohash" } },
+        ]);
+        expect(validateContent({ v: ["9q8yy"] }, spec).ok).toBe(true);
+        expect(messages(validateContent({ v: ["9q8yyk8ytpxr"] }, spec)).join()).toContain("a public geohash carries at most");
+    });
+
+    it("words the refusal of a code finer than its cap by its own standard", () => {
+        const spec = one({ type: "string", format: "h3" });
+        expect(validateContent({ v: "8828308281fffff" }, spec).ok).toBe(true);
+        expect(messages(validateContent({ v: "8928308280fffff" }, spec)))
+            .toEqual(["$.v a public h3 code carries at most resolution 8; this one carries 9"]);
+    });
+});
+
+describe("validateSignedContent — the empty anchor", () => {
+    const anchored = { ...specOf([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true };
+
+    it("is the empty object and nothing else, whatever the type of the other value", () => {
+        expect(validateSignedContent({}, anchored).ok).toBe(true);
+        for (const content of [5, 0, true, 5n, "", "x", undefined, null, [], () => undefined, { v: true }]) {
+            expect(validateSignedContent(content, anchored).ok).toBe(false);
+        }
     });
 });
