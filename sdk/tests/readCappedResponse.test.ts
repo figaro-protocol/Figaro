@@ -84,3 +84,45 @@ describe("readCappedResponseText — a body under the cap, however short", () =>
         expect(await readCappedResponseText(new Response("5"))).toBe("5");
     });
 });
+
+describe("readCappedBytes — the edges of each check", () => {
+    const headers = (length?: number) => ({ get: (name: string) => (name === "content-length" && length !== undefined ? String(length) : null) });
+    const slow = (done: () => void) => () => new Promise<void>((resolve) => setTimeout(() => { done(); resolve(); }, 10));
+
+    it("reads a body of exactly the cap, declared or not, streamed or buffered", async () => {
+        const body = new Uint8Array(8).fill(7);
+        expect(await readCappedBytes(new Response(body, { headers: { "content-length": "8" } }), 8)).toEqual(body);
+        expect(await readCappedBytes({ headers: headers(), arrayBuffer: async () => body.buffer } as never, 8)).toEqual(body);
+    });
+
+    it("waits for a body declared over the cap to be let go", async () => {
+        let released = false;
+        const res = { headers: headers(9), body: { cancel: slow(() => { released = true; }) } };
+        expect(await readCappedBytes(res as never, 8)).toBeNull();
+        expect(released).toBe(true);
+    });
+
+    it("with no stream, takes the bytes of arrayBuffer before the text, and the text where there is no arrayBuffer", async () => {
+        const binary = new Uint8Array([0xff, 0x00, 0x80]);
+        const both = { headers: headers(), arrayBuffer: async () => binary.buffer, text: async () => "zz" };
+        expect(await readCappedBytes(both as never, 8)).toEqual(binary);
+        const textOnly = { headers: headers(), text: async () => "hello" };
+        expect(await readCappedBytes(textOnly as never, 8)).toEqual(new TextEncoder().encode("hello"));
+    });
+
+    it("reads past a read that carries no bytes, and gives the lock back", async () => {
+        const reads = [{ done: false, value: new Uint8Array([1]) }, { done: false, value: undefined }, { done: false, value: new Uint8Array([2]) }, { done: true, value: undefined }];
+        let lockReturned = false;
+        const reader = { read: async () => reads.shift()!, cancel: async () => {}, releaseLock: () => { lockReturned = true; } };
+        const res = { headers: headers(), body: { getReader: () => reader } };
+        expect(await readCappedBytes(res as never, 8)).toEqual(new Uint8Array([1, 2]));
+        expect(lockReturned).toBe(true);
+    });
+
+    it("waits for a stream past the cap to be canceled before it answers", async () => {
+        let canceled = false;
+        const reader = { read: async () => ({ done: false, value: new Uint8Array(9) }), cancel: slow(() => { canceled = true; }), releaseLock: () => {} };
+        expect(await readCappedBytes({ headers: headers(), body: { getReader: () => reader } } as never, 8)).toBeNull();
+        expect(canceled).toBe(true);
+    });
+});
