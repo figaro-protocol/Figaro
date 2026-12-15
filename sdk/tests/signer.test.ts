@@ -528,6 +528,25 @@ describe("spend journal", () => {
         expect(j2.spent(1060)).toEqual({ token: 12n, native: 2n });
         expect(j2.spent(1140)).toEqual({ token: 7n, native: 2n });
         expect(j2.spent(2000)).toEqual({ token: 0n, native: 0n });
+        // An entry exactly one period old has left the window.
+        expect(j2.spent(1100)).toEqual({ token: 7n, native: 2n });
+        expect(j2.spent(1099)).toEqual({ token: 12n, native: 2n });
+    });
+
+    it("writes nothing for a request that risks nothing, and makes the journal's folder for one that does", () => {
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "signer-")), "not", "yet", "window.jsonl");
+        const j = new SpendJournal(file, 100);
+        j.record(1000, 0n, 0n);
+        expect(fs.existsSync(path.dirname(file))).toBe(false);
+        j.record(1000, 0n, 3n);
+        expect(fs.readFileSync(file, "utf-8")).toBe('{"ts":1000,"token":"0","native":"3"}\n');
+        expect(new SpendJournal(file, 100).spent(1001)).toEqual({ token: 0n, native: 3n });
+    });
+
+    it("reads an entry made at time zero", () => {
+        const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "signer-")), "window.jsonl");
+        fs.writeFileSync(file, '{"ts":0,"token":"4","native":"0"}\n');
+        expect(new SpendJournal(file, 100).spent(50)).toEqual({ token: 4n, native: 0n });
     });
 
     const journalWith = (lines: string[]) => {
@@ -546,9 +565,17 @@ describe("spend journal", () => {
             '{"ts":1000,"token":5,"native":"0"}',
             '{"ts":"1000","token":"5","native":"0"}',
             '{"ts":-1,"token":"5","native":"0"}',
+            // JSON reads 1e999 as Infinity, which is a number and no time.
+            '{"ts":1e999,"token":"5","native":"0"}',
+            "null",
+            '"entry"',
+            "[]",
         ]) {
             const file = journalWith(['{"ts":900,"token":"1","native":"0"}', bad, ""]);
-            expect(() => new SpendJournal(file, 100), bad).toThrow(/spend journal/);
+            // The refusal names the entry by its place in the file, from one.
+            expect(() => new SpendJournal(file, 100), bad).toThrow(
+                `the spend journal ${file} is damaged: entry 2 is not a time and two non-negative amounts`,
+            );
         }
     });
 
@@ -561,7 +588,7 @@ describe("spend journal", () => {
         new SpendJournal(torn, 100).record(1010, 40n, 0n);
         expect(new SpendJournal(torn, 100).spent(1050)).toEqual({ token: 45n, native: 0n });
         const damaged = journalWith(['{"ts":999,"tok', good, ""]);
-        expect(() => new SpendJournal(damaged, 100)).toThrow(/spend journal/);
+        expect(() => new SpendJournal(damaged, 100)).toThrow(`the spend journal ${damaged} is damaged: entry 1 does not parse`);
     });
 });
 
