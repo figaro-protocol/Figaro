@@ -261,3 +261,64 @@ describe("deriveAnchored", () => {
         expect(() => deriveAnchored(anchored, () => { throw new Error("not a clause"); })).toThrow("not a clause");
     });
 });
+
+describe("the anchor functions — the edges of each check", () => {
+    const ZERO = `0x${"00".repeat(32)}`;
+    /** Bytes that are no UTF-8: a JSON document with the byte 0xff inside a
+     *  string. A decoder that is not strict reads the byte as U+FFFD. */
+    const notUtf8 = (before: string, after: string) => new Uint8Array([...toBytes(before), 0xff, ...toBytes(after)]);
+
+    it("refuses bytes that are no UTF-8, under the key of what a lenient decoder would read", () => {
+        const lenientSpec = { clauseId: "x\ufffd" };
+        expect(anchorClauseSpec(notUtf8('{"clauseId":"x', '"}'), computeClauseKey(lenientSpec))).toBeNull();
+        const clauses = JSON.stringify(composed.clauses);
+        const lenientAgreement = { name: "n\ufffd", clauses: composed.clauses };
+        expect(agreementHashOf(lenientAgreement)).toBe(agreementHashOf(composed));
+        expect(anchorRegisteredAgreement(notUtf8('{"name":"n', `","clauses":${clauses}}`), agreementHashOf(composed))).toBeNull();
+    });
+
+    it("a registered agreement's clauses are an object: a list, a text, a number or a truth value is refused under the hash it would give", () => {
+        expect(agreementHashOf({ clauses: {} })).toBe(ZERO);
+        for (const clauses of [[], "", 7, true]) {
+            expect(agreementHashOf({ clauses } as never)).toBe(ZERO);
+            expect(anchorRegisteredAgreement({ clauses }, ZERO)).toBeNull();
+        }
+    });
+
+    it("a registered agreement is a plain object: nothing, a list or a function that carries clauses is refused", () => {
+        const key = agreementHashOf(composed);
+        expect(anchorRegisteredAgreement(undefined, key)).toBeNull();
+        expect(anchorRegisteredAgreement(Object.assign([], { clauses: composed.clauses }), key)).toBeNull();
+        expect(anchorRegisteredAgreement(Object.assign(() => 0, { clauses: composed.clauses }), key)).toBeNull();
+    });
+
+    it("a registered agreement whose clauses do not hash is refused, never thrown", () => {
+        expect(anchorRegisteredAgreement({ clauses: { "0x12": {} } }, agreementHashOf(composed))).toBeNull();
+    });
+
+    it("hydrates the agreement that follows a repeated one", async () => {
+        const second = { clauses: { [keyOf("figaro-handoff")]: {} } };
+        const [first, other] = [agreementHashOf(composed), agreementHashOf(second)];
+        const repeated: ProcessDesign = {
+            agreements: [
+                { id: "agreement-0", agreementHash: first, clauses: {}, follows: [] },
+                { id: "agreement-1", agreementHash: first, clauses: {}, follows: ["agreement-0"] },
+                { id: "agreement-2", agreementHash: other, clauses: {}, follows: ["agreement-1"] },
+            ],
+        };
+        const hydrated = await hydrateProcessDesign(repeated, async (k) => (k === first ? composed : second));
+        expect(Object.keys(hydrated!.agreements)).toEqual([first.toLowerCase(), other.toLowerCase()]);
+    });
+
+    it("a process design and an agreement are plain objects: nothing, or a function that carries the lists, is refused", () => {
+        expect(anchorProcessDesign(undefined, OTHER)).toBeNull();
+        const designFn = Object.assign(() => 0, { agreements: assembly.agreements });
+        expect(processDesignHashOf(designFn as never)).toBe(processDesignHashOf(assembly));
+        expect(anchorProcessDesign(designFn, processDesignHashOf(assembly))).toBeNull();
+
+        expect(anchorAgreement(undefined, OTHER)).toBeNull();
+        const agreementFn = Object.assign(() => 0, { clauses: agreement.clauses });
+        expect(computeCheckoutHash(agreementFn as never)).toBe(computeCheckoutHash(agreement));
+        expect(anchorAgreement(agreementFn, computeCheckoutHash(agreement))).toBeNull();
+    });
+});
