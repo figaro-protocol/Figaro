@@ -1,4 +1,4 @@
-# Security Policy
+# Security Policy [NOT ACTIVE]
 
 Every trade on Figaro runs on four contracts, the Core. One of them,
 `FigaroCore.sol`, holds each bond on the direct path and resolves a process when its buyer
