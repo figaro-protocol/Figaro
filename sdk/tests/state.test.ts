@@ -185,3 +185,61 @@ describe("isProcessRoot — the root read from OrderCommitted alone", () => {
         expect(isProcessRoot({ payment: 50n, runningTotal: 150n })).toBe(false);
     });
 });
+
+describe("Topology — the edges of each check", () => {
+    const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
+    /** Three commits of one process in blocks 1, 2 and 3, with running totals 100, 300 and 200. */
+    const THREE: OrderCommittedEvent[] = [
+        { ...FIRST, blockNumber: 1 },
+        { ...SECOND, orderHash: hash(2), runningTotal: 300n, blockNumber: 2 },
+        { ...SECOND, orderHash: hash(3), runningTotal: 200n, blockNumber: 3, buyer: OTHER_BUYER },
+    ];
+    const order = (indexes: number[]) => indexes.map((i) => THREE[i]);
+
+    it("an order whose running total is below its payment is no root", () => {
+        expect(isProcessRoot({ payment: 5n, runningTotal: 3n })).toBe(false);
+    });
+
+    it("replays one batch's commits in block order, whatever order they arrive in", () => {
+        for (const arrival of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+            const process = reconstruct(mkEvents({ orderCommitted: order(arrival) })).get(PID)!;
+            expect([...process.orders.keys()], String(arrival)).toEqual([FIRST.orderHash, hash(2), hash(3)]);
+            expect(process.rootBuyer, String(arrival)).toBe(BUYER);
+        }
+    });
+
+    it("keeps the largest running total of a process, wherever it stands", () => {
+        expect(reconstruct(mkEvents({ orderCommitted: THREE })).get(PID)!.runningTotal).toBe(300n);
+        const rising = [THREE[0], { ...THREE[2], blockNumber: 2 }, { ...THREE[1], blockNumber: 3 }];
+        expect(reconstruct(mkEvents({ orderCommitted: rising })).get(PID)!.runningTotal).toBe(300n);
+    });
+
+    it("finds no order for a seller whose address sorts after every seller's", () => {
+        const topology = new Topology();
+        topology.applyEvents(mkEvents({ orderCommitted: [FIRST] }));
+        expect(topology.getOrdersBySeller(`0x${"ff".repeat(20)}` as Address)).toEqual([]);
+    });
+
+    it("the briefing names each order's state and counts the active ones alone", () => {
+        const topology = new Topology();
+        topology.applyEvents(mkEvents({
+            orderCommitted: THREE,
+            orderResolved: [{ orderHash: hash(2), processId: PID, sellerPayout: 300n, buyerPayout: 0n } as OrderResolvedEvent],
+        }));
+        const briefing = topology.buildAgentContext(PID)!;
+        expect(briefing.orders.map((o) => o.state)).toEqual(["Active", "Resolved", "Active"]);
+        expect(briefing.activeOrderCount).toBe(2);
+    });
+
+    it("passes over a resolution of an order or a process it never saw", () => {
+        const topology = new Topology();
+        topology.applyEvents(mkEvents({
+            orderCommitted: [FIRST],
+            orderResolved: [{ orderHash: hash(9), processId: hash(8), sellerPayout: 1n, buyerPayout: 0n } as OrderResolvedEvent],
+            processResolved: [{ processId: hash(8) } as ProcessResolvedEvent],
+        }));
+        expect(topology.getOrder(OHASH)!.state).toBe(OrderState.Active);
+        expect(topology.getProcess(PID)!.resolved).toBe(false);
+        expect(topology.getProcess(hash(8))).toBeUndefined();
+    });
+});
