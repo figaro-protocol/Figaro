@@ -178,3 +178,96 @@ describe("quoteExactOutputFromPools gives no answer, never an error", () => {
         await expect(quoteExactOutputFromPools(client, { router: c.tokenIn, tokenIn: c.tokenIn, tokenOut: c.tokenOut, amountOut: c.amountOut, readCap: 256 })).resolves.toBeNull();
     });
 });
+
+describe("quoteExactOutputFromPools — the edges of each check", () => {
+    const c = caseOf(sepolia, "weth-in-usdc-out");
+    const tiers = Object.entries(c.perTier).map(([fee, t]) => ({ fee: Number(fee), quoter: t.quoter! })).sort((a, b) => (a.quoter < b.quoter ? -1 : 1));
+    const cheapest = tiers[0]!;
+    const dearest = tiers[tiers.length - 1]!;
+
+    /** The replay client, which also keeps every read asked of it, answered or
+     *  not, and answers a read `over` names with `over`'s value. */
+    function asking(r: Recording, over: (p: { address: string; functionName: string; args?: unknown[] }) => unknown = () => undefined) {
+        const { client: inner, blockReads } = replay(r);
+        const asked: string[] = [];
+        const client = {
+            getBlockNumber: inner.getBlockNumber,
+            readContract: async (p: { address: string; functionName: string; args?: unknown[]; blockNumber?: bigint }) => {
+                asked.push(`${p.address.toLowerCase()}|${p.functionName}|${JSON.stringify(p.args ?? [])}`);
+                const forced = over(p);
+                if (forced !== undefined) return forced;
+                return (inner.readContract as unknown as (q: typeof p) => Promise<unknown>)(p);
+            },
+        } as unknown as UniswapV3ReadClient;
+        return { client, asked, blockReads };
+    }
+    const quoteOf = (client: UniswapV3ReadClient, k: Case, over: Partial<{ feeTiers: number[]; readCap: number; amountOut: bigint; tokenOut: Address }> = {}) =>
+        quoteExactOutputFromPools(client, {
+            router: sepolia.router, tokenIn: k.tokenIn, tokenOut: over.tokenOut ?? k.tokenOut,
+            amountOut: over.amountOut ?? k.amountOut, readCap: over.readCap ?? k.readCap, feeTiers: over.feeTiers ?? k.feeTiers,
+        });
+
+    it("takes the cheapest tier wherever it stands in the list", async () => {
+        expect(cheapest.quoter).toBeLessThan(dearest.quoter);
+        for (const feeTiers of [[cheapest.fee, dearest.fee], [dearest.fee, cheapest.fee]]) {
+            expect(await quoteOf(replay(sepolia).client, c, { feeTiers })).toMatchObject({ fee: cheapest.fee, amountIn: cheapest.quoter });
+        }
+    });
+
+    it("of two tiers that ask the same input, takes the first listed", async () => {
+        for (const feeTiers of [[cheapest.fee, dearest.fee], [dearest.fee, cheapest.fee]]) {
+            expect(await quoteOf(replay(sepolia).client, c, { feeTiers, amountOut: 0n })).toMatchObject({ fee: feeTiers[0], amountIn: 0n });
+        }
+    });
+
+    it("a tier that gives no answer does not take the other tiers' answers with it", async () => {
+        const capped = await quoteOf(replay(sepolia).client, c, { feeTiers: [100], readCap: 10 });
+        expect(capped).toBeNull();
+        const { client } = asking(sepolia, (p) => {
+            if (p.functionName === "feeAmountTickSpacing" && p.args?.[0] === 100) throw new Error("endpoint down");
+            return undefined;
+        });
+        const answer = await quoteOf(client, c);
+        expect(answer).not.toBeNull();
+        expect(answer!.fee).not.toBe(100);
+    });
+
+    it("reads each word of the bitmap and each tick once", async () => {
+        const { client, asked } = asking(sepolia);
+        expect(await quoteOf(client, c, { feeTiers: [100] })).not.toBeNull();
+        const walked = asked.filter((k) => k.includes("|tickBitmap|") || k.includes("|ticks|"));
+        expect(walked.length).toBeGreaterThan(10);
+        expect(new Set(walked).size).toBe(walked.length);
+    });
+
+    it("asks nothing of the chain for one token on both sides, in any case, or for a negative amount", async () => {
+        for (const over of [{ tokenOut: c.tokenIn }, { tokenOut: c.tokenIn.toLowerCase() as Address }, { tokenOut: c.tokenIn.toUpperCase().replace("0X", "0x") as Address }, { amountOut: -1n }]) {
+            const { client, asked, blockReads } = asking(sepolia);
+            expect(await quoteOf(client, c, over)).toBeNull();
+            expect(blockReads()).toBe(0);
+            expect(asked).toEqual([]);
+        }
+    });
+
+    it("asks nothing of a pool the factory does not name", async () => {
+        const { client, asked } = asking(sepolia);
+        expect(await quoteOf(client, caseOf(sepolia, "no-pool"))).toBeNull();
+        expect(asked.filter((k) => k.includes("|slot0|") || k.includes("|liquidity|"))).toEqual([]);
+    });
+
+    it("asks nothing of a pool whose tier the factory does not enable, at a spacing of zero or below it", async () => {
+        for (const spacing of [0, -1]) {
+            const { client, asked } = asking(sepolia, (p) => (p.functionName === "feeAmountTickSpacing" ? spacing : undefined));
+            expect(await quoteOf(client, c)).toBeNull();
+            expect(asked.filter((k) => k.includes("|getPool|"))).toHaveLength(4);
+            expect(asked.filter((k) => k.includes("|slot0|") || k.includes("|liquidity|"))).toEqual([]);
+        }
+    });
+
+    it("asks no word of the bitmap of a pool that was never given a price", async () => {
+        const { client, asked } = asking(sepolia);
+        expect(await quoteOf(client, caseOf(sepolia, "never-priced"))).toBeNull();
+        expect(asked.some((k) => k.includes("|slot0|"))).toBe(true);
+        expect(asked.filter((k) => k.includes("|tickBitmap|") || k.includes("|ticks|"))).toEqual([]);
+    });
+});
