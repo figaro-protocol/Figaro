@@ -81,12 +81,11 @@ RELEASE_COMMIT=<full sha> FORK_URL=<keyed RPC> ./scripts/fork-rehearsal.sh   # t
 RPC_URL=… scripts/seed/seed.sh <step> [args]   # the genesis registrations, in the plan's order (deployments/<chainId>.expected.json § registrations)
 node scripts/check-deployment.mjs <record.json> deployments/<chainId>.expected.json [--artifacts out]   # what must hold on the chain after the deploy and the seeding
 node scripts/propose-gas-constants.mjs deployments/<chainId>.json   # proposes the resolve and commit gas constants from the record's receipts; changes no file
-node scripts/gamma-point.mjs deployments/<chainId>.expected.json [--rpc URL] [--json]   # the cost of one fabricated count under the tally; sends nothing
 node scripts/reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]   # one wallet's stakes and the withdrawals that return them; a dry run without --send
 node scripts/check-licence.mjs           # every LICENSE is the MIT text, and no manifest declares another license
 
 # --- Tests of the deploy tooling (no chain unless stated) ---
-node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs scripts/test-check-deployment-held-values.mjs scripts/test-reclaim-stakes.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-gamma-point.mjs scripts/test-broadcast-addresses.mjs scripts/test-deploy-chains.mjs scripts/test-deploy-signer.mjs scripts/test-url-host.mjs   # the SDK built
+node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs scripts/test-check-deployment-held-values.mjs scripts/test-reclaim-stakes.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-broadcast-addresses.mjs scripts/test-deploy-chains.mjs scripts/test-deploy-signer.mjs scripts/test-url-host.mjs   # the SDK built
 node --test scripts/test-safe-treasury-chain.mjs   # the treasury Safe on an Anvil node it starts and stops; Anvil on the PATH
 bash scripts/prover-box/test-checkout-release.sh   # the prover host's release checkout
 bash scripts/test-write-signer-policy.sh           # the wrappers' signer-policy step

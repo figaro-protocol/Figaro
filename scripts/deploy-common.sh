@@ -696,26 +696,3 @@ write_signer_policy() { # <record path>
     exit 1
   fi
 }
-
-# The cost of one fabricated count on this deployment, measured at the gas
-# price of the block after the broadcast (scripts/gamma-point.mjs,
-# docs/RELEASE_READINESS.md Task 3), kept as <chainId>.gamma-point.json.
-keep_gamma_point() { # <record path>
-  local record="$1" chain out
-  chain=$(jq -r .chainId "$record")
-  out="$(dirname "$record")/$chain.gamma-point.json"
-  echo ""
-  echo "✍️  Writing $out ..."
-  # Run from the repository root on a relative path: the output names its
-  # input files, and a path of this machine must not enter a published file.
-  if (cd "$REPO_ROOT" && node scripts/gamma-point.mjs "deployments/$chain.expected.json" \
-       --record "$record" --rpc "$RPC_URL" --json) > "$out.tmp"; then
-    mv "$out.tmp" "$out"
-    echo "   cost of a fabricated count written: $out"
-  else
-    rm -f "$out.tmp"
-    echo "❌ No $out: scripts/gamma-point.mjs failed (above). The record stands at $record."
-    echo "   Write it alone: node scripts/gamma-point.mjs deployments/$chain.expected.json --record $record --rpc <RPC> --json > $out"
-    exit 1
-  fi
-}

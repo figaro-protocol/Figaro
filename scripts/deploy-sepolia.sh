@@ -413,7 +413,6 @@ jq 'del(.witnessSwapAndCommitCoordinator | select(. == ""))' "$DEPLOY_DIR/${ACTU
 mv "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json.tmp" "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 echo "   record written: $DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 write_signer_policy "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-keep_gamma_point "$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
 
 # The record stands before any verification: a failure below leaves it, and
 # VERIFY_ONLY=1 resumes the verification alone.
