@@ -197,10 +197,11 @@ read from a search summary, never the firm's own page):
   Echidna (`scripts/test-medusa.sh`, and on GitHub by
   `.github/workflows/medusa-dispatch.yml`), and `crytic/properties` for the
   florin's ERC-20 basic properties, whose AGPL-3.0 harness stays outside the
-  repository. Aderyn is struck: its publisher retired it and no installable
-  release exists. Still to run: `necessist` over the Foundry tests (a test that
-  passes with a statement removed is no test), Gambit over the CVL rules (today
-  mutation-checked by hand), Kontrol over the Foundry tests. The GPL Certora
+  repository, and `necessist` over the Foundry tests
+  (`.github/workflows/necessist-dispatch.yml`), each finding read. Kontrol ran
+  over the Foundry tests and proved none yet. Aderyn is struck: its publisher
+  retired it and no installable release exists. Still to run: Gambit over the
+  CVL rules (today mutation-checked by hand). The GPL Certora
   Prover may run locally, which would bring Certora into CI — *unverified*.
 - **Rust.** In use: the mirror, `cargo-mutants`, differential fuzz, Clippy,
   `cargo audit`, `cargo-deny` (`.github/workflows/supply-chain.yml`). Added and
@@ -210,8 +211,8 @@ read from a search summary, never the firm's own page):
   `prover/lib/src/kernel.rs` and out of their reach. `cargo-fuzz` over the
   operation stream decoder (`fuzz/prover/`, a job of
   `.github/workflows/prover-ci.yml`); the tree holds no clause engine,
-  so no fuzz target reads one. Still to add:
-  `cargo-vet`, and `necessist` and `mewt` over the Rust tests.
+  so no fuzz target reads one; `necessist` and `mewt` over the Rust library's
+  tests, each result in § 14. Still to add: `cargo-vet`.
 - **SDK, frontend, agents.** Semgrep and CodeQL are the only firm-published
   tools that reach TypeScript and the Node sandbox; `mewt` reaches the SDK tests.
   The client-surface re-review's eight domains stay the review frame.
