@@ -291,6 +291,82 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         expect(g.getAssemblies()).toHaveLength(1);
         expect(g.getAssembly(COMP_2)?.contentURI).toBe("ipfs://live");
     });
+
+    it("the edges of each check: a registration is no withdrawal and a withdrawal no registration, in either registry", () => {
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [CLAUSE_KIND, KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
+            [{ type: "string" }], ["ipfs://c"], 1n, 0);
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [CLAUSE_KIND, KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
+            [{ type: "uint256" }], [10n], 2n, 3);
+        const keys = parseClauseRegistryLogs([wd, reg]);
+        expect(keys.registered.map((r) => [r.blockNumber, r.logIndex, r.contentURI])).toEqual([[1, 0, "ipfs://c"]]);
+        expect(keys.withdrawn.map((w) => [w.blockNumber, w.logIndex])).toEqual([[2, 3]]);
+
+        const joined = mkLog("MemberRegistered(address,string)", [addrTopic(MEMBER_A)], [{ type: "string" }], ["ipfs://s"], 1n, 0);
+        const updated = mkLog("MemberProfileUpdated(address,string)", [addrTopic(MEMBER_A)], [{ type: "string" }], ["ipfs://s2"], 2n, 0);
+        const asked = mkLog("MemberWithdrawalRequested(address,uint256,uint256)", [addrTopic(MEMBER_A)],
+            [{ type: "uint256" }, { type: "uint256" }], [10n, 99n], 3n, 4);
+        const claimed = mkLog("MemberWithdrawn(address,uint256)", [addrTopic(MEMBER_A)], [{ type: "uint256" }], [10n], 9n, 0);
+        const members = parseMembersRegistryLogs([claimed, asked, updated, joined]);
+        expect(members.registered.map((r) => [r.blockNumber, r.updated, r.metadataURI])).toEqual([[2, true, "ipfs://s2"], [1, false, "ipfs://s"]]);
+        expect(members.withdrawn.map((w) => [w.blockNumber, w.logIndex])).toEqual([[3, 4]]);
+    });
+});
+
+describe("computeClauseKey and DiscoveryGraph — the edges of each check", () => {
+    it("a spec that is no plain object is hashed as it is", () => {
+        for (const value of [5, "text", true, null, [1, { block: 2 }], []]) {
+            expect(computeClauseKey(value), JSON.stringify(value)).toBe(keccak256(toBytes(canonicalize(value))));
+        }
+    });
+
+    it("the first registration of a clause or a process design stands, and a later one of the same key changes nothing", () => {
+        const g = new DiscoveryGraph();
+        g.applyEvents(mkEvents({
+            clauseRegistered: [
+                { clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 1, logIndex: 0, transactionHash: null },
+                { clauseKey: KEY_1, contentURI: "ipfs://second", registeredBy: MEMBER_A, blockNumber: 2, logIndex: 0, transactionHash: null },
+            ],
+            assemblyRegistered: [
+                { processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
+                { processDesignHash: COMP_1, registeredBy: MEMBER_A, contentURI: "ipfs://second", blockNumber: 2, logIndex: 0, transactionHash: null },
+            ] as DiscoveryEvents["assemblyRegistered"],
+        }));
+        expect(g.getClauses()).toEqual([{ clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, stakeWithdrawn: false }]);
+        expect(g.getAssemblies()).toEqual([{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first" }]);
+    });
+
+    it("a withdrawal of a key never registered changes nothing and throws nothing", () => {
+        const g = new DiscoveryGraph();
+        g.applyEvents(mkEvents({
+            clauseWithdrawn: [{ clauseKey: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
+            assemblyWithdrawn: [{ processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
+            agreementWithdrawn: [{ agreementHash: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
+        } as Partial<DiscoveryEvents>));
+        expect(g.getClauses()).toEqual([]);
+        expect(g.getAssemblies()).toEqual([]);
+        expect(g.getAgreements()).toEqual([]);
+    });
+
+    it("an older batch applied after a newer one changes no member, in an earlier block or earlier in the same block", () => {
+        const joined = (blockNumber: number, logIndex: number) =>
+            mkEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://now", updated: false, blockNumber, logIndex, transactionHash: TX }] });
+        for (const [at, stale] of [[[20, 5], [10, 9]], [[20, 5], [20, 3]], [[20, 5], [10, 1]]] as const) {
+            const g = new DiscoveryGraph();
+            g.applyEvents(joined(at[0], at[1]));
+            g.applyEvents(mkEvents({ memberWithdrawn: [{ member: MEMBER_A, blockNumber: stale[0], logIndex: stale[1] }] }));
+            expect(g.getMember(MEMBER_A), String(stale)).toEqual({ member: MEMBER_A, metadataURI: "ipfs://now" });
+        }
+    });
+
+    it("a stale event of one member does not stop the events of another in the same batch", () => {
+        const g = new DiscoveryGraph();
+        g.applyEvents(mkEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://a", updated: false, blockNumber: 20, logIndex: 0, transactionHash: TX }] }));
+        g.applyEvents(mkEvents({
+            memberWithdrawn: [{ member: MEMBER_A, blockNumber: 10, logIndex: 0 }],
+            memberRegistered: [{ member: MEMBER_B, metadataURI: "ipfs://b", updated: false, blockNumber: 15, logIndex: 0, transactionHash: TX }],
+        }));
+        expect(g.getMembers()).toEqual([{ member: MEMBER_A, metadataURI: "ipfs://a" }, { member: MEMBER_B, metadataURI: "ipfs://b" }]);
+    });
 });
 
 describe("DiscoveryGraph — empty", () => {
