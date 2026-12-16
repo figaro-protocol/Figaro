@@ -8,9 +8,12 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+    fillWalkProvenance,
+    fillWalkTopology,
     planProcessOrders,
     reconstructOrdersFromProcessDesign,
 } from "../src/reconstructOrders.js";
+import type { Agreement } from "../src/agreement.js";
 import { processDesignHashOf } from "../src/process.js";
 import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProof } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -156,3 +159,89 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
     });
 });
 
+
+describe("reconstructOrdersFromProcessDesign — the edges of each check", () => {
+    const COMMERCE = keyOf("figaro-commerce");
+    const line = (itemId: string) => ({ itemId, name: `the ${itemId}`, quantity: 1, unitPrice: "100" });
+    const base = { buyer: BUYER, currency: CURRENCY, chainId: 31337, core: CORE, salt: () => 1n, deadline: 1770000000n };
+
+    it("with the specs, a node's override of a field replaces the value the design's clause carries", async () => {
+        const designed = hydrateAuthored({
+            agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")] } }, follows: [] }],
+        });
+        const [order] = await reconstructOrdersFromProcessDesign(designed, {
+            ...base,
+            specs: SPECS,
+            nodes: () => ({ seller: SELLER_A, payment: 100n, overrides: { [COMMERCE]: { lineItems: [line("chosen")] } } }),
+        });
+        expect(order!.agreement.clauses.map((c) => c.data)).toEqual([{ lineItems: [line("chosen")] }]);
+    });
+
+    it("without the specs, the agreement names the buyer and the node's seller, and the override is merged over the clause", async () => {
+        const designed = hydrateAuthored({
+            agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")], kept: true } }, follows: [] }],
+        });
+        const [order] = await reconstructOrdersFromProcessDesign(designed, {
+            ...base,
+            nodes: () => ({ seller: SELLER_A, payment: 100n, overrides: { [COMMERCE]: { lineItems: [line("chosen")] } } }),
+        });
+        expect(order!.agreement.buyer).toBe(BUYER);
+        expect(order!.agreement.seller).toBe(SELLER_A);
+        expect(order!.agreement.clauses).toEqual([{ clause: COMMERCE, data: { lineItems: [line("chosen")], kept: true } }]);
+    });
+});
+
+describe("fillWalkTopology and fillWalkProvenance — the edges of each check", () => {
+    const LOW = `0x${"1a".repeat(32)}` as const;
+    const HIGH = `0x${"2b".repeat(32)}` as const;
+    const bare: Agreement = { version: "a1", buyer: BUYER, seller: SELLER_A, clauses: [] };
+    const contradiction = (existing: readonly string[], follows: readonly string[]) =>
+        `node "n": the agreement follows [${existing.join(", ")}], ` +
+        `which contradicts this order's [${follows.join(", ")}] — refusing to claim another place in the process`;
+
+    it("an agreement that names no order, or the same orders in any case, takes the walk's orders", () => {
+        expect(fillWalkTopology(bare, [LOW, HIGH], "n").follows).toEqual([LOW, HIGH]);
+        expect(fillWalkTopology({ ...bare, follows: [] }, [], "n").follows).toEqual([]);
+        expect(fillWalkTopology({ ...bare, follows: [LOW, HIGH] }, [LOW, HIGH], "n").follows).toEqual([LOW, HIGH]);
+        const upper = `0x${"1A".repeat(32)}` as const;
+        expect(fillWalkTopology({ ...bare, follows: [upper] }, [LOW], "n").follows).toEqual([LOW]);
+    });
+
+    it("an agreement that names other orders is refused, with both lists in the reason", () => {
+        const cases: [readonly `0x${string}`[], readonly `0x${string}`[]][] = [
+            [[LOW], [HIGH]],
+            [[HIGH], [LOW]],
+            [[LOW], [LOW, HIGH]],
+            [[LOW, HIGH], [LOW]],
+            [[LOW, HIGH], [HIGH, LOW]],
+            [[LOW], []],
+            [[], [LOW]],
+        ];
+        for (const [existing, follows] of cases) {
+            expect(() => fillWalkTopology({ ...bare, follows: [...existing] }, follows, "n")).toThrow(new Error(contradiction(existing, follows)));
+        }
+    });
+
+    it("an agreement that names no provenance, or the same pair in any case, takes the walk's pair", () => {
+        const pair = { agreementHash: LOW, processDesignHash: HIGH };
+        expect(fillWalkProvenance(bare, pair, "n").provenance).toEqual(pair);
+        const upper = { agreementHash: `0x${"1A".repeat(32)}` as const, processDesignHash: `0x${"2B".repeat(32)}` as const };
+        expect(fillWalkProvenance({ ...bare, provenance: upper }, pair, "n").provenance).toEqual(pair);
+    });
+
+    it("an agreement that names another agreement or another process design is refused, with both pairs in the reason", () => {
+        const pairs = [
+            [{ agreementHash: HIGH, processDesignHash: HIGH }, { agreementHash: LOW, processDesignHash: HIGH }],
+            [{ agreementHash: LOW, processDesignHash: HIGH }, { agreementHash: HIGH, processDesignHash: HIGH }],
+            [{ agreementHash: LOW, processDesignHash: LOW }, { agreementHash: LOW, processDesignHash: HIGH }],
+            [{ agreementHash: LOW, processDesignHash: HIGH }, { agreementHash: LOW, processDesignHash: LOW }],
+        ] as const;
+        for (const [existing, walked] of pairs) {
+            expect(() => fillWalkProvenance({ ...bare, provenance: existing }, walked, "n")).toThrow(new Error(
+                `node "n": the agreement names provenance ${existing.agreementHash} / ${existing.processDesignHash}, ` +
+                `which contradicts this agreement's ${walked.agreementHash} / ${walked.processDesignHash} — ` +
+                `refusing to claim a different provenance`,
+            ));
+        }
+    });
+});
