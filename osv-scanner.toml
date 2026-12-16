@@ -72,6 +72,10 @@ reason = "vite 5.4.21 under vitest 2, server.fs.deny on Windows; `vitest run` se
 id = "GHSA-rq7h-c2jc-7f22"
 reason = "vite 5.4.21 under vitest 2, server.fs.allow; `vitest run` serves nothing. Fixed only in a later vitest major."
 
+[[IgnoredVulns]]
+id = "GHSA-p4f5-76q4-ffq7"
+reason = "vite 5.4.21 under vitest 2, code execution through a development server exposed to the network; `vitest run` serves nothing. Fixed only in a later vitest major."
+
 # minimatch 10.2.6 under typedoc 0.28 (sdk/package.json "typedoc": "^0.28.20"),
 # which globs the SDK's own source paths when it writes the API reference.
 # The fixes are in minimatch 11, which no typedoc 0.28 release takes.
