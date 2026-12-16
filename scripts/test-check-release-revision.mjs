@@ -5,10 +5,11 @@
 //   node --test scripts/test-check-release-revision.mjs
 //
 // Cases: HEAD at the release revision holds; a later commit outside the
-// compared paths holds; a later commit under a compared path fails, naming
-// the file; a modified or untracked file under a compared path fails, and
-// one outside them holds, as the deployment's record is; no revision, an
-// abbreviated one and one the checkout lacks each refuse; the command prints
+// compared paths holds, a test or a proof (test/, certora/, formal/) among
+// them; a later commit under a compared path fails, naming the file; a
+// modified or untracked file under a compared path fails, and one outside
+// them holds, as the deployment's record is; no revision, an abbreviated one
+// and one the checkout lacks each refuse; the command prints
 // both shas and the paths compared, and exits 1 on a refusal.
 
 import assert from "node:assert/strict";
@@ -69,13 +70,28 @@ test("a later commit outside the compared paths holds", () => {
     assert.notEqual(r.head, release);
 });
 
-for (const p of ["src/a.txt", "prover/a.txt", "certora/a.txt", "formal/a.txt", "test/a.txt", "script/a.txt", "foundry.toml", "scripts/prover-box/a.txt"]) {
+for (const p of ["src/a.txt", "prover/a.txt", "script/a.txt", "lib/a.txt", "foundry.toml", "remappings.txt", "scripts/prover-box/a.txt"]) {
     test(`a later commit to ${p} fails, naming the file`, () => {
         const { repo, release } = fixture();
         commit(repo, p, "later\n");
         const r = checkReleaseRevision({ repo, release });
         assert.equal(r.holds, false);
         assert.match(r.problems.join("\n"), new RegExp(p.replace(".", "\\.")));
+    });
+}
+
+for (const p of ["test/a.txt", "certora/a.txt", "formal/a.txt"]) {
+    test(`a later commit to ${p} holds: a deploy builds nothing from it`, () => {
+        const { repo, release } = fixture();
+        write(repo, p, "release\n");
+        git(repo, "add", p);
+        git(repo, "commit", "--quiet", "-m", "release with a test and a proof");
+        const base = git(repo, "rev-parse", "HEAD");
+        commit(repo, p, "later\n");
+        const r = checkReleaseRevision({ repo, release: base });
+        assert.deepEqual(r.problems, []);
+        assert.equal(r.holds, true);
+        assert.equal(COMPARED.some((c) => p.startsWith(`${c}/`)), false);
     });
 }
 
