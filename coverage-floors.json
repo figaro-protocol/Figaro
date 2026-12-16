@@ -3,7 +3,7 @@
     "suites": {
         "sdk": {
             "format": "istanbul-summary",
-            "floors": { "lines": 96.8, "statements": 96.8, "functions": 98.2, "branches": 93.1 }
+            "floors": { "lines": 97.5, "statements": 97.5, "functions": 99.3, "branches": 93.6 }
         },
         "frontend": {
             "format": "istanbul-summary",
