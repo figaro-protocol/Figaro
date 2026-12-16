@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeAbiParameters } from "viem";
+import { decodeAbiParameters, encodeAbiParameters } from "viem";
 import { decodeContentFromSpec, encodeContentFromSpec } from "../../src/clauses/encode.js";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { validateContent } from "../../src/clauses/validate.js";
@@ -120,5 +120,88 @@ describe("encodeContentFromSpec — stage selection", () => {
         expect(validateContent(content, spec).ok).toBe(false);
         expect(() => encodeContentFromSpec(spec, content, { stage: 1 })).not.toThrow();
         expect(() => encodeContentFromSpec(spec, content)).toThrow();
+    });
+});
+
+describe("encodeContentFromSpec and decodeContentFromSpec — the edges of each check", () => {
+    const word = (n: bigint) => encodeAbiParameters([{ type: "int256" }], [n]);
+
+    it("an absent optional field of each type encodes as that type's zero value", () => {
+        const spec = specOf([
+            { name: "flag", type: "boolean", required: false },
+            { name: "count", type: "integer", required: false },
+            { name: "amount", type: "bigint", required: false },
+            { name: "kind", type: "enum", required: false, values: ["a", "b"] },
+            { name: "hash", type: "string", required: false, format: "bytes32-hex" },
+            { name: "wallet", type: "string", required: false, format: "address-hex" },
+            { name: "blob", type: "string", required: false, format: "bytes-hex" },
+            { name: "note", type: "string", required: false },
+            { name: "list", type: "array", required: false, items: { name: "item", type: "integer", required: true } },
+            { name: "pair", type: "object", required: false, fields: [
+                { name: "wallet", type: "string", required: true, format: "address-hex" },
+                { name: "note", type: "string", required: true },
+            ] },
+        ]);
+        const zero = encodeAbiParameters(
+            [
+                { type: "bool" }, { type: "int256" }, { type: "uint256" }, { type: "uint8" },
+                { type: "bytes32" }, { type: "address" }, { type: "bytes" }, { type: "string" },
+                { type: "int256[]" },
+                { type: "tuple", components: [{ type: "address" }, { type: "string" }] },
+            ],
+            [false, 0n, 0n, 0, `0x${"0".repeat(64)}`, `0x${"0".repeat(40)}`, "0x", "", [], [`0x${"0".repeat(40)}`, ""]] as never,
+        );
+        expect(encodeContentFromSpec(spec, {})).toBe(zero);
+        expect(decodeContentFromSpec(spec, zero)).toEqual({
+            flag: false, count: 0, amount: "0", kind: "a",
+            hash: `0x${"0".repeat(64)}`, wallet: `0x${"0".repeat(40)}`, blob: "0x", note: "",
+            list: [], pair: { wallet: `0x${"0".repeat(40)}`, note: "" },
+        });
+    });
+
+    it("a boolean is an ABI bool: true and false encode as one and zero, and no other word decodes", () => {
+        const spec = specOf([{ name: "flag", type: "boolean", required: true }]);
+        expect(encodeContentFromSpec(spec, { flag: true })).toBe(word(1n));
+        expect(encodeContentFromSpec(spec, { flag: false })).toBe(word(0n));
+        expect(() => decodeContentFromSpec(spec, word(2n))).toThrow();
+    });
+
+    it("a required field given as null is absent", () => {
+        const spec = specOf([{ name: "flag", type: "boolean", required: true }]);
+        expect(() => encodeContentFromSpec(spec, { flag: null })).toThrow("field flag: required field is absent");
+        expect(() => encodeContentFromSpec(spec, {})).toThrow("field flag: required field is absent");
+    });
+
+    it("an enum value the spec does not declare is refused by name", () => {
+        const spec = specOf([{ name: "kind", type: "enum", required: true, values: ["a", "b"] }]);
+        expect(() => encodeContentFromSpec(spec, { kind: "c" })).toThrow('field kind: "c" is not a declared enum value');
+    });
+
+    it("an enum's empty string decodes as the empty string, and an ordinal past the values as the ordinal", () => {
+        const spec = specOf([{ name: "kind", type: "enum", required: true, values: ["", "b"] }]);
+        expect(decodeContentFromSpec(spec, word(0n))).toEqual({ kind: "" });
+        expect(decodeContentFromSpec(spec, word(1n))).toEqual({ kind: "b" });
+        expect(decodeContentFromSpec(spec, word(7n))).toEqual({ kind: 7 });
+    });
+
+    it("an integer decodes as a number up to each safe bound, and as a bigint one past it", () => {
+        const spec = specOf([{ name: "count", type: "integer", required: true }]);
+        const max = BigInt(Number.MAX_SAFE_INTEGER);
+        const min = BigInt(Number.MIN_SAFE_INTEGER);
+        expect(decodeContentFromSpec(spec, word(max))).toEqual({ count: Number.MAX_SAFE_INTEGER });
+        expect(decodeContentFromSpec(spec, word(min))).toEqual({ count: Number.MIN_SAFE_INTEGER });
+        expect(decodeContentFromSpec(spec, word(max + 1n))).toEqual({ count: max + 1n });
+        expect(decodeContentFromSpec(spec, word(min - 1n))).toEqual({ count: min - 1n });
+    });
+
+    it("a decoded field is writable and configurable, at the top and inside an object", () => {
+        const spec = specOf([
+            { name: "count", type: "integer", required: true },
+            { name: "pair", type: "object", required: true, fields: [{ name: "note", type: "string", required: true }] },
+        ]);
+        const decoded = decodeContentFromSpec(spec, encodeContentFromSpec(spec, { count: 1, pair: { note: "n" } }));
+        const own = { enumerable: true, writable: true, configurable: true };
+        expect(Object.getOwnPropertyDescriptor(decoded, "count")).toEqual({ value: 1, ...own });
+        expect(Object.getOwnPropertyDescriptor(decoded.pair, "note")).toEqual({ value: "n", ...own });
     });
 });
