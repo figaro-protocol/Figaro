@@ -85,3 +85,67 @@ describe("statusListValue: the draft's examples", () => {
         ]);
     });
 });
+
+describe("statusListValue — the edges of each check", () => {
+    const unreadable = async (list: unknown, idx: number, message: string) => {
+        const error = await statusListValue(list, idx).then(() => null, (e: unknown) => e);
+        expect(error, JSON.stringify(list) ?? String(list)).toBeInstanceOf(StatusListUnreadable);
+        expect((error as Error).message).toBe(message);
+    };
+
+    it("a list that is no object is refused as no JSON object, whatever its type", async () => {
+        for (const list of [undefined, null, "text", 5, true, [ONE_BIT]]) {
+            await unreadable(list, 0, "the status list is not a JSON object");
+        }
+    });
+
+    it("bits is the number 1, 2, 4 or 8, and nothing else", async () => {
+        for (const bits of [0, 3, 5, 16, -1, "1", "2", "4", "8", undefined]) {
+            await unreadable({ bits, lst: ONE_BIT.lst }, 0, "the status list's bits is not 1, 2, 4 or 8");
+        }
+    });
+
+    it("lst is a string of base64url characters whose length leaves no single character over", async () => {
+        for (const lst of [12345678, "eNrb!RgAAhcBXQ", "eNrbuRgAAhcBXQ==", "A", "eNrbu", "eNrbuRgAA", undefined]) {
+            await unreadable({ bits: 1, lst }, 0, "the status list's lst is not base64url");
+        }
+    });
+
+    it("lst whose last character carries bits past the bytes is not canonical, whichever way it sorts", async () => {
+        // The bytes [0x03, 0xa3] compress to a string that ends in "w". "x"
+        // sorts after it and "0" before it, and each carries one unused bit.
+        const canonical = b64UrlEncode(deflateSync(Uint8Array.from([0x03, 0xa3]), { level: 9 }));
+        expect(canonical).toBe("eNpjXgwAAKsApw");
+        expect(await statusListValue({ bits: 8, lst: canonical }, 0)).toBe(3);
+        for (const last of ["x", "0"]) {
+            await unreadable({ bits: 8, lst: canonical.slice(0, -1) + last }, 0, "the status list's lst is not canonical base64url");
+        }
+    });
+
+    it("an index two or more bytes past the list is out of bounds", async () => {
+        await expect(statusListValue(ONE_BIT, 24)).rejects.toBeInstanceOf(StatusIndexOutOfBounds);
+        await expect(statusListValue(ONE_BIT, 800)).rejects.toBeInstanceOf(StatusIndexOutOfBounds);
+        await expect(statusListValue(TWO_BIT, 16)).rejects.toBeInstanceOf(StatusIndexOutOfBounds);
+    });
+
+    it("refuses an index at 2^26 bytes or past it as beyond its size, and reads up to the byte before", async () => {
+        const LIMIT = 1 << 26;
+        const beyond = "the index lies beyond the size of list this verifier decompresses";
+        await unreadable(ONE_BIT, LIMIT * 8, beyond);
+        await unreadable(ONE_BIT, (LIMIT + 1) * 8, beyond);
+        await unreadable({ bits: 8, lst: ONE_BIT.lst }, LIMIT, beyond);
+        await expect(statusListValue(ONE_BIT, LIMIT * 8 - 1)).rejects.toBeInstanceOf(StatusIndexOutOfBounds);
+    });
+
+    it("reads an entry at the start of a long list without reading the checksum at its end", async () => {
+        const bytes = new Uint8Array(1 << 17);
+        bytes[0] = 1;
+        bytes[100_000] = 1;
+        const compressed = Uint8Array.from(deflateSync(bytes, { level: 9 }));
+        compressed[compressed.length - 1]! ^= 0xff;
+        const list = { bits: 1, lst: b64UrlEncode(compressed) };
+        expect(await statusListValue(list, 0)).toBe(1);
+        expect(await statusListValue(list, 8)).toBe(0);
+        await unreadable(list, bytes.length * 8 - 1, "the status list's lst is not a ZLIB stream");
+    });
+});
