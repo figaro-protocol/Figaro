@@ -7,9 +7,9 @@
 // the stack is broadcast from it. This check ties each of those steps to the
 // one revision. It holds when both of these hold:
 //
-//   1. the working tree is clean over the paths the contracts, the guest,
-//      their proofs and their build read (COMPARED): `git status --porcelain`
-//      prints nothing for them, a modified file and an untracked one alike;
+//   1. the working tree is clean over the paths a deploy builds from
+//      (COMPARED): `git status --porcelain` prints nothing for them, a
+//      modified file and an untracked one alike;
 //   2. `git diff --stat <release> HEAD` prints nothing over the same paths.
 //
 // A file outside those paths may differ: the deploy writes its record and
@@ -33,14 +33,17 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-/** The paths whose bytes decide the deployed code and the guest key. `src`,
- *  `prover`, `certora`, `formal`, `test` and `script` are the release's code,
- *  its guest and its proofs; `lib`, `foundry.toml` and `remappings.txt` are
+/** The paths whose bytes decide what a deploy builds: the deployed code and
+ *  the guest key. `src`, `prover` and `script` are the release's code, its
+ *  guest and its deploy scripts; `lib`, `foundry.toml` and `remappings.txt` are
  *  what the compiler reads beside them, so a dependency or a compiler setting
  *  moved after the release changes the bytecode too. `scripts/prover-box` is
  *  the recipe the guest and its key are built by: a recipe edited after the
- *  release builds another key from the same sources. */
-export const COMPARED = ["src", "prover", "certora", "formal", "test", "script", "lib", "foundry.toml", "remappings.txt", "scripts/prover-box"];
+ *  release builds another key from the same sources. `test`, `certora` and
+ *  `formal` are left out: a deploy builds nothing from them. A new test or
+ *  proof runs alone, CI runs it on the pull request, and the results at the
+ *  release revision stand. */
+export const COMPARED = ["src", "prover", "script", "lib", "foundry.toml", "remappings.txt", "scripts/prover-box"];
 
 function git(cwd, args) {
     const run = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
