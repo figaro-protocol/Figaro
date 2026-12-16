@@ -126,6 +126,30 @@ describe("maxOrdersResolvableForGasLimit", () => {
     });
 });
 
+describe("maxOrdersResolvableForGasLimit — the edges of each check", () => {
+    // This block holds twenty orders, so its leg binds in none of the caps below.
+    const LARGE_BLOCK = 3_000_000n;
+
+    it("admits the count whose execution gas equals the cap exactly", () => {
+        const cap = resolveExecutionGasForOrders(10n);
+        expect(maxOrdersResolvableForGasLimit(LARGE_BLOCK, cap)).toBe(10);
+        expect(maxOrdersResolvableForGasLimit(LARGE_BLOCK, cap - 1n)).toBe(9);
+    });
+
+    it("a cap five gas past ten orders' receipt line holds nine orders, the memory taking the tenth", () => {
+        // 73,000 fixed and 30,000 for each of ten orders, plus 5: the ten
+        // orders' memory, 103 gas, does not fit, and nine orders do.
+        expect(maxOrdersResolvableForGasLimit(LARGE_BLOCK, 73_000n + 300_000n + 5n)).toBe(9);
+    });
+
+    it("a block budget at ten orders' line exactly holds nine orders, the memory taking the tenth", () => {
+        // 95% of 1,526,443 is 1,450,120: 73,000 fixed, eleven new storage
+        // entries at 97,920 and ten orders at 30,000, with nothing left for
+        // the ten orders' memory.
+        expect(maxOrdersResolvableForGasLimit(1_526_443n)).toBe(9);
+    });
+});
+
 describe("maxCommitsLandableForGasLimit", () => {
     it("derives the per-block commit landing rate", () => {
         // 30M × 95% ÷ 383k = 74
