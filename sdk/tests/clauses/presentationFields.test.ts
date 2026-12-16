@@ -68,3 +68,30 @@ describe("presentationFieldsOf", () => {
         expect(presentationFieldsOf(spec({ fields: [], stages: { "1": [shown("p"), BLINDING] } }))).toBeUndefined();
     });
 });
+
+describe("presentationFieldsOf — the edges of each check", () => {
+    const other = (name: string, format: string, disposition?: string) =>
+        ({ name, type: "string", required: false, format, ...(disposition !== undefined && { disposition }) });
+
+    it("a string field of another format is neither a request nor a presentation, wherever its format sorts", () => {
+        for (const format of ["aaa-format-v1", "presentation-w1", "zzz-format-v1"]) {
+            expect(presentationFieldsOf(spec({
+                fields: [request("r"), other("beside", format), other("shownEarly", PRESENTATION_FORMAT)],
+                stages: { "1": [shown("p"), other("extra", format, "private"), BLINDING] },
+            })), format).toEqual({ request: "r", stage: 1, presentation: "p" });
+        }
+    });
+
+    it("finds none where the presentation field declares no disposition", () => {
+        const found = spec({ fields: [request("r")], stages: { "1": [shown("p"), BLINDING] } });
+        const stages = { "1": found.stages!["1"]!.map((f) => (f.name === "p" ? (({ disposition: _d, ...rest }) => rest)(f) : f)) };
+        expect(presentationFieldsOf({ ...found, stages } as ClauseSpec)).toBeUndefined();
+    });
+
+    it("reads no set under a key that is no stage", () => {
+        const found = spec({ fields: [request("r")], stages: { "1": [shown("p"), BLINDING] } });
+        for (const key of ["256", "01", "one"]) {
+            expect(presentationFieldsOf({ ...found, stages: { [key]: found.stages!["1"]! } } as ClauseSpec), key).toBeUndefined();
+        }
+    });
+});

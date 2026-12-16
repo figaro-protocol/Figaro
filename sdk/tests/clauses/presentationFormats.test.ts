@@ -94,3 +94,72 @@ describe("presentation-v1", () => {
         expect(() => encodePresentation(value as PresentationV1)).toThrow();
     });
 });
+
+describe("the two presentation formats — the edges of each check", () => {
+    const at = (path: string, message: string) => ({ ok: false, errors: [{ path, message }] });
+    const requestOf = (over: Record<string, unknown>) => parsePresentationRequest(canonicalize({ ...REQUEST, ...over }));
+
+    it("a value that is no string is refused as no string, whatever its type", () => {
+        for (const value of [42, undefined, null, true, {}, [], REQUEST]) {
+            expect(parsePresentationRequest(value)).toEqual(at("$", "the value is a string holding canonical JSON"));
+            expect(parsePresentation(value)).toEqual(at("$", "the value is a string holding canonical JSON"));
+        }
+    });
+
+    it("a string that is not JSON gives that one error, and a string of JSON that is no object gives its own", () => {
+        expect(parsePresentationRequest("{not json")).toEqual(at("$", "the value is not JSON"));
+        for (const text of ["[]", "42", "null", '"text"']) {
+            expect(parsePresentationRequest(text)).toEqual(at("$", "the value is a JSON object"));
+        }
+    });
+
+    it("an object whose keys are not sorted is not canonical, wherever its text sorts beside the canonical one", () => {
+        const canonical = canonicalize(REQUEST);
+        const { holder, ...rest } = REQUEST;
+        const holderLast = JSON.stringify({ ...rest, holder });
+        expect(holderLast > canonical).toBe(true);
+        const spaced = JSON.stringify(REQUEST, null, 1);
+        expect(spaced < canonical).toBe(true);
+        for (const text of [holderLast, spaced]) {
+            expect(parsePresentationRequest(text)).toEqual(at("$", "the value is not in canonical form (sorted keys at every depth, no whitespace)"));
+        }
+    });
+
+    it("the holder is the word seller or the word buyer, and no other value or none", () => {
+        expect(requestOf({ holder: "buyer" }).ok).toBe(true);
+        expect(requestOf({ holder: "seller" }).ok).toBe(true);
+        for (const holder of ["aaa", "issuer", "zzz", 1, null]) {
+            expect(requestOf({ holder })).toEqual(at("$.holder", 'holder is "seller" or "buyer"'));
+        }
+        const { holder: _holder, ...none } = REQUEST;
+        expect(parsePresentationRequest(canonicalize(none))).toEqual(at("$.holder", 'holder is "seller" or "buyer"'));
+    });
+
+    it("a standard or an issuer that is a number is refused", () => {
+        expect(requestOf({ standard: 5 })).toEqual(at("$.standard", "standard is a non-empty string"));
+        expect(parsePresentation(canonicalize({ ...PRESENTATION, standard: 5 }))).toEqual(at("$.standard", "standard is a non-empty string"));
+        expect(requestOf({ issuers: ["https://issuer.example", 5] })).toEqual(at("$.issuers[1]", "an issuer is a non-empty string"));
+    });
+
+    it("a circuit key is 32 bytes of lower-case hex: accepted so, refused in upper case or as null", () => {
+        const key = `0x${"ab".repeat(32)}`;
+        expect(requestOf({ circuitKey: key })).toEqual({ ok: true, value: { ...REQUEST, circuitKey: key } });
+        for (const circuitKey of [`0x${"AB".repeat(32)}`, `0x${"aB".repeat(32)}`, null]) {
+            expect(requestOf({ circuitKey })).toEqual(at("$.circuitKey", "circuitKey is 32 bytes of lower-case hex"));
+        }
+    });
+
+    it("a status age of zero is accepted, and null, a fraction or a string is refused", () => {
+        expect(requestOf({ maxStatusAge: 0 }).ok).toBe(true);
+        for (const maxStatusAge of [null, 1.5, "60", true]) {
+            expect(requestOf({ maxStatusAge })).toEqual(at("$.maxStatusAge", "maxStatusAge is a non-negative integer of seconds"));
+        }
+    });
+
+    it("the encoders refuse a value that is no plain object, as no JSON object", () => {
+        for (const value of [undefined, null, "text", [REQUEST]]) {
+            expect(() => encodePresentationRequest(value as unknown as PresentationRequestV1)).toThrow(new Error("encodePresentationRequest: $: the value is a JSON object"));
+            expect(() => encodePresentation(value as unknown as PresentationV1)).toThrow(new Error("encodePresentation: $: the value is a JSON object"));
+        }
+    });
+});
