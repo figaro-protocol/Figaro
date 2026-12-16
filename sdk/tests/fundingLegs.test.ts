@@ -237,3 +237,136 @@ describe("readCommitFundingLegs — every commit's receipt, read once", () => {
         expect(reads).toHaveLength(0);
     });
 });
+
+// ── The edges of each check ─────────────────────────────────────────────────
+
+describe("readFundingLegs — the edges of each check", () => {
+    const commitment = { buyer: BUYER, seller: SELLER, token: DENOM };
+    const LOW = "0x0000000000000000000000000000000000000001" as Address;
+    const HIGH = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
+    const ZERO = "0x0000000000000000000000000000000000000000" as Address;
+    const LOW_TOKEN = "0x0000000000000000000000000000000000000900" as Address;
+    const HIGH_TOKEN = "0x0000000000000000000000000000000000000a05" as Address;
+    const PAYLOAD = { party: BUYER, tokenIn: IN_A, tokenOut: DENOM, amountIn: 100n, amountOut: 200n };
+    /** The buyer's funded leg, with `extra` put before its log `at`: 0 the
+     *  pull, 1 the handoff to the venue, 2 the venue's output, 3 the forward,
+     *  4 the unspent input's return, 5 the end. */
+    const withExtra = (at: number, ...extra: ReceiptLogInput[]) => {
+        const { logs } = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n);
+        return readFundingLegs([...logs.slice(0, at), ...extra, ...logs.slice(at)], commitment, HUB).map((l) => [l.venue, l.payload]);
+    };
+
+    it("reads the plain leg the cases below add one transfer to", () => {
+        expect(withExtra(0)).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("a party's input token sent anywhere but the coordinator opens no leg", () => {
+        expect(withExtra(1, transfer(IN_A, BUYER, LOW, 999n), transfer(IN_A, BUYER, HIGH, 999n))).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("an input token whose address sorts before the denomination's opens a leg", () => {
+        const { logs } = fundedLeg(BUYER, LOW_TOKEN, 120n, 100n, 200n, 200n);
+        expect(readFundingLegs(logs, commitment, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, tokenIn: LOW_TOKEN }]);
+    });
+
+    it("the denomination into the coordinator opens no leg, even where the coordinator then pays a venue", () => {
+        const logs = [transfer(DENOM, BUYER, HUB, 10n), transfer(DENOM, HUB, VENUE, 10n), transfer(DENOM, HUB, BUYER, 10n)];
+        expect(readFundingLegs(logs, commitment, HUB)).toEqual([]);
+    });
+
+    it("the denomination reaching the party from anyone but the coordinator is no output", () => {
+        expect(withExtra(3, transfer(DENOM, LOW, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(3, transfer(DENOM, HIGH, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("another token leaving the coordinator names no venue and returns no input", () => {
+        expect(withExtra(1, transfer(LOW_TOKEN, HUB, LOW, 4n), transfer(HIGH_TOKEN, HUB, HIGH, 4n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(3, transfer(LOW_TOKEN, HUB, BUYER, 5n), transfer(HIGH_TOKEN, HUB, BUYER, 5n))).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("the denomination the coordinator sends to anyone but the party is no output", () => {
+        expect(withExtra(3, transfer(DENOM, HUB, LOW, 3n), transfer(DENOM, HUB, HIGH, 3n))).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("the first forward of the denomination is the output, and a later one changes neither it nor the venue", () => {
+        expect(withExtra(4, transfer(DENOM, HUB, BUYER, 1n))).toEqual([[VENUE, PAYLOAD]]);
+    });
+
+    it("an output of zero is an output: the leg stands, and a later forward does not replace it", () => {
+        const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, VENUE, 100n), transfer(DENOM, HUB, BUYER, 0n), transfer(DENOM, HUB, BUYER, 5n)];
+        expect(readFundingLegs(logs, commitment, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, amountOut: 0n }]);
+    });
+
+    it("the venue is the first address the coordinator hands the input to, the zero address too", () => {
+        expect(withExtra(2, transfer(IN_A, HUB, HIGH, 1n))).toEqual([[VENUE, PAYLOAD]]);
+        const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, ZERO, 100n), transfer(IN_A, HUB, HIGH, 1n), transfer(DENOM, HUB, BUYER, 200n)];
+        expect(readFundingLegs(logs, commitment, HUB).map((l) => [l.venue, l.payload])).toEqual([[ZERO, PAYLOAD]]);
+    });
+
+    it("a log of the transfer's signature with four topics or two is no ERC-20 transfer", () => {
+        const pull = transfer(IN_A, BUYER, HUB, 120n);
+        const word = (a: Address) => (`0x${"00".repeat(12)}${a.slice(2)}`) as Hex;
+        const four: ReceiptLogInput = { ...pull, topics: [...pull.topics, word(VENUE)] };
+        const two: ReceiptLogInput = {
+            ...pull,
+            topics: pull.topics.slice(0, 2),
+            data: encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [HUB, 120n]),
+        };
+        const { logs } = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n);
+        expect(readFundingLegs([four, ...logs.slice(1)], commitment, HUB)).toEqual([]);
+        expect(readFundingLegs([two, ...logs.slice(1)], commitment, HUB)).toEqual([]);
+    });
+});
+
+describe("readCommitFundingLegs — the edges of each check", () => {
+    const SELLER2 = "0x00000000000000000000000000000000000000c2" as Address;
+    const TX2 = ("0x" + "78".repeat(32)) as Hex;
+    const buyerLeg = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n).logs;
+    const seller2Leg = fundedLeg(SELLER2, IN_B, 50n, 50n, 400n, 400n).logs;
+    const receipts: Record<string, ReceiptLogInput[]> = { [TX]: [...buyerLeg, ...seller2Leg], [TX2]: buyerLeg };
+
+    it("passes over a commit with no transaction hash and reads the ones after it", async () => {
+        const client = { getTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ logs: receipts[hash]! }) };
+        const { legs, unreadReceipts } = await readCommitFundingLegs({
+            client,
+            orderCommitted: [
+                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: null },
+                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: TX2 },
+            ],
+            coordinator: HUB,
+        });
+        expect(unreadReceipts).toBe(0);
+        expect(legs.map((l) => l.payload.party)).toEqual([BUYER]);
+    });
+
+    it("keeps a second order's own leg after one the first order already gave", async () => {
+        const client = { getTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ logs: receipts[hash]! }) };
+        const { legs } = await readCommitFundingLegs({
+            client,
+            orderCommitted: [
+                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: TX },
+                { buyer: BUYER, seller: SELLER2, token: DENOM, transactionHash: TX },
+            ],
+            coordinator: HUB,
+        });
+        expect(legs.map((l) => l.payload.party)).toEqual([BUYER, SELLER2]);
+    });
+
+    it("a concurrency of zero reads one receipt at a time", async () => {
+        let inFlight = 0;
+        let most = 0;
+        const client = {
+            getTransactionReceipt: async ({ hash }: { hash: Hex }) => {
+                inFlight += 1;
+                most = Math.max(most, inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                inFlight -= 1;
+                return { logs: receipts[hash] ?? [] };
+            },
+        };
+        const orderCommitted = [TX, TX2, ("0x" + "79".repeat(32)) as Hex, ("0x" + "7a".repeat(32)) as Hex]
+            .map((transactionHash) => ({ buyer: BUYER, seller: SELLER, token: DENOM, transactionHash }));
+        await readCommitFundingLegs({ client, orderCommitted, coordinator: HUB, concurrency: 0 });
+        expect(most).toBe(1);
+    });
+});

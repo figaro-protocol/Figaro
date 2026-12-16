@@ -164,3 +164,45 @@ describe("filterActions", () => {
         expect(attests).toHaveLength(1);
     });
 });
+
+describe("the proposer — the edges of each check", () => {
+    /** A process not yet marked resolved whose second order's own resolution
+     *  was read: one order active, one resolved. */
+    const mixed = (overrides: Partial<Process> = {}) => {
+        const orders = new Map<Hex, Order>();
+        orders.set(OH1, mkOrder());
+        orders.set(OH2, mkOrder({ orderHash: OH2, seller: SELLER2, payment: 50n, runningTotal: 150n, state: OrderState.Resolved }));
+        return mkProcess({ orders, ...overrides });
+    };
+    const allResolved = () => {
+        const orders = new Map<Hex, Order>();
+        orders.set(OH1, mkOrder({ state: OrderState.Resolved }));
+        return mkProcess({ orders });
+    };
+
+    it("counts the active orders alone, and says in words what the resolve pays", () => {
+        const [resolve, attest] = proposeActions(mixed(), BUYER);
+        expect(narrow(resolve!, "type", "resolve-process").commitments.map((c) => c.seller)).toEqual([SELLER]);
+        expect(resolve!.description).toBe("Resolve process with 1 active order(s). You receive 100 back; sellers receive 300 total.");
+        expect(narrow(attest!, "type", "attest-as-buyer").orderHashes).toEqual([OH1]);
+    });
+
+    it("names the relay for a process on the batch path, and for no other", () => {
+        const suffix = " The process is on the batch path: the resolve goes through a relay.";
+        const plain = "Resolve process with 1 active order(s). You receive 100 back; sellers receive 300 total.";
+        expect(proposeActions(mixed({ path: "batch" }), BUYER)[0]!.description).toBe(plain + suffix);
+        expect(proposeActions(mixed({ path: "direct" }), BUYER)[0]!.description).toBe(plain);
+    });
+
+    it("proposes nothing to a buyer or a seller whose orders are all resolved, in a process not yet marked resolved", () => {
+        expect(proposeActions(allResolved(), BUYER)).toEqual([]);
+        expect(proposeActions(allResolved(), SELLER)).toEqual([]);
+        expect(proposeActions(mixed(), SELLER2)).toEqual([]);
+    });
+
+    it("says in words what an initiation is", () => {
+        const hash = `0x${"ab".repeat(32)}` as Hex;
+        const [action] = proposeInitiations([{ processDesignHash: hash, contentURI: "ipfs://x", registeredBy: SELLER } as RegisteredProcessDesign], BUYER);
+        expect(action!.description).toBe(`Initiate a new process from assembly ${hash}. You would be the root buyer; sellers co-sign from the assembly's roles.`);
+    });
+});

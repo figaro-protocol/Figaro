@@ -32,6 +32,7 @@ import {
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src/agent/coordination.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
+import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 
 const CHAIN_ID = 31337;
@@ -312,5 +313,119 @@ describe("A2aChannel + didWebEndpointResolver", () => {
         const offer = await buildOffer();
         // Unresolvable endpoint = absence, no counterparty — null, never a throw.
         expect(await channel.sendOffer(SELLER.address, offer)).toBeNull();
+    });
+});
+
+describe("the A2A channel — the edges of each check", () => {
+    /** The bytes the responder and the channel allow around an offer. */
+    const CEILING = MAX_OFFER_WIRE_BYTES + 4096;
+    const MALFORMED = { outcome: "refused", refusal: "malformed" };
+    const EXPECTED = "expected message/send with a message param";
+    const textMessage = { role: "user", parts: [{ kind: "text", text: "hello" }], messageId: "m", kind: "message" };
+    const respond = makeA2aOfferResponder(sellerHandler, SEALED_ANSWER);
+    const ask = async (request: unknown, responder = respond) => {
+        const out = await responder(typeof request === "string" ? request : JSON.stringify(request));
+        return { status: out.status, body: JSON.parse(out.body), answer: out.answer };
+    };
+    const error = (id: unknown, code: number, message: string, answer: unknown) =>
+        ({ status: 200, body: { jsonrpc: "2.0", id, error: { code, message } }, answer });
+    /** A fetch that answers every request with one body. */
+    const replying = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch;
+    const channelOver = (fetchFn: typeof fetch) =>
+        new A2aChannel({ resolveEndpoint: async () => "https://seller.example.com/a2a", fetchFn, nextId: () => "corr-1", ...SEALED_SEND });
+    const decline = (pad = "") => JSON.stringify({ jsonrpc: "2.0", id: "corr-1", result: { ...textMessage, role: "agent", parts: [{ kind: "text", text: pad }] } });
+    const paddedTo = (length: number) => decline("x".repeat(length - decline().length));
+
+    it("reads the data part past a part of a kind it does not know", () => {
+        const message = { role: "user", parts: [{ kind: "audio" }, { kind: "data", data: { a: 1 } }], messageId: "m", kind: "message" };
+        expect(wireFromA2aMessage(message as never)).toBe('{"a":1}');
+    });
+
+    it("refuses a request one character past the ceiling before parsing it, and parses one at the ceiling", async () => {
+        expect(await ask("x".repeat(CEILING + 1))).toEqual(error(null, -32602, "offer refused: too-large", { outcome: "refused", refusal: "too-large" }));
+        expect(await ask("x".repeat(CEILING))).toEqual(error(null, -32700, "request is not JSON", MALFORMED));
+    });
+
+    it("refuses a JSON value that is no request object, with no id", async () => {
+        for (const value of [[], "text", 7, null]) {
+            expect(await ask(JSON.stringify(value))).toEqual(error(null, -32602, EXPECTED, MALFORMED));
+        }
+    });
+
+    it("echoes a string or a number id, and no other kind", async () => {
+        const withId = (id: unknown) => ask({ jsonrpc: "2.0", id, method: "tasks/get", params: { message: textMessage } });
+        expect(await withId("abc")).toEqual(error("abc", -32602, EXPECTED, MALFORMED));
+        expect(await withId(5)).toEqual(error(5, -32602, EXPECTED, MALFORMED));
+        for (const id of [true, {}, null, undefined]) {
+            expect(await withId(id)).toEqual(error(null, -32602, EXPECTED, MALFORMED));
+        }
+    });
+
+    it("refuses another method, on either side of message/send in the alphabet", async () => {
+        for (const method of ["a/b", "tasks/get"]) {
+            expect(await ask({ jsonrpc: "2.0", id: 1, method, params: { message: textMessage } })).toEqual(error(1, -32602, EXPECTED, MALFORMED));
+        }
+    });
+
+    it("refuses a message that is null, and parts that are no objects, without reading a field of them", async () => {
+        const withMessage = (message: unknown) => ask({ jsonrpc: "2.0", id: 1, method: "message/send", params: { message } });
+        expect(await withMessage(null)).toEqual(error(1, -32602, EXPECTED, MALFORMED));
+        for (const part of [7, true, "text", null]) {
+            expect(await withMessage({ ...textMessage, parts: [part] })).toEqual(error(1, -32602, EXPECTED, MALFORMED));
+        }
+    });
+
+    it("refuses a message with no data part by name", async () => {
+        expect(await ask({ jsonrpc: "2.0", id: "q", method: "message/send", params: { message: textMessage } }))
+            .toEqual(error("q", -32602, "message carries no offer", MALFORMED));
+    });
+
+    it("gives an offer past the carrier's ceiling the invalid-params code, and every refusal to open the rejected code", async () => {
+        const request = (data: unknown) => ({ jsonrpc: "2.0", id: 9, method: "message/send", params: { message: { ...textMessage, parts: [{ kind: "data", data }] } } });
+        const tooLarge = await ask(request({ pad: "x".repeat(MAX_OFFER_WIRE_BYTES) }));
+        expect(tooLarge).toEqual(error(9, -32602, "offer refused: too-large", { outcome: "refused", refusal: "too-large" }));
+
+        const { wire } = await prepareOffer(SELLER.address, await buildOffer(), SEALED_SEND);
+        const sealed = request(JSON.parse(wire));
+        const otherKey = makeA2aOfferResponder(sellerHandler, {
+            ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, sealingPrivateKeyHex: generateOrderKeypair().privateKeyHex },
+        });
+        expect(await ask(sealed, otherKey)).toEqual(error(9, -32002, "offer refused: cannot-open", { outcome: "refused", refusal: "cannot-open" }));
+        const otherAddress = makeA2aOfferResponder(sellerHandler, {
+            ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, address: BUYER.address },
+        });
+        expect(await ask(sealed, otherAddress)).toEqual(error(9, -32002, "offer refused: wrong-recipient", { outcome: "refused", refusal: "wrong-recipient" }));
+        const thrower: OfferHandler = async () => { throw new Error("no"); };
+        expect(await ask(sealed, makeA2aOfferResponder(thrower, SEALED_ANSWER))).toEqual(error(9, -32002, "offer rejected", { outcome: "rejected", inbound: "sealed", reason: "no" }));
+    });
+
+    it("sends the offer as the user, and the responder answers as the agent under the request's id", async () => {
+        const seen: { request?: Record<string, never>; reply?: Record<string, never> } = {};
+        const fetchFn = (async (_url: string, init: { body: string }) => {
+            const out = await respond(init.body);
+            seen.request = JSON.parse(init.body);
+            seen.reply = JSON.parse(out.body);
+            return new Response(out.body, { status: out.status });
+        }) as unknown as typeof fetch;
+        expect(await channelOver(fetchFn).sendOffer(SELLER.address, await buildOffer())).not.toBeNull();
+        const sent = (seen.request as never as { id: string; params: { message: Record<string, unknown> } });
+        expect([sent.id, sent.params.message.role, sent.params.message.messageId]).toEqual(["corr-1", "user", "corr-1"]);
+        const reply = (seen.reply as never as { id: string; result: Record<string, unknown> });
+        expect([reply.id, reply.result.role, reply.result.messageId]).toEqual(["corr-1", "agent", "corr-1-reply"]);
+    });
+
+    it("throws on a status that is not a success, whatever the body says", async () => {
+        await expect(channelOver(replying(decline(), 500)).sendOffer(SELLER.address, await buildOffer())).rejects.toThrow(/HTTP 500/);
+    });
+
+    it("throws by name on a reply with neither a result nor an error", async () => {
+        await expect(channelOver(replying(JSON.stringify({ jsonrpc: "2.0", id: "corr-1" }))).sendOffer(SELLER.address, await buildOffer()))
+            .rejects.toThrow("A2aChannel: response carries neither result nor error");
+    });
+
+    it("reads a reply at the ceiling, and refuses one a character past it", async () => {
+        const offer = await buildOffer();
+        expect(await channelOver(replying(paddedTo(CEILING))).sendOffer(SELLER.address, offer)).toBeNull();
+        await expect(channelOver(replying(paddedTo(CEILING + 1))).sendOffer(SELLER.address, offer)).rejects.toThrow();
     });
 });

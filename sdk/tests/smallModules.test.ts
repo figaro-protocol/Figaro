@@ -115,6 +115,12 @@ describe("witnessContent — the content address of a witness is its fingerprint
         expect(witnessContentCid(ref.toUpperCase().replace("0X", "0x") as `0x${string}`)).toBe(`f01551b20${ref.slice(2)}`);
         expect(() => witnessContentCid("0x1234")).toThrow("not a bytes32 contentRef: 0x1234");
     });
+
+    it("carries the last three bits of the fingerprint into the last base32 letter", () => {
+        // Both worked outside the SDK (RFC 4648, lower case, no padding).
+        expect(witnessContentCidBase32(`0x${"ff".repeat(32)}`)).toBe("bafkrwih777777777777777777777777777777777777777777777777774");
+        expect(witnessContentCidBase32(`0x${"00".repeat(31)}07`)).toBe("bafkrwiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4");
+    });
 });
 
 describe("truth boundaries — every projection names one the gloss explains", () => {
@@ -140,5 +146,10 @@ describe("truth boundaries — every projection names one the gloss explains", (
         ];
         expect(named).toEqual(["protocol-enforced", "protocol-enforced", "composition-derived", "protocol-derived", "protocol-derived"]);
         for (const boundary of named) expect(TRUTH_BOUNDARY_GLOSS[boundary].length).toBeGreaterThan(0);
+    });
+
+    it("a declaration's gloss ends with what stands behind it, and an attestation's with the buyer's decision", () => {
+        expect(TRUTH_BOUNDARY_GLOSS["institution-declared"]).toMatch(/^the runtime encodes it, .*; what stands behind it is that both parties signed it into the agreement at commit; .* resolution histories\.$/);
+        expect(TRUTH_BOUNDARY_GLOSS["protocol-derived"]).toMatch(/^the anchoring is on-chain .*; what stands behind a seller's attestation is the buyer's decision: .* resolution history\.$/);
     });
 });

@@ -131,3 +131,33 @@ describe("walletLedger", () => {
         expect(ledger.byToken.size).toBe(0);
     });
 });
+
+describe("walletLedger — the edges of each check", () => {
+    it("is empty for a wallet whose address sorts after every party's", () => {
+        const ledger = walletLedger(projectResolutionGraph(events()), "0xffffffffffffffffffffffffffffffffffffffff" as Address, SCOPE);
+        expect(ledger.orders).toEqual([]);
+        expect(ledger.byToken.size).toBe(0);
+    });
+
+    it("lists an observed payout above the Core's arithmetic, and sums what was observed beyond the bond", () => {
+        const above = events();
+        above.orderResolved[0] = { ...above.orderResolved[0], sellerPayout: 500n };
+        const ledger = walletLedger(projectResolutionGraph(above), SELLER, SCOPE);
+        expect(ledger.payoutMismatches).toEqual([O1]);
+        expect(ledger.byToken.get(TOKEN)!.seller).toEqual({ locked: 200n, paid: 0n, received: 300n, refunded: 200n, stillLocked: 0n });
+    });
+
+    it("reads an observed payout of zero as a payout, never as one not read", () => {
+        const zero = events();
+        zero.orderResolved[0] = { ...zero.orderResolved[0], sellerPayout: 0n, buyerPayout: 0n };
+        const graph = projectResolutionGraph(zero);
+        const seller = walletLedger(graph, SELLER, SCOPE);
+        expect(seller.orders[0].observedPayout).toBe(0n);
+        expect(seller.payoutMismatches).toEqual([O1]);
+        expect(seller.byToken.get(TOKEN)!.seller).toEqual({ locked: 200n, paid: 0n, received: 0n, refunded: 0n, stillLocked: 0n });
+        const buyer = walletLedger(graph, BUYER, SCOPE);
+        expect(buyer.payoutMismatches).toEqual([O1]);
+        // The first order's whole bond of 200 is paid away; the second pays its 150.
+        expect(buyer.byToken.get(TOKEN)!.buyer).toEqual({ locked: 500n, paid: 350n, received: 0n, refunded: 150n, stillLocked: 0n });
+    });
+});

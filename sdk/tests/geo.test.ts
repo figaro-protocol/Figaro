@@ -6,6 +6,7 @@ import {
     encodeGeohash,
     decodeGeohash,
     geohashCentroidDistanceKm,
+    isGeohash,
 } from "../src/derive/geo.js";
 
 // ── encodeGeohash ───────────────────────────────────────────────────────────
@@ -154,5 +155,30 @@ describe("geohashCentroidDistanceKm", () => {
         const d = geohashCentroidDistanceKm("9q8yyk", "9q8yym");
         expect(d).toBeGreaterThan(0);
         expect(d).toBeLessThan(1.5);
+    });
+});
+
+// ── The edges of each check ─────────────────────────────────────────────────
+
+describe("geo — the edges of each check", () => {
+    it("an empty geohash matches nothing, at any precision, on either side", () => {
+        expect(geohashesMatch("", "")).toBe(false);
+        expect(geohashesMatch("", "9q8", 0)).toBe(false);
+        expect(geohashesMatch("9q8", "", 0)).toBe(false);
+    });
+
+    it("the common prefix ends at the first differing character, whichever of the two sorts first", () => {
+        expect(geohashCommonPrefix("9r8", "9q8")).toBe(1);
+        expect(geohashCommonPrefix("9q8", "9r8")).toBe(1);
+    });
+
+    it("the empty string is no geohash, and a character outside the alphabet makes none", () => {
+        expect(isGeohash("")).toBe(false);
+        expect(isGeohash("9q8yyk")).toBe(true);
+        expect(isGeohash("9q8a")).toBe(false);
+    });
+
+    it("a point on a cell's midline belongs to the upper cell (the equator and the prime meridian give s00000)", () => {
+        expect(encodeGeohash(0, 0)).toBe("s00000");
     });
 });
