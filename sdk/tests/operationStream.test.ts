@@ -162,3 +162,43 @@ describe("a malformed stream is refused whole, as decode_operation_stream refuse
         });
     }
 });
+
+describe("usageClaimsOfOperationStream — the edges of each check", () => {
+    const MAX = 2n ** 256n - 1n;
+    const paying = (payment: bigint) => ({ ...FIRST, payment: payment.toString() });
+    const CLAIM = claimEntry({ order: FIRST, provenance: null });
+    const ATTESTATION = attestEntry(0, FIRST, "0x");
+
+    it("a resolve whose payments add to the largest word is read, and one more unit overflows, on both resolve entries", () => {
+        for (const entry of [
+            (cs: ReturnType<typeof paying>[]) => resolveEntry(PROCESS, cs),
+            (cs: ReturnType<typeof paying>[]) => walletResolveEntry(PROCESS, "0x1234", cs),
+        ]) {
+            expect(usageClaimsOfOperationStream(entry([paying(MAX)]))).toEqual([]);
+            expect(usageClaimsOfOperationStream(entry([paying(MAX - 5n), paying(5n)]))).toEqual([]);
+            expect(() => usageClaimsOfOperationStream(entry([paying(MAX), paying(1n)]))).toThrow(new Error("a resolve whose payments overflow"));
+            expect(() => usageClaimsOfOperationStream(entry([paying(1n), paying(MAX), paying(0n)]))).toThrow(new Error("a resolve whose payments overflow"));
+        }
+    });
+
+    it("a commit or a resolve of either kind after a usage claim, or after a wallet-code attestation, is refused by name", () => {
+        const after = "after a usage claim or a wallet-code attestation";
+        for (const before of [CLAIM, ATTESTATION]) {
+            expect(() => usageClaimsOfOperationStream(concatHex([before, commitEntry(FIRST)]))).toThrow(new Error(`a commit ${after}`));
+            expect(() => usageClaimsOfOperationStream(concatHex([before, resolveEntry(PROCESS, [FIRST])]))).toThrow(new Error(`a resolve ${after}`));
+            expect(() => usageClaimsOfOperationStream(concatHex([before, walletResolveEntry(PROCESS, "0x", [FIRST])]))).toThrow(new Error(`a resolve ${after}`));
+        }
+    });
+
+    it("names the byte an unknown tag stands at, at the start and after an entry", () => {
+        expect(() => usageClaimsOfOperationStream("0x09")).toThrow(new Error("unknown stream tag 0x09 at byte 0"));
+        expect(() => usageClaimsOfOperationStream(concatHex([CLAIM, "0x09"]))).toThrow(new Error(`unknown stream tag 0x09 at byte ${size(CLAIM)}`));
+        expect(size(CLAIM)).toBeGreaterThan(1);
+    });
+
+    it("a string with a character that is no hex digit is refused as no hex of whole bytes", () => {
+        for (const stream of ["0xzz", "0x0g", "zz", ""]) {
+            expect(() => usageClaimsOfOperationStream(stream as Hex), stream).toThrow(new Error("an operation stream is hex of whole bytes"));
+        }
+    });
+});
