@@ -35,18 +35,21 @@ const DEVICE_ADDRESS = "0x1111111111111111111111111111111111111111";
 const NO_NODE = "http://127.0.0.1:9";
 
 /**
- * Sources deploy-common.sh and runs `body` in bash, with only `env` beside PATH
- * and HOME. `opts.strict` sources it under `set -euo pipefail`, as the wrappers
- * do; `opts.cwd` is the working directory; `opts.fakeCast` puts the fake `cast`
+ * Sources deploy-common.sh and runs `body` in bash, with only `env` beside PATH,
+ * HOME and COMMON_SH, the path of deploy-common.sh: bash reads the path as data,
+ * so a checkout under a directory with a quote or a `$` in its name runs too.
+ * `opts.strict` sources it under `set -euo pipefail`, as the wrappers do;
+ * `opts.cwd` is the working directory; `opts.fakeCast` puts the fake `cast`
  * first on PATH.
  */
 const bash = (body, env = {}, opts = {}) =>
-    spawnSync("bash", ["-c", `${opts.strict ? "set -euo pipefail\n" : ""}source "${common}"\n${body}`], {
+    spawnSync("bash", ["-c", `${opts.strict ? "set -euo pipefail\n" : ""}source "$COMMON_SH"\n${body}`], {
         encoding: "utf8",
         cwd: opts.cwd ?? root,
         env: {
             PATH: opts.fakeCast ? `${fakeCastDir()}:${process.env.PATH}` : process.env.PATH,
             HOME: process.env.HOME,
+            COMMON_SH: common,
             RPC_URL: NO_NODE,
             ...env,
         },
