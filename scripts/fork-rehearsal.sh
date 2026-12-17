@@ -63,7 +63,10 @@
 #   REHEARSAL_DIR   default ${TMPDIR:-/tmp}/figaro-fork-rehearsal-<chainId>
 #   NEXT_PUBLIC_IPFS_API_URL / IPFS_PIN_SERVICE_JWT with IPFS_PIN_SERVICE_API   where the seeding pins
 #                   (default: the local Kubo node, http://127.0.0.1:5001)
-#   IPFS_GATEWAY_URL  read back each member profile (default http://127.0.0.1:8080)
+#   IPFS_GATEWAY_URL  the gateway both checks read files through: each member
+#                   profile, each registered clause, and the documents a clause's
+#                   held-values hint leads to, which stand on the public IPFS
+#                   network (default http://127.0.0.1:8080)
 #   STOP_AFTER      deploy | check | seed — stop after that step (default: run all)
 #
 # The fork is stopped when the rehearsal ends. Its output is written to
@@ -82,6 +85,7 @@ export RELEASE_COMMIT
 CHAIN_ID=$(cast chain-id --rpc-url "$FORK_URL")
 FORK_PORT="${FORK_PORT:-8546}"
 FORK="http://127.0.0.1:$FORK_PORT"
+export IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-http://127.0.0.1:8080}"
 REHEARSAL_DIR="${REHEARSAL_DIR:-${TMPDIR:-/tmp}/figaro-fork-rehearsal-$CHAIN_ID}"
 EXPECTED="$REPO_ROOT/deployments/$CHAIN_ID.expected.json"
 CURRENT="$REPO_ROOT/deployments/$CHAIN_ID.json"
@@ -220,8 +224,7 @@ stop_here seed
 
 # ── 5. What must hold after the seeding ─────────────────────────────────────
 step "5. check-deployment after the seeding (must exit 0)"
-if RPC_URL="$FORK" IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-http://127.0.0.1:8080}" \
-    node "$REPO_ROOT/scripts/check-deployment.mjs" "$RECORD" "$EXPECTED" --artifacts "$REPO_ROOT/out" > "$REHEARSAL_DIR/check-after.log" 2>&1; then
+if RPC_URL="$FORK" node "$REPO_ROOT/scripts/check-deployment.mjs" "$RECORD" "$EXPECTED" --artifacts "$REPO_ROOT/out" > "$REHEARSAL_DIR/check-after.log" 2>&1; then
   echo "   $(grep -E '^[0-9]+ held' "$REHEARSAL_DIR/check-after.log")"
   echo ""
   echo "✅ The rehearsal holds: deploy, seeding and checks on a fork of chain $CHAIN_ID. Logs: $REHEARSAL_DIR"
