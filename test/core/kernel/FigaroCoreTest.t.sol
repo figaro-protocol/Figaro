@@ -35,6 +35,10 @@ contract FigaroCoreTest is Test {
     uint256 internal constant INITIAL_BALANCE = 100_000 ether;
 
     function setUp() public {
+        // A fixed start time keeps block.timestamp concrete, so a symbolic-execution
+        // prover (Kontrol) can evaluate the deadlines and the digests that vm.sign signs.
+        vm.warp(1_700_000_000);
+
         buyer = vm.addr(BUYER_KEY);
         seller1 = vm.addr(SELLER1_KEY);
         seller2 = vm.addr(SELLER2_KEY);
