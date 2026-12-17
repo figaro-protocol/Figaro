@@ -355,7 +355,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `geohashesMatch` | `/derive` | Do two geohashes agree at a given precision? Default 6 characters. |
 | `getRateQuantityResolver` | root | Look up a registered rate-quantity resolver by its source name. |
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
-| `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. |
+| `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postOffer`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
 | `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |

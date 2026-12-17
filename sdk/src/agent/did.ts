@@ -274,9 +274,10 @@ function isBlockedIPv6(raw: string): boolean {
     return false;
 }
 
-/** True if `hostname` (as parsed from a URL — IPv6 may carry brackets) points
- *  at loopback, private, link-local, metadata, or `.internal`/`.local` space. */
-function isBlockedHost(hostname: string): boolean {
+/** True if `hostname` (as parsed from a URL — IPv6 may carry brackets), or an
+ *  address a name resolves to, points at loopback, private, link-local,
+ *  metadata, or `.internal`/`.local` space. */
+export function isBlockedHost(hostname: string): boolean {
     const host = hostname.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets
     if (host === "localhost" || host.endsWith(".localhost")) return true;
     if (host === "metadata.google.internal") return true;

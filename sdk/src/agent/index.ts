@@ -105,7 +105,9 @@ export {
 } from "./httpChannel.js";
 export type {
     EndpointResolver,
+    HostLookup,
     HttpChannelOptions,
+    OfferPostOptions,
     HttpOfferResponse,
     DidWebResolverOptions,
 } from "./httpChannel.js";

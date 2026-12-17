@@ -873,7 +873,7 @@ definition) and <code>RPGF_*</code> constant is a <strong>root</strong> export.<
 <tr>
 <td><code>HttpChannel</code></td>
 <td><code>/agent</code></td>
-<td>Coordination channel over plain HTTP, the offer sealed as <code>prepareOffer</code> gives it; <code>204</code> is the seller declining, not an error; <code>412</code> is a seller with no key to seal its answer to.</td>
+<td>Coordination channel over plain HTTP, the offer sealed as <code>prepareOffer</code> gives it; <code>204</code> is the seller declining, not an error; <code>412</code> is a seller with no key to seal its answer to. It posts through <code>postOffer</code>, which refuses a redirect; given <code>lookupHost</code> (a <code>HostLookup</code>), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard.</td>
 </tr>
 <tr>
 <td><code>InProcessChannel</code></td>

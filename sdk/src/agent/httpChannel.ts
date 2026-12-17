@@ -22,7 +22,7 @@
 
 import type { Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import { resolveDidWeb, didDocumentMatchesAddress, extractServiceEndpoints } from "./did.js";
+import { resolveDidWeb, didDocumentMatchesAddress, extractServiceEndpoints, isBlockedHost } from "./did.js";
 import { readCappedBytes } from "../cappedRead.js";
 import {
     answerOffer,
@@ -110,10 +110,26 @@ export function didWebEndpointResolver(
 
 // ── Buyer side: the channel ───────────────────────────────────────────────────
 
-export interface HttpChannelOptions extends OfferSendOptions {
-    resolveEndpoint: EndpointResolver;
+/**
+ * A host-name lookup: every address `hostname` resolves to. In Node,
+ * `async (h) => (await dns.promises.lookup(h, { all: true })).map((a) => a.address)`.
+ * A browser has none to give.
+ */
+export type HostLookup = (hostname: string) => Promise<readonly string[]>;
+
+/** Where an offer goes, and how: the seal (`OfferSendOptions`), the fetch,
+ *  and the optional host-name lookup `postOffer` checks the endpoint with. */
+export interface OfferPostOptions extends OfferSendOptions {
     /** Injectable fetch (testing / non-global-fetch environments). */
     fetchFn?: typeof fetch;
+    /** With a lookup, the endpoint's host name is resolved before the POST,
+     *  and an endpoint whose name or any of whose addresses is loopback,
+     *  private, link-local or metadata space is refused. */
+    lookupHost?: HostLookup;
+}
+
+export interface HttpChannelOptions extends OfferPostOptions {
+    resolveEndpoint: EndpointResolver;
 }
 
 /**
@@ -131,19 +147,17 @@ export interface HttpChannelOptions extends OfferSendOptions {
  */
 export class HttpChannel implements CoordinationChannel {
     private readonly resolveEndpoint: EndpointResolver;
-    private readonly fetchFn: typeof fetch;
-    private readonly send: OfferSendOptions;
+    private readonly send: OfferPostOptions;
 
     constructor(opts: HttpChannelOptions) {
         this.resolveEndpoint = opts.resolveEndpoint;
-        this.fetchFn = opts.fetchFn ?? globalThis.fetch;
-        this.send = { sealing: opts.sealing };
+        this.send = { sealing: opts.sealing, fetchFn: opts.fetchFn ?? globalThis.fetch, lookupHost: opts.lookupHost };
     }
 
     async sendOffer(seller: Hex, offer: CommitmentPayload): Promise<CommitmentPayload | null> {
         const url = await this.resolveEndpoint(seller);
         if (!url) return null;
-        return postOffer(url, offer, { ...this.send, fetchFn: this.fetchFn });
+        return postOffer(url, offer, this.send);
     }
 }
 
@@ -155,26 +169,48 @@ export class HttpChannel implements CoordinationChannel {
  * answer to a race draft sent in its public form), opened and checked to come
  * from that seller; 204 (or an empty body) = a clean decline; any other
  * non-2xx = a thrown transport/protocol error. `HttpChannel.sendOffer` is this
- * plus the `EndpointResolver` seam. Endpoint POLICY lives at each caller's
- * edge (a browser guards in code, an autonomous agent's egress is its
- * sandbox's job); the WIRE lives once.
+ * plus the `EndpointResolver` seam.
+ *
+ * The endpoint is a counterparty's advertised URL, so the wire refuses two
+ * ways it could be turned inward. A redirect is refused (`redirect: "error"`):
+ * a public first hop cannot hand the POST on to an internal second one. With
+ * `opts.lookupHost`, the endpoint's host name is resolved first, and a name
+ * that leads to a loopback, private, link-local or metadata address is
+ * refused before anything is sent. Without a lookup (a browser has none), and
+ * against a name that answers one address to the lookup and another to the
+ * fetch (DNS rebinding), the caller's sandbox or egress proxy is the one
+ * guard. Every other endpoint policy (https only, say) lives at each caller's
+ * edge; the WIRE lives once.
  */
 export async function postOffer(
     url: string,
     offer: CommitmentPayload,
-    opts: OfferSendOptions & { fetchFn?: typeof fetch } = {},
+    opts: OfferPostOptions = {},
 ): Promise<CommitmentPayload | null> {
     const fetchFn = opts.fetchFn ?? globalThis.fetch;
+    if (opts.lookupHost) await assertEndpointResolvesOutward(url, opts.lookupHost);
     const prepared = await prepareOffer(offer.commitment.seller, offer, opts);
     const res = await fetchFn(url, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: prepared.wire,
+        redirect: "error",
     });
     if (res.status === 204) return null;
     if (!res.ok) throw new Error(`offer to ${url} failed — HTTP ${res.status}`);
     const text = await readCappedResponseText(res, MAX_OFFER_WIRE_BYTES);
     return text ? prepared.readAnswer(text) : null;
+}
+
+/** Refuse an endpoint whose host name, or any address `lookupHost` resolves
+ *  it to, is loopback, private, link-local or metadata space. */
+async function assertEndpointResolvesOutward(url: string, lookupHost: HostLookup): Promise<void> {
+    const host = new URL(url).hostname;
+    if (isBlockedHost(host)) throw new Error(`offer endpoint ${host} is an internal host`);
+    const addresses = await lookupHost(host.replace(/^\[|\]$/g, ""));
+    if (addresses.length === 0) throw new Error(`offer endpoint ${host} resolves to no address`);
+    const inward = addresses.find(isBlockedHost);
+    if (inward !== undefined) throw new Error(`offer endpoint ${host} resolves to the internal address ${inward}`);
 }
 
 // ── Seller side: the responder ────────────────────────────────────────────────
