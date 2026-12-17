@@ -9,20 +9,16 @@ name: SDK Tarball Check
 # hashed and compared; when they differ, the files that differ are listed.
 # Run against sdk-v0.2.0 by hand, the two hashes were equal.
 #
-# Trigger: by hand, with the version, or when sdk-release.yml has finished
-# (the registry serves a package within moments of its publish; the job waits
-# for it).
+# Trigger: the push of a tag sdk-v<version>, which also starts sdk-release.yml
+# (this job waits for the registry to serve the version), or by hand on a tag
+# (`gh workflow run sdk-tarball-check.yml --ref sdk-v<version>`). The job reads
+# the version from the tag it runs on, so no input names what is checked out.
 
 on:
+    push:
+        tags:
+            - "sdk-v*"
     workflow_dispatch:
-        inputs:
-            version:
-                description: "SDK version to check (the tag is sdk-v<version>)"
-                required: true
-                type: string
-    workflow_run:
-        workflows: ["SDK Release"]
-        types: [completed]
 
 permissions:
     contents: read
@@ -34,22 +30,16 @@ env:
 jobs:
     rebuild-and-compare:
         name: Rebuild from the tag and compare with the registry
-        # A release run that failed published nothing to compare.
-        if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+        if: startsWith(github.ref, 'refs/tags/sdk-v')
         runs-on: ubuntu-24.04
         steps:
             - name: Name the version and its tag
               id: v
               env:
-                  INPUT_VERSION: ${{ inputs.version }}
-                  RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+                  TAG: ${{ github.ref_name }}
               run: |
                   set -euo pipefail
-                  if [ -n "${INPUT_VERSION:-}" ]; then
-                      version="$INPUT_VERSION"
-                  else
-                      version="${RUN_TAG#sdk-v}"
-                  fi
+                  version="${TAG#sdk-v}"
                   case "$version" in
                       *[!0-9A-Za-z.+-]*|"") echo "::error::not a version: $version"; exit 1 ;;
                   esac
@@ -58,7 +48,6 @@ jobs:
             - name: Checkout the tag
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
               with:
-                  ref: refs/tags/sdk-v${{ steps.v.outputs.version }}
                   persist-credentials: false
 
             # No npm cache: the tarball under test must not come from a cache.
@@ -86,17 +75,17 @@ jobs:
                   (cd sdk && npm pack --pack-destination "$RUNNER_TEMP/rebuilt")
                   ls -l "$RUNNER_TEMP/rebuilt"
 
-            # The registry may take a moment to serve a version that was just
-            # published: it is asked up to ten times.
+            # The release runs beside this job, so the registry is asked every
+            # 30 seconds for up to 20 minutes.
             - name: Download the registry's tarball
               env:
                   VERSION: ${{ steps.v.outputs.version }}
               run: |
                   set -euo pipefail
                   cd "$RUNNER_TEMP/registry"
-                  for i in 1 2 3 4 5 6 7 8 9 10; do
+                  for _ in $(seq 1 40); do
                       if npm pack "@figaro-protocol/sdk@${VERSION}"; then exit 0; fi
-                      sleep 15
+                      sleep 30
                   done
                   echo "::error::the registry does not serve @figaro-protocol/sdk@${VERSION}"
                   exit 1
