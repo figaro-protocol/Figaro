@@ -43,21 +43,22 @@ jobs:
             id-token: write
         steps:
             - name: Checkout code
-              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
 
             # No npm cache in a publishing workflow: a cache another run wrote
             # could reach the published tarball (zizmor's cache-poisoning
-            # audit). `npm ci` installs from the lockfile every time. setup-node
-            # 4.4.0 caches only when `cache` is set (its action.yml has no
-            # `package-manager-cache` input), so the audit's remaining finding
-            # on this line, which assumes 5.x, is ignored on the line itself.
+            # audit). `npm ci` installs from the lockfile every time. From
+            # setup-node 5 on, the action caches by itself when package.json
+            # names a `packageManager`; `package-manager-cache: false` keeps
+            # it off whatever package.json says.
             - name: Setup Node.js
-              uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   registry-url: "https://registry.npmjs.org"
+                  package-manager-cache: false
 
             - name: Install dependencies
               run: npm ci --workspace sdk
