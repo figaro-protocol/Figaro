@@ -166,8 +166,11 @@ before its count, after reading how large the period's total already is. With
 it, every wallet and process design a fabricator needs must sit in public
 under stake for three months before it earns, where other designers can watch
 it. The rule is the counter's; the registries only keep the time each stake
-began (`MembersRegistry.liveSince`; `KeyRegistry.standing`) and admit no one. A use refused for seasoning is deferred, never lost
-(§ 46).
+began (`MembersRegistry.liveSince`; `KeyRegistry.standing`) and admit no one. A use refused for seasoning is deferred: it counts in the
+period open once its stakes have seasoned. One case is never counted. A process
+belongs whole to the period of its first counted seller, so a second seller
+that seasons after that period has ended is never counted for that process
+(`AlreadyCounted`, `UsageCounter._refusal`; `docs/DESIGN_DECISIONS.md` § 43, § 46).
 
 ---
 
