@@ -206,8 +206,9 @@ read from a search summary, never the firm's own page):
   `.github/workflows/medusa-dispatch.yml`), and `crytic/properties` for the
   florin's ERC-20 basic properties, whose AGPL-3.0 harness stays outside the
   repository, and `necessist` over the Foundry tests
-  (`.github/workflows/necessist-dispatch.yml`), each finding read. Kontrol ran
-  over the Foundry tests and proved none yet. Aderyn is struck: its publisher
+  (`.github/workflows/necessist-dispatch.yml`), each finding read. Kontrol proved
+  40 of the Core's 45 test proofs; the five it fails are limits of the tool
+  (`docs/VERIFICATION_MAP.md` § 14). Aderyn is struck: its publisher
   retired it and no installable release exists. Still to run: Gambit over the
   CVL rules (today mutation-checked by hand). The GPL Certora
   Prover may run locally, which would bring Certora into CI — *unverified*.
