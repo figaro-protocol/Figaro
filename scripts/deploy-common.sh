@@ -472,7 +472,20 @@ forge_script_args() { # <script path:contract>
   [ -z "${FORGE_SKIP_SIMULATION:-}" ] || FORGE_ARGS+=(--skip-simulation)
   FORGE_ARGS+=(${FORGE_SIGNER_ARGS[@]+"${FORGE_SIGNER_ARGS[@]}"})
 }
+# A resume sends through the node RPC_URL names now. forge saves the node's
+# address with each transaction of the first run, in the sensitive file under
+# cache/, and a resume sends the rest there whatever `--rpc-url` says: after a
+# node fails, the same command with another RPC_URL would go back to the failed
+# one. The saved address is replaced before forge runs, and never printed.
+point_resume_at_rpc() { # <script path:contract>
+  local saved="$REPO_ROOT/cache/$(basename "${1%%:*}")/$ACTUAL_CHAIN_ID/run-latest.json" pointed
+  [ -f "$saved" ] || { echo "❌ nothing to resume: $saved does not exist"; exit 1; }
+  pointed=$(RPC_URL="$RPC_URL" jq '.transactions[].rpc = env.RPC_URL' "$saved") \
+    || { echo "❌ $saved is not the file forge saves for a resume"; exit 1; }
+  printf '%s\n' "$pointed" > "$saved"
+}
 run_forge_script() { # <script path:contract>
+  [ -z "${RESUME:-}" ] || point_resume_at_rpc "$1"
   forge_script_args "$1"
   FORGE_OUT=$("${FORGE_ARGS[@]}" 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
   echo "$FORGE_OUT"
