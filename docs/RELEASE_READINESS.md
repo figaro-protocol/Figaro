@@ -125,15 +125,22 @@ key built from the release guest, a gas figure read on that chain) are left to i
    - [agent] the deployed headers on the live host (Task 12) — check: read on the host.
      They hold: plain HTTP answers 301 to HTTPS, and the host sends the HSTS and the
      Content-Security-Policy of `frontend/public/_headers`.
-6. **The stack is hardened.** The repository's secret scanning, push protection, Dependabot
-   security updates and protection of `main` are on; the frontend's high security gaps are
+6. **The stack is hardened.** The repository's secret scanning, push protection and protection
+   of `main` are on, and Dependabot alerts are on, so that its security updates fire; the
+   frontend's high security gaps are
    closed; the
    site is built from a clean checkout of a named commit; an automated accessibility check runs
    against WCAG AA; and the SDK's next major version is published with the redeploy, so what a builder installs
    matches the contracts.
    - [agent] the repository's switches (secret scanning, push protection, Dependabot
-     security updates, protection of `main`) — check: each reads on in the repository settings.
-     Each does, read with `gh api`;
+     alerts and security updates, protection of `main`) — check: each reads on in the repository
+     settings. Secret scanning, push protection and the Dependabot security updates switch read
+     enabled in `gh api repos/figaro-protocol/Figaro` (`security_and_analysis`). Dependabot alerts
+     are off: `gh api repos/figaro-protocol/Figaro/vulnerability-alerts` answers 404. A security
+     update opens only from an alert, so none opens while alerts are off. The protection of `main`
+     requires one check, "devnet-e2e gate"
+     (`gh api repos/figaro-protocol/Figaro/branches/main/protection`), so a pull request can merge
+     while another check is red;
    - [agent] the frontend's high security gaps — check: `node scripts/audit-frontend.mjs` reports
      zero highs. It does, in Dependency Audit CI run 48800840668: `npm audit --omit=dev` in
      `frontend/` reports no advisory. The six highs of the full `npm audit` (`brace-expansion`, `browserslist`,
@@ -162,8 +169,7 @@ No audit firm is engaged; the security work is the project's own, at every
 layer, with the bug bounty; a new handover is written when an audit is engaged.
 
 The written result, layer by layer, is `docs/VERIFICATION_MAP.md` § 16. What is left
-is to run the checklist's tools that have not run, rerun the gate benches on the
-current code, and triage the open CodeQL alerts (§ 16.10).
+is stated in `docs/VERIFICATION_MAP.md` § 16.10.
 
 1. every layer named with its tooling and its evidence — the Solidity (Foundry
    invariants, Halmos, Certora, Echidna, Slither, Semgrep, mutation), the Rust
@@ -180,9 +186,11 @@ The program's checklist, from the survey of audit firms' open-source tooling and
 programs (sources in the commit that added it; an item marked *unverified* was
 read from a search summary, never the firm's own page):
 
-- **Repository controls, free.** Secret scanning with push protection, Dependabot
-  security updates and the protection of `main` are on (read from the
-  repository settings); CodeQL runs in advanced setup
+- **Repository controls, free.** Secret scanning with push protection, the
+  Dependabot security updates switch and the protection of `main` are on (read
+  from the repository settings). Dependabot alerts are off, so no security update
+  opens. The protection of `main` requires the one check "devnet-e2e gate", so other checks can be red at a merge.
+  CodeQL runs in advanced setup
   (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. `zizmor`
   audits the workflows (`.github/workflows/supply-chain.yml`) and the OpenSSF Scorecard
   scores the repository (`.github/workflows/scorecard.yml`).

@@ -61,6 +61,21 @@ Allowing this is consistent with the permissionless, no-role-separation
 design. Both parties must sign — if a single key signs both sides, that
 is a choice, not an exploit.
 
+**On the batch path a self-trade can touch no token.** `FigaroBatchVerifier`
+moves only each party's net position in each token (`_executePositions`,
+`src/core/verifier/FigaroBatchVerifier.sol`): the proof program adds every
+deposit and payout of a batch per (token, wallet) (`prover/lib/src/kernel.rs`).
+When buyer and seller are one wallet and its order commits and resolves in the
+same batch, that wallet deposits `2 × payment + 2 × runningTotal` and is paid
+the same sum, so its net is zero. No transfer runs and no `balanceOf` is
+called, so the batch accepts an order whose token address holds no code. On
+the direct path `FigaroCore._pullExact` calls the token at commit, and such an
+order reverts there. The difference moves nobody's tokens: the order binds no
+other party, the wallet pays only gas, and its process holds no bond to lose.
+A check of the token's code when the batch lands would add a call per order
+to refuse an order that harms no one. A reader that counts such an order as a
+trade reads the token's code itself, as it reads any token's terms (§ 9).
+
 ---
 
 ## 3. No admin, no escape hatch — by design
@@ -740,7 +755,9 @@ next presented with its stake live and seasoned, on either route, unless its pro
 already a use in an earlier period (§ 43). It is lost only once the last period has closed. The
 residual grief is self-limiting — to deny a designer the griefer must stay unstaked, forfeiting
 their own eligibility, locking their stake for the cooldown and seasoning a new one, and it
-defers the count rather than erasing it. Accepted as the cost of the stateless Core.
+defers the count rather than erasing it, with one case where it erases: when another seller of
+the same process is counted in a period before the griefer's count lands, the griefer's own
+order is never counted (§ 43). Accepted as the cost of the stateless Core.
 
 ---
 
@@ -2096,7 +2113,12 @@ entry against the period's public total; seasoning makes a fabricator commit
 its wallets and its process design publicly for the seasoning time before they
 earn, so honest designers see it coming and the stake is held for that long.
 It compounds with the cooldown of § 14: a recycled stake also waits again. A
-use refused for seasoning is deferred, never lost (§ 20, § 43); the SDK reports
+use refused for seasoning is deferred: it counts in the period open once its
+stakes have seasoned. It is never counted in one case: another seller of its
+process was counted in an earlier period, since a process belongs whole to the
+period of its first counted seller (`AlreadyCounted` in `_refusal`, § 43). So a
+second seller that seasons after the period of the first counted seller has
+ended is never counted for that process (§ 20). The SDK reports
 each deferred seller with the time from which it is countable (`recordProcessUsage`,
 `usageDeferral`). The clock is no Core rule: the Core's rules bind the Core
 only, no bond is held by it, and the registries state each start time and hold
@@ -2746,12 +2768,158 @@ and never changed, so an empty address there could never be put right.
 
 ---
 
+## 58. A process with too many orders cannot be resolved, and no contract caps its orders
+
+**Pattern**: `FigaroCore.resolveProcess` pays every order of a process in one
+call, and the gas it needs grows with the number of orders
+(`src/core/kernel/FigaroCore.sol`, its NatSpec "GAS CEILING"). EIP-7825 caps
+one transaction's gas at 2^24 (16,777,216). A process whose resolution needs
+more cannot be resolved, so its bonds stay locked. `commit` counts no orders
+and refuses none for their number.
+
+**Why it looks wrong**: a cap on orders that the Core does not hold looks
+like a lock any process can walk into, and a lock of bonds by a size is the
+shape of a denial of service.
+
+**Why it is correct**: only the buyer adds orders. Every order of a process
+names the process's buyer, and the buyer signs it (`NotProcessBuyer` in
+`commit`). So no seller and no other wallet can grow a process past the cap;
+the buyer who would be locked is the one wallet that chose its size. The cap
+is the network's, not the Core's: it differs between chains and can change at
+a fork, and the deployed Core cannot change. A number fixed in the Core would
+be wrong on some chain or after some fork. A process design is held off the
+chain, so no contract can read its order count at registration either.
+
+The SDK publishes the cap a client holds
+(`maxOrdersResolvablePerProcess`, `sdk/src/gasCeilings.ts`, with the
+transaction cap `TRANSACTION_GAS_CAP`). It reads the block gas limit live and
+takes the smaller of the two limits. Another builder's client holds the cap
+itself, or a buyer that uses it can sign past it.
+
+**Tests**: `test_Gas_resolveAtPublishedCapFitsTransactionCap`
+(`test/core/kernel/GasCeilingTest.t.sol`) resolves a process at the SDK's
+published cap under 2^24; `sdk/tests/gasCeilings.test.ts` holds the SDK's and
+the Foundry test's transaction caps equal.
+
+---
+
+## 59. The swap coordinator's `enabled` flags are in no signature
+
+**Pattern**: `WitnessSwapAndCommitCoordinator.swapAndCommit` takes a
+`SwapFunding` leg for each party, and each leg's `enabled` flag says whether
+the coordinator pays that party's bond from a swap
+(`src/composability/WitnessSwapAndCommitCoordinator.sol`). The party's Permit2
+witness binds the router, the input token, `maxInput`, the route, the
+commitment and the role, and not the flag. Whoever sends the call can set a
+leg's flag to false.
+
+**Why it looks wrong**: a party that signed a leg chose to pay its bond from
+another token. A sender who turns the leg off overrides that choice, and the
+Core then pulls the bond in the bond token from the party's own balance.
+
+**Why it is correct**: the commitment signature already permits that pull.
+`FigaroCore.commit` checks no sender, so anyone holding both commitment
+signatures can call it directly, and the Core pulls each bond from the party
+under that party's standing approval to the Core. A leg turned off leaves the
+call in that same state. No token is lost: the party's bond is locked as it
+signed, and its input token is not moved. If the party holds no approval or
+no balance in the bond token, the commit reverts and nothing moves. The
+unused permit cannot be spent elsewhere: its witness names this one
+commitment, and a commitment commits once, so the permit is dead after the
+commit. A party that will pay its bond only from the swap keeps no approval
+to the Core in the bond token beyond the call.
+
+**Tests**: `test_SubOrder_EachLegFundsItsOwnBond`,
+`test_BuyerPaysDifferentToken`, `test_SellerPaysDifferentToken`,
+`test_RevertWhen_LegSpentOnAnotherCommitment`
+(`test/composability/WitnessSwapAndCommitCoordinatorTest.t.sol`). No test
+turns off a leg a party signed.
+
+---
+
+## 60. The swap coordinator returns its whole balance of the input token
+
+**Pattern**: after the swap, `_fund` sends the coordinator's whole balance of
+the leg's input token to the party, not the unspent part of what it pulled
+(`inputResidual`, `src/composability/WitnessSwapAndCommitCoordinator.sol`).
+A token sent to the coordinator by mistake goes to the next party that swaps
+from that token.
+
+**Why it looks wrong**: a contract that pays out a balance it did not take
+from the caller looks like a leak of someone else's tokens.
+
+**Why it is correct**: the coordinator holds no token between calls. Every
+call pulls a leg's input, swaps it, forwards the whole output and returns the
+rest within one transaction, or reverts whole. So the only balance it can
+hold is one a wallet sent it outside any call. No contract can return such a
+token to its sender, since the coordinator does not know who sent it and has
+no admin (§ 3). Sending the whole balance keeps the coordinator empty after
+each call, which § 55 and § 57 rely on. A wallet that sends a token to the
+coordinator by mistake has lost it, as it would to any contract with no
+withdrawal.
+
+**Tests**: `test_InputResidualRefunded`,
+`test_ZeroInputResidual_NoZeroTransfer`,
+`test_CoordinatorHoldsNoTokenAfterBothLegs`
+(`test/composability/WitnessSwapAndCommitCoordinatorTest.t.sol`). No test
+sends a token to the coordinator outside a call.
+
+---
+
+## 61. Constructor values no contract checks: the registries' stakes and cooldown, and the rewards' wiring and times
+
+**Pattern**: four constructors store values they do not bound.
+
+1. `MembersRegistry` stores `withdrawalCooldown` as given. A value near
+   2^256 makes `block.timestamp + withdrawalCooldown` overflow in
+   `requestWithdrawal`, which then reverts for every member, so every stake
+   is locked for good. A value that does not overflow but is very large locks
+   them as surely.
+2. `KeyRegistry` and `MembersRegistry` store `registrationDeposit` as given,
+   zero included. A stake of zero prices no registration.
+3. `RpgfMinter` checks its addresses against zero, but not that
+   `counter.members()` and `counter.processDesigns()` equal its own
+   `members` and `processDesigns`. It does not check its `reserve` against the
+   cap the florin gives it as a minter.
+4. `UsageCounter` stores `seasoning` and `genesis` with no bound. A seasoning
+   no stake can reach refuses every count, and a genesis far ahead opens no
+   period.
+
+**Why it looks wrong**: each is a constructor that accepts a value that
+breaks its contract, and a static analyzer or a reviewer flags each as a
+missing check.
+
+**Why it is correct**: each value is fixed once, by the deployer, and is
+public from the deploy. A wrong value breaks only that deployment, and its
+deployer deploys another; anyone reads the values before staking or trading
+on it. A bound in the constructor would refuse one wrong value out of many: a
+cooldown of a century or a reserve above the florin's cap is as wrong as an
+overflow, and no number tells a right one on every chain. The same holds for
+the wiring: a counter and a minter that read two different registries are a
+wrong deployment, as an address with code that is not the Core is (§ 57).
+
+This repository's deploy passes safe values and checks them after.
+`script/DeployBase.s.sol` deploys the registries, the counter and the minter
+in one run from one set of addresses, sets `seasoning` to 90 days, refuses a
+genesis whose first period has already ended
+(`_requireFirstPeriodEndsInFuture`), and registers the minter with the
+florin for `RPGF_ALLOC`, the same value it passes as `reserve`.
+`scripts/check-deployment.mjs` reads back both stakes, the cooldown, the
+seasoning, the period length, the reserve and the minter's cap on the florin,
+and each link between the contracts (`LINKS`, `scripts/release-code-lib.mjs`).
+Another deployer checks its own.
+
+**Tests**: `scripts/check-deployment.mjs` against each deployment record. No
+Foundry test deploys these contracts with the values above.
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
 |---|---|---|---|---|
 | 1 | Resolved processId is permanently closed | Core-critical | Closure-less extension "sounds protocol-aligned" | The closure IS the institution dissolving; follow-on rounds sign a fresh root; the gate derives from existing state |
-| 2 | buyer == seller allowed | Core-critical | Self-dealing vector | Bond math balances; bilateral signature required |
+| 2 | buyer == seller allowed | Core-critical | Self-dealing vector | Bond math balances; bilateral signature required; on the batch path a self-trade that commits and resolves in one batch nets to zero and calls no token, so a token with no code passes there, moving nobody's tokens |
 | 3 | No admin/pause | Core-critical | No incident response | Admin = trusted third party = breaks mechanism |
 | 4 | Buyer key loss is terminal | Core-critical | No stuck-fund recovery | Timeout = escape hatch = breaks MAD equilibrium; code the party's wallet installed with its key resolves (the buyer) and attests (either party) on both paths (`msg.sender` on the Core, ERC-1271 asked by the verifier on the batch path: a refused resolve and a refused attestation each revert the batch) |
 | 5 | No prevrandao salt | Core-critical | Missing on-chain entropy | Validators predict prevrandao; party-chosen salt sufficient |
@@ -2796,7 +2964,7 @@ and never changed, so an empty address there could never be put right.
 | 43 | Each seller of a process is one count of the one process design its first order names, counted once | reward-path | A chain of three sellers counts three times one seller; a seller presented after the period's end adds nothing | Each seller is gated by its own seasoned stake; the seller stays in the key of `sellerCounted`, so the tally is the same in any sequence and however the pairs are split; a process belongs whole to the period of its first counted seller |
 | 44 | A pattern-checked value is printable ASCII | spec format/clause validation | A designer writing in another script cannot pattern-check a value, which reads as a Latin bias | Regex libraries in different languages classify and count characters differently outside ASCII, and every tool that applies the published format must give one verdict; a pattern is for a code, free text is bounded by `maxLength` and takes any script |
 | 45 | Sizes the formats fix | spec format/clause validation/batch path | An integer within ±(2^53 − 1), nesting to 16, 256 `enum` values, stages 0..255 and 16-bit stream counts are each a number a stranger's clause or wallet can reach; a wallet-code authorization past 65,535 bytes lands on the direct path only | Each makes every tool read a spec alike or bounds a reader's work: past 2^53 − 1 two languages read two numbers, deep nesting would overflow a stack, an `enum` and a stage are `uint8` words, a 16-bit count is read by one rule on both sides; the direct path passes no authorization bytes, since the wallet's code acts in its own call |
-| 46 | Seasoning: a seller and a process design count only once their stakes have stood 90 days | reward-path/registry | A real, staked seller is refused for months, and a time rule beside a registry reads as the clock the Core refuses | A stake read only at the count can be placed just before it; seasoning makes a fabricator commit its wallets and its process design publicly first; a refused count is deferred, never lost; the registries state the times and hold no rule, and no bond is involved |
+| 46 | Seasoning: a seller and a process design count only once their stakes have stood 90 days | reward-path/registry | A real, staked seller is refused for months, and a time rule beside a registry reads as the clock the Core refuses | A stake read only at the count can be placed just before it; seasoning makes a fabricator commit its wallets and its process design publicly first; a refused count is deferred, and lost only when another seller of its process was counted in an earlier period (§ 43); the registries state the times and hold no rule, and no bond is involved |
 | 47 | Attribution by the first order's provenance leaf, once, with no membership proof | reward-path | Reading one order's leaf looks arbitrary, and no membership proof looks like accepting any process design | The first order fixes one process design that its buyer and seller signed, whoever calls; every tree is public, so a membership proof checks nothing; only the first order needs the parties' witness, and its attribution stands when its count is refused |
 | 48 | Each half-year with counted use releases a thirty-second of the reserve left, shared by the counts | reward-path | A release blind to the amount of use; a thin half-year rewards a few designs; the reserve is never released whole | No formula tells real use from fabricated, so no chosen number guards the reserve; the rule is simple, public and the same however the counts are split; fabricated counts take a share and never enlarge the release; every count is public |
 | 49 | The Core keeps four storage words for each process and one for each order, none packed or folded | Core-critical | Packing, one hash of the orders, skipping the status write at resolve, or the event's copy moved to content storage each saves gas | Packing bounds the amounts and changes the `processes` getter a reader of a process's state decodes; one hash takes away the coordinator's and the counter's one-read check; the status write refuses a list that repeats an order; a buyer that lost its commitments rebuilds them from the event, and the batch path emits the same |
@@ -2808,3 +2976,7 @@ and never changed, so an empty address there could never be put right.
 | 55 | Each party names its own swap coordinator, and no term of the order names one | composability | The coordinator runs inside the commit, so it looks like a term both should agree on | It is never a party and delivers the tokens of the party's own bond, the party's own act; the party's witness binds its route and coordinator; a clause naming one is a term the Core never reads; two browsers that differ are refused by the page before any signature |
 | 56 | Concept pages at the root, tools beneath, sections named for an act | frontend/site map | A hub per audience and a tool beside its concept page look simpler | URL depth tells explaining from acting; a tool that explains again keeps a second copy; one page per object serves every visitor, a wallet that both buys and sells included |
 | 57 | The swap coordinator's constructor and the members registry take an address as given | composability/registry | A missing zero-address check and an unvalidated string are standard findings | A coordinator with a zero address reverts every call and holds nothing; a registry lists and never admits, and a profile address is changed at any time |
+| 58 | A process with too many orders cannot be resolved, and no contract caps its orders | Core-critical | Bonds locked by a size look like a denial of service | Only the buyer adds orders, so only the buyer can pass the cap; the cap is the network's (EIP-7825's 2^24 per transaction) and changes by chain and fork, which the deployed Core cannot follow; the SDK publishes it (`maxOrdersResolvablePerProcess`), and another builder's client holds it itself |
+| 59 | The swap coordinator's `enabled` flags are in no signature | composability | A sender can override a party's choice to pay its bond from a swap | The commitment signature already lets anyone commit with each bond pulled under the party's approval to the Core; no token is lost, and the unused permit names this one commitment, which commits once |
+| 60 | The swap coordinator returns its whole balance of the input token | composability | A token sent by mistake goes to the next party that swaps from it | The coordinator holds no token between calls; it knows no sender of a stray token and has no admin, and sending the whole balance keeps it empty |
+| 61 | Constructor values no contract checks: stakes, the cooldown, the rewards' wiring and times | registry/reward-path | A cooldown that overflows locks every stake, a zero stake prices nothing, and a minter and counter can read different registries | Each value is fixed once and public; a wrong one breaks only its deployment; no bound tells a right value on every chain; this repository's deploy passes safe values and `scripts/check-deployment.mjs` reads them back |
