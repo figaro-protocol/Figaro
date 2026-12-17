@@ -235,6 +235,8 @@ Every state-changing external function in scope, and who may call it:
 | SP1 zkVM and crates; the patched `k256`, `ecdsa`, `rfc6979` | `prover/Cargo.lock` | executing the guest as written |
 | `alloy-primitives`, `serde` | compiled into the guest | hashing and ABI encoding; reading the batch's input |
 | IPFS | content behind every on-chain hash | availability, never integrity (`docs/DATA_LAYER.md`) |
+| The process's ERC-20 token | fixed by the first commitment; `FigaroCore.commit` pulls it and `resolveProcess` pays it, and `FigaroBatchVerifier` does the same on the batch path | moving exact amounts; an issuer that freezes, pauses, upgrades or rebases it holds every process in it (known issue 4) |
+| A party's wallet code | `FigaroBatchVerifier` calls the account's `isValidSignature` (ERC-1271) for a resolve or an attestation the wallet's code authorizes | answering in the transaction as it answered the relay's simulation (known issue 3) |
 
 No oracle, no bridge, no upgrade proxy, no pause.
 
