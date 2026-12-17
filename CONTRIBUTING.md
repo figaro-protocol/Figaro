@@ -105,6 +105,35 @@ process, no governance body, and no maintainer roadmap beyond what's committed.
 External contributions are welcome via PR per this document — open one, and expect
 a review from the maintainer, not a committee.
 
+## Dependencies
+
+Every dependency the project ships or builds with is a lockfile entry, and the lockfile is committed. The lockfiles are `package-lock.json` (the root, of which `sdk/` is a workspace), `frontend/package-lock.json`, `docs-site/package-lock.json` and `prover/Cargo.lock`, with the Rust lockfiles of `formal/kani/` and `fuzz/prover/`. CI installs from them as committed (`npm ci`, `cargo ... --locked`) and never resolves them again. Version-bump pull requests are off (`.github/dependabot.yml`), so the audited surface moves only when a change moves it.
+
+To add a dependency:
+
+1. State in the pull request what it is for and why no existing dependency or the standard library does it.
+2. Commit the lockfile change in the same pull request.
+3. Take a license that `scripts/check-licence.mjs` and `prover/deny.toml` accept. The project is MIT, and `prover/deny.toml` lists the allowed Rust licenses.
+4. Expect these checks to pass: `npm audit` over the production dependencies of the root, the frontend (`scripts/audit-frontend.mjs`) and `docs-site` (`.github/workflows/guards-ci.yml`); `cargo audit` and `cargo deny` over `prover/Cargo.lock`; `scripts/check-sp1-advisories.mjs` for the SP1 crates; and OSV-Scanner over every lockfile (`.github/workflows/supply-chain.yml`).
+
+An advisory is set aside only when no release of any dependent takes the fixed version, or when the vulnerable code cannot reach what ships. The entry carries its reason, and the reason names the path to the crate or package. The places are `frontend/.audit-ignore.json` (by advisory id), `prover/.cargo/audit.toml` and `prover/deny.toml` (the two lists move together), and the `osv-scanner.toml` beside each lockfile. An advisory that a lockfile bump fixes is never set aside; the bump is made.
+
+## Findings before a release
+
+A release is cut only when these hold:
+
+1. The dependency audit finds no high or critical advisory in a production dependency that is not set aside as above. Both release workflows run it before they publish: `.github/workflows/sdk-release.yml` runs `npm audit --omit=dev --audit-level=high`, and `.github/workflows/sequencer-release.yml` runs `cargo audit`, which fails on any advisory with a vulnerability.
+2. `cargo deny`, the OSV-Scanner and the license check pass. Each set-aside entry that they read carries its reason.
+3. `zizmor` finds nothing of medium severity or above in `.github/workflows/`. The gate in `.github/workflows/supply-chain.yml` fails on it. A finding that stays is suppressed on its line with a written reason.
+4. Each open CodeQL alert is triaged before the release. It is fixed, or it is dismissed on GitHub with a written reason, and `docs/VERIFICATION_MAP.md` § 16.10 says what stands open.
+5. A finding that is not fixed is accepted in `docs/DESIGN_DECISIONS.md` with its reason. None is left open as harmless for now.
+
+A report of a vulnerability follows `SECURITY.md`.
+
+## Collaborators
+
+The project has one maintainer (see Maintainership). A collaborator starts with no permission beyond the public contribution path: a fork and a pull request that the maintainer reviews. The maintainer raises a collaborator's permissions (write access, a review role, a release role) only after reading the collaborator's merged work, and does so one permission at a time. Each raise is recorded in the repository, in a commit message or a document, with the work that justified it. A collaborator whose work shows a fault in review or a breach of these rules loses the raised permissions. No automation, token or key is given to a collaborator that the maintainer has not first read the use of.
+
 ## Documentation discipline
 
 Per repository policy, when a code change makes an existing doc statement stale, update the affected docs in the same change. Key files to keep in sync include:

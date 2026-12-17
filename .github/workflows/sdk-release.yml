@@ -73,6 +73,13 @@ jobs:
                     exit 1
                   fi
 
+            # The dependency audit of guards-ci.yml's npm audit job, root leg: the
+            # same command over the same lockfile, which the SDK is a workspace of.
+            # A high or critical advisory in a production dependency stops the
+            # release before the publish step.
+            - name: Dependency audit (production, high and critical)
+              run: npm audit --omit=dev --audit-level=high
+
             - name: Type check
               working-directory: ./sdk
               run: npm run lint
