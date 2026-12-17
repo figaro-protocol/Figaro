@@ -2595,6 +2595,162 @@ fn funding_is_allocated_across_a_wallets_commits_in_order() {
     assert_eq!(dropped.len(), 1);
 }
 
+/// A root commit in a made-up token with a bond near 2^256, signed by both
+/// parties' keys: what a stranger who holds both keys can submit.
+fn huge_root_commit(
+    buyer: (Address, u64),
+    seller: (Address, u64),
+    salt: u64,
+) -> (Commitment, KernelOp) {
+    let base = match &canonical_ops()[0] {
+        KernelOp::Commit { commitment, .. } => commitment.clone(),
+        other => panic!("canonical ops[0] is the commit, got {other:?}"),
+    };
+    // 7 × 2^250: each bond, 2 × payment, is 14 × 2^250, under 2^256.
+    let payment = alloy_primitives::U256::from(7u64) << 250;
+    let c = Commitment {
+        buyer: buyer.0,
+        seller: seller.0,
+        token: MADE_UP_TOKEN,
+        payment,
+        running_total: payment,
+        salt: alloy_primitives::U256::from(salt),
+        ..base
+    };
+    let domain = domain_separator(CHAIN_ID, CORE);
+    let op = KernelOp::Commit {
+        commitment: c.clone(),
+        buyer_sig: sign_commitment(&c, &domain, &make_signing_key(buyer.1)),
+        seller_sig: sign_commitment(&c, &domain, &make_signing_key(seller.1)),
+    };
+    (c, op)
+}
+
+const MADE_UP_TOKEN: Address = Address::repeat_byte(0x7a);
+
+/// The reported case: three commits that one wallet signs on both sides, in
+/// a token whose balance and allowance read U256::MAX, and one honest
+/// commit. Each commit draws 28 × 2^250 from the wallet; the third brings
+/// its sum past 2^256. Unchecked, the sum wrapped and read as funded, the
+/// planner then refused the batch on figaro-kernel's overflow, and the batch
+/// loop dead-lettered all four, the honest commit with them.
+#[test]
+fn bonds_whose_sum_passes_u256_are_not_funded_and_the_honest_commit_stays() {
+    use figaro_sequencer::submitter::allocate_funding;
+    use std::collections::HashMap;
+    let honest = canonical_ops()[0].clone();
+    let KernelOp::Commit { commitment: h, .. } = &honest else {
+        unreachable!()
+    };
+    let max = alloy_primitives::U256::MAX;
+    let rich = (
+        alloy_primitives::U256::from(10u64).pow(alloy_primitives::U256::from(30u64)),
+        alloy_primitives::U256::from(10u64).pow(alloy_primitives::U256::from(30u64)),
+    );
+    let mut balances = HashMap::new();
+    balances.insert((MADE_UP_TOKEN, BUYER), (max, max));
+    balances.insert((h.token, h.buyer), rich);
+    balances.insert((h.token, h.seller), rich);
+    let ops: Vec<KernelOp> = (1..=3)
+        .map(|salt| huge_root_commit((BUYER, BUYER_KEY), (BUYER, BUYER_KEY), salt).1)
+        .chain(std::iter::once(honest.clone()))
+        .collect();
+    let (valid, dropped) = allocate_funding(pend(ops.clone()), &balances);
+
+    assert_eq!(
+        valid.iter().map(|p| p.id).collect::<Vec<_>>(),
+        vec![1, 2, 4],
+        "the two commits the wallet covers, and the honest one"
+    );
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].0.id, 3, "the commit whose sum passes 2^256");
+    assert_eq!(dropped[0].2, BUYER, "the drop names the wallet");
+    assert!(dropped[0].1.contains("2^256"), "{}", dropped[0].1);
+
+    // What is kept plans: figaro-kernel's deposit sum stays under 2^256.
+    let kept = assembler::assemble_batch(
+        CHAIN_ID,
+        CORE,
+        1000,
+        valid.iter().map(|p| p.op.clone()).collect(),
+        empty_snapshot(),
+        UsageContext::default(),
+    );
+    assert!(apply_batch_with_state(&kept).is_ok());
+}
+
+/// The funding filter bounds what a batch's commits draw from each wallet,
+/// but not what its resolves pay out: four processes of 7 × 2^250, landed
+/// in an earlier batch, pay their seller 84 × 2^250 when all four resolve
+/// in one batch, past 2^256. Each resolve applies alone, so the mirror's
+/// filter keeps all four. Planning keeps the longest prefix that plans and
+/// gives the rest back, where it once failed and the batch loop
+/// dead-lettered the whole set, the honest commit in front among them.
+#[test]
+fn a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans() {
+    let buyer_key = make_signing_key(BUYER_KEY);
+    let domain = domain_separator(CHAIN_ID, CORE);
+    let roots: Vec<(Commitment, KernelOp)> = (1..=4)
+        .map(|salt| huge_root_commit((BUYER, BUYER_KEY), (SELLER1, SELLER1_KEY), salt))
+        .collect();
+    let landed = landed_after(roots.iter().map(|(_, op)| op.clone()).collect());
+    let resolves: Vec<KernelOp> = roots
+        .iter()
+        .map(|(c, _)| {
+            let (_, process_id) = derive_commitment_ids(&domain, c);
+            KernelOp::Resolve {
+                process_id,
+                running_total: c.running_total,
+                commitments: vec![c.clone()],
+                buyer_sig: sign_digest(
+                    &buyer_key,
+                    &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &c.running_total)),
+                ),
+            }
+        })
+        .collect();
+    let honest = canonical_ops()[0].clone();
+    let ops: Vec<KernelOp> = std::iter::once(honest)
+        .chain(resolves.iter().cloned())
+        .collect();
+
+    // The mirror's filter keeps every one: each applies on its own.
+    let (valid, poison) =
+        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &landed, pend(ops.clone()));
+    assert_eq!(valid.len(), 5);
+    assert!(poison.is_empty());
+    let batch = assembler::assemble_batch(
+        CHAIN_ID,
+        CORE,
+        1000,
+        ops.clone(),
+        landed,
+        UsageContext::default(),
+    );
+    let whole = apply_batch_with_state(&batch)
+        .err()
+        .expect("the five together overflow");
+    assert!(format!("{whole:?}").contains("Overflow"), "{whole:?}");
+
+    let planned = gas::trim_ops_to_budget(batch, 1_000_000, 1_000_000, 1_000_000, |b| {
+        apply_batch_with_state(b)
+            .map(|_| b.operations.len() as u64)
+            .map_err(|e| e.to_string())
+    })
+    .expect("a prefix that plans is kept, not the whole set refused");
+    assert!(planned.unfit.is_none());
+    assert_eq!(
+        ops_bytes(&planned.batch.operations),
+        ops_bytes(&ops[..4]),
+        "the honest commit and the three resolves that plan"
+    );
+    assert_eq!(
+        ops_bytes(&planned.given_back),
+        ops_bytes(&ops[4..]),
+        "the fourth resolve waits for a batch of its own"
+    );
+}
+
 // ── The state is rebuilt from the chain, never served ───────────────────
 //
 // A relay holding nothing rebuilds the state behind the verifier's root from

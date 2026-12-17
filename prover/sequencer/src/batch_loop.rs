@@ -489,6 +489,10 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             &mut estimate,
         ) {
             Ok(planned) => planned,
+            // Only the first operation alone fails here: a longer prefix
+            // that fails to plan is cut, its rest given back
+            // (`gas::trim_ops_to_budget`). The first passed the mirror's
+            // trial on its own, so this is no operation's fault.
             Err(e) => {
                 let n = valid.len();
                 error!(%e, ops = n, "Batch failed to execute while being planned — dead-lettered");

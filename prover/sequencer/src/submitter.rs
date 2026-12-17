@@ -279,31 +279,50 @@ pub fn allocate_funding(
             continue;
         };
         // The two bonds of one commit draw on the same wallet when the buyer
-        // is the seller.
+        // is the seller. Every sum here is checked: U256 addition wraps, and
+        // a wrapped sum would read as funded a draw no wallet can cover —
+        // figaro-kernel then refuses the batch on its own checked sum.
         let mut need: Vec<(&'static str, Address, U256)> = vec![("buyer", c.buyer, buyer_need)];
+        let mut verdict = Ok(());
+        let mut totals: Vec<(Address, U256)> = Vec::with_capacity(2);
         if c.seller == c.buyer {
-            need[0].2 += seller_need;
+            match buyer_need.checked_add(seller_need) {
+                Some(both) => need[0].2 = both,
+                None => {
+                    verdict = Err((format!(
+                        "unfunded commitment: buyer and seller {} are one wallet, and its two bonds together pass 2^256", c.buyer
+                    ), c.buyer));
+                }
+            }
         } else {
             need.push(("seller", c.seller, seller_need));
         }
-        let mut verdict = Ok(());
-        for (label, who, bond) in &need {
-            let Some(&(balance, allowance)) = funds.get(&(c.token, *who)) else {
-                verdict = Err((format!("funding unverifiable, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
-                break;
-            };
-            let before = committed.get(&(c.token, *who)).copied().unwrap_or_default();
-            if !commit_funded(balance, allowance, before + bond) {
-                verdict = Err((format!(
-                    "unfunded commitment: {label} {who} holds {balance} and allows {allowance} to the verifier; this batch already draws {before} and the bond needs {bond}"
-                ), *who));
-                break;
+        if verdict.is_ok() {
+            for (label, who, bond) in &need {
+                let Some(&(balance, allowance)) = funds.get(&(c.token, *who)) else {
+                    verdict = Err((format!("funding unverifiable, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
+                    break;
+                };
+                let before = committed.get(&(c.token, *who)).copied().unwrap_or_default();
+                let Some(after) = before.checked_add(*bond) else {
+                    verdict = Err((format!(
+                        "unfunded commitment: {label} {who}'s bonds in this batch pass 2^256: this batch already draws {before} and the bond needs {bond}"
+                    ), *who));
+                    break;
+                };
+                if !commit_funded(balance, allowance, after) {
+                    verdict = Err((format!(
+                        "unfunded commitment: {label} {who} holds {balance} and allows {allowance} to the verifier; this batch already draws {before} and the bond needs {bond}"
+                    ), *who));
+                    break;
+                }
+                totals.push((*who, after));
             }
         }
         match verdict {
             Ok(()) => {
-                for (_, who, bond) in need {
-                    *committed.entry((c.token, who)).or_default() += bond;
+                for (who, after) in totals {
+                    committed.insert((c.token, who), after);
                 }
                 valid.push(op);
             }

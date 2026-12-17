@@ -407,8 +407,14 @@ pub struct PlannedOps {
 /// prefix of the execution order whose settle is planned under
 /// `prefix_budget`, the share of the tick's `budget` the operations plan
 /// on (the whole of it, or half on a tick that owes the claims their
-/// turn). A prefix of the execution order always applies, so the estimate
-/// fails only when the kernel does. The first operation is probed alone
+/// turn). Each operation of the execution order applies on its own, but a
+/// longer prefix can still fail to plan: figaro-kernel sums each wallet's
+/// deposits and payouts across the batch with checked arithmetic, and two
+/// resolves that each pass can pay one wallet past 2^256 together. Those
+/// sums only grow with the prefix, so a prefix that fails to plan is read
+/// as one that does not fit: the operations from the first that fails go
+/// back and wait, and none is refused for what the others add. Only the
+/// first operation's own failure is an error. The first operation is probed alone
 /// first, against `cap`, the chain's bound on one transaction and the
 /// bound commits were admitted under: one that does not fit the cap on its
 /// own would stand at the front of the queue and empty every batch after
@@ -453,7 +459,8 @@ where
     }
     let n = ops.len();
     let mut kept = largest_fitting_prefix(n, |len| {
-        Ok(planned_at(&mut probe, &ops[..len], &mut estimate)? <= prefix_budget)
+        Ok(planned_at(&mut probe, &ops[..len], &mut estimate)
+            .is_ok_and(|planned| planned <= prefix_budget))
     })?;
     if kept == 0 && n > 0 && first_alone <= budget {
         kept = 1;

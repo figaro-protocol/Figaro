@@ -144,22 +144,24 @@ pub fn proof_mode() -> Result<ProofMode, String> {
 /// part of proving: seconds, no proof). Printed by `sequencer --vkey`, and
 /// compared at startup with the deployed verifier's.
 ///
-/// Setup is minutes on a small host, so the result is cached in the temp
-/// dir under the hash of the ELF bytes and this crate's version: a pure
-/// function of both, so the cache can only ever hold the right answer for
-/// the guest it names. `--vkey` and the startup check then cost one setup
-/// per guest per machine, not one per run.
+/// Setup is minutes on a small host, so the result is cached under the
+/// hash of the ELF bytes and this crate's version, in the user's own cache
+/// directory ([`vkey_cache_dir`]). The key is a pure function of both, but
+/// a cached value is not checked against them: reading it back is all the
+/// cache saves. So it is trusted only where no other user can have written
+/// it ([`read_cached_vkey`]), and written so that no link redirects the
+/// write ([`write_cached_vkey`]). `--vkey` and the startup check then cost
+/// one setup per guest per user, not one per run.
 pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
     let elf = sp1_sdk::include_elf!("figaro-prover");
-    let cache = std::env::temp_dir().join(format!(
+    let name = format!(
         "figaro-sequencer-vkey-{:x}-{}",
         alloy_primitives::keccak256(&elf[..]),
         env!("CARGO_PKG_VERSION")
-    ));
-    if let Ok(cached) = std::fs::read_to_string(&cache) {
-        if let Ok(vkey) = cached.trim().parse::<alloy_primitives::B256>() {
-            return Ok(vkey);
-        }
+    );
+    let dir = vkey_cache_dir();
+    if let Some(vkey) = dir.as_deref().and_then(|d| read_cached_vkey(d, &name)) {
+        return Ok(vkey);
     }
     let client = ProverClient::builder().cpu().build().await;
     let pk = client
@@ -171,11 +173,130 @@ pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
         .bytes32()
         .parse()
         .map_err(|e| format!("vkey is not a bytes32: {e}"))?;
-    // Best effort: a cache that cannot be written only costs the next run
-    // its setup.
-    let _ = std::fs::write(&cache, format!("{vkey:?}\n"));
+    if let Some(dir) = dir {
+        write_cached_vkey(&dir, &name, vkey);
+    }
     Ok(vkey)
 }
+
+/// The user's own cache directory for the key: `$XDG_CACHE_HOME`, else
+/// `~/.cache`, then `figaro-sequencer`, made with no access for others when
+/// it is new. Never the shared temp directory, where any user can plant a
+/// file under a name known in advance. `None` (no cache) when neither
+/// variable is set, and off unix, where the mode checks below do not exist.
+fn vkey_cache_dir() -> Option<std::path::PathBuf> {
+    if !cfg!(unix) {
+        return None;
+    }
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".cache"))
+        })?;
+    let dir = base.join("figaro-sequencer");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        let _ = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir);
+    }
+    Some(dir)
+}
+
+/// Whether `dir` is a directory no other user can write to: a real one, not
+/// a link, with no write bit for its group or for others, and one this
+/// process can create a file in. With those bits clear only the owner can
+/// create a file there, so the last test refuses a directory another user
+/// made first, at a path such as a shared `XDG_CACHE_HOME`.
+#[cfg(unix)]
+fn dir_is_private(dir: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let mode_ok = std::fs::symlink_metadata(dir)
+        .is_ok_and(|m| m.file_type().is_dir() && m.permissions().mode() & 0o022 == 0);
+    if !mode_ok {
+        return false;
+    }
+    let probe = dir.join(format!(".probe.{}.{}", std::process::id(), unique_nanos()));
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .is_ok();
+    if created {
+        let _ = std::fs::remove_file(&probe);
+    }
+    created
+}
+
+/// Nanoseconds since the epoch, to make a file name no other run uses.
+#[cfg(unix)]
+fn unique_nanos() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default()
+}
+
+/// The cached key, when it can only have been written by this user: the
+/// directory is private ([`dir_is_private`]) and the entry is a plain file,
+/// not a link, that no other user can write. Anything else is no cache.
+#[cfg(unix)]
+fn read_cached_vkey(dir: &std::path::Path, name: &str) -> Option<alloy_primitives::B256> {
+    use std::os::unix::fs::PermissionsExt;
+    if !dir_is_private(dir) {
+        return None;
+    }
+    let path = dir.join(name);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.file_type().is_file() || meta.permissions().mode() & 0o022 != 0 {
+        return None;
+    }
+    std::fs::read_to_string(&path).ok()?.trim().parse().ok()
+}
+
+/// Best effort: a cache that cannot be written only costs the next run its
+/// setup. The key goes to a new file that `create_new` refuses to open
+/// through anything already at its path, a link included, and is then
+/// renamed over the cache's name: a rename replaces a link, never the file
+/// it points at.
+#[cfg(unix)]
+fn write_cached_vkey(dir: &std::path::Path, name: &str, vkey: alloy_primitives::B256) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if !dir_is_private(dir) {
+        return;
+    }
+    let tmp = dir.join(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        unique_nanos()
+    ));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(format!("{vkey:?}\n").as_bytes()));
+    if written
+        .and_then(|()| std::fs::rename(&tmp, dir.join(name)))
+        .is_err()
+    {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+#[cfg(not(unix))]
+fn read_cached_vkey(_dir: &std::path::Path, _name: &str) -> Option<alloy_primitives::B256> {
+    None
+}
+
+#[cfg(not(unix))]
+fn write_cached_vkey(_dir: &std::path::Path, _name: &str, _vkey: alloy_primitives::B256) {}
 
 /// Mock prover, for a batch verifier bound to `MockSP1Verifier`, which accepts
 /// any proof. Executes the guest program to validate it and to
@@ -304,5 +425,106 @@ mod proof_mode_tests {
                 Err("SP1 and local execution committed different public values".to_string())
             );
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod vkey_cache_tests {
+    use super::{read_cached_vkey, write_cached_vkey};
+    use alloy_primitives::B256;
+    use std::os::unix::fs::{symlink, DirBuilderExt, PermissionsExt};
+    use std::path::PathBuf;
+
+    /// A fresh directory of this test's own, at `mode`.
+    fn fresh_dir(tag: &str, mode: u32) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "figaro-vkey-cache-test-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        dir
+    }
+
+    /// A link planted at the cache's path is replaced, never written
+    /// through: the file it points at keeps its bytes.
+    #[test]
+    fn a_link_at_the_cache_path_is_not_followed() {
+        let dir = fresh_dir("link", 0o700);
+        let elsewhere = fresh_dir("victim", 0o700);
+        let victim = elsewhere.join("victim");
+        std::fs::write(&victim, b"the victim's bytes").unwrap();
+        symlink(&victim, dir.join("key")).unwrap();
+
+        let vkey = B256::repeat_byte(0x11);
+        write_cached_vkey(&dir, "key", vkey);
+
+        assert_eq!(
+            std::fs::read(&victim).unwrap(),
+            b"the victim's bytes",
+            "the write followed the link"
+        );
+        let meta = std::fs::symlink_metadata(dir.join("key")).unwrap();
+        assert!(meta.file_type().is_file(), "the link is replaced by a file");
+        assert_eq!(read_cached_vkey(&dir, "key"), Some(vkey));
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&elsewhere).unwrap();
+    }
+
+    /// A value another user could have planted is never returned: one in
+    /// a directory others may write (a shared temp directory is one), and
+    /// one behind a link.
+    #[test]
+    fn a_value_another_user_could_plant_is_not_returned() {
+        let planted = format!("{:?}\n", B256::repeat_byte(0xee));
+
+        let shared = fresh_dir("shared", 0o777);
+        std::fs::write(shared.join("key"), &planted).unwrap();
+        assert_eq!(
+            read_cached_vkey(&shared, "key"),
+            None,
+            "a value in a directory others may write"
+        );
+        std::fs::remove_dir_all(&shared).unwrap();
+
+        let private = fresh_dir("private", 0o700);
+        let elsewhere = fresh_dir("planted", 0o700);
+        std::fs::write(elsewhere.join("value"), &planted).unwrap();
+        symlink(elsewhere.join("value"), private.join("key")).unwrap();
+        assert_eq!(
+            read_cached_vkey(&private, "key"),
+            None,
+            "a value behind a link"
+        );
+        std::fs::remove_dir_all(&private).unwrap();
+        std::fs::remove_dir_all(&elsewhere).unwrap();
+    }
+
+    /// A directory another user made first, at mode 0755 with a key of
+    /// theirs at 0644, passes every mode check; this process cannot create
+    /// a file in it, so its value is never returned. A directory this test
+    /// owns at 0555 stands in for it, since the test cannot make one owned
+    /// by another user.
+    #[test]
+    fn a_directory_this_process_cannot_write_is_no_cache() {
+        let planted = format!("{:?}\n", B256::repeat_byte(0xdd));
+        let theirs = fresh_dir("theirs", 0o700);
+        std::fs::write(theirs.join("key"), &planted).unwrap();
+        std::fs::set_permissions(theirs.join("key"), std::fs::Permissions::from_mode(0o644))
+            .unwrap();
+        std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let read = read_cached_vkey(&theirs, "key");
+
+        std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&theirs).unwrap();
+        assert_eq!(
+            read, None,
+            "a value in a directory this process cannot write"
+        );
     }
 }
