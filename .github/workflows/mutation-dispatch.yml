@@ -1,13 +1,19 @@
 name: Mutation (dispatch)
 
-# Runs cargo-mutants over the proof program's host crate, figaro-kernel
-# (prover/lib), at the commit given as input, split across a job matrix with
-# `--shard k/n`. Each shard uploads its mutants.out. Started by hand only.
+# Runs cargo-mutants over one crate of the prover workspace, at the commit
+# given as input, split across a job matrix with `--shard k/n`: the proof
+# program's host crate, figaro-kernel (prover/lib), or the relay,
+# figaro-sequencer (prover/sequencer). Each shard uploads its mutants.out.
+# Started by hand only.
 #
 # The command is the one scripts/cargo-mutants-run.sh builds:
-# `cargo mutants --in-place -p figaro-kernel`, run in prover/. In place,
-# because the kernel's parity tests read ../clauses/ and ../test/fixtures/
-# from the workspace root, which cargo-mutants' copy of prover/ leaves out.
+# `cargo mutants --in-place -p <crate>`, run in prover/. In place, because
+# the kernel's parity tests read ../clauses/ and ../test/fixtures/, and the
+# relay's tests read ../../abi/ and ../../sdk/tests/fixtures/, from the
+# workspace root, which cargo-mutants' copy of prover/ leaves out. The relay's
+# build script builds the guest (sp1_build::build_program), so its shards
+# install the pinned SP1 toolchain and protoc first, as prover-ci.yml's
+# "SP1 crates + batch e2e" job does.
 # The script itself detaches and holds .mewt.lock for a shared machine; a
 # runner is used by one shard alone, so the job calls cargo-mutants directly.
 #
@@ -20,8 +26,17 @@ name: Mutation (dispatch)
 # leaves about 355 - 15 - 33 = 307 minutes, so 307 / 33 = 9 mutants per
 # shard at most. `cargo mutants --list` counted 330 mutants in
 # figaro-kernel when this header was first written, so ceil(330 / 9) = 37
-# shards; the `auto` default takes 40 for the margin. Shards are dealt
-# round-robin (`--sharding round-robin`), so each holds 8 or 9 mutants and
+# shards; the `auto` default takes 40 for the margin. For the relay,
+# `cargo mutants --list -p figaro-sequencer` counted 878 mutants at
+# 2454cd8b8. Its first build is the SP1 SDK's and the guest's, and a mutant
+# rebuilds the relay crate and runs its 206 tests: about 80 seconds a mutant
+# on a loaded 4-core developer machine (58 mutants of rebuild.rs and
+# state.rs in 78 minutes), after a first build of 34 minutes. `auto` takes
+# 128 shards for it, the most the input allows, about 7 mutants each. Two
+# mutants of rebuild_from_chain's log scan hang their test and are written
+# down as timeouts, which exit 3 and fail the shard that holds them; § 14
+# reads them. Shards are dealt
+# round-robin (`--sharding round-robin`), so each kernel shard holds 8 or 9 mutants and
 # none is empty; the slice default leaves the last shards empty. A standard
 # runner (4 cores, 16 GB) is slower than the developer machine, so a shard
 # may still run out of time: raise `shards` and run again. A caught mutant
@@ -49,8 +64,14 @@ on:
                 description: "Full 40-character sha the run must be at: start the workflow from the branch or tag whose head it is"
                 required: true
                 type: string
+            crate:
+                description: "The crate: figaro-kernel (the proof program's host crate) or figaro-sequencer (the relay)"
+                required: false
+                type: choice
+                options: [figaro-kernel, figaro-sequencer]
+                default: figaro-kernel
             shards:
-                description: "Shards: auto (40) or a number from 1 to 128"
+                description: "Shards: auto (40 for figaro-kernel, 128 for figaro-sequencer) or a number from 1 to 128"
                 required: false
                 type: string
                 default: auto
@@ -59,12 +80,12 @@ permissions:
     contents: read
 
 concurrency:
-    group: mutation-${{ inputs.commit }}
+    group: mutation-${{ inputs.crate }}-${{ inputs.commit }}
     cancel-in-progress: false
 
 env:
     CARGO_MUTANTS_VERSION: 27.1.0
-    CRATE: figaro-kernel
+    CRATE: ${{ inputs.crate }}
 
 jobs:
     preflight:
@@ -80,11 +101,13 @@ jobs:
               env:
                   COMMIT: ${{ inputs.commit }}
                   SHARDS: ${{ inputs.shards }}
+                  CRATE: ${{ inputs.crate }}
               run: |
                   set -euo pipefail
                   [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+                  [[ "$CRATE" =~ ^figaro-(kernel|sequencer)$ ]] || { echo "::error::crate must be figaro-kernel or figaro-sequencer"; exit 1; }
                   if [ "$SHARDS" = "auto" ]; then
-                      n=40
+                      if [ "$CRATE" = "figaro-sequencer" ]; then n=128; else n=40; fi
                   else
                       [[ "$SHARDS" =~ ^[0-9]{1,3}$ ]] && (( SHARDS >= 1 && SHARDS <= 128 )) || { echo "::error::shards must be auto or a number from 1 to 128"; exit 1; }
                       n=$SHARDS
@@ -95,7 +118,7 @@ jobs:
                   echo "jobs: $(jq length <<< "$include")"
 
     cargo-mutants:
-        name: cargo-mutants figaro-kernel ${{ matrix.shard }}/${{ matrix.of }}
+        name: cargo-mutants ${{ inputs.crate }} ${{ matrix.shard }}/${{ matrix.of }}
         needs: preflight
         runs-on: ubuntu-24.04
         timeout-minutes: 355
@@ -124,6 +147,16 @@ jobs:
             # The same read prover-ci.yml makes: prover/rust-toolchain.toml.
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
+
+            # The relay's build script builds the guest: the same two steps as
+            # prover-ci.yml's "SP1 crates + batch e2e" job.
+            - name: Pinned SP1 release and its toolchain
+              if: inputs.crate == 'figaro-sequencer'
+              uses: ./.github/actions/sp1
+
+            - name: Install protoc
+              if: inputs.crate == 'figaro-sequencer'
+              uses: ./.github/actions/protoc
 
             - name: Install cargo-mutants
               run: |
@@ -186,7 +219,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: mutants-figaro-kernel-${{ needs.preflight.outputs.sha }}-shard-${{ matrix.shard }}-of-${{ matrix.of }}
+                  name: mutants-${{ inputs.crate }}-${{ needs.preflight.outputs.sha }}-shard-${{ matrix.shard }}-of-${{ matrix.of }}
                   path: ${{ runner.temp }}/mutants
                   retention-days: 90
                   if-no-files-found: warn
