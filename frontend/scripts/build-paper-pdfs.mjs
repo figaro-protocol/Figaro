@@ -28,6 +28,7 @@ import { tmpdir, cpus } from "node:os";
 import { extname, join } from "node:path";
 import { JSDOM } from "jsdom";
 import { chromium } from "@playwright/test";
+import { commitEpoch } from "../../scripts/build-commit.mjs";
 import { paperExportDir, paperFigureFile, paperSvgFigures, paperToLatex } from "./paper-latex.mjs";
 
 const started = Date.now();
@@ -140,7 +141,11 @@ if (withFigures.length > 0) {
 function compile(slug) {
     return new Promise((done) => {
         const dir = join(work, slug);
-        const child = spawn("tectonic", ["--keep-logs", "--chatter", "minimal", `${slug}.tex`], { cwd: dir });
+        // SOURCE_DATE_EPOCH fixes the PDF's dates and identifier, so two builds
+        // of one commit typeset the same bytes (scripts/build-commit.mjs).
+        const epoch = commitEpoch();
+        const env = epoch ? { ...process.env, SOURCE_DATE_EPOCH: epoch } : process.env;
+        const child = spawn("tectonic", ["--keep-logs", "--chatter", "minimal", `${slug}.tex`], { cwd: dir, env });
         let output = "";
         child.stdout.on("data", (d) => (output += d));
         child.stderr.on("data", (d) => (output += d));

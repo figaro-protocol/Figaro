@@ -123,15 +123,15 @@ function tagRoutes(): Entry[] {
     );
 }
 
+// No lastModified: a build stamps every route with one time, which says
+// nothing true of any page and makes two builds of one commit differ.
 export default function sitemap(): MetadataRoute.Sitemap {
-    const lastModified = new Date();
     // trailingSlash: true (next.config.mjs): the canonical form of every
     // route is the slash-terminated one the static hosts actually serve —
     // the sitemap must publish that form, not the redirecting one.
     return [...PUBLIC_ROUTES, ...paperRoutes(), ...tagRoutes()].map(
         ({ path, changeFrequency, priority }) => ({
             url: path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}/`,
-            lastModified,
             changeFrequency,
             priority,
         }),

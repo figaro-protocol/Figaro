@@ -1,4 +1,5 @@
 import { createMDX } from 'fumadocs-mdx/next';
+import { commitId } from '../scripts/build-commit.mjs';
 
 const withMDX = createMDX();
 
@@ -17,6 +18,9 @@ const config = {
     images: {
         unoptimized: true,
     },
+    // The commit as build id, as frontend/next.config.mjs does, so two builds
+    // of one commit write the same files (scripts/build-commit.mjs).
+    generateBuildId: async () => commitId(),
 };
 
 export default withMDX(config);
