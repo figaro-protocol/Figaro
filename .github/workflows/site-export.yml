@@ -82,6 +82,9 @@ jobs:
       # build needs, and next build sets production itself.
       NEXT_PUBLIC_CHAIN: sepolia
       NEXT_PUBLIC_RPC_URL_BY_CHAIN: '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'
+      # The XMTP network of a testnet or mainnet build (next.config.mjs refuses
+      # a production build that names none).
+      NEXT_PUBLIC_XMTP_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
