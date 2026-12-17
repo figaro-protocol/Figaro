@@ -310,6 +310,37 @@ describe("validateContent — a value of another type, by the refusal's own word
         expect(messages(validateContent({ v: Array.from({ length: 129 }, () => value) }, spec))).toEqual(["$ content too long for its patterns"]);
     });
 
+    it("admits a content whose pattern work is the bound to the unit, and refuses one unit more", () => {
+        // 127 values of 1,024 characters under `a{64}` (size 128) cost 127 * 2^17; a value of
+        // 2^17 characters under `a` (size 1) costs 2^17 more, so the total is exactly 2^24.
+        const spec = specOf([
+            { name: "v", type: "array", required: true, items: { type: "string", pattern: "a{64}" } },
+            { name: "w", type: "string", required: true, pattern: "a" },
+        ]);
+        const v = Array.from({ length: 127 }, () => "a".repeat(1024));
+        expect(validateContent({ v, w: "a".repeat(1 << 17) }, spec).ok).toBe(true);
+        expect(messages(validateContent({ v, w: "a".repeat((1 << 17) + 1) }, spec))).toEqual(["$ content too long for its patterns"]);
+    });
+
+    it("refuses a null value of a field, optional or required: null is no absence", () => {
+        // A JSON text holds null, so a content parsed from one can carry it.
+        expect(messages(validateContent({ v: null }, specOf([{ name: "v", type: "string", required: false }])))).toEqual(["$.v expected string, got object"]);
+        expect(messages(validateContent({ v: null }, specOf([{ name: "v", type: "integer", required: true }])))).toEqual(["$.v expected integer, got object"]);
+    });
+
+    it("reads a null bound of a spec built in code as zero, never as no bound", () => {
+        // `parseClauseSpec` refuses a null bound; a spec built in code can carry one.
+        const nulled = (field: object, bound: string) => {
+            const spec = one(field);
+            (spec.fields[0] as unknown as Record<string, unknown>)[bound] = null;
+            return spec;
+        };
+        expect(validateContent({ v: "a" }, nulled({ type: "string" }, "maxLength")).ok).toBe(false);
+        expect(validateContent({ v: 1 }, nulled({ type: "integer" }, "max")).ok).toBe(false);
+        expect(validateContent({ v: -1 }, nulled({ type: "integer" }, "min")).ok).toBe(false);
+        expect(validateContent({ v: [1] }, nulled({ type: "array", items: { type: "integer" } }, "maxItems")).ok).toBe(false);
+    });
+
     it("reads a list item's grain from its own format when the field it names carries no value", () => {
         const spec = specOf([
             { name: "std", type: "string", required: false },

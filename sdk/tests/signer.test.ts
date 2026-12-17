@@ -236,6 +236,18 @@ describe("ceilings", () => {
         expect(d.reason).toMatch(/token risk 1600000 \+ window 3500000 exceeds perPeriod ceiling 5000000/);
     });
 
+    it("grants a window that reaches perPeriod exactly, and refuses one unit more", () => {
+        // perPeriod is 5_000_000. The seller of the second order bonds 1_400_000,
+        // so 3_600_000 spent reaches the ceiling, and 3_600_001 passes it by one.
+        const at = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), { token: 3_600_000n, native: 0n });
+        expect(at.allow, at.reason).toBe(true);
+        const over = evaluateTypedData(policy(), WALLET,
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), { token: 3_600_001n, native: 0n });
+        expect(over.allow).toBe(false);
+        expect(over.reason).toMatch(/token risk 1400000 \+ window 3600001 exceeds perPeriod ceiling 5000000/);
+    });
+
     it("attestations carry zero risk", () => {
         // The messages are the ones a wallet is asked to sign on the batch
         // path, built by the SDK's own builder for a real order.
