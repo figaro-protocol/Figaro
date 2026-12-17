@@ -5,7 +5,8 @@
 //! `VERIFICATION:- SUCCESSFUL`; any other end is a failure.
 //!
 //! What the harnesses reach. A harness outside `prover/lib` reaches only the
-//! crate's public items, and `prover/lib` carries no Kani attribute:
+//! crate's public items, and `prover/lib` carries no Kani attribute. The
+//! harnesses of this file reach:
 //!
 //! - `kernel::commit_bonds`, the one place the guest computes the two bonds
 //!   a commit locks (buyer `2 × payment`, seller `2 × runningTotal`), each
@@ -20,29 +21,50 @@
 //! So the conservation harnesses prove the formulas the guest runs, bonds
 //! and payouts alike, against each other.
 //!
-//! Out of reach, each because the item is private to `prover/lib/src/kernel.rs`
-//! and this crate adds no attribute there:
+//! The netting. `src/tracker.rs` includes the text of
+//! `prover/lib/src/kernel.rs`, so its harnesses reach the private
+//! `TokenTracker`, which adds up each (token, user)'s deposits and payouts
+//! across a batch. Each operation adds any 256-bit amount; the kinds and keys
+//! of each harness's operations are fixed:
 //!
-//! - the netting: `TokenTracker::deposit`, `TokenTracker::payout` and
-//!   `TokenTracker::net_positions` (`struct TokenTracker`, private) add up
-//!   each (token, user)'s deposits and payouts across a batch;
-//! - across a batch, that no user's payouts exceed what the batch and the
-//!   state locked for it, which needs the netting and the state.
+//! - `tracker_overflow_is_an_error`: three deposits to one key, then three
+//!   payouts to it; after each, a sum that fits is stored exactly, and a sum
+//!   past 2^256 - 1 returns `Overflow` and leaves the stored sum as it was;
+//! - `tracker_positions_are_the_exact_sums`: six operations over the four
+//!   keys, out of key order; when each is Ok, each position holds the exact
+//!   sum of its deposits and of its payouts;
+//! - `tracker_has_one_position_per_touched_key_in_order`: four operations
+//!   over three keys, out of key order; three positions in key order, and
+//!   none for the fourth key.
+//!
+//! The amounts are every 256-bit value, but the order, the kinds and the
+//! keys are the ones written, so these are no proof for every sequence.
+//!
+//! Out of reach: across a batch, that no user's payouts exceed what the batch
+//! and the state locked for it, which needs the netting and the state.
 //!
 //! `apply_operations` is public and reaches both, but every commit and every
 //! signed resolve first recovers a secp256k1 signature over a keccak digest,
 //! which CBMC cannot invert, so a harness through it proves nothing past the
 //! signature check.
 //!
-//! Bounds. Every harness fixes `#[kani::unwind(34)]`, enough for the 256-bit
+//! Bounds. Every harness of this file fixes `#[kani::unwind(34)]`, enough for the 256-bit
 //! limb loops. The two-order harness takes every 256-bit payment; the
 //! three-order harness takes each payment below 2^64 (the low limb symbolic,
 //! the other three zero), since a third symbolic 256-bit payment drove CBMC
-//! past the 8 GB of the machine the two-order harness first ran on.
+//! past the 8 GB of the machine the two-order harness first ran on. The
+//! harnesses of `src/tracker.rs` state their own bounds there.
 //!
 //! Run: `cd formal/kani && cargo kani` (all harnesses), or
 //! `cargo kani --harness <name>` for one; `.github/workflows/kani-dispatch.yml`
 //! runs the same command.
+
+// What `kernel.rs` names through `crate::`, for its text in `tracker`.
+use figaro_kernel::{eip712, merkle, operation_stream, state, state_tree, types};
+
+// The included text of `kernel.rs` is used here only by the harnesses.
+#[allow(dead_code, unused_imports)]
+mod tracker;
 
 #[cfg(kani)]
 mod proofs {

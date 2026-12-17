@@ -5,8 +5,9 @@ name: Kani (dispatch)
 # crate is its own workspace and lock and reaches prover/lib by path. Started
 # by hand only.
 #
-# The harnesses are the six in formal/kani/src/lib.rs. Each fixes its own
-# unwind bound, and no input changes it or the order count.
+# The harnesses are the six in formal/kani/src/lib.rs and the three of
+# TokenTracker in formal/kani/src/tracker.rs. Each fixes its own unwind bound,
+# and no input changes it, the order count or the operation count.
 # a_process_conserves_its_bonds fixes its process at two orders of full
 # 256-bit payments: a third drove CBMC past the 8 GB of the machine it first
 # ran on. a_three_order_process_conserves_its_bonds takes three orders with
@@ -35,6 +36,9 @@ on:
                     - a_process_conserves_its_bonds
                     - a_three_order_process_conserves_its_bonds
                     - resolved_running_total_is_the_exact_sum
+                    - tracker_positions_are_the_exact_sums
+                    - tracker_overflow_is_an_error
+                    - tracker_has_one_position_per_touched_key_in_order
                 default: all
             runner:
                 description: "Runner label (ubuntu-24.04, or a larger runner the repository has)"
@@ -115,7 +119,7 @@ jobs:
                   args=()
                   if [ "$HARNESS" != "all" ]; then
                       case "$HARNESS" in
-                          payouts_are_exact_or_overflow|bonds_are_exact_or_overflow|one_order_conserves_its_bonds|a_process_conserves_its_bonds|a_three_order_process_conserves_its_bonds|resolved_running_total_is_the_exact_sum) ;;
+                          payouts_are_exact_or_overflow|bonds_are_exact_or_overflow|one_order_conserves_its_bonds|a_process_conserves_its_bonds|a_three_order_process_conserves_its_bonds|resolved_running_total_is_the_exact_sum|tracker_positions_are_the_exact_sums|tracker_overflow_is_an_error|tracker_has_one_position_per_touched_key_in_order) ;;
                           *) echo "::error::unknown harness"; exit 1 ;;
                       esac
                       # A substring filter: no harness name contains another.
