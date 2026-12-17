@@ -82,7 +82,7 @@
         "typedoc": "^0.28.20",
         "typescript": "^5.5.0",
         "viem": "^2.55.1",
-        "vitest": "^2.0.0"
+        "vitest": "^4.1.11"
     },
     "license": "MIT",
     "repository": {
