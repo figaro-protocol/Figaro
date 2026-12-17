@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import { sha256 } from "viem";
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
-import { checkContentAddress, parseIpfsUri } from "@/lib/shared/contentAddress";
+import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 
 /** The CIDv1 of `bytes` as one raw block under sha2-256, in base 16: the

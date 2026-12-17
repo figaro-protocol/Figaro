@@ -28,6 +28,12 @@ export interface SignerCeilings {
     perPeriodNative?: string;
 }
 
+/** The EIP-712 structs the gate reads, each by its primary type: the
+ *  Commitment (both paths), and the batch path's resolve and attestation
+ *  authorizations. A type outside this list is never signed. */
+export const GATED_PRIMARY_TYPES = ["Commitment", "ResolveProcess", "AttestSeller", "AttestBuyer"] as const;
+export type GatedPrimaryType = (typeof GATED_PRIMARY_TYPES)[number];
+
 /**
  * The signer policy — JSON alongside the deployment record.
  *
@@ -51,6 +57,16 @@ export interface SignerPolicy {
     egress: string[];
     /** The RPC the simulation veto calls — part of the egress boundary. */
     rpcUrl: string;
+    /** The EIP-712 primary types the wallet may sign, a subset of
+     *  `GATED_PRIMARY_TYPES`; absent means all four, and an empty list signs
+     *  no typed data. The resolve and attestation structs name no party: a
+     *  `ResolveProcess` carries the process id and the cumulative value, an
+     *  attestation the order, the clause, the stage and the content. The
+     *  process id is the root Commitment's digest, so the gate cannot tell
+     *  from the message whether the wallet is the buyer. A wallet that must
+     *  never resolve or attest, such as a buyer's agent a prompt could steer,
+     *  leaves those types out. */
+    primaryTypes?: GatedPrimaryType[];
 }
 
 export type PolicyResult =
@@ -64,6 +80,15 @@ export const APPROVE_SELECTOR: Hex = "0x095ea7b3";
 const SELECTOR_RE = /^0x[0-9a-fA-F]{8}$/;
 const DECIMAL_RE = /^[0-9]+$/;
 
+
+/** Whether the policy forbids a primary type the gate reads: one its
+ *  `primaryTypes` leaves out. A policy with no list forbids none, and a type
+ *  the gate does not read is left to the gate's own refusal. */
+export function policyForbidsPrimaryType(policy: SignerPolicy, primaryType: string): boolean {
+    if (policy.primaryTypes === undefined) return false;
+    return (GATED_PRIMARY_TYPES as readonly string[]).includes(primaryType)
+        && !(policy.primaryTypes as readonly string[]).includes(primaryType);
+}
 
 /** Parse a non-negative decimal-string amount, or null. */
 export function parseAmount(v: unknown): bigint | null {
@@ -82,7 +107,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
     if (!isRecord(raw)) return { ok: false, errors: ["policy must be a JSON object"] };
 
     const KNOWN = new Set([
-        "chainId", "verifyingContracts", "contracts", "token", "ceilings", "egress", "rpcUrl",
+        "chainId", "verifyingContracts", "contracts", "token", "ceilings", "egress", "rpcUrl", "primaryTypes",
     ]);
     for (const key of Object.keys(raw)) {
         if (!KNOWN.has(key)) errors.push(`unknown key: ${key}`);
@@ -198,6 +223,19 @@ export function validatePolicy(raw: unknown): PolicyResult {
         errors.push("rpcUrl must be an http(s) URL");
     }
 
+    const primaryTypes: GatedPrimaryType[] = [];
+    if (raw.primaryTypes !== undefined && !Array.isArray(raw.primaryTypes)) {
+        errors.push("primaryTypes must be an array of EIP-712 primary types when present");
+    } else if (raw.primaryTypes !== undefined) {
+        for (const t of raw.primaryTypes as unknown[]) {
+            if (!(GATED_PRIMARY_TYPES as readonly unknown[]).includes(t)) {
+                errors.push(`primaryTypes: ${String(t)} is not a type the gate reads (${GATED_PRIMARY_TYPES.join(", ")})`);
+            } else if (!primaryTypes.includes(t as GatedPrimaryType)) {
+                primaryTypes.push(t as GatedPrimaryType);
+            }
+        }
+    }
+
     if (errors.length > 0 || token === null || ceilings === null) {
         return { ok: false, errors };
     }
@@ -211,6 +249,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
             ceilings,
             egress,
             rpcUrl: raw.rpcUrl as string,
+            ...(raw.primaryTypes !== undefined ? { primaryTypes } : {}),
         },
     };
 }

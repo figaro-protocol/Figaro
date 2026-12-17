@@ -10,8 +10,8 @@
  */
 
 export {
-    validatePolicy, parseAmount, APPROVE_SELECTOR,
-    type SignerPolicy, type SignerCeilings, type PolicyResult,
+    validatePolicy, parseAmount, APPROVE_SELECTOR, GATED_PRIMARY_TYPES,
+    type GatedPrimaryType, type SignerPolicy, type SignerCeilings, type PolicyResult,
 } from "./policy.js";
 export {
     OPERATED_CALLS, SIGNING_DOMAINS, operatedSelectors, selectorNames,

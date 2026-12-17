@@ -9,7 +9,7 @@
 
 import { type SafeJsonResponse } from "@/lib/shared/safeJson";
 import { readUserEndpoints, sanitizeEndpointUrl } from "@/lib/shared/userEndpoints";
-import { checkContentAddress, parseIpfsUri } from "@/lib/shared/contentAddress";
+import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import {
     DEFAULT_PIN_SERVICE_INTERFACE,
     nodePublisher,

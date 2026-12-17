@@ -59,9 +59,9 @@ const sameHex = (a: string, b: string): boolean => a.toLowerCase() === b.toLower
  *  parsed (prototype-pollution keys stripped), and `computeClauseKey` of the
  *  parsed document — `keccak256` of the canonical bytes of the spec without
  *  its top-level `block` — equals the key. The byte form pinned does not
- *  matter, and neither does the `block`: the spec is returned with the
- *  `block` it was served with, which the key does not cover. Bytes that are
- *  not UTF-8 JSON are not a spec. */
+ *  matter, and neither does the `block`, which the key does not cover. A
+ *  reader of the `block` takes `anchorClauseSpecAtUri`, which checks the CID
+ *  too. Bytes that are not UTF-8 JSON are not a spec. */
 export function anchorClauseSpec(fetched: Uint8Array | string, clauseKey: Hex | string): Anchored<unknown> | null {
     let doc: unknown;
     try {

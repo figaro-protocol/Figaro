@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { stringToBytes, type Hex } from "viem";
 import { canonicalize } from "@figaro-protocol/sdk";
 import { EvidenceCaptureInput } from "@/components/runtime/EvidenceCaptureInput";
-import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { checkContentAddress } from "@figaro-protocol/sdk";
 import { findRetainedRawCapture, toPublicEvidence, type DeviceEvidence } from "@/lib/shared/deviceEvidence";
 
 const HOLDER = { address: "0x1111111111111111111111111111111111111111", chainId: 31337 };

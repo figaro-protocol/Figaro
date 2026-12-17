@@ -26,7 +26,7 @@
 import type { Address, Hex } from "viem";
 import { calculateBonds } from "../bonds.js";
 import { isBytes32Hex } from "../types.js";
-import { APPROVE_SELECTOR, parseAmount, type SignerPolicy } from "./policy.js";
+import { APPROVE_SELECTOR, parseAmount, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
 
 /** What a request would add to the wallet's exposure. */
 export interface RiskDelta {
@@ -108,7 +108,7 @@ const ZERO_RISK_PRIMARY_TYPES = new Set([
  * verifier), then risk: a Commitment binds the wallet's own bond side; a
  * ResolveProcess carries no new risk (its payments come from bonds counted
  * at commit) and its decision names the process and the cumulative value it
- * accepts; an unknown primaryType is refused, never signed blind.
+ * accepts; a type the policy leaves out or the gate does not read is refused.
  */
 export function evaluateTypedData(
     policy: SignerPolicy,
@@ -126,7 +126,7 @@ export function evaluateTypedData(
     if (!policy.verifyingContracts.includes(vc as Address)) {
         return refuse(`verifyingContract ${vc || "(missing)"} is not on the domain allowlist`);
     }
-
+    if (policyForbidsPrimaryType(policy, req.primaryType)) return refuse(`primaryType ${req.primaryType} is not one the policy allows (${policy.primaryTypes?.join(", ") || "none"})`);
     let risk: RiskDelta = { token: 0n, native: 0n };
     if (req.primaryType === "Commitment") {
         const buyer = typeof req.message.buyer === "string" ? req.message.buyer.toLowerCase() : "";

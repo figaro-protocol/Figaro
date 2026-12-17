@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { checkContentAddress } from "../src/index.js";
 
 // Every CID below is what Kubo 0.42 reports for the bytes beside it
 // (`ipfs add -nQ` with the flags named, or `ipfs cid format`), so each case
@@ -68,5 +68,33 @@ describe("checkContentAddress — a form it cannot recompute is unverifiable, ne
         expect(checkContentAddress("ipfs://bafkreiablk6x6xgfpiw5ss3vsdyevwaiijzzaxxdh3c45pvomitwvf7ymi/spec.json", SMALL)).toBe("unverifiable");
         expect(checkContentAddress("https://example.org/spec.json", SMALL)).toBe("unverifiable");
         expect(checkContentAddress("ipfs://spec", SMALL)).toBe("unverifiable");
+    });
+});
+
+describe("checkContentAddress — a CID it cannot read is unverifiable, never a match", () => {
+    // The raw CIDv1 of SMALL in base 16 is f01551220 + DIGEST; each case below
+    // breaks one part of it, or of its multibase text.
+    const DIGEST = "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862";
+    const cases: [string, string][] = [
+        ["a base-16 text of odd length", "f0155122"],
+        ["a base-16 text with a letter outside 0-f", "f01551220" + DIGEST.slice(0, 62) + "zz"],
+        ["a base-32 text with a character outside its alphabet", "bafkrei1blk6x6xgfpiw5ss3vsdyevwaiijzzaxxdh3c45pvomitwvf7ymi"],
+        ["a base-58 text with a character outside its alphabet", "zb2rhWjZrNbSeNurrZweDkUdD5nQ9fUxqJFBzsf4mmkHf5Qn0"],
+        ["a multibase prefix it does not read", "uAVUSIAFavX9cxXot2Ut1kPBK2AhCc5Be4z7Fzr6uYidql_hi"],
+        ["a version byte other than 1", "f02551220" + DIGEST],
+        ["a digest shorter than its stated length", "f01551220" + DIGEST.slice(0, 62)],
+        ["a digest longer than its stated length", "f01551220" + DIGEST + "00"],
+        ["a codec other than raw and dag-pb (dag-cbor)", "f01711220" + DIGEST],
+        ["a hash it does not compute (sha2-512)", "f01551340" + "00".repeat(64)],
+        ["a codec varint that runs past the end", "f01ff"],
+    ];
+    for (const [what, cid] of cases) {
+        it(what, () => {
+            expect(checkContentAddress(`ipfs://${cid}`, SMALL)).toBe("unverifiable");
+        });
+    }
+
+    it("the same CID unbroken matches, so each case above fails on its one change", () => {
+        expect(checkContentAddress(`ipfs://f01551220${DIGEST}`, SMALL)).toBe("match");
     });
 });

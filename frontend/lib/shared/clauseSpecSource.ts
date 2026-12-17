@@ -23,7 +23,7 @@ import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClause
 import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specEndpoints, specMarkedFields, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
-import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { checkContentAddress } from "@figaro-protocol/sdk";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 /** A loaded clause spec: the SDK `ClauseSpec` (content-only — `fields`/`stages`),

@@ -1,8 +1,8 @@
 /**
  * contentPublish — a script's publish of bytes, through the app's own
  * publishers (`lib/shared/contentPublishers.ts`) and the app's own check of
- * the address they report (`checkContentAddress`,
- * `lib/shared/contentAddress.ts`), chosen the way a browser chooses its
+ * the address they report (`checkContentAddress`, which the app imports
+ * from the SDK, `sdk/src/contentAddress.ts`), chosen the way a browser chooses its
  * publish target (`activePublishTarget`, `lib/shared/ipfsService.ts`), with
  * the environment in place of the visitor's settings:
  *
@@ -65,7 +65,7 @@ export function loadAppPublishing() {
         const appModule = (file) => import(pathToFileURL(path.join(FRONTEND_ROOT, file)).href);
         const [publishers, address] = await Promise.all([
             appModule('lib/shared/contentPublishers.ts'),
-            appModule('lib/shared/contentAddress.ts'),
+            import('@figaro-protocol/sdk'),
         ]);
         return { publishers, checkContentAddress: address.checkContentAddress };
     })();
