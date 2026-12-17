@@ -20,7 +20,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import * as appPublishers from '@/lib/shared/contentPublishers';
-import { checkContentAddress } from '@/lib/shared/contentAddress';
+import { checkContentAddress } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,

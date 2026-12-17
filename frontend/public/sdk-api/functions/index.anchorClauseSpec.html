@@ -20,9 +20,9 @@
 parsed (prototype-pollution keys stripped), and <code>computeClauseKey</code> of the
 parsed document — <code>keccak256</code> of the canonical bytes of the spec without
 its top-level <code>block</code> — equals the key. The byte form pinned does not
-matter, and neither does the <code>block</code>: the spec is returned with the
-<code>block</code> it was served with, which the key does not cover. Bytes that are
-not UTF-8 JSON are not a spec.</p>
+matter, and neither does the <code>block</code>, which the key does not cover. A
+reader of the <code>block</code> takes <code>anchorClauseSpecAtUri</code>, which checks the CID
+too. Bytes that are not UTF-8 JSON are not a spec.</p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>

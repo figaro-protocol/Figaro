@@ -72,12 +72,11 @@ Below are the two loops those agents run, headless, and the calls that close a
 process and count it. `pub`, `buyerWallet` and `sellerWallet` are `viem`
 clients; `addresses` is mapped from the deployment record
 (`addressesFromDeploymentRecord`); `readIpfs` is your own read of an
-`ipfs://` address.
+`ipfs://` address, parsed, and `readIpfsBytes` the same read left as bytes.
 
 ```ts
-import { anchorProcessDesign, hydrateProcessDesign, parseProjectionHints, parseMemberProfileDocument,
-         readChainTimestamp, computeDeadline } from "@figaro-protocol/sdk";
-import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
+import { anchorProcessDesign, checkContentAddress, clauseSpecViewAtUri, hydrateProcessDesign, parseMemberProfileDocument,
+         readChainTimestamp, computeDeadline, strippingReviver } from "@figaro-protocol/sdk";
 import { FigaroContext, InProcessChannel, makeSellerOfferHandler, originateProcess }
   from "@figaro-protocol/sdk/agent";
 
@@ -86,9 +85,9 @@ const ctx = new FigaroContext(pub, addresses);
 await ctx.sync();
 const views = [];
 for (const c of ctx.getClauses()) {
-  const raw = await readIpfs(c.contentURI);
-  const parsed = raw && parseClauseSpec(raw);
-  if (parsed?.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw) });
+  const bytes = await readIpfsBytes(c.contentURI);        // the bytes as pinned, unparsed
+  const view = bytes && clauseSpecViewAtUri(bytes, c.contentURI, c.clauseKey);
+  if (view) views.push(view);                             // bytes off their CID or key are absence
 }
 const specs = { get: (k) => views.find((v) => v.clauseKey.toLowerCase() === k.toLowerCase()), list: () => views };
 const hydrate = async (a) => {
@@ -105,7 +104,12 @@ const hydratedDesign = await hydrate(ctx.getAssemblies()[0]);   // the process d
 const readProfile = async (member) => {
   await ctx.sync();
   const entry = ctx.getMembers().find((m) => m.member.toLowerCase() === member.toLowerCase());
-  return entry ? parseMemberProfileDocument(await readIpfs(entry.metadataURI)) : null;
+  if (!entry) return null;
+  const bytes = await readIpfsBytes(entry.metadataURI);
+  // The latest profile update names the URI; its CID holds the bytes, so a
+  // gateway cannot serve an older profile (and a rotated-away sealing key).
+  if (checkContentAddress(entry.metadataURI, bytes) !== "match") throw new Error("profile bytes off their CID");
+  return parseMemberProfileDocument(JSON.parse(new TextDecoder().decode(bytes), strippingReviver));
 };
 const readDesign = async ({ processDesignHash }) => {
   const a = ctx.getAssemblies().find((x) => x.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
@@ -223,7 +227,10 @@ definition) and `RPGF_*` constant is a **root** export.
 | `addressesFromDeploymentRecord` | root | Map a published deployment record's keys onto `FigaroAddresses` — never spread the record. |
 | `anchorAgreement` | root | An agreement as `Anchored<Agreement>` when its merkle root is the commitment's `checkoutHash`; null otherwise. |
 | `anchorAttestationContent` | root | Attestation bytes as `Anchored<Hex>` when they hash to the event's `contentRef`; null otherwise. |
-| `anchorClauseSpec` | root | The fetched spec BYTES (or exact text), parsed, as `Anchored<unknown>` when `computeClauseKey` of the parsed spec (its canonical bytes without the top-level `block`, hashed) is the clause key; null otherwise. |
+| `anchorClauseSpec` | root | The fetched spec BYTES (or exact text), parsed, as `Anchored<unknown>` when `computeClauseKey` of the parsed spec (its canonical bytes without the top-level `block`, hashed) is the clause key; null otherwise. The key does not cover the `block`, so a reader of the `block` takes `anchorClauseSpecAtUri`. |
+| `anchorClauseSpecAtUri` | root | The fetched spec bytes as `Anchored<unknown>` when they hash to the CID their registered `contentURI` names (`checkContentAddress`) and the parsed spec hashes to the clause key; null otherwise. The CID holds the `block` the sign gate reads (the designer's fills, the field that pins the token) to the bytes the registrant pinned. |
+| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with `parseProjectionHints` of its `block`; null when a check fails or the document is not a spec. |
+| `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |
@@ -1989,6 +1996,13 @@ What the ceilings count:
   period, that times the transactions a day allows. The worst case is set when
   the transaction is built, at the network's price then, so a ceiling too low
   for a busy day refuses — loudly, with the reason in the audit log.
+
+The policy's `primaryTypes` names the EIP-712 structs the wallet signs, among
+the four the gate reads: `Commitment`, `ResolveProcess`, `AttestSeller` and
+`AttestBuyer`. Absent, it means all four. The resolve and attestation structs
+name no party, so the gate cannot tell from one whether the wallet is the
+buyer. A wallet that must never resolve or attest leaves those types out;
+any other type is refused always.
 
 A transaction is read field by field. It must name the policy's chain
 (`chainId`), carry a gas limit and a price per gas, and carry no field the

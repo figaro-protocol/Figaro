@@ -18,7 +18,38 @@
  * carries the trailer, HTTP header lines that hold `grpc-status` and
  * `grpc-message`.
  */
-import { lengthDelimited, readVarint, varint } from '@/lib/shared/contentAddress';
+// The three protobuf encoders below are this helper's own. The SDK holds the
+// same ones privately, for the dag-pb check in sdk/src/contentAddress.ts, and
+// does not publish them.
+
+/** An unsigned varint at `at`; `null` when it runs past the end or past 2^53. */
+function readVarint(bytes: Uint8Array, at: number): { value: number; next: number } | null {
+    let value = 0;
+    let scale = 1;
+    for (let i = at; i < bytes.length && i < at + 8; i++) {
+        value += (bytes[i] & 0x7f) * scale;
+        if ((bytes[i] & 0x80) === 0) return { value, next: i + 1 };
+        scale *= 128;
+    }
+    return null;
+}
+
+/** An unsigned varint: seven bits a byte, the low bits first. */
+function varint(value: number): number[] {
+    const out: number[] = [];
+    let rest = value;
+    while (rest >= 0x80) {
+        out.push((rest % 0x80) | 0x80);
+        rest = Math.floor(rest / 0x80);
+    }
+    out.push(rest);
+    return out;
+}
+
+/** A length-delimited protobuf field: its tag, its length, its bytes. */
+function lengthDelimited(field: number, payload: ArrayLike<number>): number[] {
+    return [(field << 3) | 2, ...varint(payload.length), ...Array.from(payload)];
+}
 
 /** `IdentifierKind.IDENTIFIER_KIND_ETHEREUM`. */
 export const XMTP_IDENTIFIER_KIND_ETHEREUM = 1;

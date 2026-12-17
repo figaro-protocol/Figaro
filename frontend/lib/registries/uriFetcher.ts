@@ -34,7 +34,7 @@
  * refuses), the result is null: absence. Neither is cached.
  */
 
-import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { checkContentAddress } from "@figaro-protocol/sdk";
 import { fetchCappedBinary, isDocumentTooLarge, resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkContentAddress } from "@/lib/shared/contentAddress";
+import { checkContentAddress } from "@figaro-protocol/sdk";
 
 // Every CID below is what Kubo 0.42 reports for the bytes beside it
 // (`ipfs add -nQ` with the flags named, or `ipfs cid format`), so each case
