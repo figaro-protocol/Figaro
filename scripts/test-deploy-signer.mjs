@@ -14,7 +14,10 @@
 // answer, a Ledger that holds another address, an expectations file that names
 // no deployer or another one, and accepts the Ledger the file names, under
 // `set -euo pipefail`; each wrapper chooses its signer after the chain-id
-// read-back and before any transaction, and requires no PRIVATE_KEY.
+// read-back and before any transaction, and requires no PRIVATE_KEY; a resume
+// (run_forge_script with RESUME=1) sends through the node RPC_URL names now,
+// never the one forge saved with the run that stopped, and is refused when
+// nothing is saved.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -330,4 +333,48 @@ test("the swap wrapper hands confirm_signer the chain's expectations file", () =
     const set = code.indexOf('EXPECTED_FILE="${EXPECTED_FILE:-$ROOT/deployments/${CHAIN_ID}.expected.json}"');
     assert.ok(set >= 0, "EXPECTED_FILE is set from the chain id");
     assert.ok(set < code.indexOf("confirm_signer"), "before confirm_signer reads it");
+});
+
+/** A checkout's folder with the file forge keeps beside a broadcast: the node's
+ *  address of the run that stopped, once for each transaction. */
+const savedRun = (rpcs) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "resume-"));
+    const file = path.join(dir, "cache/DeploySepolia.s.sol/11155111/run-latest.json");
+    if (rpcs) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ transactions: rpcs.map((rpc) => ({ rpc })) }));
+    }
+    return { dir, rpcsNow: () => JSON.parse(fs.readFileSync(file, "utf8")).transactions.map((t) => t.rpc) };
+};
+/** run_forge_script with a forge that writes the saved address it would send
+ *  through, then fails. */
+const runForge = (dir, env = {}) =>
+    bash(
+        `REPO_ROOT="$CHECKOUT"; ACTUAL_CHAIN_ID=11155111; FORGE_SIGNER_ARGS=()
+         forge() { echo "FORGE_RAN"; jq -r '.transactions[0].rpc' "$REPO_ROOT/cache/DeploySepolia.s.sol/11155111/run-latest.json" > "$CHECKOUT/seen"; return 1; }
+         run_forge_script script/DeploySepolia.s.sol:DeploySepolia`,
+        { CHECKOUT: dir, RPC_URL: "http://127.0.0.1:9/second-node", ...env },
+        { strict: true },
+    );
+
+test("a resume sends through the node RPC_URL names now, and prints no address", () => {
+    const { dir, rpcsNow } = savedRun(["http://127.0.0.1:9/first-node", "http://127.0.0.1:9/first-node"]);
+    const r = runForge(dir, { RESUME: "1" });
+    assert.match(r.stdout, /FORGE_RAN/);
+    assert.equal(fs.readFileSync(path.join(dir, "seen"), "utf8").trim(), "http://127.0.0.1:9/second-node", "before forge runs");
+    assert.deepEqual(rpcsNow(), ["http://127.0.0.1:9/second-node", "http://127.0.0.1:9/second-node"]);
+    assert.doesNotMatch(r.stdout + r.stderr, /second-node|first-node/);
+});
+
+test("a resume with nothing saved is refused before forge runs", () => {
+    const r = runForge(savedRun(null).dir, { RESUME: "1" });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /nothing to resume/);
+    assert.doesNotMatch(r.stdout, /FORGE_RAN/);
+});
+
+test("a first run leaves what forge saved before as it is", () => {
+    const { dir, rpcsNow } = savedRun(["http://127.0.0.1:9/first-node"]);
+    assert.match(runForge(dir).stdout, /FORGE_RAN/);
+    assert.deepEqual(rpcsNow(), ["http://127.0.0.1:9/first-node"]);
 });

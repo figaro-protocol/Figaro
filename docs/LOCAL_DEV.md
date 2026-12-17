@@ -78,6 +78,7 @@ node scripts/check-release-revision.mjs <full sha>   # the checkout is clean and
 ./scripts/check-sp1-gateway-route.sh     # the SP1 gateway routes the proof form the pinned sp1-sdk makes; prints the routed SP1_VERIFIER
 node scripts/verify-etherscan.mjs deployments/<chainId>.json [--dry-run]   # verifies every contract the record names (ETHERSCAN_API_KEY)
 RELEASE_COMMIT=<full sha> FORK_URL=<keyed RPC> ./scripts/fork-rehearsal.sh   # the deploy and the whole seeding on an Anvil fork, checked before and after
+RELEASE_COMMIT=<full sha> FORK_URL=<keyed RPC> ./scripts/test-deploy-resume.sh   # the Sepolia deploy stopped part way on an Anvil fork, then resumed through another node and checked
 RPC_URL=… scripts/seed/seed.sh <step> [args]   # the genesis registrations, in the plan's order (deployments/<chainId>.expected.json § registrations)
 node scripts/check-deployment.mjs <record.json> deployments/<chainId>.expected.json [--artifacts out]   # what must hold on the chain after the deploy and the seeding
 node scripts/propose-gas-constants.mjs deployments/<chainId>.json   # proposes the resolve and commit gas constants from the record's receipts; changes no file
