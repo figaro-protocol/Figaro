@@ -4,3 +4,6 @@ batch-records/
 # deployments/*.expected.json, written by scripts/copy-release-files.mjs.
 public/release-code/
 public/expected/
+# The SDK's API reference, written by typedoc (`npm --prefix ../sdk run docs`,
+# which `prebuild` runs) and served at /sdk-api/. sdk/typedoc.json names this folder.
+public/sdk-api/

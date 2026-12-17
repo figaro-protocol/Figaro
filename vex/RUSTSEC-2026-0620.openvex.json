@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/RUSTSEC-2026-0620.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0620"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "curve25519-dalek 4.1.3 through sp1-curves on the host only; its AVX-512 backend compiles only under nightly. See prover/.cargo/audit.toml."
+    }
+  ]
+}

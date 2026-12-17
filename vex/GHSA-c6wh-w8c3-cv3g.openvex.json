@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-c6wh-w8c3-cv3g.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-c6wh-w8c3-cv3g"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#sdk"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "glob 10.5.0 under test-exclude, an absolute ignore pattern dropped when the root path holds braces; the root is the checkout's own path, and the worst outcome is a source file wrongly counted in a coverage report. Fixed only in glob 14."
+    }
+  ]
+}

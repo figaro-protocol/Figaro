@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-vj64-rjf3-w3v7.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-vj64-rjf3-w3v7"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "p3-challenger 0.4.3-succinct, MultiField32Challenger transcript malleability (fixed upstream at 0.4.3 and 0.5.3). SP1's fork keeps the unfixed duplexing; SP1 uses that challenger for its outer BN254 wrap (sp1-recursion-circuit). Only an SP1 release can move it; revisited at every SP1 release."
+    }
+  ]
+}
