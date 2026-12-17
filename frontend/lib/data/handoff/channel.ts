@@ -37,15 +37,17 @@
  *     counterparty either declares `wallet-inbox` in its profile's `services`
  *     or has an inbox too (`walletHasXmtpInbox`, a signature-free probe).
  *
- * One test setting bears on the choice: an e2e build that carries
+ * Two test settings bear on the choice: an e2e build that carries
  * `NEXT_PUBLIC_E2E_HANDOFF_CHANNEL=xmtp` runs its devnet sessions over the
  * wallet inbox against the broker `NEXT_PUBLIC_XMTP_ENV` names (a local one
  * in CI), and there the inbox serves without the probe. `next.config.mjs`
- * refuses the setting in a deploy build.
+ * refuses the setting in a deploy build. A devnet session opened with
+ * `?e2e-channel=none` (`isE2ELinksOnlySession`) has no transport serve it,
+ * so every pair gets the links-only floor.
  */
 
 import type { FigaroHandoffChannel as HandoffChannel } from "./sealedOrders";
-import { isE2EMockSession, isE2EDevnetSession } from "@/lib/shared/e2e";
+import { isE2EMockSession, isE2EDevnetSession, isE2ELinksOnlySession } from "@/lib/shared/e2e";
 import { activeChain } from "@/lib/shared/chains";
 import { readChosenTransport } from "@/lib/data/handoff/chosenTransport";
 
@@ -105,7 +107,7 @@ const TRANSPORTS = new Map<string, HandoffTransport>([
     ["e2e-message-bus", {
         // Uses the shared, sessionStorage-backed detector so the mode survives
         // param-dropping <Link> navigations (e.g. browse → /checkout).
-        serves: () => isE2EMockSession() || (isE2EDevnetSession() && !E2E_OVER_XMTP),
+        serves: () => isE2EMockSession() || (isE2EDevnetSession() && !E2E_OVER_XMTP && !isE2ELinksOnlySession()),
         open: async ({ address }) => {
             const { createMockChannel } = await import("./mockChannel");
             return createMockChannel(address);
@@ -120,6 +122,7 @@ const TRANSPORTS = new Map<string, HandoffTransport>([
         serves: async (pair) => {
             const { address, counterparty, signMessage } = pair;
             if (!signMessage) return false;
+            if (isE2EDevnetSession() && isE2ELinksOnlySession()) return false;
             if (E2E_OVER_XMTP && isE2EDevnetSession()) return true;
             // The xmtpChannel import is lazy — webpack emits it as its own
             // chunk; the module itself lazy-imports @xmtp/browser-sdk, keeping

@@ -253,6 +253,12 @@ reference tooling's, above the Core: no contract reads it, and another builder m
 carry sealed content another way. The carrier proves nothing about who sent a
 message, which is why each message is signed; a transport carries only signed,
 wrapped messages and never sees the content (`frontend/lib/data/handoff/`).
+The XMTP channel keeps the history a panel opened later replays per sending
+inbox, so a flood from another inbox cannot push the counterparty's message
+out of it (`createXmtpChannel`, `frontend/tests/lib/xmtpReplayFlood.test.ts`).
+On the links-only floor every send refuses, so no panel reads a send that
+carried nothing as delivered (`createNullChannel`,
+`frontend/tests/components/CeremonyPanelOnTheFloor.test.tsx`).
 
 Four limits, stated plainly:
 

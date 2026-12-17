@@ -247,6 +247,12 @@ export async function createXmtpChannel(
     // startup window). Message-id dedup makes the overlap harmless; a bounded
     // replay buffer preserves the old semantics where every subscriber —
     // however late it mounts — sees recent history before live traffic.
+    //
+    // The buffer is bounded per sending inbox, never as one queue: order
+    // hashes are public, so any inbox can send this wallet many messages,
+    // and one shared queue would let such a flood push the counterparty's
+    // message out before a panel opened later replays it. A flood fills only
+    // its own sender's share.
 
     interface PumpedMessage {
         parsed: WireMessage;
@@ -256,7 +262,10 @@ export async function createXmtpChannel(
 
     const subscribers = new Set<PumpSubscriber>();
     const seenMessageIds = new Set<string>();
-    const replayBuffer: PumpedMessage[] = [];
+    /** Each sending inbox's latest messages, each with its place in the
+     *  order the pump delivered them, so a replay keeps that order. */
+    const replayBySender = new Map<string, Array<{ seq: number; pumped: PumpedMessage }>>();
+    let pumpedCount = 0;
     const REPLAY_BUFFER_MAX = 200;
     const SEEN_IDS_MAX = 2000;
     /** Catch-up cadence — each sweep runs conversations.sync() (processes
@@ -279,8 +288,10 @@ export async function createXmtpChannel(
             if (oldest !== undefined) seenMessageIds.delete(oldest);
         }
         const pumped: PumpedMessage = { parsed, senderInboxId: msg.senderInboxId };
-        replayBuffer.push(pumped);
-        if (replayBuffer.length > REPLAY_BUFFER_MAX) replayBuffer.shift();
+        const senderBuffer = replayBySender.get(msg.senderInboxId) ?? [];
+        senderBuffer.push({ seq: pumpedCount++, pumped });
+        if (senderBuffer.length > REPLAY_BUFFER_MAX) senderBuffer.shift();
+        replayBySender.set(msg.senderInboxId, senderBuffer);
         for (const sub of [...subscribers]) sub(pumped);
     }
 
@@ -338,7 +349,8 @@ export async function createXmtpChannel(
         ensurePump();
         let active = true;
         const guarded: PumpSubscriber = (m) => { if (active) filter(m); };
-        for (const pumped of [...replayBuffer]) guarded(pumped);
+        const history = [...replayBySender.values()].flat().sort((a, b) => a.seq - b.seq);
+        for (const { pumped } of history) guarded(pumped);
         subscribers.add(guarded);
         return () => {
             active = false;
