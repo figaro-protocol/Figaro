@@ -299,3 +299,93 @@ pub async fn held_state_for(mirror: &StateMirror, store: &StateStore, root: B256
         .await
         .map(|next| Held::Next(Box::new(next)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unique(tag: &str) -> String {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        format!("figaro-state-test-{tag}-{}-{nanos}", std::process::id())
+    }
+
+    #[tokio::test]
+    async fn the_mirror_holds_an_order_active_only_while_it_is_committed() {
+        let order = B256::repeat_byte(7);
+        let mirror = StateMirror::genesis();
+        assert!(
+            !mirror.order_active(&order).await,
+            "an order the state never saw"
+        );
+
+        let mut state = KernelState::default();
+        state.set_order_status(order, 1).unwrap();
+        mirror.advance(state.clone()).await;
+        assert!(
+            mirror.order_active(&order).await,
+            "an order an earlier batch committed is active, though no queue holds it"
+        );
+
+        state.set_order_status(order, 2).unwrap();
+        mirror.advance(state).await;
+        assert!(!mirror.order_active(&order).await, "a resolved order");
+    }
+
+    #[tokio::test]
+    async fn a_state_file_under_a_bare_name_is_written_whole() {
+        let name = unique("bare");
+        let path = PathBuf::from(&name);
+        assert!(path.parent().is_some_and(|p| p.as_os_str().is_empty()));
+        let result = write_whole(&path, b"{}").await;
+        let read = std::fs::read(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{name}.tmp"));
+        result.expect("a bare file name syncs the current directory");
+        assert_eq!(read.unwrap(), b"{}");
+    }
+
+    #[tokio::test]
+    async fn a_state_file_that_is_there_and_cannot_be_read_is_refused() {
+        let dir = std::env::temp_dir().join(unique("unreadable-state"));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A directory where the state file stands: present, and no read of it succeeds.
+        let path = dir.join("state.json");
+        std::fs::create_dir(&path).unwrap();
+        let opened = StateStore::open(Some(path.clone())).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let err = opened
+            .err()
+            .expect("a state file that cannot be read is an error");
+        assert!(err.contains("cannot be read"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_journal_that_is_there_and_cannot_be_read_is_refused() {
+        let dir = std::env::temp_dir().join(unique("unreadable-journal"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        std::fs::create_dir(next_journal(&path)).unwrap();
+        let opened = StateStore::open(Some(path.clone())).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let err = opened
+            .err()
+            .expect("a journal that cannot be read is an error");
+        assert!(
+            err.contains("next-state journal") && err.contains("cannot be read"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_store_with_no_files_yet_opens_empty() {
+        let dir = std::env::temp_dir().join(unique("absent"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let opened = StateStore::open(Some(dir.join("state.json"))).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        let (_, kept) = opened.expect("absent files are a fresh start");
+        assert!(kept.is_none());
+    }
+}
