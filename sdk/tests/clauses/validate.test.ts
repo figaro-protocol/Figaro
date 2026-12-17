@@ -358,6 +358,41 @@ describe("validateContent — a value of another type, by the refusal's own word
     });
 });
 
+describe("validateContent — a spec built without the parser, with null where a rule stands", () => {
+    // `parseClauseSpec` refuses a null bound, pattern or limit; a caller that hands
+    // `validateContent` a spec read from JSON without it can carry one. Such a rule
+    // refuses the value, or the call throws: it never lets the value pass unchecked.
+    const nulled = (field: object, key: string) => {
+        const spec = specOf([{ name: "v", required: true, ...field }]);
+        (spec.fields[0] as unknown as Record<string, unknown>)[key] = null;
+        return spec;
+    };
+    const passes = (content: unknown, spec: ReturnType<typeof specOf>) => {
+        try {
+            return validateContent(content, spec).ok;
+        } catch {
+            return false;
+        }
+    };
+
+    it("refuses under a null maxLength, pattern, min, max or maxItems", () => {
+        expect(passes({ v: "abc" }, nulled({ type: "string" }, "maxLength"))).toBe(false);
+        expect(passes({ v: "abc" }, nulled({ type: "string" }, "pattern"))).toBe(false);
+        expect(passes({ v: -1 }, nulled({ type: "integer" }, "min"))).toBe(false);
+        expect(passes({ v: 1 }, nulled({ type: "integer" }, "max"))).toBe(false);
+        expect(passes({ v: "1" }, nulled({ type: "bigint" }, "min"))).toBe(false);
+        expect(passes({ v: "1" }, nulled({ type: "bigint" }, "max"))).toBe(false);
+        expect(passes({ v: ["a"] }, nulled({ type: "array", items: { type: "string" } }, "maxItems"))).toBe(false);
+    });
+
+    it("passes the same values when the rule is absent", () => {
+        expect(passes({ v: "abc" }, specOf([{ name: "v", required: true, type: "string" }]))).toBe(true);
+        expect(passes({ v: -1 }, specOf([{ name: "v", required: true, type: "integer" }]))).toBe(true);
+        expect(passes({ v: "1" }, specOf([{ name: "v", required: true, type: "bigint" }]))).toBe(true);
+        expect(passes({ v: ["a"] }, specOf([{ name: "v", required: true, type: "array", items: { type: "string" } }]))).toBe(true);
+    });
+});
+
 describe("validateSignedContent — the empty anchor", () => {
     const anchored = { ...specOf([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true as const };
 
