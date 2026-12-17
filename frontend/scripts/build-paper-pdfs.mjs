@@ -21,7 +21,7 @@
 // Usage: node scripts/build-paper-pdfs.mjs   (cwd = frontend/; the export
 // root is the one `next build` records in <distDir>/export-detail.json)
 
-/* global document -- the page.evaluate callbacks below run in the browser, where `document` is the page's */
+/* global document, CSSFontFaceRule -- the page.evaluate callbacks below run in the browser, where `document` is the page's */
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, cpus } from "node:os";
@@ -107,6 +107,30 @@ if (withFigures.length > 0) {
         for (const slug of withFigures) {
             for (let i = 0; i < figureCounts.get(slug); i++) {
                 await page.goto(`${ORIGIN}/papers/${slug}/`, { waitUntil: "load" });
+                // A figure's text uses the site's two fonts. A character neither
+                // holds (the arrow → is one) falls to next/font's fallback face,
+                // which is the machine's own Arial, so two machines would print
+                // two PDFs. An arrows-only face cut from KaTeX_Main, which the
+                // paper page ships for its formulas, stands first in the stack.
+                const arrows = await page.evaluate(() => {
+                    const rule = [...document.styleSheets]
+                        .flatMap((sheet) => [...sheet.cssRules])
+                        .find(
+                            (r) =>
+                                r instanceof CSSFontFaceRule &&
+                                r.style.getPropertyValue("font-family").replace(/["']/g, "") === "KaTeX_Main" &&
+                                /^(400|normal|)$/.test(r.style.getPropertyValue("font-weight")) &&
+                                /^(normal|)$/.test(r.style.getPropertyValue("font-style")),
+                        );
+                    if (!rule) return false;
+                    const style = document.createElement("style");
+                    style.textContent =
+                        `@font-face { font-family: FigureArrows; src: ${rule.style.getPropertyValue("src")}; unicode-range: U+2190-21FF; }` +
+                        " svg text, svg tspan { font-family: FigureArrows, var(--font-noto-sans-jp), var(--font-inter) !important; }";
+                    document.head.appendChild(style);
+                    return true;
+                });
+                if (!arrows) fail(`${slug}: the page ships no KaTeX_Main face to draw a figure's arrows from`);
                 const box = await page.evaluate(
                     ({ i, width, fn }) => {
                         // eslint-disable-next-line no-new-func
@@ -123,6 +147,7 @@ if (withFigures.length > 0) {
                     { i, width: FIGURE_WIDTH_PX, fn: paperSvgFigures.toString() },
                 );
                 if (!box.width || !box.height) fail(`${slug}: figure ${i + 1} rendered empty`);
+                await page.evaluate(() => document.fonts.ready);
                 await page.pdf({
                     path: join(work, slug, paperFigureFile(i)),
                     width: `${box.width}px`,
