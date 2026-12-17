@@ -352,8 +352,10 @@ is the delivery-of-the-frontend half:
    so anyone can rebuild and diff against the release CID. No public "reproducible"
    claim until CI has produced the same CID on two independent machines.
    The recipe is `docs/SITE_RELEASE_CHECK.md`; the job that builds on two runners and
-   compares every file's hash is `.github/workflows/site-export.yml`. It compares file
-   hashes, not a CID, so the claim waits on a run that is byte-equal.
+   compares every file's hash is `.github/workflows/site-export.yml`. Its run 50142581676,
+   at `138f2d338`, built 3,840 byte-equal files on ubuntu-22.04 and ubuntu-24.04, tree
+   digest `cf60eca7…67c6`. The site is served from Cloudflare Pages, not IPFS, so that
+   digest is its content address; an IPFS CID, for one tool and its settings, follows from the same bytes.
 3. **Second-frontend verification is stated in its honest present form.** `/security`
    says it, under "Verifying what you are served": recompute the fingerprint on your own
    machine before you sign, and check the signatures against the chain afterward. The page
