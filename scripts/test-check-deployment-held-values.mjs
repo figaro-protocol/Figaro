@@ -72,10 +72,22 @@ test("a value stated absent is noted; once held, the statement fails as stale", 
     assert.match(stale.failed[0], /heldValuesAbsent is stale/);
 });
 
-test("a stated divergence that names no value read fails", async () => {
-    const r = await run({ docs: { "ipfs://a": specWith(KEY_A, { f: HINT }) }, absent: [`${KEY_B}/f/a`] });
+test("a stated divergence fails before its clause is registered, and says that it is not", async () => {
+    const r = await run({ docs: {}, clauses: [], absent: [`${KEY_B}/f/a`] });
     assert.equal(r.failed.length, 1);
-    assert.match(r.failed[0], /^heldValuesAbsent:/);
+    assert.match(r.failed[0], /^heldValuesAbsent: .*\/f\/a names a value of a clause that is not registered/);
+});
+
+test("a stated divergence on a clause whose stake was withdrawn fails the same way", async () => {
+    const r = await run({ docs: {}, clauses: [{ key: KEY_B, uri: "ipfs://b", withdrawn: true }], absent: [`${KEY_B}/f/a`] });
+    assert.equal(r.failed.length, 1);
+    assert.match(r.failed[0], /not registered, or whose stake was withdrawn/);
+});
+
+test("a stated divergence that names no value its registered clause declares fails as such", async () => {
+    const r = await run({ docs: { "ipfs://a": specWith(KEY_A, { f: HINT }) }, absent: [`${KEY_A}/f/no-such-value`] });
+    assert.equal(r.failed.length, 1);
+    assert.match(r.failed[0], /^heldValuesAbsent: .*\/no-such-value names no value its clause's hints hold for this chain/);
 });
 
 test("content that cannot be fetched is not read, and fails", async () => {
