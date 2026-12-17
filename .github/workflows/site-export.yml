@@ -1,0 +1,243 @@
+name: Site export
+
+# One job answers three questions about the site, with no secret and no upload:
+#
+#   1. Can any reader build the site as plain files, from a clean checkout, for a
+#      public network (chain 11155111, from deployments/11155111.json)? The build
+#      runs on a bare runner, is served by the project's own file server (frontend/scripts/serve-export.mjs) and is read
+#      over HTTP.
+#   2. Do two machines build the same bytes? The same build runs on ubuntu-24.04
+#      and ubuntu-22.04. Each leg keeps a list of every file's sha256
+#      (scripts/site-export-digest.mjs); the compare job names each file that
+#      differs and fails when one does.
+#   3. Is the export attested? On a push or a manual run, the attest job signs a
+#      deterministic archive of the 24.04 export with a GitHub build-provenance
+#      attestation, and keeps the archive, its checksum and the bundle.
+#
+# It publishes nothing: no IPFS pin, no host. The upload of the site is the
+# maintainer's and runs from the maintainer's machine. The recipe a reader
+# follows is docs/SITE_RELEASE_CHECK.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, develop]
+    paths:
+      - "frontend/**"
+      - "docs-site/**"
+      - "sdk/**"
+      - "clauses/**"
+      - "abi/**"
+      - "agreements/**"
+      - "process-designs/**"
+      - "members/**"
+      - "deployments/**"
+      - "scripts/check-export-no-personal-info.mjs"
+      - "scripts/pdf-text.mjs"
+      - "scripts/site-export-digest.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/site-export.yml"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - "frontend/**"
+      - "docs-site/**"
+      - "sdk/**"
+      - "clauses/**"
+      - "abi/**"
+      - "agreements/**"
+      - "process-designs/**"
+      - "members/**"
+      - "deployments/**"
+      - "scripts/check-export-no-personal-info.mjs"
+      - "scripts/pdf-text.mjs"
+      - "scripts/site-export-digest.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".nvmrc"
+      - ".github/workflows/site-export.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-export-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and serve (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-22.04]
+    env:
+      # A build for a public network: the chain's name, and its one free public
+      # endpoint. No key, no secret, and no IPFS node (a public build refuses one).
+      NEXT_PUBLIC_CHAIN: sepolia
+      NEXT_PUBLIC_RPC_URL_BY_CHAIN: '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Self-test of the digest script
+        run: node scripts/site-export-digest.mjs --self-test
+
+      - name: Install workspace root
+        run: npm ci
+
+      - name: Build SDK
+        run: npm ci --workspace sdk && npm run build --workspace sdk
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Install docs-site dependencies
+        working-directory: ./docs-site
+        run: npm ci
+
+      # The build's postbuild step typesets every paper's PDF with Tectonic and
+      # fails without it. Release binary, pinned by version and checksum (the
+      # same pin as frontend-ci.yml).
+      - name: Install Tectonic
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/tectonic.tgz" "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz"
+          echo "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  $RUNNER_TEMP/tectonic.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tectonic.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # The steps of docs/LOCAL_DEV.md § "Public site export", in order.
+      - name: Build the site export
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Build the docs-site export
+        working-directory: ./docs-site
+        run: npm run build
+
+      - name: Place the docs under the site
+        run: |
+          rm -rf frontend/out/docs
+          cp -R docs-site/out frontend/out/docs
+
+      - name: Check the export carries no personal information
+        run: node scripts/check-export-no-personal-info.mjs frontend/out
+
+      # Plain files, read over HTTP as a visitor's host would serve them.
+      - name: Serve the export and read it
+        run: |
+          node frontend/scripts/serve-export.mjs frontend/out 3100 &
+          server=$!
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:3100/ && break
+            sleep 1
+          done
+          for route in / /security/ /processes/ /communities/ /core/ /docs/; do
+            curl -fsS -o /dev/null "http://127.0.0.1:3100${route}" || { echo "not served: ${route}"; kill "$server"; exit 1; }
+          done
+          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/no-such-page/)
+          kill "$server"
+          [ "$status" = "404" ] || { echo "an unknown page answered ${status}, not 404"; exit 1; }
+
+      - name: List every file's hash
+        run: |
+          mkdir -p site-check
+          node scripts/site-export-digest.mjs list frontend/out site-check/files.sha256
+          tail -n 1 site-check/files.sha256
+
+      # The same bytes in a fixed order, owner and time, so the archive's hash
+      # follows the export's and nothing else.
+      - name: Pack the export
+        run: |
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -C frontend/out -cf - . | gzip -n > site-check/site-export.tar.gz
+          (cd site-check && sha256sum site-export.tar.gz > site-export.tar.gz.sha256 && cat site-export.tar.gz.sha256)
+
+      - name: Keep the lists and the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-export-${{ matrix.runner }}
+          path: site-check/
+          retention-days: 14
+          if-no-files-found: error
+
+  compare:
+    name: Two machines, one export
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download both lists
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: lists
+
+      - name: Compare file by file
+        run: |
+          node scripts/site-export-digest.mjs compare \
+            lists/site-export-ubuntu-24.04/files.sha256 \
+            lists/site-export-ubuntu-22.04/files.sha256
+
+  attest:
+    name: Attest the export
+    # A pull request from a fork has no token for the attestation; the attestation
+    # is for the commit that landed.
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # The two scopes the attestation needs and nothing else (the same as the
+      # relay's build job, sequencer-release.yml).
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the 24.04 archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-export-ubuntu-24.04
+          path: site
+
+      - name: Check the archive against its checksum
+        working-directory: ./site
+        run: sha256sum -c site-export.tar.gz.sha256
+
+      # Verify with: gh attestation verify site-export.tar.gz --repo <owner>/<repo>
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: site/site-export.tar.gz
+
+      - name: Keep the bundle beside the archive
+        run: cp "${{ steps.attest.outputs.bundle-path }}" site/site-export.attestation.jsonl
+
+      - name: Upload the attested export
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-export-attested
+          path: |
+            site/site-export.tar.gz
+            site/site-export.tar.gz.sha256
+            site/site-export.attestation.jsonl
+            site/files.sha256
+          retention-days: 90
+          if-no-files-found: error

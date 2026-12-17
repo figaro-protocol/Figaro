@@ -276,11 +276,18 @@ jobs:
             # then checked against GitHub's transparency record, not this page:
             # `gh attestation verify <archive> --repo <owner>/<repo>`.
             - name: Attest build provenance
+              id: attest
               uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
               with:
                   subject-path: |
                       prover/dist/*.tar.gz
                       prover/dist/*.cdx.json
+
+            # The attestation's bundle, kept as a file beside the archive and
+            # attached to the release, so a reader (and Scorecard's
+            # Signed-Releases check) finds the signature on the release itself.
+            - name: Keep the attestation bundle
+              run: cp "${{ steps.attest.outputs.bundle-path }}" "prover/dist/${{ steps.package.outputs.pkg }}.attestation.jsonl"
 
             - name: Upload build output
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -290,6 +297,7 @@ jobs:
                       prover/dist/*.tar.gz
                       prover/dist/*.tar.gz.sha256
                       prover/dist/*.cdx.json
+                      prover/dist/*.attestation.jsonl
                       prover/dist/*.facts
                   retention-days: 7
                   if-no-files-found: error
@@ -451,6 +459,9 @@ jobs:
                   gh attestation verify figaro-sequencer-__TAG__-<target>.tar.gz --repo __REPO__
                   ```
 
+                  The attestation's bundle is attached as `figaro-sequencer-__TAG__-<target>.attestation.jsonl`; to
+                  check offline, pass it with `--bundle`.
+
                   ## Running it
 
                   Each archive holds the `sequencer` binary and the relay README, which
@@ -485,4 +496,4 @@ jobs:
                       --title "figaro-sequencer $GITHUB_REF_NAME" \
                       --notes-file notes.md \
                       --verify-tag \
-                      staging/*.tar.gz staging/*.tar.gz.sha256 staging/*.cdx.json
+                      staging/*.tar.gz staging/*.tar.gz.sha256 staging/*.cdx.json staging/*.attestation.jsonl
