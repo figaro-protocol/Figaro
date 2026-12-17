@@ -91,6 +91,7 @@ import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs"
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { CONTRACTS, LINKS, masked } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
+import { same } from "./same-hex.mjs";
 import { withUrlHosts } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,7 +117,6 @@ const failures = [];
 let passed = 0;
 const ok = (label) => { passed++; console.log(`  ✓ ${label}`); };
 const bad = (label, why) => { failures.push(`${label}: ${why}`); console.log(`  ✗ ${label}: ${why}`); };
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /** The record key → the contract's own ABI: the tracked bundle of compiled
  *  ABIs (`abi/<Contract>.json`), which carries every function and event of
@@ -391,7 +391,7 @@ async function main() {
         if (safe.address === undefined) {
             for (const why of safe.errors) bad("treasurySafe", why);
         } else {
-            if (String(record.daoTreasury ?? "").toLowerCase() === safe.address.toLowerCase()) ok(`record.daoTreasury is the Safe the file states, ${safe.address}`);
+            if (same(record.daoTreasury, safe.address)) ok(`record.daoTreasury is the Safe the file states, ${safe.address}`);
             else bad("record.daoTreasury", `${record.daoTreasury} is not the Safe the file states, ${safe.address}`);
             if (safe.errors.length === 0) ok(`the Safe holds the stated owners and threshold`);
             for (const why of safe.errors) bad("the treasury's Safe", why);

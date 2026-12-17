@@ -1,0 +1,22 @@
+name: Validate the commit input
+description: Fails unless the commit input is a full 40-character lowercase sha, and gives it back as the output sha.
+inputs:
+    commit:
+        description: The commit input of the run.
+        required: true
+outputs:
+    sha:
+        description: The commit, once checked.
+        value: ${{ steps.v.outputs.sha }}
+runs:
+    using: composite
+    steps:
+        - name: Check the commit is a full sha
+          id: v
+          shell: bash
+          env:
+              COMMIT: ${{ inputs.commit }}
+          run: |
+              set -euo pipefail
+              [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
+              echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
