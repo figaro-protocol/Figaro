@@ -23,7 +23,8 @@
 #
 # A reader is a whole-word mention of the piece's name in code, comments
 # stripped; in Solidity a declaration (`function x(`, `event X(`, as in an
-# interface) is not a mention, and neither is a guard under scripts/lint-*. The match is by name, so a common name read elsewhere for another
+# interface) is not a mention, and neither is a guard under scripts/lint-* or the
+# mutation script scripts/test-formal-mutants.py, which quotes a source line to change it. The match is by name, so a common name read elsewhere for another
 # purpose passes: the guard catches surface nothing names at all, and never
 # proves a reader reads this contract's piece. A piece inherited from a
 # library (an ERC-20's transfer, EIP-712's eip712Domain) is not the contract's
@@ -188,8 +189,9 @@ listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", *
 for path in sorted(p for p in listed if p):
     if not path.endswith(EXTS) or path in SKIP_FILES or path.startswith(SKIP_PREFIXES):
         continue
-    # A guard names a piece to police it, never to read the chain.
-    if path.startswith("scripts/lint-"):
+    # A guard names a piece to police it, never to read the chain; the formal
+    # mutation script quotes a contract's source line to change it.
+    if path.startswith("scripts/lint-") or path == "scripts/test-formal-mutants.py":
         continue
     try:
         text = open(path, encoding="utf-8", errors="replace").read()

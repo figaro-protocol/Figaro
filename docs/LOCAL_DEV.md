@@ -25,6 +25,7 @@ MAINNET_RPC_URL=… SEPOLIA_RPC_URL=… forge test --via-ir --match-path test/co
 (cd formal/lean && lake build) # Lean 4 equilibrium proof. Prereq: elan; the toolchain is pinned in formal/lean/
 ./scripts/test-certora.sh      # Certora (paid cloud). Prereq: pip install certora-cli; export CERTORAKEY=...
 ./scripts/test-certora-mutants.sh  # the mutation check of the two batch-verifier specs (cloud; same prereqs)
+./scripts/test-formal-mutants.py   # the mutation check of every Halmos and Echidna property and of the Core model's invariants, each run on a scratch copy (--list, --tool halmos|echidna|tla, --make-only)
 ./scripts/test-cross-impl-fuzz.sh [seed] [steps]   # differential fuzz: FigaroCore and AttestationCoordinator against the Rust mirror, and the agreement tree across three implementations; FUZZ_ROUNDS=n runs n consecutive seeds
 ./scripts/mythril-docker.sh [contract-path]        # Mythril in Docker (image mythril/myth); not part of the standard loop
 
@@ -33,7 +34,7 @@ FOUNDRY_PROFILE=halmos halmos --contract HalmosFigaroCore --solver-timeout-asser
 
 # --- Mutation runs and the test-first check (each run holds .mewt.lock, so the two never overlap) ---
 ./scripts/mewt-run.sh <target.sol> [log]            # mewt over one Solidity contract, detached; mewt.toml must point at the target
-./scripts/cargo-mutants-run.sh <crate> [log] [args] # cargo-mutants over one prover crate, in place, detached (MUTANTS_DRY_RUN=1 prints the command)
+./scripts/cargo-mutants-run.sh <crate> [log] [args] # cargo-mutants over one prover crate (figaro-kernel or figaro-sequencer), in place, detached (MUTANTS_DRY_RUN=1 prints the command)
 bash scripts/check-red-on-parent.sh [<commit>]      # a change's new tests fail on src/ before it; a `Red-on-parent:` trailer runs it at commit-msg
 
 # --- Prover (Rust) ---
