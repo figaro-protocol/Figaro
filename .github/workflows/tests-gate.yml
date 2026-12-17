@@ -1,0 +1,78 @@
+name: Tests Gate
+
+# The one check that stands for the five test workflows that run only when
+# their files change: Foundry CI, SDK CI, Frontend CI, Prover CI and Docs
+# Site CI. A path-filtered workflow cannot be a required check, since a pull
+# request that does not touch its files never runs it and would never merge.
+# This workflow runs on every pull request, waits for whichever of the five
+# the same commit started, and fails if any of them did not succeed. A
+# workflow the pull request did not start is no failure. `main`'s protection
+# requires this gate, as it requires "devnet-e2e gate" for the devnet suite.
+#
+# The five runs are created by the same pull-request event as this one, so
+# they exist by the time this job starts; the first read waits a minute all
+# the same. A failed run that is re-run and passes needs this gate re-run.
+
+on:
+    pull_request:
+        branches: [main, develop]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: tests-gate-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    gate:
+        name: tests gate (path-filtered workflows)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 180
+        permissions:
+            actions: read
+        steps:
+            - name: Wait for the path-filtered workflows of this commit
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  SHA: ${{ github.event.pull_request.head.sha }}
+                  WORKFLOWS: >-
+                      .github/workflows/foundry-ci.yml
+                      .github/workflows/sdk-ci.yml
+                      .github/workflows/frontend-ci.yml
+                      .github/workflows/prover-ci.yml
+                      .github/workflows/docs-site-ci.yml
+              run: |
+                  set -euo pipefail
+                  sleep 60
+                  while true; do
+                      gh api --paginate "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
+                          --jq '.workflow_runs[] | [.path, .status, (.conclusion // "-"), .html_url] | @tsv' \
+                          > "$RUNNER_TEMP/runs.tsv"
+                      pending=0
+                      failed=0
+                      found=0
+                      for wf in $WORKFLOWS; do
+                          # The newest run of the workflow at this commit.
+                          line=$(awk -F'\t' -v wf="$wf" '$1 == wf { print; exit }' "$RUNNER_TEMP/runs.tsv")
+                          [ -z "$line" ] && continue
+                          found=$((found + 1))
+                          IFS=$'\t' read -r path status conclusion url <<< "$line"
+                          if [ "$status" != "completed" ]; then
+                              pending=$((pending + 1))
+                              echo "waiting: $path ($status)"
+                          else
+                              case "$conclusion" in
+                                  success|skipped|neutral) echo "passed: $path ($conclusion)" ;;
+                                  *) echo "::error::$path ended with $conclusion: $url"; failed=$((failed + 1)) ;;
+                              esac
+                          fi
+                      done
+                      if [ "$pending" -eq 0 ]; then
+                          echo "$found of the five ran at $SHA; $failed did not succeed."
+                          [ "$failed" -eq 0 ] || exit 1
+                          exit 0
+                      fi
+                      sleep 60
+                  done
