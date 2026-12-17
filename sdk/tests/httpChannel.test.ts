@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 import { privateKeyToAccount } from "viem/accounts";
 import { createWalletClient, http, verifyTypedData } from "viem";
 import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
-import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver } from "../src/agent/httpChannel.js";
+import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver, postOffer } from "../src/agent/httpChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { prepareOffer, type OfferResponderOptions } from "../src/agent/sealedOffer.js";
@@ -162,6 +162,77 @@ describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
     it("returns null when the seller has no reachable endpoint (absence)", async () => {
         const channel = new HttpChannel({ resolveEndpoint: async () => null });
         expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
+    });
+});
+
+// ── The endpoint cannot turn the POST inward ─────────────────────────────────
+
+describe("postOffer — an endpoint that leads inward", () => {
+    it("refuses a redirect: a 307 to a second server never delivers the offer there", async () => {
+        // The second server is a working seller: a POST that reached it would be
+        // answered and counter-signed. A 307 keeps the method and the body, so a
+        // fetch that followed it would hand the sealed offer on.
+        let reachedSecond = 0;
+        const second = await startSellerServer(async (body) => {
+            reachedSecond += 1;
+            return makeHttpOfferResponder(sellerHandler, SEALED_ANSWER)(body);
+        });
+        const first: Server = createServer((_req, res) => {
+            res.writeHead(307, { location: second.url });
+            res.end();
+        });
+        await new Promise<void>((resolve) => first.listen(0, "127.0.0.1", resolve));
+        const addr = first.address();
+        const firstUrl = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/offer`;
+        try {
+            await expect(postOffer(firstUrl, await buildOffer(), SEALED_SEND)).rejects.toThrow();
+            expect(reachedSecond).toBe(0);
+        } finally {
+            await new Promise<void>((resolve) => first.close(() => resolve()));
+            await second.stop();
+        }
+    });
+
+    it("refuses a host name that resolves to a loopback or link-local address, before any request", async () => {
+        const fetched: string[] = [];
+        const fetchFn = (async (input: RequestInfo | URL) => {
+            fetched.push(String(input));
+            return new Response(null, { status: 204 });
+        }) as typeof fetch;
+        const answers: Record<string, string[]> = {
+            "loop.example": ["127.0.0.1"],
+            "metadata.example": ["93.184.216.34", "169.254.169.254"],
+            "v6loop.example": ["::1"],
+            "public.example": ["93.184.216.34"],
+        };
+        const lookupHost = async (host: string) => answers[host] ?? [];
+        const offer = await buildOffer();
+        for (const host of ["loop.example", "metadata.example", "v6loop.example"]) {
+            await expect(postOffer(`https://${host}/offer`, offer, { ...SEALED_SEND, fetchFn, lookupHost }), host)
+                .rejects.toThrow(/internal address/);
+        }
+        await expect(postOffer("https://unknown.example/offer", offer, { ...SEALED_SEND, fetchFn, lookupHost }))
+            .rejects.toThrow(/no address/);
+        expect(fetched).toEqual([]);
+        // A name that leads outward is posted to: the check stops only the inward ones.
+        expect(await postOffer("https://public.example/offer", offer, { ...SEALED_SEND, fetchFn, lookupHost })).toBeNull();
+        expect(fetched).toEqual(["https://public.example/offer"]);
+    });
+
+    it("HttpChannel hands its lookup to the wire: a seller whose endpoint leads to loopback is sent nothing", async () => {
+        let fetched = 0;
+        const fetchFn = (async () => {
+            fetched += 1;
+            return new Response(null, { status: 204 });
+        }) as typeof fetch;
+        const channel = new HttpChannel({
+            resolveEndpoint: async () => "https://seller.example/offer",
+            fetchFn,
+            lookupHost: async () => ["127.0.0.1"],
+            ...SEALED_SEND,
+        });
+        await expect(channel.sendOffer(SELLER.address, await buildOffer())).rejects.toThrow(/internal address 127\.0\.0\.1/);
+        expect(fetched).toBe(0);
     });
 });
 
