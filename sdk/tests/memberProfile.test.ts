@@ -510,6 +510,12 @@ describe("checkSellerBindsProcess — the seller's own bound assemblies, read at
         expect(await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => both, "direct")).toEqual({ ok: true });
     });
 
+    it("takes a null path as a path the binding does not accept, never as none named", async () => {
+        const check = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => profileBinding(BOUND), null as never);
+        expect(check.ok).toBe(false);
+        expect(check.reason).toMatch(/does not accept the null path/);
+    });
+
     it("matches the binding case-insensitively", async () => {
         const upper = `0x${"AB".repeat(32)}` as const;
         const check = await checkSellerBindsProcess(agreementUnder(upper.toLowerCase() as `0x${string}`), SELLER, async () => profileBinding(upper));
