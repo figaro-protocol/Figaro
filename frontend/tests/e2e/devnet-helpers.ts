@@ -1289,6 +1289,15 @@ export async function expectRelayedOrder(
     ).toBe(true);
 }
 
+/** The type of each message the mock coordination bus carried in this
+ *  page's origin: the bus persists every message it carries in localStorage
+ *  (`lib/data/handoff/mockChannel.ts`), so this reads what crossed it, out of
+ *  band from the page that sent it. */
+export async function mockBusMessageTypes(page: Page): Promise<Array<string | undefined>> {
+    const stored = await page.evaluate((key) => window.localStorage.getItem(key), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
+    return (JSON.parse(stored ?? '[]') as Array<{ type?: string }>).map((m) => m.type);
+}
+
 /** True when the e2e build runs its devnet sessions over a real XMTP broker
  *  in place of the mock bus (`lib/data/handoff/channel.ts`); the build and
  *  this process read the same frontend/.env.local. */

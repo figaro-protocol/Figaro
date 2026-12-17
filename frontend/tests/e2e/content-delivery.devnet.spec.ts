@@ -65,6 +65,7 @@ import {
     LOCAL_ANVIL,
     witnessedAgreementLocator,
     publishSealingKeys,
+    mockBusMessageTypes,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -209,10 +210,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // mock-bus build runs no broker, so the broker holds no inbox there.
         const brokerHoldsInbox = async (address: string) =>
             E2E_HANDOFF_OVER_XMTP && Boolean(await xmtpInboxOnLocalBroker(address));
-        const mockBusTypes = async () => {
-            const stored = await page.evaluate((key) => window.localStorage.getItem(key), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
-            return (JSON.parse(stored ?? '[]') as Array<{ type?: string }>).map((m) => m.type);
-        };
+        const mockBusTypes = () => mockBusMessageTypes(page);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.

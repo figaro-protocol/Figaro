@@ -59,3 +59,22 @@ export function isE2EMockSession(): boolean {
 export function isE2EDevnetSession(): boolean {
     return getE2EModeSession() === "devnet";
 }
+
+const E2E_CHANNEL_STORAGE_KEY = "figaro:e2e-channel";
+
+/**
+ * Whether this e2e devnet session runs with no message transport: the page
+ * named `?e2e-channel=none`, mirrored into sessionStorage as the mode is. The
+ * channel factory then gives every pair the links-only floor
+ * (`lib/data/handoff/channel.ts`), so a spec drives a trade whose orders
+ * travel only as copied links. Outside a devnet session it is always false.
+ */
+export function isE2ELinksOnlySession(): boolean {
+    if (!isE2EDevnetSession()) return false;
+    const urlChannel = new URLSearchParams(window.location.search).get("e2e-channel");
+    if (urlChannel !== null) {
+        writeStorage(E2E_CHANNEL_STORAGE_KEY, urlChannel, "session");
+        return urlChannel === "none";
+    }
+    return readStorage(E2E_CHANNEL_STORAGE_KEY, "session") === "none";
+}

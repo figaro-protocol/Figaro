@@ -12,6 +12,7 @@ import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
 vi.mock("@/lib/shared/e2e", () => ({
     isE2EMockSession: () => false,
     isE2EDevnetSession: () => false,
+    isE2ELinksOnlySession: () => false,
 }));
 const createXmtpChannelMock = vi.fn();
 const walletHasXmtpInboxMock = vi.fn(async (_address: string) => true);
@@ -121,12 +122,13 @@ describe("getHandoffChannel single-flight", () => {
 describe("getHandoffChannel in an e2e build that runs devnet sessions over XMTP", () => {
     /** The factory reads the setting when its module loads, as the build
      *  inlines it; each case loads a fresh copy under a devnet session. */
-    async function loadWith(handoffChannel: string) {
+    async function loadWith(handoffChannel: string, linksOnly = false) {
         vi.resetModules();
         vi.stubEnv("NEXT_PUBLIC_E2E_HANDOFF_CHANNEL", handoffChannel);
         vi.doMock("@/lib/shared/e2e", () => ({
             isE2EMockSession: () => false,
             isE2EDevnetSession: () => true,
+            isE2ELinksOnlySession: () => linksOnly,
         }));
         const mod = await import("@/lib/data/handoff/channel");
         vi.unstubAllEnvs();
@@ -151,5 +153,16 @@ describe("getHandoffChannel in an e2e build that runs devnet sessions over XMTP"
         const get = await loadWith("xmtp");
         expect(await get("0xF2F2000000000000000000000000000000000007", signMessage)).toBe(channel);
         expect(walletHasXmtpInboxMock).not.toHaveBeenCalled();
+    });
+
+    it("a session opened with no channel gets the links-only floor, over the mock bus or XMTP alike: every send refuses", async () => {
+        for (const setting of ["", "xmtp"]) {
+            const get = await loadWith(setting, true);
+            const ch = await get("0xF3F3000000000000000000000000000000000008", signMessage, "0xF4F4000000000000000000000000000000000009");
+            expect(createXmtpChannelMock).not.toHaveBeenCalled();
+            await expect(ch.sendEcdhPubkey({
+                recipientAddress: "0xF4F4000000000000000000000000000000000009", orderId: "0x01", pubKeyHex: "0x04", senderAddress: "0xF3F3000000000000000000000000000000000008", sig: "0x", ts: 1,
+            } as Parameters<HandoffChannel["sendEcdhPubkey"]>[0])).rejects.toMatchObject({ name: "NoPushChannelError" });
+        }
     });
 });

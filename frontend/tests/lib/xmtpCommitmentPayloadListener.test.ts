@@ -7,27 +7,7 @@
  * live network).
  */
 import { describe, expect, it, vi } from "vitest";
-
-type WireMessage = { id: string; content: string; senderInboxId: string };
-
-/** A live stream the test pushes into. */
-function controllableStream() {
-    const queue: WireMessage[] = [];
-    let wake: (() => void) | null = null;
-    return {
-        push(msg: WireMessage) {
-            queue.push(msg);
-            wake?.();
-        },
-        async *iterate(): AsyncGenerator<WireMessage> {
-            for (;;) {
-                while (queue.length > 0) yield queue.shift()!;
-                await new Promise<void>((r) => { wake = r; });
-                wake = null;
-            }
-        },
-    };
-}
+import { controllableStream, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
 
 const stream = controllableStream();
 
