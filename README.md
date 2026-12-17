@@ -68,6 +68,9 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
 
 Start with `docs/README.md` for the document map.
 
+The archived repository [`figaro-v1`](https://github.com/figaro-protocol/figaro-v1)
+holds the first version of the protocol, kept for its history. Nothing here uses it.
+
 ## Repository structure
 
 ```

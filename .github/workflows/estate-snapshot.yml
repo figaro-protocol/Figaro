@@ -41,13 +41,15 @@ on:
     workflow_dispatch:
 
 permissions:
-    contents: write # the estate-snapshots branch below; nothing on main is written
+    contents: read
 
 jobs:
     snapshot:
         name: Capture perishable estate signals
         runs-on: ubuntu-24.04
         timeout-minutes: 10
+        permissions:
+            contents: write # the estate-snapshots branch below; nothing on main is written
 
         steps:
             - name: Stamp the snapshot

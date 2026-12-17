@@ -107,6 +107,7 @@ jobs:
               if: github.event_name == 'pull_request'
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
               with:
+                  persist-credentials: false
                   fetch-depth: 2
 
             - name: Decide the scope
@@ -163,6 +164,8 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
 
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
@@ -232,6 +235,7 @@ jobs:
             - name: Checkout code
               uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
               with:
+                  persist-credentials: false
                   submodules: recursive
 
             - name: Install Foundry
