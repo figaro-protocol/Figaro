@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-3g3m-2fjr-6pw4.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-3g3m-2fjr-6pw4"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#sdk"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "glob 10.5.0 under test-exclude, a walk that goes on after its AbortSignal fires; the coverage run globs the SDK's own src/ in a test job, where a longer walk costs time only. Fixed only in glob 13."
+    }
+  ]
+}

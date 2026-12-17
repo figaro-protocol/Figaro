@@ -1,0 +1,28 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/RUSTSEC-2024-0388.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2024-0388"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#formal/kani"
+        },
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#fuzz/prover"
+        },
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "derivative 2.2.0, unmaintained, no vulnerability; in the lockfile through SP1's dependencies."
+    }
+  ]
+}

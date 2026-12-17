@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-g3hv-75wg-m249.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-g3hv-75wg-m249"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#sdk"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "minimatch 10.2.6 under typedoc, a denial of service by pattern amplification; the patterns are the SDK's own typedoc.json. No typedoc 0.28 release takes minimatch 11."
+    }
+  ]
+}

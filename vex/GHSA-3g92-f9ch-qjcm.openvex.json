@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-3g92-f9ch-qjcm.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-3g92-f9ch-qjcm"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "p3-symmetric 0.4.3-succinct, PaddingFreeSponge not collision resistant across input lengths; harmless where the length is fixed by the protocol, as the advisory states. Only an SP1 release can move it; revisited at every SP1 release."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/RUSTSEC-2026-0344.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0344"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "ruzstd 0.8.3 through object 0.37 on the host only; no object release takes ruzstd 0.9. See prover/.cargo/audit.toml."
+    }
+  ]
+}

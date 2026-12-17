@@ -65,6 +65,17 @@ jobs:
               with:
                   persist-credentials: false
 
+            # Each release has a dated section of CHANGELOG.md, headed
+            # `## [<tag>] - <yyyy-mm-dd>`, and the release notes link the file
+            # at the tag. A tag with no section stops the release.
+            - name: Change log has a dated section for the tag
+              run: |
+                  set -euo pipefail
+                  if ! grep -qE "^## \\[${GITHUB_REF_NAME//./\\.}\\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md; then
+                      echo "::error::CHANGELOG.md has no section '## [${GITHUB_REF_NAME}] - <date>'"
+                      exit 1
+                  fi
+
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
 
@@ -461,6 +472,11 @@ jobs:
 
                   The attestation's bundle is attached as `figaro-sequencer-__TAG__-<target>.attestation.jsonl`; to
                   check offline, pass it with `--bundle`.
+
+                  ## Change log
+
+                  What changed in this release:
+                  https://github.com/__REPO__/blob/__TAG__/CHANGELOG.md
 
                   ## Running it
 

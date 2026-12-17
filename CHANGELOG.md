@@ -5,10 +5,12 @@ All notable changes to Figaro are documented in this file. The format follows
 described in `sdk/README.md` § "Versioning & stability" (the SDK is pre-1.0 —
 minor bumps may break).
 
-The repository carries a `v0.1.0` tag (the repository release) and one
-`sdk-v<version>` tag per npm publish of `@figaro-protocol/sdk` (the commit
-that version was built and published from). Everything since the latest
-release lives under **Unreleased**.
+The repository carries one `v<version>` tag per release of the relay
+(`figaro-sequencer`, built by `.github/workflows/sequencer-release.yml`) and
+one `sdk-v<version>` tag per npm publish of `@figaro-protocol/sdk` (the commit
+that version was built and published from). Each tag has a section below, and
+the relay's release notes link this file at the tag. Everything since the
+latest release lives under **Unreleased**.
 
 ## [Unreleased]
 
@@ -635,6 +637,37 @@ Summary of the current state of the protocol and its verification surface:
   `sdk-release`, and `sequencer-release` (publishes the prebuilt
   `figaro-sequencer` relay binary on tag push).
 
+## [v0.2.0] - 2026-10-06
+
+`figaro-sequencer` v0.2.0, the relay binary built from the tag's commit with SP1 v6.8.1.
+
+### Added
+
+- The relay keeps the state behind the verifier's root and builds on no other, and it publishes
+  that state so another relay can start on it. A relay saves a served state to a new file and checks
+  it against the verifier's root before it replaces a state file.
+- A batch is bounded, timed by the chain and funded per wallet; a copied attestation cannot sink it.
+  A batch refused by a revocation made while it was in flight is built again without the revoker.
+- The relay can take its proofs from the Succinct Prover Network (`SP1_PROVER=network`), and the
+  proof form is chosen with `SP1_PROOF_MODE`.
+- The relay checks the guest's fingerprint at start-up and records it, and the SP1 release is read
+  from the lock everywhere.
+
+### Changed
+
+- **Breaking:** the relay's key is required, and its door is bounded: a commit's bonds are checked
+  twice, and a re-queue is capped.
+- **Breaking:** the guest commits the ABI words the chain hashes, so a batch no longer fails as
+  `ProofInvalid` for a mismatch of encodings. The guest reads a JSON number exactly, whatever its
+  written form.
+- SP1 moves from 6.4.0 to 6.8.1, and `alloy` to 1.x across the workspace.
+- A published batch names its transaction `resolution_tx`.
+- A revert that is deterministic is dead-lettered with a log line, never proved again.
+
+### Release
+
+- `cargo audit` and a build provenance attestation run in the release workflow.
+
 ## [sdk-0.1.2] - 2026-09-08
 
 `@figaro-protocol/sdk@0.1.2` — the tree as it stands at this tag.
@@ -684,5 +717,12 @@ surface had drifted behind the repository.
 - README: worked `exactOutputSingle` calldata in the swap recipe, expanded
   integration walkthrough and recipes.
 
+## [v0.1.0] - 2026-08-13
+
+`figaro-sequencer` v0.1.0, the first tagged build of the relay. The release ships for Linux on
+x86_64 only: the first run showed that the guest ELF is not reproducible across hosts.
+
 [Unreleased]: https://github.com/figaro-protocol/Figaro
 [sdk-0.1.1]: https://github.com/figaro-protocol/Figaro/releases/tag/sdk-v0.1.1
+[v0.2.0]: https://github.com/figaro-protocol/Figaro/releases/tag/v0.2.0
+[v0.1.0]: https://github.com/figaro-protocol/Figaro/releases/tag/v0.1.0

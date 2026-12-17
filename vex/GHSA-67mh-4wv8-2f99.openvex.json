@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/GHSA-67mh-4wv8-2f99.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-17T15:45:03Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-67mh-4wv8-2f99"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#sdk"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "esbuild 0.21.5 under vitest 2, requests to its development server; `vitest run` serves nothing. Fixed only in a later vitest major."
+    }
+  ]
+}

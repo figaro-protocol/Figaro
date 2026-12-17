@@ -6,9 +6,6 @@ on:
         branches: [main, develop]
         paths:
             - "sdk/**"
-            # The freshness gate diffs the committed typedoc regen — a commit
-            # that only updates the regen must re-run the gate that failed it.
-            - "frontend/public/sdk-api/**"
             # The agent runtime consumes the SDK's build; either moving re-runs it.
             - "ecosystem-agents/runtime/**"
             # The ABI parity test reads the compiled ABIs: a contract that
@@ -32,7 +29,6 @@ on:
         branches: [main, develop]
         paths:
             - "sdk/**"
-            - "frontend/public/sdk-api/**"
             - "ecosystem-agents/runtime/**"
             - "abi/**"
             - "docs/DATA_LAYER.md"
@@ -104,17 +100,18 @@ jobs:
               working-directory: ./sdk
               run: npm run build
 
-            # The tracked API reference (frontend/public/sdk-api) must equal
-            # what typedoc emits from this source, or it drifts silently.
-            # typedoc.json pins gitRevision to "main" so
-            # the output is deterministic and this diff is meaningful.
-            - name: API reference freshness (typedoc)
+            # The API reference is generated, never tracked: the frontend
+            # build and the docs-site build write it with the same command. The
+            # step proves typedoc still emits it from this source, and that no
+            # generated page is tracked.
+            - name: API reference builds (typedoc)
               working-directory: ./sdk
               run: |
                   npm run docs
-                  git status --short -- ../frontend/public/sdk-api
-                  [ -z "$(git status --porcelain -- ../frontend/public/sdk-api)" ] \
-                    || { echo "frontend/public/sdk-api is stale — run 'cd sdk && npm run docs' and commit the regen"; exit 1; }
+                  [ -f ../frontend/public/sdk-api/index.html ] \
+                    || { echo "typedoc wrote no frontend/public/sdk-api/index.html"; exit 1; }
+                  [ -z "$(git ls-files -- ../frontend/public/sdk-api)" ] \
+                    || { echo "frontend/public/sdk-api is generated and must not be tracked"; exit 1; }
 
     # The agent runtime (ecosystem-agents/runtime) is the SDK's first consumer
     # outside this repo's frontend: it links the SDK's build, so an SDK change
