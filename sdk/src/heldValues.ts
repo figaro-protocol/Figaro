@@ -20,14 +20,14 @@
  *
  * Two registered standards, one for each of Kleros's court contracts. Each
  * reads the arbitrator's court list (`courts(uint256)`, from 0 up to the first
- * revert) and each court's name in its PolicyRegistry (`policies(uint256)`, a
- * link to a JSON document whose `name` names the court). A value lists the
- * names of its court from the root of the dispute courts down; the root is
- * named alone, and any other court by the names of the courts above it below
- * the root, then its own. A value is held when exactly one court of the chain
- * carries that list. A court whose policy cannot be read has no name, so no
- * value finds it, and a court whose parents do not lead to the root is no
- * value's court.
+ * number the contract refuses) and each court's name in its PolicyRegistry
+ * (`policies(uint256)`, a link to a JSON document whose `name` names the
+ * court). A value lists the names of its court from the root of the dispute
+ * courts down; the root is named alone, and any other court by the names of
+ * the courts above it below the root, then its own. A value is held when
+ * exactly one court of the chain carries that list. A court whose policy
+ * cannot be read has no name, so no value finds it, and a court whose parents
+ * do not lead to the root is no value's court.
  *   - `kleros-liquid-policy-courts`: a KlerosLiquid arbitrator. The root is
  *     court 0, the General Court.
  *   - `kleros-core-policy-courts`: a KlerosCore arbitrator. Court 0 is the
@@ -79,13 +79,23 @@ export type HeldValuesOutcome =
 // lint-allow-duplicate-symbol: the type of the values held; the frontend's `useHeldValues` is the hook that reads them through this module, not a second definition.
 export type HeldValues = "all" | readonly string[];
 
-/** Whether `err` is the contract reverting, as opposed to the read failing.
- *  Read by the error's name along viem's cause chain, so an error thrown by
- *  another copy of viem than this package's is read the same. */
-function isRevert(err: unknown): boolean {
+/** What a node says when a call ends on the INVALID instruction, as a contract
+ *  compiled before Solidity 0.8 does on a read past the end of a list:
+ *  "invalid opcode: INVALID" (Geth, Nethermind, Nitro) or
+ *  "EVM error: InvalidFEOpcode" (Reth). */
+const INVALID_INSTRUCTION = /invalid opcode|InvalidFEOpcode/i;
+
+/** Whether `err` is the contract refusing the call, as opposed to the read
+ *  failing. Read along viem's cause chain with no class of viem's, so an error
+ *  thrown by another copy of viem than this package's is read the same: a
+ *  revert by the error's name, the INVALID instruction by the node's words,
+ *  since viem names that one as it names a node that fails. */
+function isRefusal(err: unknown): boolean {
     for (let e: unknown = err, depth = 0; e && typeof e === "object" && depth < 16; depth++) {
-        if ((e as { name?: unknown }).name === "ContractFunctionRevertedError") return true;
-        e = (e as { cause?: unknown }).cause;
+        const { name, message, details, cause } = e as { name?: unknown; message?: unknown; details?: unknown; cause?: unknown };
+        if (name === "ContractFunctionRevertedError") return true;
+        if ([message, details].some((said) => typeof said === "string" && INVALID_INSTRUCTION.test(said))) return true;
+        e = cause;
     }
     return false;
 }
@@ -149,7 +159,7 @@ async function readPolicyCourts(
         try {
             court = await ctx.readContract({ address: arbitrator, abi: courtsAbi, functionName: "courts", args: [BigInt(id)] });
         } catch (err) {
-            if (isRevert(err)) break;
+            if (isRefusal(err)) break;
             throw err;
         }
         const parent = Array.isArray(court) ? court[0] : undefined;

@@ -5,7 +5,7 @@
  * viem's own decoder and answered with viem's own encoder, from the court list
  * `test/fixtures/kleros-courts.json` (KlerosLiquid) or
  * `sdk/tests/fixtures/kleros-core-courts.json` (KlerosCore) holds, and a
- * court past the end reverts as a node answers. The spec is the clause file as it stands in `clauses/`,
+ * court past the end is refused in the words of a real node (`PAST_THE_END`). The spec is the clause file as it stands in `clauses/`,
  * read only through its hint; a second spec under another id shows the reader
  * reads no clause id.
  */
@@ -50,10 +50,26 @@ const chains = courtList.chains as Chain[];
 const SEPOLIA = chains.find((c) => c.chainId === 11155111)!;
 const MAINNET = chains.find((c) => c.chainId === 1)!;
 
+/** What a node answers a court number past the end of the list with. KlerosCore
+ *  reverts. KlerosLiquid, compiled before Solidity 0.8, ends on the INVALID
+ *  instruction, which each node program words its own way: the two wordings
+ *  were read from public nodes on Sepolia and on Ethereum. */
+const PAST_THE_END = {
+    revert: { code: 3, message: "execution reverted", data: "0x" },
+    geth: { code: -32000, message: "invalid opcode: INVALID" },
+    reth: { code: -32003, message: "EVM error: InvalidFEOpcode" },
+};
+
 /** A real viem client over a transport that serves `chain`'s court list
- *  through `abi`: `courts(i)` past the end reverts, `policies(i)` past it is
- *  empty. */
-function clientHolding(chain: Chain, courts: readonly Court[] = chain.courts, down = false, abi: typeof LIQUID_ABI | typeof CORE_ABI = LIQUID_ABI) {
+ *  through `abi`: `courts(i)` past the end is refused as `pastTheEnd` says,
+ *  `policies(i)` past it is empty. */
+function clientHolding(
+    chain: Chain,
+    courts: readonly Court[] = chain.courts,
+    down = false,
+    abi: typeof LIQUID_ABI | typeof CORE_ABI = LIQUID_ABI,
+    pastTheEnd: { code: number; message: string; data?: string } = abi === LIQUID_ABI ? PAST_THE_END.geth : PAST_THE_END.revert,
+) {
     const calls: string[] = [];
     const transport = custom({
         async request({ method, params }: { method: string; params?: unknown }) {
@@ -67,7 +83,7 @@ function clientHolding(chain: Chain, courts: readonly Court[] = chain.courts, do
             const court = courts.find((c) => c.id === id);
             if (functionName === "courts") {
                 if (to.toLowerCase() !== chain.arbitrator.toLowerCase()) throw new Error("courts() read off the arbitrator");
-                if (!court) throw Object.assign(new Error("execution reverted"), { code: 3, data: "0x" });
+                if (!court) throw Object.assign(new Error(pastTheEnd.message), pastTheEnd);
                 const result = abi[0].outputs.map((o) => (o.name === "parent" ? BigInt(court.parent) : o.type === "bool" ? false : 0n));
                 return encodeFunctionResult({ abi, functionName: "courts", result: result as never });
             }
@@ -116,6 +132,16 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
     it("on a chain holding every court the values name, holds them all", async () => {
         const outcome = await readHeldValuesOutcome(hint, MAINNET.chainId, clientHolding(MAINNET));
         expect(outcome).toEqual({ kind: "held", values: allValues });
+    });
+
+    it.each(Object.entries(PAST_THE_END))("reads the court list to its end when the node words the refusal as %s does", async (_node, answer) => {
+        const io = clientHolding(MAINNET, MAINNET.courts, false, LIQUID_ABI, answer);
+        expect(await readHeldValuesOutcome(hint, MAINNET.chainId, io)).toEqual({ kind: "held", values: allValues });
+    });
+
+    it("a refusal that is the node's own, such as too many requests, is not the end of the list", async () => {
+        const io = clientHolding(MAINNET, MAINNET.courts, false, LIQUID_ABI, { code: -32005, message: "too many requests" });
+        expect((await readHeldValuesOutcome(hint, MAINNET.chainId, io)).kind).toBe("unread");
     });
 
     it("the same hint under another clause id reads the same: no clause is named", async () => {

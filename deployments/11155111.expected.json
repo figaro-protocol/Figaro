@@ -1,6 +1,6 @@
 {
     "chainId": 11155111,
-    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. Every contract-to-contract link reads back as the record's addresses, the RpgfMinter's counter included. The swap coordinator's router is Uniswap's SwapRouter02 on Sepolia and its Permit2 the canonical one; the record names neither, so this file states them.",
+    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. Every contract-to-contract link reads back as the record's addresses, the RpgfMinter's counter included. The swap coordinator's router is Uniswap's SwapRouter02 on Sepolia and its Permit2 the canonical one; the record names neither, so this file states them. heldValuesAbsent names the three courts of the clause figaro-arbitration-kleros that Kleros's arbitrator on Sepolia does not hold; it holds the General Court alone.",
     "wallets": {
         "founder": "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
         "supporters": "0xE75DA40Ee55ecECBc1161A4dD6798086b968C87C",
@@ -88,5 +88,10 @@
             "deployer": "deployer"
         }
     },
+    "heldValuesAbsent": [
+        "0x78272bee074aef76a976cd84fbb12015725f75dfddb1786d7644b9f5cac26258/klerosCourt/blockchain-nontechnical",
+        "0x78272bee074aef76a976cd84fbb12015725f75dfddb1786d7644b9f5cac26258/klerosCourt/blockchain-technical",
+        "0x78272bee074aef76a976cd84fbb12015725f75dfddb1786d7644b9f5cac26258/klerosCourt/english-language"
+    ],
     "links": {}
 }
