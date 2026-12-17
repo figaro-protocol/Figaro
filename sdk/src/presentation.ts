@@ -184,7 +184,8 @@ export function presentationRequestsOf(agreement: Agreement, specs: SpecSource):
     const found: AgreementPresentationRequest[] = [];
     for (const entry of agreement.clauses) {
         const spec = specs.get(entry.clause);
-        if (!spec || entry.data === undefined) continue;
+        // An entry read from a stranger's JSON may carry `data: null`: it holds no request.
+        if (!spec || entry.data === undefined || entry.data === null) continue;
         const fields = presentationFieldsOf(spec);
         if (!fields) continue;
         const text = Object.prototype.hasOwnProperty.call(entry.data, fields.request) ? entry.data[fields.request] : undefined;

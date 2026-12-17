@@ -177,11 +177,13 @@ describe("presentation — the edges of each check", () => {
         });
     });
 
-    it("finds a request after a clause whose spec is not resolved, and none in an entry whose data is withheld", () => {
+    it("finds a request after a clause whose spec is not resolved, and none in an entry whose data is withheld or null", () => {
         const after: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause: UNKNOWN, data: {} }, entry(KEY, REQUEST)] };
         expect(presentationRequestsOf(after, TWO).map((r) => r.clause)).toEqual([KEY]);
         const withheld: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause: KEY, dataHash: `0x${"11".repeat(32)}` }] };
         expect(presentationRequestsOf(withheld, TWO)).toEqual([]);
+        const nulled = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause: KEY, data: null }, entry(KEY, REQUEST)] } as unknown as Agreement;
+        expect(presentationRequestsOf(nulled, TWO).map((r) => r.clause)).toEqual([KEY]);
     });
 
     it("an agreement that does not hash to the commitment leaves the outcome unchecked, whichever hash sorts first", async () => {
