@@ -39,6 +39,10 @@ export function LockedFundsStateFigure({
     const cx1 = 66;
     const cx2 = 200;
     const cx3 = 334;
+    // The middle of each arrow. A label under an arrow takes two lines: on one
+    // it is wider than the gap between the circles, which are drawn over it.
+    const commitX = (cx1 + cx2) / 2;
+    const resolveX = (cx2 + cx3) / 2;
 
     return (
         <FigureFrame
@@ -85,11 +89,12 @@ export function LockedFundsStateFigure({
                     className="stroke-ink-muted" strokeWidth="1.5"
                     markerEnd={`url(#${arrowId})`}
                 />
-                <text x={(cx1 + r + cx2 - r) / 2} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
+                <text x={commitX} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
                     commit
                 </text>
-                <text x={(cx1 + r + cx2 - r) / 2} y={cy + 18} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
-                    both sign; both bonds locked
+                <text y={cy + 16} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
+                    <tspan x={commitX}>both sign;</tspan>{" "}
+                    <tspan x={commitX} dy="11">both bonds locked</tspan>
                 </text>
 
                 {/* resolveProcess() arrow */}
@@ -98,11 +103,12 @@ export function LockedFundsStateFigure({
                     className="stroke-ink-muted" strokeWidth="1.5"
                     markerEnd={`url(#${arrowId})`}
                 />
-                <text x={(cx2 + r + cx3 - r) / 2} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
+                <text x={resolveX} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
                     resolve
                 </text>
-                <text x={(cx2 + r + cx3 - r) / 2} y={cy + 18} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
-                    buyer only, all at once
+                <text y={cy + 16} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
+                    <tspan x={resolveX}>buyer only,</tspan>{" "}
+                    <tspan x={resolveX} dy="11">all at once</tspan>
                 </text>
 
                 {/* Unknown */}
