@@ -17,7 +17,8 @@ name: Supply Chain CI
 # beside its lockfile; each entry there carries its reason.
 #
 # `zizmor` — the static audit of .github/workflows/. The gate fails on a
-# high-severity finding; a second pass prints every finding and never fails.
+# finding of medium severity or above; a second pass prints every finding and
+# never fails.
 #
 # `license` — scripts/check-licence.mjs: every LICENSE file is the MIT text, and
 # no package manifest of the project declares another license.
@@ -153,12 +154,12 @@ jobs:
 
             # No upload to code scanning: the findings go to the log and to
             # annotations on the run.
-            - name: zizmor — fails on a high-severity finding
+            - name: zizmor — fails on a finding of medium severity or above
               uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
               with:
                   version: ${{ env.ZIZMOR_VERSION }}
                   inputs: .github/workflows/
-                  min-severity: high
+                  min-severity: medium
                   advanced-security: "false"
                   annotations: "true"
 
