@@ -78,9 +78,10 @@ jobs:
     env:
       # A build for a public network: the chain's name, and its one free public
       # endpoint. No key, no secret, and no IPFS node (a public build refuses one).
+      # No NODE_ENV here: npm ci would then leave out the dev packages the SDK
+      # build needs, and next build sets production itself.
       NEXT_PUBLIC_CHAIN: sepolia
       NEXT_PUBLIC_RPC_URL_BY_CHAIN: '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'
-      NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
