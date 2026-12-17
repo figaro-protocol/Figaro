@@ -36,7 +36,7 @@ import {
     type AddresseeBlock,
 } from "@/lib/data/handoff/addressDetail";
 import { useCeremonyPanel } from "@/lib/data/handoff/useCeremonyChannel";
-import { CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
+import { CeremonyBatchPathLine, CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
 /** The stage the address detail's anchor is filed at, and read back at. */
@@ -193,6 +193,7 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
                     </Button>
                 </div>
             )}
+            {path === "batch" && <CeremonyBatchPathLine testId="interaction-address-batch-path" />}
             {!peerPubKey && !sent && !requested && !detail && (
                 <p className="text-[11px] text-ink-muted" data-testid="interaction-address-waiting">
                     Once either side requests, the other can share — encrypted to this

@@ -12,6 +12,12 @@
  * and the read of the order's attestations, which returns those records.
  *
  * The two browsers are one jsdom; the two wallets hold two keys.
+ *
+ * On an order of the batch path each panel offers no send once the
+ * counterparty's key is known, and shows the line that says why: the send
+ * files its anchor through the attestation coordinator, which does not know
+ * a batched order. Mutation caught: dropping `path !== "batch"` from either
+ * panel's send condition shows the send control.
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +61,10 @@ vi.mock("wagmi", () => {
 });
 // The order's contract: the domain every ceremony message is signed under.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        core: "0x1111111111111111111111111111111111111111",
+        batchVerifier: () => "0x2222222222222222222222222222222222222222",
+    }));
 vi.mock("@/lib/data/handoff/channel", async () => {
     const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
@@ -217,5 +226,49 @@ describe("the content delivery panel over the real ceremony", () => {
         expect(received.textContent).toContain(`${BYTES.length} bytes`);
         expect(screen.getByTestId("interaction-content-hash").textContent).toBe(keccak256(BYTES));
         await screen.findByTestId("interaction-content-verified", undefined, { timeout: 5000 });
+    });
+});
+
+describe("the two panels on an order of the batch path", () => {
+    it("the seller asks, and the buyer's address panel offers no send and states why", async () => {
+        const order = freshOrder();
+        const panel = <AddressDetailPanel processId="0xab" orderHash={order} clauseKey={addressKey} buyer={BUYER} seller={SELLER} path="batch" />;
+        connect(SELLER_ACCOUNT);
+        render(panel);
+        await request("interaction-address-request", /waiting for the buyer/i);
+
+        connect(BUYER_ACCOUNT);
+        render(panel);
+        await screen.findByTestId("interaction-address-batch-path");
+        // The waiting line goes once the seller's key is known: the point where the direct path offers the send.
+        await waitFor(() => expect(screen.queryByTestId("interaction-address-waiting")).toBeNull(), { timeout: 5000 });
+        expect(screen.queryByTestId("interaction-address-send")).toBeNull();
+        expect(screen.queryByTestId("interaction-address-name")).toBeNull();
+        expect(screen.getByTestId("interaction-address-batch-path").textContent).toMatch(/batch path.*no send is offered/i);
+        expect(net.filed).toHaveLength(0);
+    });
+
+    it("the buyer asks, and the seller's content panel offers no file to deliver and states why", async () => {
+        const order = freshOrder();
+        const panel = <ContentDeliveryPanel processId="0xab" orderHash={order} clauseKey={contentKey} buyer={BUYER} seller={SELLER} path="batch" />;
+        connect(BUYER_ACCOUNT);
+        render(panel);
+        await request("interaction-content-request", /waiting for the seller/i);
+
+        connect(SELLER_ACCOUNT);
+        render(panel);
+        await screen.findByTestId("interaction-content-batch-path");
+        await waitFor(() => expect(screen.queryByTestId("interaction-content-waiting")).toBeNull(), { timeout: 5000 });
+        expect(screen.queryByTestId("interaction-content-file")).toBeNull();
+        expect(screen.getByTestId("interaction-content-batch-path").textContent).toMatch(/batch path.*no send is offered/i);
+        expect(net.filed).toHaveLength(0);
+    });
+
+    it("on the direct path neither panel shows the batch path's line", () => {
+        connect(BUYER_ACCOUNT);
+        render(<AddressDetailPanel processId="0xab" orderHash={freshOrder()} clauseKey={addressKey} buyer={BUYER} seller={SELLER} path="direct" />);
+        render(<ContentDeliveryPanel processId="0xab" orderHash={freshOrder()} clauseKey={contentKey} buyer={BUYER} seller={SELLER} path="direct" />);
+        expect(screen.queryByTestId("interaction-address-batch-path")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-batch-path")).toBeNull();
     });
 });

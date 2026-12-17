@@ -59,3 +59,18 @@ export function CeremonyRequestButton({ label, waitingLabel, requested, requeste
         </Button>
     );
 }
+
+/**
+ * The line a ceremony panel shows on an order of the batch path, in place of
+ * its send: the send files its fingerprint through the attestation
+ * coordinator, which reads FigaroCore and does not know a batched order.
+ */
+export function CeremonyBatchPathLine({ testId }: { testId: string }) {
+    return (
+        <p className="text-xs text-ink-muted" data-testid={testId}>
+            This order is on the batch path. Sending from this panel files a fingerprint through the
+            attestation coordinator, which does not know a batched order, so no send is offered here.
+            A request, and what the counterparty shares, still work.
+        </p>
+    );
+}

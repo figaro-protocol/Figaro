@@ -30,8 +30,9 @@
  * While the order read is in flight, the page offers no act and no line.
  *
  * Does not prove: the interaction surfaces' send on the batch path
- * (`AddressDetailPanel`, `ContentDeliveryPanel`); the browser run against a
- * real relay is `relay-transport.devnet.spec.ts`.
+ * (`AddressDetailPanel`, `ContentDeliveryPanel`), which is
+ * `CeremonyPanelsRoundTrip.test.tsx`'s; the browser run against a real relay
+ * is `relay-transport.devnet.spec.ts`.
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
