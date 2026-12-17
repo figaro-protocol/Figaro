@@ -42,14 +42,18 @@ jobs:
         outputs:
             sha: ${{ steps.v.outputs.sha }}
         steps:
-            - name: Validate inputs
+            # Only the shared actions, from the ref the workflow was started from.
+            - name: Checkout the shared actions
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github/actions
+
+            - name: Validate the commit input
               id: v
-              env:
-                  COMMIT: ${{ inputs.commit }}
-              run: |
-                  set -euo pipefail
-                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
-                  echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
+              uses: ./.github/actions/validate-commit
+              with:
+                  commit: ${{ inputs.commit }}
 
     key:
         name: Build the guest, print its key

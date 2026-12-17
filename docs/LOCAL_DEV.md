@@ -195,7 +195,7 @@ flight, and it never touches `:3000`, the interactive dev server.
 `frontend/scripts/build-paper-pdfs.mjs`, writes `out/papers/<slug>/<slug>.pdf` beside every exported
 paper page. It needs:
 
-- **Tectonic** on `PATH` (`tectonic --version`). Without it the build fails, so no export ships a paper page with a dead PDF link. `brew install tectonic` where Homebrew has a bottle; on macOS 13 Homebrew has none and builds LLVM and Rust from source, so install the release binary from https://github.com/tectonic-typesetting/tectonic/releases into a directory on `PATH`. The frontend CI installs the Linux binary, pinned by version and checksum (`.github/workflows/frontend-ci.yml`). Tectonic fetches its TeX files on the first run and caches them, so the first build needs the network.
+- **Tectonic** on `PATH` (`tectonic --version`). Without it the build fails, so no export ships a paper page with a dead PDF link. `brew install tectonic` where Homebrew has a bottle; on macOS 13 Homebrew has none and builds LLVM and Rust from source, so install the release binary from https://github.com/tectonic-typesetting/tectonic/releases into a directory on `PATH`. The frontend CI and the site export install the Linux binary, pinned by version and checksum (`.github/actions/tectonic/action.yml`). Tectonic fetches its TeX files on the first run and caches them, so the first build needs the network.
 - **Playwright's Chromium** (`npx playwright install chromium`), which renders each SVG figure to PDF.
 
 The Playwright harness build (`FIGARO_ALLOW_TEST_HELPERS=1`) skips the step. After a build,

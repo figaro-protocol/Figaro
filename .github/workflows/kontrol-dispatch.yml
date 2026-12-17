@@ -88,22 +88,33 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.v.outputs.sha }}
+            sha: ${{ steps.commit.outputs.sha }}
             match: ${{ steps.v.outputs.match }}
             runner: ${{ steps.v.outputs.runner }}
         steps:
+            # Only the shared actions, from the ref the workflow was started from.
+            - name: Checkout the shared actions
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github/actions
+
+            - name: Validate the commit input
+              id: commit
+              uses: ./.github/actions/validate-commit
+              with:
+                  commit: ${{ inputs.commit }}
+
             - name: Validate inputs
               id: v
               env:
-                  COMMIT: ${{ inputs.commit }}
                   MATCH: ${{ inputs.match }}
                   RUNNER: ${{ inputs.runner }}
               run: |
                   set -euo pipefail
-                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
                   [[ "$MATCH" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]*)?$ ]] || { echo "::error::match must be Contract or Contract.prefix"; exit 1; }
                   [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
-                  { echo "sha=$COMMIT"; echo "match=$MATCH"; echo "runner=$RUNNER"; } >> "$GITHUB_OUTPUT"
+                  { echo "match=$MATCH"; echo "runner=$RUNNER"; } >> "$GITHUB_OUTPUT"
 
     kontrol:
         name: kontrol prove ${{ needs.preflight.outputs.match }}

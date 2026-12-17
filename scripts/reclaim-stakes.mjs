@@ -53,6 +53,7 @@ import {
     createPublicClient, createWalletClient, decodeEventLog, getAddress, http, isAddress, parseAbiItem, toEventSelector, toFunctionSelector,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { same } from "./same-hex.mjs";
 import { withUrlHosts } from "./url-host.mjs";
 
 /** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
@@ -127,8 +128,6 @@ export function shapeOf(code) {
     }
     return null;
 }
-
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /**
  * The plan for `wallet` over the record's registries.

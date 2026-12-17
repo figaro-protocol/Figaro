@@ -17,6 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { same } from "./same-hex.mjs";
 
 export const MEMBERS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../members");
 
@@ -31,8 +32,6 @@ export function plannedMembers(plan, membersDir = MEMBERS_DIR) {
     }
     return { members, errors };
 }
-
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /**
  * Check each planned member against the chain.

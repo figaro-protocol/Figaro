@@ -83,19 +83,16 @@ jobs:
             sha: ${{ steps.v.outputs.sha }}
             matrix: ${{ steps.files.outputs.matrix }}
         steps:
-            - name: Validate the input
-              id: v
-              env:
-                  COMMIT: ${{ inputs.commit }}
-              run: |
-                  set -euo pipefail
-                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
-                  echo "sha=$COMMIT" >> "$GITHUB_OUTPUT"
-
             - name: Checkout the commit
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+
+            - name: Validate the commit input
+              id: v
+              uses: ./.github/actions/validate-commit
+              with:
+                  commit: ${{ inputs.commit }}
 
             # The checkout is the ref the workflow was started from, never a
             # commit an input names. The input states which commit the result

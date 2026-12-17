@@ -87,17 +87,29 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.v.outputs.sha }}
+            sha: ${{ steps.commit.outputs.sha }}
             resume_run_id: ${{ steps.v.outputs.resume_run_id }}
             runner: ${{ steps.v.outputs.runner }}
             heap_gb: ${{ steps.v.outputs.heap_gb }}
             run_minutes: ${{ steps.v.outputs.run_minutes }}
             checkpoint_minutes: ${{ steps.v.outputs.checkpoint_minutes }}
         steps:
+            # Only the shared actions, from the ref the workflow was started from.
+            - name: Checkout the shared actions
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github/actions
+
+            - name: Validate the commit input
+              id: commit
+              uses: ./.github/actions/validate-commit
+              with:
+                  commit: ${{ inputs.commit }}
+
             - name: Validate inputs
               id: v
               env:
-                  COMMIT: ${{ inputs.commit }}
                   RESUME_RUN_ID: ${{ inputs.resume_run_id }}
                   RUNNER: ${{ inputs.runner }}
                   HEAP_GB: ${{ inputs.heap_gb }}
@@ -105,14 +117,12 @@ jobs:
                   CHECKPOINT_MINUTES: ${{ inputs.checkpoint_minutes }}
               run: |
                   set -euo pipefail
-                  [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit must be a full 40-character lowercase sha"; exit 1; }
                   [[ -z "$RESUME_RUN_ID" || "$RESUME_RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::resume_run_id must be a run id (digits) or empty"; exit 1; }
                   [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
                   [[ "$HEAP_GB" =~ ^[0-9]{1,4}$ ]] && (( HEAP_GB >= 2 )) || { echo "::error::heap_gb must be a whole number of at least 2"; exit 1; }
                   [[ "$RUN_MINUTES" =~ ^[0-9]{1,5}$ ]] && (( RUN_MINUTES >= 10 && RUN_MINUTES <= 330 )) || { echo "::error::run_minutes must be between 10 and 330"; exit 1; }
                   [[ "$CHECKPOINT_MINUTES" =~ ^[0-9]{1,4}$ ]] && (( CHECKPOINT_MINUTES >= 1 && CHECKPOINT_MINUTES < RUN_MINUTES )) || { echo "::error::checkpoint_minutes must be at least 1 and below run_minutes"; exit 1; }
                   {
-                      echo "sha=$COMMIT"
                       echo "resume_run_id=$RESUME_RUN_ID"
                       echo "runner=$RUNNER"
                       echo "heap_gb=$HEAP_GB"

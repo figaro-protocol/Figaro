@@ -24,6 +24,7 @@ import { agreementHashOf, processDesignHashOf } from "../sdk/dist/index.js";
 import {
     PROCESS_DESIGNS_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedAssembly,
 } from "../frontend/scripts/populate-clauses.mjs";
+import { same } from "./same-hex.mjs";
 
 /** The keys the plan names: `{ agreements: [{ name, key, wallet }], assemblies: [{ name, key, wallet, token }], errors: [...] }`.
  *  `record` is the deployment record, read for a pin a written assembly names in it. */
@@ -72,7 +73,7 @@ export async function checkRegistrars({ planned, readBinding, walletAddress, ok,
             const want = walletAddress(wallet);
             if (want.undecided) { bad(label, `not decided — wallet "${wallet}" has no address`); continue; }
             if (want.error) { bad(label, want.error); continue; }
-            if (String(registeredBy).toLowerCase() === String(want.address).toLowerCase()) ok(label);
+            if (same(registeredBy, want.address)) ok(label);
             else bad(label, `registered by ${registeredBy}, expected ${want.address}`);
         }
     }
