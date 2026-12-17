@@ -53,6 +53,35 @@ env:
     GUEST_ELF: target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
 
 jobs:
+    # The dependency audit of guards-ci.yml's cargo-audit job: the same command,
+    # configuration (prover/.cargo/audit.toml) and cargo-audit version, which is
+    # read from guards-ci.yml and never written here. The publish job needs it.
+    audit:
+        name: cargo audit (prover workspace)
+        runs-on: ubuntu-24.04
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+              with:
+                  persist-credentials: false
+
+            - name: Pinned Rust toolchain
+              uses: ./.github/actions/rust-toolchain
+
+            - name: Install the cargo-audit version guards-ci.yml pins
+              run: |
+                  set -euo pipefail
+                  version=$(sed -n 's/^ *CARGO_AUDIT_VERSION: "\(.*\)"$/\1/p' .github/workflows/guards-ci.yml)
+                  if [ -z "$version" ]; then
+                      echo "could not read CARGO_AUDIT_VERSION from guards-ci.yml"
+                      exit 1
+                  fi
+                  cargo install cargo-audit --locked --version "$version"
+
+            - name: cargo audit — prover/Cargo.lock
+              working-directory: ./prover
+              run: cargo audit --file Cargo.lock
+
     build:
         name: Build sequencer (${{ matrix.target }})
         runs-on: ${{ matrix.runner }}
@@ -269,7 +298,7 @@ jobs:
         name: Publish release
         # Requires every matrix leg. A release that silently shipped one
         # platform because the other broke would be worse than no release.
-        needs: build
+        needs: [build, audit]
         runs-on: ubuntu-24.04
         permissions:
             # The one scope a release needs. The attestation scopes live on
