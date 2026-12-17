@@ -1105,6 +1105,7 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Certora | `SwapCoordinatorTokenOps.spec` | § 14 |
 | TLA+ | `formal/WitnessSwapAndCommitCoordinator.tla` | § 14, pass 3; a model, not the code |
 | Mutation, `mewt` | the coordinator | § 14: no uncaught mutant in the coordinator |
+| Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 
 ### 16.7 The proof program (`prover/program`, `prover/lib`)
 
@@ -1131,7 +1132,16 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | The app through a relay | `frontend/tests/e2e/relay-transport.devnet.spec.ts` and the other `devnet-relay` specs: a trade on the batch path, every act in the UI | § 14, the frontend · Playwright; a stand-in verifier |
 | Clippy, Semgrep `p/rust`, CodeQL Rust, `cargo audit` | the relay's crate | as § 16.7 |
 | TLA+ | `formal/RelayState.tla`, five configurations | § 14, passes 5 to 9; a pass of the model. A person's reading of the relay against the model is § 7: 50 parts match and 14 differ, and none of the differences moves a bond |
-| Mutation testing of the relay | — | not run |
+| Mutation, `cargo-mutants` | `figaro-sequencer`, `sequencer/src/rebuild.rs` and `sequencer/src/state.rs` (`scripts/cargo-mutants-run.sh`) | § 14, the relay's mutation row: a sample of the crate, six mutants missed, the rest of the crate not run |
+
+#### Reports from outside the project
+
+Each report filed through `SECURITY.md`, with what answers it.
+
+| Report | Weight | What it was | Answer | Commit | Test, or the entry that accepts it | Released |
+|---|---|---|---|---|---|---|
+| GHSA-3f58-66wm-v869 | MEDIUM | `allocate_funding` summed bonds with wrapping addition, so commitments whose bonds summed past `U256::MAX` passed it; planning then failed and every valid operation of the tick was dead-lettered | the sums are checked and an overflowing commitment is dropped alone; a prefix that fails to plan is treated as not fitting | `5f3cbe098` | `bonds_whose_sum_passes_u256_are_not_funded_and_the_honest_commit_stays`, `a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans` (`prover/sequencer/tests/sequencer.rs`) | no relay release after `v0.2.0` |
+| GHSA-46j7-97cf-93mm | LOW | The relay read its program key from a cache file of predictable name in the shared temp directory, trusted any parseable value, and followed a link when writing it | the cache is a per-user directory no other user can write; a link at the directory or the file is refused, and the write goes to a new file renamed into place | `5f3cbe098` | `a_link_at_the_cache_path_is_not_followed`, `a_value_another_user_could_plant_is_not_returned`, `a_directory_this_process_cannot_write_is_no_cache` (`prover/sequencer/src/prover.rs`) | no relay release after `v0.2.0` |
 
 ### 16.9 Beside the layers: the SDK and its signer, the agents, the deployment
 

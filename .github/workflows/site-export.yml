@@ -163,7 +163,7 @@ jobs:
             curl -fsS -o /dev/null http://127.0.0.1:3100/ && break
             sleep 1
           done
-          for route in / /security/ /processes/ /communities/ /core/ /docs/; do
+          for route in / /security/ /processes/ /communities/ /core/ /docs/ /sdk-api/; do
             curl -fsS -o /dev/null "http://127.0.0.1:3100${route}" || { echo "not served: ${route}"; kill "$server"; exit 1; }
           done
           status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/no-such-page/)
