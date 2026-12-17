@@ -30,6 +30,11 @@ permissions:
 env:
     CARGO_AUDIT_VERSION: "0.22.2"
 
+# A new push to a pull request cancels the run it supersedes; every other run goes to its end.
+concurrency:
+    group: guards-ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     audit:
         name: npm audit (production deps)

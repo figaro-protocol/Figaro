@@ -44,6 +44,11 @@ env:
     OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
     ZIZMOR_VERSION: "1.31.1"
 
+# A new push to a pull request cancels the run it supersedes; every other run goes to its end.
+concurrency:
+    group: supply-chain-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     cargo-deny:
         name: cargo deny (prover workspace)

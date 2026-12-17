@@ -41,6 +41,11 @@ on:
 permissions:
     contents: read
 
+# A new push to a pull request cancels the run it supersedes; every other run goes to its end.
+concurrency:
+    group: foundry-ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     # The traces `CoreBatchEquivalenceTest` replays are TLC's own behaviors of
     # the FigaroCore model. TLC runs them with a fixed seed on one worker, so
