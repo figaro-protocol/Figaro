@@ -58,6 +58,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -146,13 +148,15 @@ jobs:
       # Nothing the site ships carries personal information: every text file
       # and every paper PDF of the export just built, scanned by
       # scripts/check-export-no-personal-info.mjs (emails, tokens that carry a
-      # personal field). The script reads a PDF's text layer with pypdf, in a
-      # virtual environment of its own, pinned by version.
+      # personal field; its fixtures first). The script reads a PDF's text layer
+      # with pypdf, in a virtual environment of its own, pinned by version.
       - name: Scan the static export for personal information
         run: |
           python3 -m venv "$RUNNER_TEMP/pdf-text"
           "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet pypdf==6.16.2
-          PATH="$RUNNER_TEMP/pdf-text/bin:$PATH" node ../scripts/check-export-no-personal-info.mjs out
+          export PATH="$RUNNER_TEMP/pdf-text/bin:$PATH"
+          node ../scripts/check-export-no-personal-info.mjs --self-test
+          node ../scripts/check-export-no-personal-info.mjs out
 
       # The export just built, from a clean checkout and public inputs only (no
       # secret is set above), served as any host would serve it: a static file
@@ -205,6 +209,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
