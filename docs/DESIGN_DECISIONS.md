@@ -1721,57 +1721,68 @@ the verifier's `_attestDigest` to the same type strings.
 
 ---
 
-## 40. The reference frontend reads a clause spec only when its bytes hash to the CID in the registered URI
+## 40. A reader of a clause spec's `block` takes the spec only when its bytes hash to the CID in the registered URI
 
 **Pattern**: The list of keys' clause entries stores a clause key and a `contentURI`, once, by
 whoever registers the key first (§ 7). The key is the hash of the spec without
-its `block` (`computeClauseKey` `sdk/src/discovery.ts:96`), so a reader's key
-check (`anchorClauseSpec` `sdk/src/anchored.ts:65`) accepts any `block`. The
-reference frontend's default fetcher (`defaultClauseSpecFetcher` in
-`frontend/lib/shared/clauseSpecSource.ts`) therefore checks a second hash
-before the key check: it recomputes the CID of the fetched bytes in the form
-the URI's CID states (`checkContentAddress`,
-`frontend/lib/shared/contentAddress.ts`) and accepts the bytes only on a match.
-Bytes that do not match, and a URI whose CID form it cannot recompute, are a
-permanent load failure (`getClauseSpecLoadError`), and every surface leaves the
-clause's place empty (`docs/OPEN_WORLD.md` § 1).
+its `block` (`computeClauseKey` `sdk/src/discovery.ts:96`), so the key check
+alone (`anchorClauseSpec` in `sdk/src/anchored.ts`) accepts any `block`. A
+second check closes that: the reader recomputes the CID of the fetched bytes
+in the form the URI's CID states (`checkContentAddress`,
+`sdk/src/contentAddress.ts`) and accepts the bytes only on a match. The SDK
+joins the two checks in `anchorClauseSpecAtUri`, and `clauseSpecViewAtUri`
+builds from it the view a `SpecSource` serves. The reference frontend's
+default fetcher (`defaultClauseSpecFetcher` in
+`frontend/lib/shared/clauseSpecSource.ts`) runs the same check, imported from
+the SDK, before the key check. Bytes that
+do not match, and a URI whose CID form the reader cannot recompute, are
+refused. In the frontend they are a permanent load failure
+(`getClauseSpecLoadError`), and every surface leaves the clause's place empty
+(`docs/OPEN_WORLD.md` § 1).
 
-The forms it recomputes are the ones Kubo's `add` and `block/put` produce for
-one file, listed in the header of `frontend/lib/shared/contentAddress.ts`.
+The forms either copy recomputes are the ones Kubo's `add` and `block/put`
+produce for one file, listed in the header of `sdk/src/contentAddress.ts`.
 Any other hash function, codec, chunker, a deeper tree, a path below the CID, a
 base36 CID and an `http(s)://` locator are refused, never trusted.
 
 **Why it looks wrong**: The key already anchors every byte a party signs and
 every hash the chain or the proof program reads, and a hostile `block` cannot
-change any of them (§ 7). A second hash over presentation looks redundant, and
+change any of them (§ 7). A second hash over the `block` looks redundant, and
 refusing a `contentURI` the reader cannot verify looks harsher than the
 registry, which accepts any string.
 
 **Why it is correct**: The key leaves the `block` out so that a designer may
 change presentation without changing the clause; it does not make the `block`
-anyone's to change in transit. Without the CID check, the `block` the
-frontend reads is whatever the gateway or any transport between it and the
-reader serves: a field's label, its article and the reference tooling's rules
-for collecting the data (`sdk/src/clauses/clause-spec.schema.json`). With it,
-the `block` is the one the registrant pinned, so a gateway is an untrusted
-transport, as it is for the key-anchored half. The check binds the bytes to
-the registrant's choice, not to an honest registrant: a first registrant
-chooses its own `block`, and § 7 states that residual. The check is the
-reference frontend's; the Core, the registries and the SDK read no `block`,
-and another frontend chooses its own rule. A URI form the frontend cannot
+anyone's to change in transit. The `block` is more than presentation to the
+SDK's sign gate. `parseProjectionHints` (`sdk/src/projection.ts`) reads the
+designer's fills from `block.design.fills`, and the gate checks that those
+fills arrive unchanged (`designerValueIssues`). `specDenominationPinField`
+reads the article, the scope and the fills of `block.design` to find the field
+that pins the token, which the gate compares with the commitment's token. A spec served with an edited
+`block` and the registered key would switch both checks off. With the CID
+check, the `block` is the one the registrant pinned, so a gateway is an
+untrusted transport, as it is for the key-anchored half. The check binds the
+bytes to the registrant's choice, not to an honest registrant: a first
+registrant chooses its own `block`, and § 7 states that residual. The Core,
+the registries and the proof program read no `block`. The SDK does no I/O, so
+a builder that reads the `block` calls `anchorClauseSpecAtUri` on the bytes it
+fetched; another builder chooses its own rule. A URI form the reader cannot
 recompute is refused rather than read, because a `block` read from such a URI
 is exactly the unchecked transport the check closes.
 
 A lying gateway makes the clause unreadable for the session, even when
-another gateway in the chain would serve the pinned bytes: the gateway chain
-(`walkGatewayChain` in `frontend/lib/shared/ipfsService.ts`) falls through on
-a failed read only, and the check runs after it.
+another gateway in the chain would serve the pinned bytes: the frontend's
+gateway chain (`walkGatewayChain` in `frontend/lib/shared/ipfsService.ts`)
+falls through on a failed read only, and the check runs after it.
 
 **Tests**: `frontend/tests/lib/contentAddress.test.ts` checks each form
 against the CID Kubo 0.42 reports for the same bytes (one chunk and three
 chunks, CIDv0 and CIDv1, sha2-256 and keccak-256, base32, base16 and
 base58btc), a changed byte as a mismatch, and each refused form as
-unverifiable. `frontend/tests/components/RegistryExplorerContentState.test.tsx`
+unverifiable. `sdk/tests/anchoredAtUri.test.ts` holds that the key check alone
+accepts a spec with an edited `block`, and that `anchorClauseSpecAtUri` and
+`clauseSpecViewAtUri` refuse it at the registered CID.
+`frontend/tests/components/RegistryExplorerContentState.test.tsx`
 serves a spec with a swapped `block` under its registered CID through the
 default fetcher and holds that the registry page shows no row for the clause
 and no failure text.

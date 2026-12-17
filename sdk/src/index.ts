@@ -321,6 +321,8 @@ export type { Agreement, AgreementProvenance, AgreementClause, ClauseFieldDisclo
 
 // Prototype-pollution defense for parsed envelopes
 export { strippingReviver } from "./safeJson.js";
+// Whether fetched bytes are the content an IPFS URI names
+export { checkContentAddress, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
 // The one size-capped read of a response body
 export { readCappedBytes } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
@@ -335,6 +337,7 @@ export {
     anchorAttestationContent,
     deriveAnchored,
 } from "./anchored.js";
+export { anchorClauseSpecAtUri, clauseSpecViewAtUri } from "./clauseSpecAtUri.js";
 
 // Agreement + assembly projection (the reference tooling's rules for collecting the data a party signs)
 export {

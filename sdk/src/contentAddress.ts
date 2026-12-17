@@ -1,45 +1,43 @@
 /**
- * Content addressing — whether fetched bytes are the content an IPFS URI
+ * contentAddress.ts — whether fetched bytes are the content an IPFS URI
  * names.
  *
- * A registry entry carries a content URI (`ipfs://<cid>`); a gateway or any
- * transport between it and the reader can serve other bytes. This module
- * recomputes the CID of the bytes in hand, in the form the URI's CID states,
- * and compares. It is pure: no I/O, no trust in the gateway's headers.
+ * A registry binding carries a content URI (`ipfs://<cid>`); a gateway, a
+ * cache or any transport between it and the reader can serve other bytes.
+ * This module recomputes the CID of the bytes in hand, in the form the URI's
+ * CID states, and compares. It is pure: no I/O, no trust in a gateway's
+ * headers.
+ *
+ * A digest the chain holds can leave part of a document out: a clause key
+ * leaves the spec's top-level `block` out. The CID in the registered URI is
+ * what holds that part to the bytes the registrant pinned
+ * (`anchorClauseSpecAtUri`).
  *
  * The forms it verifies are the ones a Kubo `add` (and a pinning service's
  * upload) and a Kubo `block/put` produce for one file:
  *
- * 1. CIDv0 (`Qm…`): a UnixFS file in dag-pb blocks under sha2-256 — Kubo's
- *    `add` default, which `pinBlob`, `pinJSON` and `populate-clauses.mjs` use.
- * 2. CIDv1 with the raw codec (`bafk…`): the bytes as one block — `add
- *    --cid-version=1` for a file of one chunk, and `block/put`.
- * 3. CIDv1 with the dag-pb codec (`bafy…`): a UnixFS file — `add
+ * 1. CIDv0 (`Qm…`): a UnixFS file in dag-pb blocks under sha2-256, Kubo's
+ *    `add` default.
+ * 2. CIDv1 with the raw codec (`bafk…`): the bytes as one block, from `add
+ *    --cid-version=1` for a file of one chunk, and from `block/put`.
+ * 3. CIDv1 with the dag-pb codec (`bafy…`): a UnixFS file, from `add
  *    --cid-version=1 --raw-leaves=false`.
  *
  * Each under sha2-256 or keccak-256, and each in multibase base32 (`b`),
  * base16 (`f`) or base58btc (`z`) for CIDv1. A UnixFS file is rebuilt with
  * Kubo's default import: 262144-byte chunks under a balanced root of at most
  * 174 links, the leaves raw blocks or dag-pb blocks.
- * Any other form — another hash function, another codec, another chunker, a
- * deeper tree, an `http(s)://` locator — is `unverifiable`, never trusted.
+ * Any other form (another hash function, another codec, another chunker, a
+ * deeper tree, an `http(s)://` locator) is `unverifiable`, never trusted.
  */
 
 import { keccak256, sha256 } from "viem";
 
 /**
- * The frontend's one CID parser: the CID an IPFS URI names and the path below
- * it (`""` when none), or `null`. It reads `ipfs://CID[/path]`,
- * `/ipfs/CID[/path]` and a bare `CID[/path]`. A CID is CIDv0 (`Qm` + 44
- * base-58 chars) or CIDv1 under a multibase prefix — `b` base 32 (`bafy…`
- * dag-pb, `bafk…` raw), `f` base 16 (the witness-content CID the SDK derives
- * from a keccak fingerprint, `f01551b20…`), `k` base 36, `z` base 58. What it
- * refuses is a path that is no encoding at all: a separator or a word.
- *
- * Its callers: `resolveContentUri` (`ipfsService.ts`) keeps the path (a
- * gateway serves a file inside a directory); `extractIpfsCid` keeps the CID
- * alone (an unpin takes the root); `checkContentAddress` below refuses any
- * path, since the bytes of a file alone cannot prove a directory's CID.
+ * The CID an IPFS URI names and the path below it (`""` when none), or
+ * `null`. It reads `ipfs://CID[/path]`, `/ipfs/CID[/path]` and a bare
+ * `CID[/path]`. A CID is CIDv0 (`Qm` + 44 base-58 chars) or CIDv1 under a
+ * multibase prefix: `b` base 32, `f` base 16, `k` base 36, `z` base 58.
  */
 export function parseIpfsUri(uri: string): { cid: string; path: string } | null {
     if (!uri) return null;
@@ -108,7 +106,7 @@ function base16Decode(text: string): Uint8Array | null {
 }
 
 /** An unsigned varint at `at`; `null` when it runs past the end or past 2^53. */
-export function readVarint(bytes: Uint8Array, at: number): { value: number; next: number } | null {
+function readVarint(bytes: Uint8Array, at: number): { value: number; next: number } | null {
     let value = 0;
     let scale = 1;
     for (let i = at; i < bytes.length && i < at + 8; i++) {
@@ -120,7 +118,7 @@ export function readVarint(bytes: Uint8Array, at: number): { value: number; next
 }
 
 /** An unsigned varint: seven bits a byte, the low bits first. */
-export function varint(value: number): number[] {
+function varint(value: number): number[] {
     const out: number[] = [];
     let rest = value;
     while (rest >= 0x80) {
@@ -184,7 +182,7 @@ function cidBytes(version: 0 | 1, codec: number, hashCode: number, digest: Uint8
 }
 
 /** A protobuf length-delimited field. */
-export function lengthDelimited(field: number, payload: ArrayLike<number>): number[] {
+function lengthDelimited(field: number, payload: ArrayLike<number>): number[] {
     return [(field << 3) | 2, ...varint(payload.length), ...Array.from(payload)];
 }
 
