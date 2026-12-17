@@ -1775,7 +1775,7 @@ another gateway in the chain would serve the pinned bytes: the frontend's
 gateway chain (`walkGatewayChain` in `frontend/lib/shared/ipfsService.ts`)
 falls through on a failed read only, and the check runs after it.
 
-**Tests**: `frontend/tests/lib/contentAddress.test.ts` checks each form
+**Tests**: `sdk/tests/contentAddress.test.ts` checks each form
 against the CID Kubo 0.42 reports for the same bytes (one chunk and three
 chunks, CIDv0 and CIDv1, sha2-256 and keccak-256, base32, base16 and
 base58btc), a changed byte as a mismatch, and each refused form as
