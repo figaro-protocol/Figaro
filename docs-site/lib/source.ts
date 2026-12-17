@@ -35,7 +35,12 @@ const docs = defineDocs({
     },
 });
 
+// The files come in the order the content folder was listed, which a
+// filesystem does not fix, so two machines index the search and walk the pages
+// in two orders. Sorted by path, every build sees one order.
+const files = docs.toFumadocsSource().files;
+
 export const source = loader({
     baseUrl: '/',
-    source: docs.toFumadocsSource(),
+    source: { files: [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) },
 });
