@@ -40,6 +40,8 @@ test.describe('a trade over the links-only channel, with no messaging network (d
     test.setTimeout(240_000);
 
     test('the order travels as a copied link, commits, and the buyer closes the process', async ({ page }) => {
+        // The close asks the buyer to confirm, and Playwright dismisses a dialog no handler accepts.
+        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
