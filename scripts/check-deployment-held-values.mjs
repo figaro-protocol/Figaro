@@ -24,7 +24,10 @@
 //     the expectations file states it absent under "heldValuesAbsent" as
 //     "<clauseKey>/<field>/<value>" — a stated divergence, never a skip; a
 //     value stated absent that the chain holds fails, since the statement is
-//     then stale.
+//     then stale;
+//   - a statement under "heldValuesAbsent" that was not read against a live
+//     clause fails, and says whether its clause is not registered or declares
+//     no such value for this chain.
 
 /**
  * `clauses`: `[{ key, uri, withdrawn }]`, one per registered clause key.
@@ -84,7 +87,13 @@ export async function checkHeldValues({ clauses, fetchSpec, clauseKeyOf, specHel
             }
         }
     }
-    for (const id of stated) if (!used.has(id)) bad("heldValuesAbsent", `${id} names no value of a live registered clause's hint read on this chain`);
+    const live = new Set(clauses.filter((c) => !c.withdrawn).map((c) => String(c.key).toLowerCase()));
+    for (const id of stated) {
+        if (used.has(id)) continue;
+        bad("heldValuesAbsent", live.has(id.split("/")[0])
+            ? `${id} names no value its clause's hints hold for this chain`
+            : `${id} names a value of a clause that is not registered, or whose stake was withdrawn`);
+    }
     if (undeclared) note(`${undeclared} registered clause(s) declare no held values — passed over`);
     if (withdrawn) note(`${withdrawn} registered clause(s) have their stake withdrawn — passed over`);
 }
