@@ -115,6 +115,12 @@ jobs:
         working-directory: ./docs-site
         run: npm ci
 
+      # The postbuild step renders each paper's PDF in a headless browser
+      # (scripts/build-paper-pdfs.mjs); the same install as frontend-ci.yml.
+      - name: Install the Playwright browser
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
       # The build's postbuild step typesets every paper's PDF with Tectonic and
       # fails without it. Release binary, pinned by version and checksum (the
       # same pin as frontend-ci.yml).
