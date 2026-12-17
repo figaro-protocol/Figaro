@@ -162,6 +162,7 @@ project can move a bond. The project's secrets serve its own tooling only.
 | `SEPOLIA_RPC_URL` | a GitHub repository secret | `.github/workflows/monitor.yml` | a node the watcher reads events from |
 | `ESTATE_TRAFFIC_TOKEN` | a GitHub repository secret | `.github/workflows/estate-snapshot.yml` | the repository's traffic figures, read only |
 | `ESTATE_CF_ANALYTICS_TOKEN` | a GitHub repository secret | `.github/workflows/estate-snapshot.yml` | the site's traffic figures, read only |
+| `WALKAWAY_RPC_URL`, `WALKAWAY_BUYER_KEY`, `WALKAWAY_SELLER_KEY`, `WALKAWAY_RELAY_KEY`, `WALKAWAY_STRANGER_KEY`, `NETWORK_PRIVATE_KEY` | none is set; each is a GitHub repository secret when the walkaway test runs | `.github/workflows/walkaway-dispatch.yml`, started by hand | a node; four test wallets; the account that pays the prover network for a proof |
 
 The SDK is published to npm by Trusted Publishing (`.github/workflows/sdk-release.yml`):
 the job exchanges a short-lived OIDC credential, and no npm token is stored.
