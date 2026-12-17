@@ -55,11 +55,9 @@ describe("policy — the primary types a wallet signs", () => {
     it("the published Sepolia policy still loads, and forbids none of the four types", () => {
         const file = path.resolve(__dirname, "../../deployments/signer-policy.11155111.json");
         const r = validatePolicy(JSON.parse(readFileSync(file, "utf8")));
-        expect(r.ok).toBe(true);
-        if (r.ok) {
-            expect(r.policy.primaryTypes).toBeUndefined();
-            for (const t of GATED_PRIMARY_TYPES) expect(policyForbidsPrimaryType(r.policy, t)).toBe(false);
-        }
+        if (!r.ok) throw new Error(`the Sepolia policy does not load: ${r.errors.join("; ")}`);
+        expect(r.policy.primaryTypes).toBeUndefined();
+        for (const t of GATED_PRIMARY_TYPES) expect(policyForbidsPrimaryType(r.policy, t)).toBe(false);
     });
 
     it("a policy without ResolveProcess refuses a resolution and grants the rest", () => {
@@ -85,8 +83,8 @@ describe("policy — the primary types a wallet signs", () => {
 
     it("refuses to load a list that names a type the gate does not read, or is no list", () => {
         const bad = validatePolicy({ ...RAW, primaryTypes: ["ResolveProcess", "Permit"] });
-        expect(bad.ok).toBe(false);
-        if (!bad.ok) expect(bad.errors.join("; ")).toMatch(/primaryTypes: Permit is not a type the gate reads/);
+        if (bad.ok) throw new Error("a list naming Permit loaded");
+        expect(bad.errors.join("; ")).toMatch(/primaryTypes: Permit is not a type the gate reads/);
         const notList = validatePolicy({ ...RAW, primaryTypes: "ResolveProcess" });
         expect(notList.ok).toBe(false);
     });
