@@ -21,7 +21,7 @@ use figaro_kernel::types::*;
 mod common;
 use common::{
     addr, b256, empty_snapshot, encode_log, fixture, hex_bytes, make_signing_key, run_both,
-    run_both_with_state, s, sign_digest, u256, words, BUYER_KEY, SELLER1_KEY,
+    run_both_with_state, s, sign_digest, sign_resolve, u256, words, BUYER_KEY, SELLER1_KEY,
 };
 
 #[test]
@@ -205,13 +205,12 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
     );
     assert_eq!(pv.prev_state_root, pv.new_state_root, "and moves no state");
 
-    let resolve_hash = resolve_struct_hash(&process_id, &order.running_total);
     let close = batch(
         vec![KernelOp::Resolve {
             process_id,
             running_total: order.running_total,
             commitments: vec![order.clone()],
-            buyer_sig: sign_digest(&buyer_key, &typed_data_hash(&domain, &resolve_hash)),
+            buyer_sig: sign_resolve(&process_id, &order.running_total, &domain, &buyer_key),
         }],
         still_open.to_snapshot(),
     );

@@ -25,8 +25,9 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, commitment_json, count, empty_snapshot, key_address, make_signing_key,
-    run_both_with_state, s, sign_digest, u256, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY,
+    addr, b256, count, empty_snapshot, key_address, make_signing_key, run_both_with_state, s,
+    sign_digest, sign_resolve, stream_commitment, u256, BUYER_KEY, SELLER1_KEY, SELLER2_KEY,
+    SELLER3_KEY,
 };
 
 const BLOCK_TIMESTAMP: u64 = 1000;
@@ -43,10 +44,6 @@ fn keyring() -> BTreeMap<Address, SigningKey> {
         .map(make_signing_key)
         .map(|k| (key_address(&k), k))
         .collect()
-}
-
-fn commitment(o: &serde_json::Value) -> Commitment {
-    commitment_json(o, "commitmentProcessId")
 }
 
 #[test]
@@ -72,7 +69,7 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
         let mut process_order: Vec<B256> = Vec::new();
         for oi in 0..orders {
             let o = &sc[format!("o{oi}")];
-            let c = commitment(o);
+            let c = stream_commitment(o);
             let (order_hash, process_id) = derive_commitment_ids(&domain, &c);
             assert_eq!(
                 process_id,
@@ -104,13 +101,11 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
                 let commitments = by_process[process_id].clone();
                 let buyer = commitments[0].buyer;
                 let running_total = resolved_running_total(&commitments).expect("payments fit");
-                let digest =
-                    typed_data_hash(&domain, &resolve_struct_hash(process_id, &running_total));
                 ops.push(KernelOp::Resolve {
                     process_id: *process_id,
                     running_total,
                     commitments,
-                    buyer_sig: sign_digest(&keys[&buyer], &digest),
+                    buyer_sig: sign_resolve(process_id, &running_total, &domain, &keys[&buyer]),
                 });
             }
         }
@@ -214,7 +209,7 @@ fn the_guest_refuses_a_witness_missing_an_entry_or_carrying_a_wrong_value() {
     let domain = domain_separator(chain_id, core);
     let keys = keyring();
     let sc = &fx["s0"];
-    let c = commitment(&sc["o0"]);
+    let c = stream_commitment(&sc["o0"]);
     let digest = typed_data_hash(&domain, &commitment_struct_hash(&c));
     let commit = KernelOp::Commit {
         commitment: c.clone(),
@@ -275,13 +270,17 @@ fn again_resolvable(first: &BatchInput, state: &KernelState) -> BatchInput {
     };
     let (_, process_id) = derive_commitment_ids(&domain, commitment);
     let running_total = commitment.running_total;
-    let digest = typed_data_hash(&domain, &resolve_struct_hash(&process_id, &running_total));
     BatchInput {
         operations: vec![KernelOp::Resolve {
             process_id,
             running_total,
             commitments: vec![commitment.clone()],
-            buyer_sig: sign_digest(&keys[&commitment.buyer], &digest),
+            buyer_sig: sign_resolve(
+                &process_id,
+                &running_total,
+                &domain,
+                &keys[&commitment.buyer],
+            ),
         }],
         prev_state: state.to_snapshot(),
         ..first.clone()

@@ -234,8 +234,8 @@ fn dir_is_private(dir: &std::path::Path) -> bool {
 }
 
 /// Nanoseconds since the epoch, to make a file name no other run uses.
-#[cfg(unix)]
-fn unique_nanos() -> u128 {
+#[cfg(any(unix, test))]
+pub(crate) fn unique_nanos() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -430,20 +430,17 @@ mod proof_mode_tests {
 
 #[cfg(all(test, unix))]
 mod vkey_cache_tests {
-    use super::{read_cached_vkey, write_cached_vkey};
+    use super::{read_cached_vkey, unique_nanos, write_cached_vkey};
     use alloy_primitives::B256;
     use std::os::unix::fs::{symlink, DirBuilderExt, PermissionsExt};
     use std::path::PathBuf;
 
     /// A fresh directory of this test's own, at `mode`.
     fn fresh_dir(tag: &str, mode: u32) -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
         let dir = std::env::temp_dir().join(format!(
-            "figaro-vkey-cache-test-{tag}-{}-{nanos}",
-            std::process::id()
+            "figaro-vkey-cache-test-{tag}-{}-{}",
+            std::process::id(),
+            unique_nanos()
         ));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();

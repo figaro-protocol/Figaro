@@ -28,8 +28,8 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    empty_snapshot, key_address as address_of, make_signing_key, run_both, run_both_with_state,
-    sign_digest, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    batch_on, domain, empty_snapshot, key_address as address_of, make_signing_key, run_both,
+    run_both_with_state, sign_digest, sign_resolve, BUYER_KEY, SELLER1, SELLER1_KEY, TOKEN,
 };
 
 /// A second buyer and a second seller of this file's own (the parity keys'
@@ -41,7 +41,7 @@ const PERIOD: u8 = 0;
 
 /// The process id the guest derives for an order, under the batch domain.
 fn pid(order: &Commitment) -> B256 {
-    derive_commitment_ids(&domain_separator(CHAIN_ID, CORE), order).1
+    derive_commitment_ids(&domain(), order).1
 }
 
 /// The reserved provenance leaf's key — a constant of the agreement
@@ -115,7 +115,7 @@ fn settled_process_under(
     checkout_hash: B256,
     salt: u64,
 ) -> (Vec<Commitment>, Vec<KernelOp>) {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let mut process_id = B256::ZERO;
     let mut orders = Vec::new();
     let mut ops = Vec::new();
@@ -147,10 +147,7 @@ fn settled_process_under(
         process_id,
         running_total: total,
         commitments: orders.clone(),
-        buyer_sig: sign_digest(
-            buyer_key,
-            &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &total)),
-        ),
+        buyer_sig: sign_resolve(&process_id, &total, &domain, buyer_key),
     });
     (orders, ops)
 }
@@ -173,13 +170,9 @@ fn batch(
     prev_state: KernelStateSnapshot,
 ) -> BatchInput {
     BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: ops,
-        prev_state,
         usage_claims: claims,
         usage_period: PERIOD,
+        ..batch_on(ops, prev_state)
     }
 }
 
@@ -617,7 +610,7 @@ fn a_claim_against_an_order_at_a_status_other_than_resolved_is_refused() {
     let buyer = make_signing_key(BUYER_KEY);
     let seller = make_signing_key(SELLER1_KEY);
     let (order, _) = settled_first_order(&buyer, &seller, 1);
-    let (order_hash, _) = derive_commitment_ids(&domain_separator(CHAIN_ID, CORE), &order);
+    let (order_hash, _) = derive_commitment_ids(&domain(), &order);
     let at = |status: u8| KernelStateSnapshot {
         processes: vec![],
         order_status: vec![(order_hash, status)],
@@ -900,7 +893,7 @@ fn provenance_attestation(
     let order = orders.remove(0);
     ops.truncate(1); // commit only: attestation is evidence within an open process
 
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let (order_hash, process_id) = derive_commitment_ids(&domain, &order);
     let digest = typed_data_hash(
         &domain,

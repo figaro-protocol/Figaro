@@ -29,8 +29,8 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    empty_snapshot, key_address, make_signing_key, run_both_with_state, sign_digest, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, TOKEN,
+    batch_on, domain, empty_snapshot, key_address, make_signing_key, run_both_with_state,
+    sign_resolve, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, TOKEN,
 };
 
 /// The model's parties in its order (`parties`: b1, b2, s1, s2), each with
@@ -48,28 +48,17 @@ const WALLETS: usize = 6; // four columns, one per party
 const CONTRACT: usize = 10;
 const PROCESSES: usize = 11; // (runningTotal, activeCount) for model pids 1 and 2
 
-fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
-}
-
 fn party(i: u64) -> Address {
-    key_address(&make_signing_key(PARTY_KEYS[i as usize]))
+    key_address(&party_key(i))
 }
 
 fn sign(party_index: u64, digest: &B256) -> Signature {
-    sign_digest(&make_signing_key(PARTY_KEYS[party_index as usize]), digest)
+    common::sign(PARTY_KEYS[party_index as usize], digest)
 }
 
-fn batch(operations: Vec<KernelOp>, prev_state: KernelStateSnapshot) -> BatchInput {
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations,
-        prev_state,
-        usage_claims: vec![],
-        usage_period: 0,
-    }
+/// The key that signs for the model's party `party_index`.
+fn party_key(party_index: u64) -> k256::ecdsa::SigningKey {
+    make_signing_key(PARTY_KEYS[party_index as usize])
 }
 
 /// A trace's steps turned into operations, the model's process ids carried
@@ -116,12 +105,16 @@ fn operations_of(source: &str, rows: &[Vec<u64>]) -> Vec<KernelOp> {
             2 => {
                 let pid = pids[&model_pid];
                 let running_total = U256::from(row[RUNNING_TOTAL]);
-                let digest = typed_data_hash(&domain(), &resolve_struct_hash(&pid, &running_total));
                 ops.push(KernelOp::Resolve {
                     process_id: pid,
                     running_total,
                     commitments: open[&model_pid].clone(),
-                    buyer_sig: sign(row[BUYER_COL], &digest),
+                    buyer_sig: sign_resolve(
+                        &pid,
+                        &running_total,
+                        &domain(),
+                        &party_key(row[BUYER_COL]),
+                    ),
                 });
             }
             a => panic!("{source} step {step}: unknown action {a}"),
@@ -207,7 +200,7 @@ fn the_mirror_reaches_the_model_s_state_after_every_step_of_every_trace() {
             } else {
                 resolutions += 1;
             }
-            let (_pv, positions, _events, next) = run_both_with_state(&batch(vec![op], state))
+            let (_pv, positions, _events, next) = run_both_with_state(&batch_on(vec![op], state))
                 .unwrap_or_else(|e| {
                     panic!("{source} step {step}: the model's step refused: {e:?}")
                 });
@@ -258,8 +251,9 @@ fn each_trace_as_one_batch_nets_to_the_model_s_last_state() {
     let (initial, traces) = traces();
     for (source, rows) in &traces {
         let ops = operations_of(source, rows);
-        let (_pv, positions, _events, _next) = run_both_with_state(&batch(ops, empty_snapshot()))
-            .unwrap_or_else(|e| panic!("{source}: the model's trace refused: {e:?}"));
+        let (_pv, positions, _events, _next) =
+            run_both_with_state(&batch_on(ops, empty_snapshot()))
+                .unwrap_or_else(|e| panic!("{source}: the model's trace refused: {e:?}"));
         let mut wallets = [initial; 4];
         let mut contract: i128 = 0;
         apply_positions(&mut wallets, &mut contract, &positions);

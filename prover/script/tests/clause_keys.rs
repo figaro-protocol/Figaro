@@ -16,14 +16,7 @@
 use std::str::FromStr;
 
 use alloy_primitives::{keccak256, B256};
-use figaro_prove_test::{canonicalize, load_spec_json};
-
-fn repo_root() -> std::path::PathBuf {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p
-}
+use figaro_prove_test::{canonicalize, load_spec_json, repo_root};
 
 #[test]
 fn every_clause_spec_canonicalizes_to_the_sdk_key() {

@@ -327,9 +327,9 @@ fn referenced_ids(domain: &B256, op: &KernelOp) -> Vec<B256> {
             );
             ids
         }
-        KernelOp::AttestAsSeller { target, .. } => vec![order(target)],
-        KernelOp::AttestAsBuyer { target, .. } => vec![order(target)],
-        KernelOp::AttestByWalletCode { target, .. } => vec![order(target)],
+        KernelOp::AttestAsSeller { target, .. }
+        | KernelOp::AttestAsBuyer { target, .. }
+        | KernelOp::AttestByWalletCode { target, .. } => vec![order(target)],
     }
 }
 

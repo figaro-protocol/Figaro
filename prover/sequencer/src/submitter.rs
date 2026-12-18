@@ -1819,10 +1819,10 @@ mod tests {
     /// registry for a seller's stake; the list of keys for a process
     /// design's registration.
     async fn chain_double(chain: CounterChain) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{serve, unserved};
+        use crate::rpc_double::{chain_id_answer, serve, unserved};
 
         serve(move |method, params| match method {
-            "eth_chainId" => Ok(serde_json::json!("0x7a69")),
+            "eth_chainId" => chain_id_answer(figaro_prove_test::CHAIN_ID),
             "eth_blockNumber" => Ok(serde_json::json!("0x1")),
             "eth_call" => counter_call(&chain, params),
             other => unserved(other),
@@ -2300,7 +2300,7 @@ mod tests {
     async fn wallet_code_double(
         accounts: Vec<(Address, WalletCode)>,
     ) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
+        use crate::rpc_double::{call_of, chain_id_answer, hex_value, reverted, serve, unserved};
         use alloy::sol_types::SolCall;
         let held = move |who: Address| {
             accounts
@@ -2310,7 +2310,7 @@ mod tests {
                 .unwrap_or(WalletCode::Absent)
         };
         serve(move |method, params| match method {
-            "eth_chainId" => Ok(serde_json::json!("0x7a69")),
+            "eth_chainId" => chain_id_answer(figaro_prove_test::CHAIN_ID),
             "eth_getCode" => {
                 let who: Address = params[0].as_str().unwrap().parse().unwrap();
                 Ok(match held(who) {
@@ -2594,40 +2594,15 @@ mod tests {
     async fn submit_double(chain: Chain) -> crate::rpc_double::RpcDouble {
         use crate::rpc_double::{reverted, serve, unserved};
         serve(move |method, params| match method {
-            "eth_chainId" => Ok(serde_json::json!("0x7a69")),
-            "eth_getTransactionCount" => Ok(serde_json::json!("0x0")),
             "eth_estimateGas" => match chain {
                 Chain::RefusesAtEstimate => reverted(),
                 _ => Ok(serde_json::json!("0x100000")),
             },
-            "eth_feeHistory" => Ok(serde_json::json!({
-                "oldestBlock": "0x1",
-                "baseFeePerGas": ["0x3b9aca00", "0x3b9aca00"],
-                "gasUsedRatio": [0.5],
-                "reward": [["0x1"]],
-            })),
-            "eth_sendRawTransaction" => {
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
-                Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
-            }
-            "eth_getTransactionReceipt" => Ok(serde_json::json!({
-                "transactionHash": params[0],
-                "transactionIndex": "0x0",
-                "blockHash": B256::repeat_byte(0x0b),
-                "blockNumber": "0x2",
-                "from": Address::repeat_byte(0x0f),
-                "to": VERIFIER,
-                "cumulativeGasUsed": "0x5208",
-                "gasUsed": "0x5208",
-                "effectiveGasPrice": "0x3b9aca01",
-                "contractAddress": null,
-                "logs": [],
-                "logsBloom": format!("0x{}", "00".repeat(256)),
-                "type": "0x2",
-                "status": match chain { Chain::MinedReverted => "0x0", _ => "0x1" },
-            })),
-            "eth_blockNumber" => Ok(serde_json::json!("0x2")),
-            other => unserved(other),
+            "eth_getTransactionReceipt" => Ok(landed_receipt(
+                &params[0],
+                !matches!(chain, Chain::MinedReverted),
+            )),
+            other => send_answers(other, params).unwrap_or_else(|| unserved(other)),
         })
         .await
     }
@@ -2825,7 +2800,9 @@ mod tests {
     /// The answers a signed send needs besides the estimate and the receipt.
     fn send_answers(method: &str, params: &serde_json::Value) -> Option<crate::rpc_double::Answer> {
         match method {
-            "eth_chainId" => Some(Ok(serde_json::json!("0x7a69"))),
+            "eth_chainId" => Some(crate::rpc_double::chain_id_answer(
+                figaro_prove_test::CHAIN_ID,
+            )),
             "eth_getTransactionCount" => Some(Ok(serde_json::json!("0x0"))),
             "eth_feeHistory" => Some(Ok(serde_json::json!({
                 "oldestBlock": "0x1",

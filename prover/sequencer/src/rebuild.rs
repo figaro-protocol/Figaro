@@ -177,7 +177,7 @@ fn unsettled(batch_id: u64, tx: B256) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc_double::{call_of, hex_value, serve, unserved, RpcDouble};
+    use crate::rpc_double::{call_of, chain_id_answer, hex_value, serve, unserved, RpcDouble};
     use alloy::primitives::LogData;
     use alloy::sol_types::SolCall;
     use figaro_kernel::kernel::apply_batch_with_state;
@@ -210,7 +210,7 @@ mod tests {
         state_root: B256,
     ) -> RpcDouble {
         serve(move |method, params| match method {
-            "eth_chainId" => Ok(serde_json::json!(format!("0x{CHAIN_ID:x}"))),
+            "eth_chainId" => chain_id_answer(CHAIN_ID),
             "eth_blockNumber" => Ok(serde_json::json!(format!("0x{head:x}"))),
             "eth_getLogs" => {
                 let block = |k: &str| {
@@ -409,9 +409,10 @@ mod tests {
     // on the root the batch reached.
     #[tokio::test]
     async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
-        use figaro_kernel::eip712::{domain_separator, resolve_struct_hash, typed_data_hash};
         use figaro_kernel::types::{Commitment, KernelOp};
-        use figaro_prove_test::{make_signing_key, sign_digest, signed_commit_of, BUYER_KEY};
+        use figaro_prove_test::{
+            domain, make_signing_key, sign_resolve, signed_commit_of, BUYER_KEY,
+        };
         let canonical = build_canonical_batch_input();
         let root_op = canonical.operations[0].clone();
         let KernelOp::Commit {
@@ -420,7 +421,7 @@ mod tests {
         else {
             panic!("the canonical batch opens on its commit");
         };
-        let domain = domain_separator(CHAIN_ID, CORE);
+        let domain = domain();
         let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, root);
         let payment = alloy::primitives::U256::from(7u64);
         let sub = Commitment {
@@ -434,12 +435,11 @@ mod tests {
             process_id,
             running_total: sub.running_total,
             commitments: vec![root.clone(), sub.clone()],
-            buyer_sig: sign_digest(
+            buyer_sig: sign_resolve(
+                &process_id,
+                &sub.running_total,
+                &domain,
                 &make_signing_key(BUYER_KEY),
-                &typed_data_hash(
-                    &domain,
-                    &resolve_struct_hash(&process_id, &sub.running_total),
-                ),
             ),
         };
         let input = figaro_kernel::types::BatchInput {

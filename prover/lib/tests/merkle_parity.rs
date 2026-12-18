@@ -25,8 +25,6 @@
 //! `MERKLE_VECTORS` names another file in the same format: the differential
 //! fuzz (`scripts/test-cross-impl-fuzz.sh`) points it at the agreements the
 //! SDK generated from a seed.
-use std::str::FromStr;
-
 use alloy_primitives::{keccak256, B256};
 
 use figaro_kernel::kernel::{
@@ -35,30 +33,20 @@ use figaro_kernel::kernel::{
 use figaro_kernel::merkle::verify_inclusion;
 use figaro_kernel::types::AttestationWitness;
 
-fn read_fixture(p: &std::path::Path) -> serde_json::Value {
-    let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
-}
+mod common;
+use common::{b256, read_json, words};
 
 /// The committed vectors, whatever `MERKLE_VECTORS` names.
 fn pinned_fixture() -> serde_json::Value {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p.push("test/fixtures/merkle-vectors.json");
-    read_fixture(&p)
+    common::fixture("merkle-vectors.json")
 }
 
 /// The file `MERKLE_VECTORS` names, or the committed vectors.
 fn fixture() -> serde_json::Value {
     match std::env::var("MERKLE_VECTORS") {
-        Ok(p) => read_fixture(std::path::Path::new(&p)),
+        Ok(p) => read_json(std::path::Path::new(&p)),
         Err(_) => pinned_fixture(),
     }
-}
-
-fn b256(v: &serde_json::Value) -> B256 {
-    B256::from_str(v.as_str().expect("hex string")).expect("bytes32")
 }
 
 /// The guest's gate opens the leaf it rebuilds from `key` and
@@ -120,7 +108,7 @@ fn every_frozen_proof_opens_against_the_rebuilt_leaf() {
                 b256(&clause["clauseKey"]),
                 clause["clauseData"].as_str().unwrap(),
                 b256(&clause["leaf"]),
-                &proof_of(&clause["proof"]),
+                &words(&clause["proof"]),
                 root,
                 "a clause",
             );
@@ -158,7 +146,7 @@ fn opens_the_provenance_leaf(provenance: &serde_json::Value, root: B256) {
         key,
         clause_data,
         b256(&provenance["leaf"]),
-        &proof_of(&provenance["proof"]),
+        &words(&provenance["proof"]),
         root,
         "the provenance leaf",
     );
@@ -196,22 +184,9 @@ fn a_single_clause_root_is_the_leaf() {
 // bytes with the guest's own functions. The process design's own tree is
 // not the guest's: no usage claim opens a proof under a process design hash.
 
-fn process_design_fixture() -> serde_json::Value {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p.push("test/fixtures/process-design-vectors.json");
-    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
-}
-
-fn proof_of(v: &serde_json::Value) -> Vec<B256> {
-    v.as_array().expect("proof").iter().map(b256).collect()
-}
-
 #[test]
 fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
-    let fx = process_design_fixture();
+    let fx = common::fixture("process-design-vectors.json");
     let agreements = fx["agreements"].as_array().unwrap();
     let keys: Vec<B256> = agreements
         .iter()
@@ -233,7 +208,7 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
                 "fillsHash = keccak256(fillsBytes)"
             );
             let leaf = b256(&clause["leaf"]);
-            let proof = proof_of(&clause["membershipProof"]);
+            let proof = words(&clause["membershipProof"]);
             the_guest_opens_the_sdk_s_leaf(
                 b256(&clause["clauseKey"]),
                 fills,
@@ -268,7 +243,7 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
 /// carries no proof of it.
 #[test]
 fn every_agreement_s_provenance_bytes_are_the_guest_s_reproduction() {
-    let fx = process_design_fixture();
+    let fx = common::fixture("process-design-vectors.json");
     for design in fx["processDesigns"].as_array().unwrap() {
         for entry in design["agreements"].as_array().unwrap() {
             let p = &entry["provenance"];

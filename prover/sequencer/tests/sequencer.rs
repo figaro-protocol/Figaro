@@ -18,8 +18,9 @@ use figaro_kernel::kernel::{
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
-    build_canonical_batch_input, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1, SELLER1_KEY,
+    build_canonical_batch_input, domain, empty_snapshot, make_signing_key, sign_commitment,
+    sign_digest, sign_resolve, wallet_code_attestation_of, BUYER, BUYER_KEY, CHAIN_ID, CORE,
+    SELLER1, SELLER1_KEY,
 };
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler::{self, UsageContext};
@@ -35,13 +36,6 @@ fn mempool() -> Mempool {
 /// The canonical ops: [Commit, AttestAsSeller, AttestAsBuyer, Resolve].
 fn canonical_ops() -> Vec<KernelOp> {
     build_canonical_batch_input().operations
-}
-
-fn empty_snapshot() -> KernelStateSnapshot {
-    KernelStateSnapshot {
-        processes: vec![],
-        order_status: vec![],
-    }
 }
 
 // ── Mempool: signature pre-checks ─────────────────────────────────
@@ -277,7 +271,7 @@ async fn mempool_refuses_a_seller_attestation_not_signed_by_the_targets_seller()
         ),
         other => panic!("expected AttestAsSeller, got {other:?}"),
     };
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let (target_order_hash, _) = figaro_kernel::kernel::derive_commitment_ids(&domain, &target);
     let struct_hash =
         attest_seller_struct_hash(&target_order_hash, &clause_id, stage, &content_ref);
@@ -426,7 +420,7 @@ fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Sig
         KernelOp::Commit { commitment, .. } => commitment.clone(),
         other => panic!("canonical ops[0] is the commit, got {other:?}"),
     };
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let (_, process_id) = derive_commitment_ids(&domain, &root);
 
     let buyer_key = make_signing_key(BUYER_KEY);
@@ -448,11 +442,7 @@ fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Sig
         buyer_sig: sign_commitment(&sub, &domain, &buyer_key),
         seller_sig: sign_commitment(&sub, &domain, &seller_key),
     };
-    let resolve_digest = typed_data_hash(
-        &domain,
-        &resolve_struct_hash(&process_id, &sub.running_total),
-    );
-    let resolve_sig = sign_digest(&buyer_key, &resolve_digest);
+    let resolve_sig = sign_resolve(&process_id, &sub.running_total, &domain, &buyer_key);
     (root_op, sub_op, root, sub, process_id, resolve_sig)
 }
 
@@ -731,12 +721,11 @@ fn claim_filter_keeps_one_claim_per_seller_of_one_process() {
         process_id,
         running_total: second_order.running_total,
         commitments: vec![root.clone(), second_order.clone()],
-        buyer_sig: sign_digest(
+        buyer_sig: sign_resolve(
+            &process_id,
+            &second_order.running_total,
+            &domain,
             &buyer_key,
-            &typed_data_hash(
-                &domain,
-                &resolve_struct_hash(&process_id, &second_order.running_total),
-            ),
         ),
     };
     let ops = vec![root_op, second_op, resolve];
@@ -1551,10 +1540,7 @@ fn claim_filter_keeps_the_first_order_s_claim_naming_its_process_design() {
             process_id,
             running_total: order.payment,
             commitments: vec![order.clone()],
-            buyer_sig: sign_digest(
-                &buyer_key,
-                &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &order.payment)),
-            ),
+            buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer_key),
         },
     ];
     let plain = UsageClaim {
@@ -2111,10 +2097,6 @@ async fn the_door_admits_a_commit_carrying_only_the_named_fields() {
 
 // ── The canonical fixture's ids ─────────────────────────────────
 
-fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
-}
-
 /// The canonical fixture's committed order and its process.
 fn canonical_ids() -> (B256, B256) {
     let ops = canonical_ops();
@@ -2150,9 +2132,12 @@ async fn mempool_resolve_signed_by_a_stranger_does_not_take_the_buyers_slot() {
     // check the root buyer (the door's `refuse_unknown` does). A stranger's
     // resolve must not make the buyer's a duplicate.
     let (process_id, running_total, commitments, buyer_sig) = canonical_resolve();
-    let domain = domain_separator(CHAIN_ID, CORE);
-    let digest = typed_data_hash(&domain, &resolve_struct_hash(&process_id, &running_total));
-    let stranger_sig = sign_digest(&make_signing_key(SELLER1_KEY), &digest);
+    let stranger_sig = sign_resolve(
+        &process_id,
+        &running_total,
+        &domain(),
+        &make_signing_key(SELLER1_KEY),
+    );
 
     let mp = mempool();
     mp.submit(canonical_ops()[0].clone()).await.unwrap();
@@ -2617,7 +2602,7 @@ fn huge_root_commit(
         salt: alloy_primitives::U256::from(salt),
         ..base
     };
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let op = KernelOp::Commit {
         commitment: c.clone(),
         buyer_sig: sign_commitment(&c, &domain, &make_signing_key(buyer.1)),
@@ -2689,7 +2674,7 @@ fn bonds_whose_sum_passes_u256_are_not_funded_and_the_honest_commit_stays() {
 #[test]
 fn a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans() {
     let buyer_key = make_signing_key(BUYER_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let roots: Vec<(Commitment, KernelOp)> = (1..=4)
         .map(|salt| huge_root_commit((BUYER, BUYER_KEY), (SELLER1, SELLER1_KEY), salt))
         .collect();
@@ -2702,10 +2687,7 @@ fn a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans() {
                 process_id,
                 running_total: c.running_total,
                 commitments: vec![c.clone()],
-                buyer_sig: sign_digest(
-                    &buyer_key,
-                    &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &c.running_total)),
-                ),
+                buyer_sig: sign_resolve(&process_id, &c.running_total, &domain, &buyer_key),
             }
         })
         .collect();
@@ -3553,10 +3535,12 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
 
     // A resolve authorization signed over a cumulative value the process has
     // already passed never returns.
-    let domain = domain_separator(CHAIN_ID, CORE);
-    let root_sig = sign_digest(
+    let domain = domain();
+    let root_sig = sign_resolve(
+        &process_id,
+        &root.payment,
+        &domain,
         &make_signing_key(BUYER_KEY),
-        &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &root.payment)),
     );
     let stale = KernelOp::Resolve {
         process_id,
@@ -3638,9 +3622,11 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
     };
     let resolved = landed_after(vec![root_op.clone(), sub_op.clone(), full]);
     let beyond_value = sub.running_total + fifth;
-    let beyond_sig = sign_digest(
+    let beyond_sig = sign_resolve(
+        &process_id,
+        &beyond_value,
+        &domain,
         &make_signing_key(BUYER_KEY),
-        &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &beyond_value)),
     );
     let beyond = KernelOp::Resolve {
         process_id,
@@ -3656,7 +3642,7 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
 #[test]
 fn what_was_built_on_a_permanently_refused_operation_is_dead_lettered_at_once() {
     let (_, _, root, sub, _, _) = two_order_process();
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     // A root whose deadline the chain has passed, and a sub-order of its
     // process whose own deadline has not.
     let expired_root = Commitment {
@@ -4249,7 +4235,7 @@ async fn an_operation_that_never_applies_does_not_cut_an_honest_window_short() {
 async fn a_sub_order_filtered_behind_a_deferred_sub_order_is_dead_lettered_with_it() {
     let (root_op, sub_op, root, sub, process_id, _) = two_order_process();
     let landed = landed_after(vec![root_op]);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
     let order = |c: &Commitment| KernelOp::Commit {
@@ -4403,7 +4389,7 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
 #[test]
 fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
     let (root_op, sub_op, _, sub, _, _) = two_order_process();
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
     let payment = alloy_primitives::U256::from(1u64);
@@ -5204,12 +5190,16 @@ async fn admission_refuses_a_resolve_not_signed_by_the_root_buyer() {
     let ops = canonical_ops();
     assert_eq!(submit_status(&app, &ops[0]).await.0, StatusCode::OK);
     let (process_id, running_total, commitments, _) = canonical_resolve();
-    let digest = typed_data_hash(&domain(), &resolve_struct_hash(&process_id, &running_total));
     let stranger = KernelOp::Resolve {
         process_id,
         running_total,
         commitments,
-        buyer_sig: sign_digest(&make_signing_key(SELLER1_KEY), &digest),
+        buyer_sig: sign_resolve(
+            &process_id,
+            &running_total,
+            &domain(),
+            &make_signing_key(SELLER1_KEY),
+        ),
     };
     let (status, json) = submit_status(&app, &stranger).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
@@ -5277,18 +5267,6 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
 
 // ── An attestation authorized by the party's wallet code ──────────
 
-/// The canonical seller attestation (`canonical_ops()[1]`) in the
-/// wallet-code form under `role`, carrying `authorization`, as the SDK's
-/// wire sends it (`SequencerClient.submitAttestByWalletCode`).
-fn wallet_code_attestation(role: &str, authorization: &[u8]) -> KernelOp {
-    let role = match role {
-        "Seller" => AttesterRole::Seller,
-        "Buyer" => AttesterRole::Buyer,
-        other => panic!("no role {other}"),
-    };
-    figaro_prove_test::wallet_code_attestation_of(role, authorization)
-}
-
 /// The relay asks the role's party, from the verifier's domain, the
 /// `AttestSeller` or `AttestBuyer` digest over the target's ids the verifier
 /// derives from the entry's commitment.
@@ -5308,13 +5286,13 @@ fn the_relay_asks_the_attesting_party_s_code_the_verifier_s_question() {
     let verifier = Address::repeat_byte(0x77);
     for (role, party_of, digest) in [
         (
-            "Seller",
+            AttesterRole::Seller,
             (|c: &Commitment| c.seller) as fn(&Commitment) -> Address,
             SELLER_DIGEST,
         ),
-        ("Buyer", |c: &Commitment| c.buyer, BUYER_DIGEST),
+        (AttesterRole::Buyer, |c: &Commitment| c.buyer, BUYER_DIGEST),
     ] {
-        let op = wallet_code_attestation(role, b"session-key-approval");
+        let op = wallet_code_attestation_of(role, b"session-key-approval");
         let KernelOp::AttestByWalletCode { target, .. } = &op else {
             unreachable!()
         };
@@ -5324,7 +5302,7 @@ fn the_relay_asks_the_attesting_party_s_code_the_verifier_s_question() {
         assert_eq!(
             asked,
             digest.parse::<B256>().unwrap(),
-            "{role}: the role's digest, under the verifier's domain"
+            "{role:?}: the role's digest, under the verifier's domain"
         );
         assert_eq!(bytes.as_ref(), b"session-key-approval");
     }
@@ -5342,12 +5320,12 @@ const BUYER_DIGEST: &str = "0x9107db3e30f9cd2c3b2c6bb894d358006ac6066f7eedf345ae
 async fn a_wallet_code_attestation_s_identity_key_carries_its_bytes() {
     let pool = mempool();
     let first = pool
-        .submit(wallet_code_attestation("Seller", b"one"))
+        .submit(wallet_code_attestation_of(AttesterRole::Seller, b"one"))
         .await
         .expect("admitted");
     assert!(!first.duplicate);
     let again = pool
-        .submit(wallet_code_attestation("Seller", b"one"))
+        .submit(wallet_code_attestation_of(AttesterRole::Seller, b"one"))
         .await
         .expect("admitted");
     assert!(
@@ -5355,7 +5333,7 @@ async fn a_wallet_code_attestation_s_identity_key_carries_its_bytes() {
         "the same bytes are a duplicate"
     );
     let other = pool
-        .submit(wallet_code_attestation("Seller", b"two"))
+        .submit(wallet_code_attestation_of(AttesterRole::Seller, b"two"))
         .await
         .expect("admitted");
     assert!(
@@ -5363,13 +5341,13 @@ async fn a_wallet_code_attestation_s_identity_key_carries_its_bytes() {
         "other bytes are another operation"
     );
     let buyer = pool
-        .submit(wallet_code_attestation("Buyer", b"one"))
+        .submit(wallet_code_attestation_of(AttesterRole::Buyer, b"one"))
         .await
         .expect("admitted");
     assert!(!buyer.duplicate, "the other role is another operation");
     match pool
-        .submit(wallet_code_attestation(
-            "Seller",
+        .submit(wallet_code_attestation_of(
+            AttesterRole::Seller,
             &vec![1u8; gas::MAX_WALLET_AUTHORIZATION_BYTES + 1],
         ))
         .await
@@ -5393,7 +5371,7 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
     use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
     use figaro_sequencer::submitter::settle_plan;
     let mut ops = canonical_ops();
-    ops[1] = wallet_code_attestation("Seller", b"session-key-approval");
+    ops[1] = wallet_code_attestation_of(AttesterRole::Seller, b"session-key-approval");
     let input = BatchInput {
         chain_id: CHAIN_ID,
         verifying_contract: CORE,
@@ -5435,7 +5413,7 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
 #[test]
 fn an_unnamed_refusal_dead_letters_a_wallet_code_attestation_and_names_its_party() {
     use figaro_sequencer::submitter::classify_deterministic_revert;
-    let op = wallet_code_attestation("Seller", b"session-key-approval");
+    let op = wallet_code_attestation_of(AttesterRole::Seller, b"session-key-approval");
     let KernelOp::AttestByWalletCode { target, .. } = &op else {
         unreachable!()
     };

@@ -305,11 +305,11 @@ mod tests {
     use super::*;
 
     fn unique(tag: &str) -> String {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        format!("figaro-state-test-{tag}-{}-{nanos}", std::process::id())
+        format!(
+            "figaro-state-test-{tag}-{}-{}",
+            std::process::id(),
+            crate::prover::unique_nanos()
+        )
     }
 
     #[tokio::test]

@@ -21,20 +21,12 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    empty_snapshot, key_address, make_signing_key, run_both, sign_digest, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
+    batch, domain, key_address, make_signing_key, run_both, sign, sign_resolve, BUYER, BUYER_KEY,
+    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
 };
 
 fn address_of(secret: u64) -> Address {
     key_address(&make_signing_key(secret))
-}
-
-fn sign(secret: u64, digest: &B256) -> Signature {
-    sign_digest(&make_signing_key(secret), digest)
-}
-
-fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
 }
 
 fn ether(n: u64) -> U256 {
@@ -51,12 +43,11 @@ fn commit_op(c: &Commitment, buyer_key: u64, seller_key: u64) -> KernelOp {
 }
 
 fn resolve_op(process_id: B256, value: U256, list: Vec<Commitment>, signer: u64) -> KernelOp {
-    let digest = typed_data_hash(&domain(), &resolve_struct_hash(&process_id, &value));
     KernelOp::Resolve {
         process_id,
         running_total: value,
         commitments: list,
-        buyer_sig: sign(signer, &digest),
+        buyer_sig: sign_resolve(&process_id, &value, &domain(), &make_signing_key(signer)),
     }
 }
 
@@ -129,18 +120,6 @@ impl Process {
     }
     fn pick(&self, at: &[usize]) -> Vec<Commitment> {
         at.iter().map(|&i| self.orders[i].clone()).collect()
-    }
-}
-
-fn batch(operations: Vec<KernelOp>) -> BatchInput {
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations,
-        prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     }
 }
 

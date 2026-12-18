@@ -14,7 +14,9 @@ use std::str::FromStr;
 use alloy_primitives::{address, keccak256, Address, B256, U256};
 use k256::ecdsa::SigningKey;
 
-use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
+use figaro_kernel::eip712::{
+    commitment_struct_hash, domain_separator, resolve_struct_hash, typed_data_hash,
+};
 use figaro_kernel::kernel::{
     apply_batch_with_state, apply_claims, apply_guest, apply_operations, guest_input,
 };
@@ -51,11 +53,16 @@ pub fn repo_root() -> std::path::PathBuf {
     p
 }
 
+/// The JSON file at `path`.
+pub fn read_json(path: &std::path::Path) -> serde_json::Value {
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    serde_json::from_str(&text).expect("fixture JSON")
+}
+
 /// A JSON fixture under `test/fixtures/`, by its file name.
 pub fn fixture(name: &str) -> serde_json::Value {
-    let p = repo_root().join("test/fixtures").join(name);
-    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
+    read_json(&repo_root().join("test/fixtures").join(name))
 }
 
 /// The environment variable that makes a fixture-writing test write its
@@ -141,6 +148,12 @@ pub fn commitment_json(o: &serde_json::Value, process_id_key: &str) -> Commitmen
     }
 }
 
+/// A commitment as the Foundry streams write it: its own process id under
+/// `commitmentProcessId`.
+pub fn stream_commitment(o: &serde_json::Value) -> Commitment {
+    commitment_json(o, "commitmentProcessId")
+}
+
 /// The `Attestation` event as the EVM logs it: the signature and the three
 /// indexed words as topics, the three unindexed words as data. Written here
 /// from the coordinator's event declaration, independently of the rules crate.
@@ -161,6 +174,11 @@ pub fn encode_log(e: &AttestationEventData) -> (Vec<B256>, Vec<u8>) {
 }
 
 // ── Keys and signatures ─────────────────────────────────────────────
+
+/// The EIP-712 domain of the parity deployment (`CHAIN_ID`, `CORE`).
+pub fn domain() -> B256 {
+    domain_separator(CHAIN_ID, CORE)
+}
 
 pub fn make_signing_key(secret: u64) -> SigningKey {
     let mut bytes = [0u8; 32];
@@ -186,8 +204,27 @@ pub fn sign_digest(key: &SigningKey, digest: &B256) -> Signature {
     }
 }
 
+/// `digest` signed by the key of `secret`.
+pub fn sign(secret: u64, digest: &B256) -> Signature {
+    sign_digest(&make_signing_key(secret), digest)
+}
+
 pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signature {
     sign_digest(key, &typed_data_hash(domain, &commitment_struct_hash(c)))
+}
+
+/// A resolve of `process_id` at `running_total`, signed by `key` under
+/// `domain` (the `ResolveProcess` digest the Core recovers the buyer from).
+pub fn sign_resolve(
+    process_id: &B256,
+    running_total: &U256,
+    domain: &B256,
+    key: &SigningKey,
+) -> Signature {
+    sign_digest(
+        key,
+        &typed_data_hash(domain, &resolve_struct_hash(process_id, running_total)),
+    )
 }
 
 pub fn empty_snapshot() -> KernelStateSnapshot {
@@ -195,6 +232,25 @@ pub fn empty_snapshot() -> KernelStateSnapshot {
         processes: vec![],
         order_status: vec![],
     }
+}
+
+/// A batch of `operations` under the parity deployment at block time 1000,
+/// over `prev_state`, claiming no use.
+pub fn batch_on(operations: Vec<KernelOp>, prev_state: KernelStateSnapshot) -> BatchInput {
+    BatchInput {
+        chain_id: CHAIN_ID,
+        verifying_contract: CORE,
+        block_timestamp: 1000,
+        operations,
+        prev_state,
+        usage_claims: vec![],
+        usage_period: 0,
+    }
+}
+
+/// `batch_on` the empty state.
+pub fn batch(operations: Vec<KernelOp>) -> BatchInput {
+    batch_on(operations, empty_snapshot())
 }
 
 // ── Both entries of the rules ───────────────────────────────────────

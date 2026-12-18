@@ -68,6 +68,41 @@ pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signa
     sign_digest(key, &digest)
 }
 
+/// A resolve of `process_id` at `running_total`, signed by `key` under
+/// `domain` (the `ResolveProcess` digest the Core recovers the buyer from).
+pub fn sign_resolve(
+    process_id: &B256,
+    running_total: &U256,
+    domain: &B256,
+    key: &SigningKey,
+) -> Signature {
+    sign_digest(
+        key,
+        &typed_data_hash(domain, &resolve_struct_hash(process_id, running_total)),
+    )
+}
+
+/// The EIP-712 domain of the canonical deployment (`CHAIN_ID`, `CORE`).
+pub fn domain() -> B256 {
+    domain_separator(CHAIN_ID, CORE)
+}
+
+/// The state before any batch: no process and no order.
+pub fn empty_snapshot() -> KernelStateSnapshot {
+    KernelStateSnapshot {
+        processes: vec![],
+        order_status: vec![],
+    }
+}
+
+/// The repository's root, two levels above this crate.
+pub fn repo_root() -> std::path::PathBuf {
+    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop(); // prover/
+    p.pop(); // repo root
+    p
+}
+
 // ── Witness-spec loading (host-side; the guest sees only the bytes) ──
 
 /// Load a clause's spec from `clauses/` at the repo root as the witness
@@ -75,11 +110,9 @@ pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signa
 /// top-level `block` — the bytes its clause key hashes (the SDK's
 /// `clauseKeyPreimage`).
 pub fn load_spec_json(clause_id_str: &str) -> String {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p.push("clauses");
-    p.push(format!("{clause_id_str}.json"));
+    let p = repo_root()
+        .join("clauses")
+        .join(format!("{clause_id_str}.json"));
     let raw = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
     let mut value: serde_json::Value = serde_json::from_str(&raw).expect("spec JSON");
     if let Some(spec) = value.as_object_mut() {
@@ -114,7 +147,7 @@ pub fn build_canonical_batch_input() -> BatchInput {
 pub fn build_batch_input_of(processes: usize) -> BatchInput {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
 
     // The clause key: keccak256 of the canonical spec's bytes.
     let clause_key = keccak256(load_spec_json("figaro-modalities").as_bytes());
@@ -165,8 +198,7 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
         let process_id = typed_data_hash(&domain, &root_struct_hash);
         let order_hash = compute_order_hash(&process_id, &root_struct_hash);
 
-        let resolve_hash = resolve_struct_hash(&process_id, &root.payment);
-        let resolve_sig = sign_digest(&buyer_key, &typed_data_hash(&domain, &resolve_hash));
+        let resolve_sig = sign_resolve(&process_id, &root.payment, &domain, &buyer_key);
 
         let attest_struct =
             attest_seller_struct_hash(&order_hash, &clause_key, 0, &witness_content_ref);
@@ -228,10 +260,7 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
         verifying_contract: CORE,
         block_timestamp: 1000,
         operations,
-        prev_state: KernelStateSnapshot {
-            processes: vec![],
-            order_status: vec![],
-        },
+        prev_state: empty_snapshot(),
         usage_claims,
         usage_period: 0,
     }
@@ -241,7 +270,7 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
 /// and the first seller's keys) under the canonical domain: the relay's tests'
 /// one builder of a signed commit of their own.
 pub fn signed_commit_of(c: &Commitment) -> KernelOp {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     KernelOp::Commit {
         commitment: c.clone(),
         buyer_sig: sign_commitment(c, &domain, &make_signing_key(BUYER_KEY)),

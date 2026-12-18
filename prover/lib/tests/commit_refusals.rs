@@ -15,17 +15,9 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    empty_snapshot, key_address, make_signing_key, run_both, sign_digest, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, TOKEN,
+    batch, batch_on, domain, key_address, make_signing_key, run_both, sign, sign_resolve, BUYER,
+    BUYER_KEY, CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, TOKEN,
 };
-
-fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
-}
-
-fn sign(secret: u64, digest: &B256) -> Signature {
-    sign_digest(&make_signing_key(secret), digest)
-}
 
 fn digest_of(c: &Commitment) -> B256 {
     typed_data_hash(&domain(), &commitment_struct_hash(c))
@@ -77,22 +69,6 @@ fn sub(root: &Commitment) -> Commitment {
         salt: U256::from(2u64),
         commit_deadline: U256::from(2000u64),
     }
-}
-
-fn batch_on(operations: Vec<KernelOp>, prev_state: KernelStateSnapshot) -> BatchInput {
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations,
-        prev_state,
-        usage_claims: vec![],
-        usage_period: 0,
-    }
-}
-
-fn batch(operations: Vec<KernelOp>) -> BatchInput {
-    batch_on(operations, empty_snapshot())
 }
 
 /// The unchanged batch applies, and the batch changed in one respect is
@@ -267,9 +243,11 @@ fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
         process_id: pid,
         running_total: r.running_total,
         commitments: vec![r.clone()],
-        buyer_sig: sign(
-            BUYER_KEY,
-            &typed_data_hash(&domain(), &resolve_struct_hash(&pid, &r.running_total)),
+        buyer_sig: sign_resolve(
+            &pid,
+            &r.running_total,
+            &domain(),
+            &make_signing_key(BUYER_KEY),
         ),
     };
     refused_where_the_valid_one_applies(

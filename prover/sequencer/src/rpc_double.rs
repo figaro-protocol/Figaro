@@ -76,6 +76,11 @@ where
     }
 }
 
+/// The answer to `eth_chainId` on the chain `chain_id`.
+pub fn chain_id_answer(chain_id: u64) -> Answer {
+    Ok(Value::String(format!("0x{chain_id:x}")))
+}
+
 /// Bytes as a JSON-RPC hex string.
 pub fn hex_value(bytes: &[u8]) -> Value {
     Value::String(format!("0x{}", hex::encode(bytes)))
