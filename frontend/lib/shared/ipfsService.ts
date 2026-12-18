@@ -176,15 +176,11 @@ function gatewayAlternates(url: string): string[] {
 async function warmPublicGateway(cid: string, gatewayUrl: string): Promise<void> {
     if (typeof window === "undefined" || /^https?:\/\/(127\.0\.0\.1|localhost)/.test(gatewayUrl)) return;
     for (let attempt = 0; attempt < 3; attempt++) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 60_000);
         try {
-            const res = await fetch(`${gatewayUrl}/ipfs/${cid}`, { signal: controller.signal, cache: "no-store" });
+            const res = await fetch(`${gatewayUrl}/ipfs/${cid}`, { signal: AbortSignal.timeout(60_000), cache: "no-store" });
             if (res.ok) return;
         } catch {
             // timeout / network — retry below
-        } finally {
-            clearTimeout(timer);
         }
         await new Promise((r) => setTimeout(r, 10_000));
     }

@@ -33,6 +33,7 @@
  */
 import { keccak256, toBytes, verifyTypedData, type Address, type Hex } from "viem";
 import { buildDomain } from "../commitments.js";
+import { isAddressHex } from "../types.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
 import type { SealedReplyKey } from "./ecdh.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
@@ -331,7 +332,6 @@ export type PublishedSealingKey =
     | { status: "unbound"; reason: UnboundSealingKeyReason };
 
 const SIGNATURE_65_RE = /^0x[0-9a-fA-F]{130}$/;
-const MEMBER_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /**
  * Is `key` the sealing key `expect.member` published on `expect.chainId`? Its
@@ -348,7 +348,7 @@ export async function verifyPublishedSealingKey(
 ): Promise<PublishedSealingKey> {
     if (!key || key.scheme !== SEALING_KEY_SCHEME || !isCanonicalPublicKey(key.publicKeyHex)) return { status: "absent" };
     if (key.signature === undefined) return { status: "unbound", reason: "unsigned" };
-    if (typeof key.signature !== "string" || !SIGNATURE_65_RE.test(key.signature) || !MEMBER_RE.test(expect.member)) {
+    if (typeof key.signature !== "string" || !SIGNATURE_65_RE.test(key.signature) || !isAddressHex(expect.member)) {
         return { status: "unbound", reason: "bad-signature" };
     }
     try {

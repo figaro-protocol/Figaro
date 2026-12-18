@@ -11,6 +11,7 @@
  * (`lib/shared/debugClient.ts`), attaches here, on every page that reads.
  */
 import { createPublicClient } from "viem";
+import { isPlainRecord } from "@figaro-protocol/sdk";
 import { DEVNET_CHAIN_ID, activeChain, localAnvil } from "./chains";
 import { mockAwareHttp, mockAwareHttpInOrder } from "./mockTransport";
 import { readUserEndpoints, sanitizeEndpointUrl } from "./userEndpoints";
@@ -45,8 +46,8 @@ export function siteRpcUrlsFor(
     let named: string[] = [];
     try {
         const map: unknown = JSON.parse(byChain || "{}");
-        if (typeof map === "object" && map !== null && !Array.isArray(map)) {
-            const entry = (map as Record<string, unknown>)[String(chainId)];
+        if (isPlainRecord(map)) {
+            const entry = map[String(chainId)];
             named = (Array.isArray(entry) ? entry : [entry])
                 .map((url) => sanitizeEndpointUrl(url))
                 .filter((url): url is string => !!url);

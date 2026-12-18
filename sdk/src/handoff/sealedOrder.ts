@@ -24,9 +24,10 @@
  * that the message is sealed to this wallet's key and that the reply key, if
  * any is answered to, is the counterparty's.
  */
+import { bytesToHex } from "viem";
 import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, type CommitmentPayload } from "../agent/coordination.js";
 import { computeOrderHash } from "../commitments.js";
-import type { Address } from "../types.js";
+import { isAddressHex, type Address } from "../types.js";
 import {
     openSealed,
     SealedOpenError,
@@ -56,12 +57,11 @@ export const MAX_SEALED_ORDER_MESSAGE_BYTES =
 
 const THREAD_ID_RE = /^0x[0-9a-f]{64}$/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /** 32 random bytes as `0x` and 64 lowercase hex characters. */
 export function newThreadId(): string {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
-    return "0x" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return bytesToHex(bytes);
 }
 
 /** The message's fields in their one spelling, or a `malformed` or
@@ -197,7 +197,7 @@ export async function openSealedOrder(params: {
     deployment: HandoffDeployment;
 }): Promise<OpenedOrder> {
     const message = checkShape(params.message);
-    if (!ADDRESS_RE.test(params.recipientAddress)) throw new Error(`Not an address: ${params.recipientAddress}`);
+    if (!isAddressHex(params.recipientAddress)) throw new Error(`Not an address: ${params.recipientAddress}`);
     const contents = await openSealed({
         sealed: { ephemeralPublicKeyHex: message.ephemeralPublicKeyHex, sealedB64: message.sealedB64 },
         recipientAddress: params.recipientAddress,
@@ -213,8 +213,8 @@ export async function openSealedOrder(params: {
     try {
         order = deserializeCommitmentPayload(contents.payload);
         const c = order.commitment;
-        if (typeof c.buyer !== "string" || !ADDRESS_RE.test(c.buyer)) throw new Error();
-        if (typeof c.seller !== "string" || !ADDRESS_RE.test(c.seller)) throw new Error();
+        if (!isAddressHex(c.buyer)) throw new Error();
+        if (!isAddressHex(c.seller)) throw new Error();
         orderHash = computeOrderHash(c, params.deployment.chainId, params.deployment.contract);
     } catch {
         throw new SealedOpenError("not-an-order");

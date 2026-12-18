@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { MemberCard } from "./MemberCard";
 import { useDeviceLocation } from "./useDeviceLocation";
 import { useMounted } from "@/lib/shared/useMounted";
@@ -9,14 +8,10 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import {
     listingMatchesGeohash,
-    type Listing,
+    listingProcessDesignSlugs,
 } from "@/lib/registries/memberListing";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-
-function listingAssemblies(listing: Listing): string[] {
-    return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
-}
 
 export function MemberDiscovery() {
     const { read } = useMemberListings();
@@ -39,7 +34,7 @@ export function MemberDiscovery() {
     const knownAssemblies = useMemo(() => {
         const set = new Set<string>();
         for (const l of allListings) {
-            for (const slug of listingAssemblies(l)) set.add(slug);
+            for (const slug of listingProcessDesignSlugs(l)) set.add(slug);
         }
         return Array.from(set).sort();
     }, [allListings]);
@@ -59,7 +54,7 @@ export function MemberDiscovery() {
         }
 
         if (assemblyFilter) {
-            list = list.filter((l) => listingAssemblies(l).includes(assemblyFilter));
+            list = list.filter((l) => listingProcessDesignSlugs(l).includes(assemblyFilter));
         }
 
         if (location.geohash) {

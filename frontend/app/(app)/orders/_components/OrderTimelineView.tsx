@@ -54,7 +54,7 @@ import { RowBoundary } from "@/components/data/RowBoundary";
 import { useSemanticProcessWorkspace } from "@/hooks/useSemanticProcessWorkspace";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
-import { findListingByAddress } from "@/lib/registries/memberListing";
+import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
@@ -108,10 +108,8 @@ export function OrderTimelineView({ processId }: Props) {
     const allOrders = processModel?.orders ?? [];
     const isResolved = allOrders.length > 0 && allOrders.every((order) => order.state !== "Active");
 
-    const memberListing = rootOrder ? findListingByAddress(listings, rootOrder.seller) : undefined;
-    const sellerDisplayName = memberListing?.name ?? (rootOrder ? truncateHex(rootOrder.seller) : "the seller");
-    const buyerListing = rootOrder ? findListingByAddress(listings, rootOrder.buyer) : undefined;
-    const buyerDisplayName = buyerListing?.name ?? (rootOrder ? truncateHex(rootOrder.buyer) : "the buyer");
+    const sellerDisplayName = rootOrder ? displayNameForAddress(listings, rootOrder.seller) : "the seller";
+    const buyerDisplayName = rootOrder ? displayNameForAddress(listings, rootOrder.buyer) : "the buyer";
 
     // A failed read says that the network could not be read and shows no
     // order; one that answered with nothing to read renders nothing; only a

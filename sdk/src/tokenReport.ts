@@ -69,6 +69,7 @@ import {
     toFunctionSelector, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
+import { isBytes32Hex } from "./types.js";
 import { rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
 import type { TruthBoundary } from "./derive/truth.js";
 
@@ -212,7 +213,7 @@ function isRevert(e: unknown): boolean {
 
 /** An answer that is one 32-byte word equal to 0 or 1. */
 function boolWord(data: unknown): boolean | null {
-    if (typeof data !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(data)) return null;
+    if (!isBytes32Hex(data)) return null;
     const n = BigInt(data);
     return n === 0n ? false : n === 1n ? true : null;
 }
@@ -298,7 +299,7 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
             const answer = await ethCall(client, beacon, encodeFunctionData({
                 abi: parseAbi(["function implementation() view returns (address)"]), functionName: "implementation",
             }), block);
-            if (answer.kind === "answered" && /^0x[0-9a-fA-F]{64}$/.test(answer.data)) {
+            if (answer.kind === "answered" && isBytes32Hex(answer.data)) {
                 implementations.push(wordAddress(answer.data));
             } else {
                 findings.push({

@@ -19,6 +19,7 @@
 
 import { BaseError, encodeFunctionData, numberToHex, type Address, type Hex, type PublicClient } from "viem";
 import { ERC20_ABI } from "./abis.js";
+import { isBytes32Hex } from "./types.js";
 
 /** The one chain call the trace makes: a client's raw JSON-RPC request. */
 export type BalanceTraceClient = Pick<PublicClient, "request">;
@@ -64,7 +65,7 @@ interface SimulatedCall { status?: unknown; returnData?: unknown; error?: { mess
  *  succeeded. Anything else is no balance. */
 function balanceWord(call: SimulatedCall | undefined): bigint | null {
     if (call?.status !== "0x1") return null;
-    if (typeof call.returnData !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(call.returnData)) return null;
+    if (!isBytes32Hex(call.returnData)) return null;
     return BigInt(call.returnData);
 }
 

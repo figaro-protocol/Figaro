@@ -25,7 +25,7 @@
  */
 
 import type { PublicClient } from "viem";
-import { keccak256, encodeAbiParameters, encodePacked, hashTypedData, toBytes, verifyTypedData } from "viem";
+import { bytesToHex, keccak256, encodeAbiParameters, encodePacked, hashTypedData, toBytes, verifyTypedData } from "viem";
 import { readProcessState, type ProcessReadOptions } from "./events.js";
 import type {
     Hex,
@@ -341,7 +341,7 @@ export function generateSalt(): bigint {
     }
     const buf = new Uint8Array(32);
     globalThis.crypto.getRandomValues(buf);
-    return BigInt("0x" + Array.from(buf).map((b) => b.toString(16).padStart(2, "0")).join(""));
+    return BigInt(bytesToHex(buf));
 }
 
 // ── Deadline computation ────────────────────────────────────────────────────

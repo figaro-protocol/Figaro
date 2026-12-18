@@ -27,6 +27,7 @@ import { secp256k1 } from "@noble/curves/secp256k1";
 import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
+import { isAddressHex, isPlainRecord } from "../types.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKeyField, type UnboundSealingKeyReason } from "./auth.js";
 
@@ -278,10 +279,8 @@ export class SealedOpenError extends Error {
     }
 }
 
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
-
 function normalizeAddress(address: string): string {
-    if (!ADDRESS_RE.test(address)) throw new Error(`Not an address: ${address}`);
+    if (!isAddressHex(address)) throw new Error(`Not an address: ${address}`);
     return address.toLowerCase();
 }
 
@@ -388,8 +387,8 @@ export async function openSealed(params: {
     let inner: Record<string, unknown>;
     try {
         const parsed: unknown = JSON.parse(text);
-        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error();
-        inner = parsed as Record<string, unknown>;
+        if (!isPlainRecord(parsed)) throw new Error();
+        inner = parsed;
     } catch {
         throw new SealedOpenError("malformed");
     }
@@ -417,10 +416,10 @@ export async function openSealed(params: {
  *  checked for shape and never rewritten: null when any field is not in its
  *  one spelling. */
 function parseReply(value: unknown): SealedReplyKey | null {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-    const r = value as Record<string, unknown>;
+    if (!isPlainRecord(value)) return null;
+    const r = value;
     if (!isCanonicalPublicKey(r.key)) return null;
-    if (typeof r.sender !== "string" || !ADDRESS_RE.test(r.sender)) return null;
+    if (!isAddressHex(r.sender)) return null;
     if (typeof r.ts !== "number" || !Number.isSafeInteger(r.ts) || r.ts < 0) return null;
     if (typeof r.sig !== "string" || !SIGNATURE_RE.test(r.sig)) return null;
     return { publicKeyHex: r.key, senderAddress: r.sender, ts: r.ts, sig: r.sig };

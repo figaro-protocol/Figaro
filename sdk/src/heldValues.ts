@@ -36,7 +36,7 @@
  *     output, `disabled`.
  */
 
-import { isAddressHex } from "./types.js";
+import { isAddressHex, isPlainRecord } from "./types.js";
 
 /** One `block.checkout.heldValues` entry: the reader standard, the contracts
  *  per decimal chain id (each by the reader's own role name), and per enum
@@ -241,10 +241,6 @@ export async function readHeldValues(
 
 const CHAIN_ID = /^[1-9][0-9]*$/;
 
-function isObject(raw: unknown): raw is Record<string, unknown> {
-    return raw !== null && typeof raw === "object" && !Array.isArray(raw);
-}
-
 /** What `parseHeldValuesHint` returns: the hint, or where the entry breaks
  *  the rule and how (`at` is a path under the entry, such as `.reader`). */
 export type HeldValuesHintParse =
@@ -257,21 +253,21 @@ export type HeldValuesHintParse =
  *  enum value to a non-empty list of non-empty strings. The one parser of an
  *  entry: a spec parser that reports errors by path calls it too. */
 export function parseHeldValuesHint(raw: unknown): HeldValuesHintParse {
-    if (!isObject(raw) || typeof raw.reader !== "string" || raw.reader.length === 0) {
+    if (!isPlainRecord(raw) || typeof raw.reader !== "string" || raw.reader.length === 0) {
         return { at: ".reader", message: "must name its reader standard (a non-empty reader)" };
     }
-    if (!isObject(raw.contracts)) {
+    if (!isPlainRecord(raw.contracts)) {
         return { at: ".contracts", message: "must map decimal chain ids to { role: address }" };
     }
     const contracts: Record<string, Record<string, `0x${string}`>> = {};
     for (const [chainId, roles] of Object.entries(raw.contracts)) {
-        if (!CHAIN_ID.test(chainId) || !isObject(roles)
+        if (!CHAIN_ID.test(chainId) || !isPlainRecord(roles)
             || Object.values(roles).some((a) => typeof a !== "string" || !isAddressHex(a))) {
             return { at: `.contracts.${chainId}`, message: "must be a decimal chain id mapping role names to 0x-prefixed 20-byte addresses" };
         }
         contracts[chainId] = roles as Record<string, `0x${string}`>;
     }
-    if (!isObject(raw.values)) {
+    if (!isPlainRecord(raw.values)) {
         return { at: ".values", message: "must map each enum value to a non-empty list of non-empty strings" };
     }
     const values: Record<string, readonly string[]> = {};
@@ -292,11 +288,11 @@ export function specHeldValues(rawSpec: unknown): {
     hints: Readonly<Record<string, HeldValuesHint>>;
     malformed: readonly string[];
 } {
-    const block = isObject(rawSpec) ? rawSpec.block : undefined;
-    const checkout = isObject(block) ? block.checkout : undefined;
-    const raw = isObject(checkout) ? checkout.heldValues : undefined;
+    const block = isPlainRecord(rawSpec) ? rawSpec.block : undefined;
+    const checkout = isPlainRecord(block) ? block.checkout : undefined;
+    const raw = isPlainRecord(checkout) ? checkout.heldValues : undefined;
     if (raw === undefined) return { hints: {}, malformed: [] };
-    if (!isObject(raw)) return { hints: {}, malformed: ["(the map itself)"] };
+    if (!isPlainRecord(raw)) return { hints: {}, malformed: ["(the map itself)"] };
     const hints: Record<string, HeldValuesHint> = {};
     const malformed: string[] = [];
     for (const [field, entry] of Object.entries(raw)) {

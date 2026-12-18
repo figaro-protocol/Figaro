@@ -13,6 +13,7 @@
  */
 
 import type { Hex } from "viem";
+import { isPlainRecord } from "@figaro-protocol/sdk";
 import type { CodeRange } from "./runtimeCode";
 
 /** One immutable of a contract: its name and the contract that declares it,
@@ -69,7 +70,6 @@ const MULTIHASH = /^0x1220[0-9a-f]{64}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 /** Parse the release's code file from JSON already parsed (the page reads it
@@ -84,14 +84,14 @@ export function parseReleaseCodeFile(value: unknown): ReleaseCodeParse {
         if (typeof v !== "string" || (pattern && !pattern.test(v))) problems.push(`${where}: not ${pattern ? `a string of the form ${pattern}` : "a string"}`);
     };
 
-    if (!isObj(value)) return { ok: false, problems: ["the file is not a JSON object"] };
+    if (!isPlainRecord(value)) return { ok: false, problems: ["the file is not a JSON object"] };
     keys("file", value, ["releaseCommit", "about", "build", "guestKey", "contracts"]);
     text("releaseCommit", value.releaseCommit, SHA);
     text("about", value.about);
     if (value.guestKey !== null) text("guestKey", value.guestKey, BYTES32);
 
     const build = value.build;
-    if (!isObj(build)) problems.push("build: not an object");
+    if (!isPlainRecord(build)) problems.push("build: not an object");
     else {
         keys("build", build, ["command", "solc", "evmVersion", "optimizer", "runs", "viaIR", "bytecodeHash"]);
         text("build.command", build.command);
@@ -104,12 +104,12 @@ export function parseReleaseCodeFile(value: unknown): ReleaseCodeParse {
     }
 
     const contracts = value.contracts;
-    if (!isObj(contracts)) problems.push("contracts: not an object");
+    if (!isPlainRecord(contracts)) problems.push("contracts: not an object");
     else {
         if (Object.keys(contracts).length === 0) problems.push("contracts: none listed");
         for (const [key, c] of Object.entries(contracts)) {
             const at = `contracts.${key}`;
-            if (!isObj(c)) { problems.push(`${at}: not an object`); continue; }
+            if (!isPlainRecord(c)) { problems.push(`${at}: not an object`); continue; }
             keys(at, c, ["name", "source", "runtimeLength", "maskedKeccak", "executableKeccak", "metadata", "immutables", "functions"]);
             text(`${at}.name`, c.name);
             text(`${at}.source`, c.source);
@@ -118,7 +118,7 @@ export function parseReleaseCodeFile(value: unknown): ReleaseCodeParse {
             const length = isCount(c.runtimeLength) ? c.runtimeLength : null;
             if (length === null) problems.push(`${at}.runtimeLength: not a count`);
             const m = c.metadata;
-            if (!isObj(m)) problems.push(`${at}.metadata: not an object`);
+            if (!isPlainRecord(m)) problems.push(`${at}.metadata: not an object`);
             else {
                 keys(`${at}.metadata`, m, ["cborLength", "ipfs", "solc"]);
                 if (!isCount(m.cborLength)) problems.push(`${at}.metadata.cborLength: not a count`);
@@ -128,19 +128,19 @@ export function parseReleaseCodeFile(value: unknown): ReleaseCodeParse {
             if (!Array.isArray(c.immutables)) problems.push(`${at}.immutables: not a list`);
             else c.immutables.forEach((im: unknown, i: number) => {
                 const iat = `${at}.immutables[${i}]`;
-                if (!isObj(im)) { problems.push(`${iat}: not an object`); return; }
+                if (!isPlainRecord(im)) { problems.push(`${iat}: not an object`); return; }
                 keys(iat, im, ["name", "declaredIn", "source", "ranges"]);
                 for (const k of ["name", "declaredIn", "source"] as const) if (im[k] !== null) text(`${iat}.${k}`, im[k]);
                 if (!Array.isArray(im.ranges) || im.ranges.length === 0) { problems.push(`${iat}.ranges: not a list of ranges`); return; }
                 im.ranges.forEach((r: unknown, j: number) => {
                     const rat = `${iat}.ranges[${j}]`;
-                    if (!isObj(r)) { problems.push(`${rat}: not an object`); return; }
+                    if (!isPlainRecord(r)) { problems.push(`${rat}: not an object`); return; }
                     keys(rat, r, ["start", "length"]);
                     if (!isCount(r.start) || !isCount(r.length) || r.length === 0) { problems.push(`${rat}: not a start and a length`); return; }
                     if (length !== null && r.start + r.length > length) problems.push(`${rat}: lies outside the ${length} bytes of code`);
                 });
             });
-            if (!isObj(c.functions)) problems.push(`${at}.functions: not an object`);
+            if (!isPlainRecord(c.functions)) problems.push(`${at}.functions: not an object`);
             else for (const [sig, sel] of Object.entries(c.functions)) text(`${at}.functions["${sig}"]`, sel, SELECTOR);
         }
     }

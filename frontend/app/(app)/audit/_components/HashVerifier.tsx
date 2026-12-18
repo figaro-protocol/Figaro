@@ -135,6 +135,16 @@ function ErrorBox({ message }: { message: string }) {
 
 // ── Mode A — Agreement ─────────────────────────────────────────────────────
 
+/** Why a clause entry gives no leaf: it carries neither its `data` nor its
+ *  `dataHash`. Null when it carries one. Both modes refuse such an entry with
+ *  this one message. */
+function missingDataMessage(c: AgreementClause): string | null {
+    if ((c.data === null || typeof c.data !== "object") && typeof c.dataHash !== "string") {
+        return `Clause "${c.clause}" has neither a data field nor a dataHash.`;
+    }
+    return null;
+}
+
 /** The agreement mode's reading of the pasted JSON: idle, an error, or the
  *  recomputed checkoutHash. */
 function readAgreementJson(json: string) {
@@ -151,9 +161,8 @@ function readAgreementJson(json: string) {
             if (!s || typeof s !== "object" || typeof s.clause !== "string") {
                 return { kind: "error" as const, message: "Each clause must have a string `clause` field." };
             }
-            if ((s.data === null || typeof s.data !== "object") && typeof s.dataHash !== "string") {
-                return { kind: "error" as const, message: `Clause "${s.clause}" has neither a data field nor a dataHash.` };
-            }
+            const missing = missingDataMessage(s);
+            if (missing) return { kind: "error" as const, message: missing };
         }
         const hash = computeCheckoutHash(parsed);
         return { kind: "ok" as const, hash };
@@ -219,9 +228,8 @@ function readClauseJson(json: string) {
         if (!parsed || typeof parsed !== "object" || typeof parsed.clause !== "string") {
             return { kind: "error" as const, message: "Parsed JSON is not a single AgreementClause (missing a string `clause` field)." };
         }
-        if ((parsed.data === null || typeof parsed.data !== "object") && typeof parsed.dataHash !== "string") {
-            return { kind: "error" as const, message: `Clause "${parsed.clause}" has neither a data field nor a dataHash.` };
-        }
+        const missing = missingDataMessage(parsed);
+        if (missing) return { kind: "error" as const, message: missing };
         return { kind: "ok" as const, hash: computeClauseLeaf(parsed) };
     } catch (e) {
         return { kind: "error" as const, message: extractErrorMessage(e, "JSON parse failed.") };

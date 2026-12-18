@@ -25,7 +25,7 @@
  * injectable fetch.
  */
 
-import type { Hex } from "../types.js";
+import { isPlainRecord, type Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
 import type { EndpointResolver } from "./httpChannel.js";
 import { readCappedResponseText } from "./httpChannel.js";
@@ -220,17 +220,16 @@ export function makeA2aOfferResponder(
         }
         // Any JSON value parses: a request, its message and each part are
         // checked to be objects before a field of them is read.
-        const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-        if (!isObject(request)) {
+        if (!isPlainRecord(request)) {
             return errorResponse(null, INVALID_PARAMS, "expected message/send with a message param", { outcome: "refused", refusal: "malformed" });
         }
         const id = typeof request.id === "string" || typeof request.id === "number" ? request.id : null;
         if (
             request.method !== "message/send" ||
-            !isObject(request.params) ||
-            !isObject(request.params.message) ||
+            !isPlainRecord(request.params) ||
+            !isPlainRecord(request.params.message) ||
             !Array.isArray(request.params.message.parts) ||
-            !request.params.message.parts.every(isObject)
+            !request.params.message.parts.every(isPlainRecord)
         ) {
             return errorResponse(id, INVALID_PARAMS, "expected message/send with a message param", { outcome: "refused", refusal: "malformed" });
         }

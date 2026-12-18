@@ -13,7 +13,7 @@
  * by whoever hands the bytes to a model.
  */
 
-import { readCappedBytes } from "@figaro-protocol/sdk";
+import { parseIpfsUri, readCappedBytes } from "@figaro-protocol/sdk";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** 8 MiB. A gateway can serve an arbitrarily large block; a reader that does
@@ -41,21 +41,15 @@ export function ipfsGateways(env = process.env) {
 const UNRESOLVED = new Set([404, 408, 410, 451, 504, 524]);
 
 /**
- * The runtime's one CID parser: the CID an `ipfs://CID`, `/ipfs/CID` or bare
- * `CID` names, or `null` when it names none. A CID is CIDv0 (`Qm` + 44
- * base-58 chars) or CIDv1 under a multibase prefix: `b` base 32, `f` base 16
- * (the witness-content CID the SDK derives from a keccak fingerprint), `k`
- * base 36, `z` base 58. A path below the CID is refused: the bytes of a file
- * alone cannot prove a directory's CID. The SDK exports no CID check; the
- * frontend's parser (`frontend/lib/shared/ipfsService.ts` `parseIpfsUri`)
- * keeps the same rule, which this runtime cannot import.
+ * The CID an `ipfs://CID`, `/ipfs/CID` or bare `CID` names, or `null` when it
+ * names none. The SDK's `parseIpfsUri` reads the CID; this wrapper refuses a
+ * path below it, since the bytes of a file alone cannot prove a directory's
+ * CID.
  */
 export function cidOf(uri) {
     if (typeof uri !== "string") return null;
-    const rest = uri.startsWith("ipfs://") ? uri.slice("ipfs://".length)
-        : uri.startsWith("/ipfs/") ? uri.slice("/ipfs/".length)
-        : uri;
-    return /^(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|[bfk][a-z0-9]{6,}|z[1-9A-HJ-NP-Za-km-z]{6,})$/.test(rest) ? rest : null;
+    const parsed = parseIpfsUri(uri);
+    return parsed !== null && parsed.path === "" ? parsed.cid : null;
 }
 
 /**
