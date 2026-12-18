@@ -23,12 +23,8 @@ export default defineConfig({
         include: CHAIN_TEST_FILES,
         // The files share one Anvil, and each batch file starts its own relay
         // process: run concurrently they contend for the chain's state and a
-        // CI runner's cores. One fork runs one file at a time.
+        // CI runner's cores. One worker runs one file at a time.
         pool: "forks",
-        poolOptions: {
-            forks: {
-                singleFork: true,
-            },
-        },
+        maxWorkers: 1,
     },
 });
