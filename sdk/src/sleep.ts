@@ -1,5 +1,6 @@
-/** Resolve after `ms` milliseconds: the one wait the SDK's polling and retry loops share. */
-// lint-allow-duplicate-symbol: the published SDK exports no timer helper, so the frontend keeps its own one-line wait (frontend/lib/shared/sleep.ts) rather than widen the SDK's public interface.
+/** Resolve after `ms` milliseconds: the one wait the SDK's and the frontend's polling
+ *  and retry loops share. `sleep(0)` yields to the event loop, so a line set just
+ *  before renders before the next step runs. */
 export function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -11,7 +11,7 @@ import { MAX_SEALED_ORDER_MESSAGE_BYTES } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
-import { sleep } from "@/lib/shared/sleep";
+import { sleep } from "@figaro-protocol/sdk";
 
 /** Domain-separated message the wallet signs to DERIVE the OPFS database
  *  encryption key. A wallet's ECDSA signature over a fixed message is

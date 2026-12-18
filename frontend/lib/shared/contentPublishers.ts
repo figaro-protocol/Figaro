@@ -34,7 +34,7 @@
  */
 
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
-import { sleep } from "@/lib/shared/sleep";
+import { sleep } from "@figaro-protocol/sdk";
 
 /** One node's or one upload service's answer to an add: the address it
  *  reports, or its refusal.

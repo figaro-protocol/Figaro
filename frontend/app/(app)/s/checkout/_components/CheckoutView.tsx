@@ -77,7 +77,7 @@ import { FieldControl } from "@/components/runtime/FieldControl";
 import { isSiblingFormatSource, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { calculateBonds } from "@figaro-protocol/sdk";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, parseToken, tokenFigure } from "@/lib/shared/utils";
@@ -89,7 +89,7 @@ import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutB
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { resolveInputFormat } from "@figaro-protocol/sdk/clauses";
-import { sleep } from "@/lib/shared/sleep";
+import { sleep } from "@figaro-protocol/sdk";
 
 interface Props {
     sellerAddress: string;
@@ -1232,7 +1232,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                             )}
                                             {typed !== undefined && editedAmount(l.key) === null && (
                                                 <p className="text-error-fg" data-testid={`payment-translation-invalid-${l.key}`}>
-                                                    Enter an amount above zero in {tokenSymbol}.
+                                                    {ZERO_PAYMENT_MESSAGE} Enter it in {tokenSymbol}.
                                                 </p>
                                             )}
                                         </div>

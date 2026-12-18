@@ -10,12 +10,16 @@ import { BaseError, ContractFunctionRevertedError } from "viem";
  * token library the contracts build on (ERC-20, signatures, permit, safe
  * transfer) are listed too: a token's refusal surfaces through the same decode.
  */
+/** The Core refuses a commitment whose payment is zero (`ZeroPayment`, FigaroCore.sol): the one
+ *  wording of that rule, shown wherever a typed amount or a quote of zero is refused. */
+export const ZERO_PAYMENT_MESSAGE = "The payment must be more than zero.";
+
 export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     // FigaroCore
     DeadlineExpired: "The deadline in the signed commitment has passed, so it can no longer be submitted.",
     InvalidBuyerSignature: "The buyer's signature does not match this commitment.",
     InvalidSellerSignature: "The seller's signature does not match this commitment.",
-    ZeroPayment: "The payment must be more than zero.",
+    ZeroPayment: ZERO_PAYMENT_MESSAGE,
     ProcessAlreadyExists: "A process with this id already exists, so this commitment cannot open it again.",
     UnknownProcess: "No process with this id has been committed.",
     RunningTotalMismatch: "The running total in this commitment is not the process's running total plus this payment.",

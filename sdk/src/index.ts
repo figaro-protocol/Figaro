@@ -98,6 +98,7 @@ export {
     isPlainRecord,
     type FigaroDeploymentRecord,
 } from "./types.js";
+export { sleep } from "./sleep.js";
 
 // Event parsers
 export {

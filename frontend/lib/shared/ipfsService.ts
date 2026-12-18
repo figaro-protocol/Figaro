@@ -18,7 +18,7 @@ import {
     type ContentPublisher,
 } from "@/lib/shared/contentPublishers";
 import { readCappedBytes } from "@figaro-protocol/sdk";
-import { sleep } from "@/lib/shared/sleep";
+import { sleep } from "@figaro-protocol/sdk";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
 // at call time via the accessors below.

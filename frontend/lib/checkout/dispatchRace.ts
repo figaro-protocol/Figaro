@@ -107,7 +107,7 @@ import { hexEqual } from "@/lib/shared/evm";
 import { getE2EModeSession } from "@/lib/shared/e2e";
 import { bindsAssembly } from "@/lib/registries/memberListing";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import { sleep } from "@/lib/shared/sleep";
+import { sleep } from "@figaro-protocol/sdk";
 
 type Hex = `0x${string}`;
 
