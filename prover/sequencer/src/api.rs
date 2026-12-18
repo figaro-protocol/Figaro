@@ -228,6 +228,18 @@ impl FailureLog {
     }
 }
 
+/// A failed read of `what`, as the relay reports it: `<what> read failed: <error>`,
+/// the error with every URL taken out ([`without_urls`]).
+pub fn read_failed(what: &str, e: &dyn std::fmt::Display) -> String {
+    format!("{what} read failed: {}", without_urls(&e.to_string()))
+}
+
+/// A failed contract call of `what`, as the relay reports it:
+/// `<what> call failed: <error>`, the error with every URL taken out.
+pub fn call_failed(what: &str, e: &dyn std::fmt::Display) -> String {
+    format!("{what} call failed: {}", without_urls(&e.to_string()))
+}
+
 /// `text` with every URL in it replaced by `<url>`. A failure's text is
 /// served to any client on `/status`; an HTTP client's error names the URL
 /// it requested, and a keyed RPC URL carries its key. A URL runs from its
