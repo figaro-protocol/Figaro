@@ -78,6 +78,9 @@ on:
             - "scripts/safe-treasury.mjs"
             - "scripts/fixtures/**"
             - "scripts/seed/**"
+            - "scripts/deploy-common.sh"
+            - "scripts/anvil-fork.sh"
+            - ".github/actions/sdk-frontend-install/**"
             - "scripts/prover-box/checkout-release.sh"
             - "scripts/prover-box/test-checkout-release.sh"
             - ".github/workflows/devnet-e2e-ci.yml"
@@ -254,11 +257,8 @@ jobs:
             - name: Start Kubo (IPFS)
               uses: ./.github/actions/kubo
 
-            - name: Build SDK
-              run: npm ci --workspace sdk && npm run build --workspace sdk
-
-            - name: Install frontend dependencies
-              run: cd frontend && npm ci
+            - name: Build SDK and install frontend dependencies
+              uses: ./.github/actions/sdk-frontend-install
 
             - name: Install Playwright (chromium)
               run: cd frontend && npx playwright install --with-deps chromium

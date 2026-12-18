@@ -1,0 +1,25 @@
+name: Node.js, the SDK and the agent runtime
+description: >-
+    Sets up the pinned Node.js with the npm cache of the root and of the agent runtime,
+    installs and builds the SDK the runtime links, then installs the runtime's packages.
+    Called after the checkout, on Linux or macOS.
+runs:
+    using: composite
+    steps:
+        - name: Setup Node.js
+          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          with:
+              node-version-file: .nvmrc
+              cache: "npm"
+              cache-dependency-path: |
+                  package-lock.json
+                  ecosystem-agents/runtime/package-lock.json
+        - name: Build the SDK the runtime links
+          shell: bash
+          run: |
+              npm ci --workspace sdk
+              npm --prefix sdk run build
+        - name: Install the runtime
+          shell: bash
+          working-directory: ./ecosystem-agents/runtime
+          run: npm ci

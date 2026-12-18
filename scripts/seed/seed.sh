@@ -69,9 +69,10 @@ REC_CHAIN=$(jq -r .chainId "$RECORD")
 
 plan() { node "$SCRIPT_DIR/plan.mjs" "$RECORD" "$EXPECTED" "$@"; }
 rec() { jq -r ".$1 // empty" "$RECORD"; }
-lower() { tr '[:upper:]' '[:lower:]'; }
-is_anvil() { cast rpc anvil_nodeInfo --rpc-url "$RPC_URL" > /dev/null 2>&1; }
-if [ "${IMPERSONATE:-}" = "1" ] && ! is_anvil; then
+# rpc_is_anvil and lower: the one copy, in the deploy wrappers' common file.
+# shellcheck source=../deploy-common.sh
+source "$REPO_ROOT/scripts/deploy-common.sh"
+if [ "${IMPERSONATE:-}" = "1" ] && ! rpc_is_anvil; then
   echo "❌ IMPERSONATE=1 is the fork rehearsal's: this node is not Anvil"; exit 1
 fi
 
@@ -84,7 +85,7 @@ deployer_signer() {
   if [ -z "${PRIVATE_KEY:-}" ]; then
     echo "❌ the deployer signs on its Ledger: set DEPLOYER_LEDGER_HD_PATH, or PRIVATE_KEY on an Anvil node" >&2; return 1
   fi
-  if ! is_anvil; then
+  if ! rpc_is_anvil; then
     echo "❌ the deployer signs on its Ledger off an Anvil node: set DEPLOYER_LEDGER_HD_PATH and unset PRIVATE_KEY" >&2; return 1
   fi
   cast wallet address --private-key "$PRIVATE_KEY"
@@ -115,7 +116,7 @@ signer_for() {
       if [ -n "${DEPLOYER_LEDGER_HD_PATH:-}" ]; then export REGISTRAR_LEDGER_HD_PATH="$DEPLOYER_LEDGER_HD_PATH"; else export REGISTRAR_PRIVATE_KEY="$PRIVATE_KEY"; fi ;;
     *) echo "❌ no signer is known for the wallet \"$name\""; exit 1 ;;
   esac
-  if [ "$(echo "$got" | lower)" != "$(echo "$want" | lower)" ]; then
+  if [ "$(lower "$got")" != "$(lower "$want")" ]; then
     echo "❌ the $name signer is $got; the plan names $want"; exit 1
   fi
   echo "   $name = $want"

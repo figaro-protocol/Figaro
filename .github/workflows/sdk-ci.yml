@@ -24,6 +24,7 @@ on:
             - "deployments/**"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            - ".github/actions/runtime-install/**"
             - ".github/workflows/sdk-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -39,6 +40,7 @@ on:
             - "deployments/**"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            - ".github/actions/runtime-install/**"
 
 permissions:
     contents: read
@@ -130,23 +132,8 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
-                  cache-dependency-path: |
-                      package-lock.json
-                      ecosystem-agents/runtime/package-lock.json
-
-            - name: Build the SDK the runtime links
-              run: |
-                  npm ci --workspace sdk
-                  npm --prefix sdk run build
-
-            - name: Install the runtime
-              working-directory: ./ecosystem-agents/runtime
-              run: npm ci
+            - name: Setup Node.js, build the SDK and install the runtime
+              uses: ./.github/actions/runtime-install
 
             - name: Run tests
               working-directory: ./ecosystem-agents/runtime
@@ -171,23 +158,8 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
-                  cache-dependency-path: |
-                      package-lock.json
-                      ecosystem-agents/runtime/package-lock.json
-
-            - name: Build the SDK the runtime links
-              run: |
-                  npm ci --workspace sdk
-                  npm --prefix sdk run build
-
-            - name: Install the runtime
-              working-directory: ./ecosystem-agents/runtime
-              run: npm ci
+            - name: Setup Node.js, build the SDK and install the runtime
+              uses: ./.github/actions/runtime-install
 
             - name: Run the macOS sandbox tests
               working-directory: ./ecosystem-agents/runtime

@@ -320,11 +320,8 @@ jobs:
 
             # The SDK and the driver's packages, as devnet-e2e-ci.yml installs
             # them.
-            - name: Build SDK
-              run: npm ci --workspace sdk && npm run build --workspace sdk
-
-            - name: Install frontend dependencies
-              run: cd frontend && npm ci
+            - name: Build SDK and install frontend dependencies
+              uses: ./.github/actions/sdk-frontend-install
 
             # The Groth16 wrap was killed for memory on a 30 GB host until a
             # 48 GB swap file existed (scripts/prover-box/README.md).

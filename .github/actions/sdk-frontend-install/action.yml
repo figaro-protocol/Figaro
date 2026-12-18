@@ -1,0 +1,14 @@
+name: Build the SDK and install the frontend
+description: >-
+    Installs and builds the SDK workspace, then installs the frontend's packages. The one
+    owner of these two steps for the jobs that run the devnet stack: a workflow calls it
+    after Node.js is set up.
+runs:
+    using: composite
+    steps:
+        - name: Build SDK
+          shell: bash
+          run: npm ci --workspace sdk && npm run build --workspace sdk
+        - name: Install frontend dependencies
+          shell: bash
+          run: cd frontend && npm ci
