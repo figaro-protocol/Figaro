@@ -27,6 +27,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=anvil-fork.sh
+source "$SCRIPT_DIR/anvil-fork.sh"
 node "$SCRIPT_DIR/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || exit 1
 export RELEASE_COMMIT
 : "${FORK_URL:?FORK_URL (a keyed RPC of Sepolia) is required}"
@@ -38,7 +40,8 @@ REFUSING_PORT=$((FORK_PORT + 1))
 REFUSING="http://127.0.0.1:$REFUSING_PORT"
 LET_THROUGH="${LET_THROUGH:-6}"
 OUT_DIR="${OUT_DIR:-${TMPDIR:-/tmp}/figaro-deploy-resume}"
-export EXPECTED_FILE="$REPO_ROOT/deployments/11155111.expected.json"
+EXPECTED="$REPO_ROOT/deployments/11155111.expected.json"
+export EXPECTED_FILE="$EXPECTED"
 export RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
 export IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-http://127.0.0.1:8080}"
 RECORD="$OUT_DIR/records/11155111.json"
@@ -50,18 +53,15 @@ for port in "$FORK_PORT" "$REFUSING_PORT"; do
   fi
 done
 
-anvil --quiet --fork-url "$FORK_URL" --port "$FORK_PORT" --chain-id 11155111 \
-  --compute-units-per-second "${FORK_CUPS:-50}" --retries 10 --fork-retry-backoff 1500 > "$OUT_DIR/anvil.log" 2>&1 &
-ANVIL_PID=$!
+start_anvil_fork "$FORK_URL" "$FORK_PORT" 11155111 "$OUT_DIR/anvil.log"
 node "$SCRIPT_DIR/test-deploy-resume-node.mjs" "$REFUSING_PORT" "$FORK" "$LET_THROUGH" > "$OUT_DIR/node.log" 2>&1 &
 NODE_PID=$!
 trap 'kill "$ANVIL_PID" "$NODE_PID" 2>/dev/null || true' EXIT
-for _ in $(seq 1 60); do cast chain-id --rpc-url "$REFUSING" > /dev/null 2>&1 && break; sleep 1; done
+wait_for_rpc "$REFUSING"
 echo "   a fork of chain $(cast chain-id --rpc-url "$REFUSING") at block $(cast block-number --rpc-url "$FORK")"
 
 # The settings of the fork rehearsal. The fork signs, so no key is read.
 unset PRIVATE_KEY DAO_WALLET RPGF_GENESIS
-exp() { jq -r "$1 // empty" "$EXPECTED_FILE"; }
 DEPLOYER_ADDRESS="${DEPLOYER_ADDRESS:-$(exp '.wallets.deployer')}"
 FOUNDER_WALLET=$(exp '.wallets.founder')
 SUPPORTERS_WALLET=$(exp '.wallets.supporters')

@@ -22,7 +22,8 @@ cd "$REPO_ROOT"
 
 RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
 
-note() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 
 # ── 0. SDK dist ─────────────────────────────────────────────────────────────
 # The frontend executes sdk/dist (file:../sdk + exports map), and tsc never

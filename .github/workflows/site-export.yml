@@ -38,6 +38,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".nvmrc"
+      - ".github/actions/tectonic/**"
       - ".github/workflows/site-export.yml"
   pull_request:
     branches: [main, develop]
@@ -57,6 +58,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".nvmrc"
+      - ".github/actions/tectonic/**"
       - ".github/workflows/site-export.yml"
 
 permissions:

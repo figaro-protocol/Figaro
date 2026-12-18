@@ -75,6 +75,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=anvil-fork.sh
+source "$SCRIPT_DIR/anvil-fork.sh"
 # ── 0. The release revision, first: the rehearsal runs what the broadcast will ──
 node "$REPO_ROOT/scripts/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || {
   echo "❌ Refusing to rehearse: this checkout is not the release revision (RELEASE_COMMIT)."
@@ -101,7 +103,6 @@ RECORD="$REHEARSAL_DIR/records/$CHAIN_ID.json"
 rm -f "$RECORD"
 
 step() { echo ""; echo "━━ $* ━━"; }
-exp() { jq -r "$1 // empty" "$EXPECTED"; }
 cur() { [ -f "$CURRENT" ] && jq -r "$1 // empty" "$CURRENT" || true; }
 stop_here() { [ "${STOP_AFTER:-}" = "$1" ] && { echo ""; echo "stopped after $1 (STOP_AFTER)"; exit 0; } || true; }
 
@@ -110,15 +111,9 @@ step "1. an Anvil fork of chain $CHAIN_ID on port $FORK_PORT"
 if cast chain-id --rpc-url "$FORK" > /dev/null 2>&1; then
   echo "❌ something already answers on $FORK; choose another FORK_PORT"; exit 1
 fi
-# The fork paces what it asks of the upstream node (FORK_CUPS, compute units a
-# second) and retries a refusal with a growing wait: with the pacing off, a
-# deploy's burst of state reads is answered "Too Many Requests" by a keyed
-# node on a metered plan, and the deploy fails on a read.
-anvil --quiet --fork-url "$FORK_URL" --port "$FORK_PORT" --chain-id "$CHAIN_ID" \
-  --compute-units-per-second "${FORK_CUPS:-50}" --retries 10 --fork-retry-backoff 1500 > "$REHEARSAL_DIR/anvil.log" 2>&1 &
-ANVIL_PID=$!
+start_anvil_fork "$FORK_URL" "$FORK_PORT" "$CHAIN_ID" "$REHEARSAL_DIR/anvil.log"
 trap 'kill "$ANVIL_PID" 2>/dev/null || true' EXIT
-for _ in $(seq 1 60); do cast chain-id --rpc-url "$FORK" > /dev/null 2>&1 && break; sleep 1; done
+wait_for_rpc "$FORK"
 [ "$(cast chain-id --rpc-url "$FORK")" = "$CHAIN_ID" ] || { echo "❌ the fork did not start"; exit 1; }
 echo "   fork at block $(cast block-number --rpc-url "$FORK")"
 

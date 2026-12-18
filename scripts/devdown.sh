@@ -30,7 +30,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-note() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 
 # ── 1. Anvil ────────────────────────────────────────────────────────────────
 # Killed BY PORT, and only after confirming the process really is anvil — :8545
