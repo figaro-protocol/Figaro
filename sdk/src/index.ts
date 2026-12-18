@@ -187,6 +187,7 @@ export {
     orderToCommitment,
     restoreSignedProcessId,
     ZERO_BYTES32,
+    isNewProcessId,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
 export type { CommitmentParams, PresentationChallenge } from "./commitments.js";

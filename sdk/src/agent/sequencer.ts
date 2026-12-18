@@ -20,7 +20,7 @@
  * No operation carries a party's content.
  */
 
-import { isAddressHex, isBytes32Hex, type Hex, type Address, type Commitment, type EIP712Domain } from "../types.js";
+import { isPlainRecord, isSignature65Hex, isAddressHex, isBytes32Hex, type Hex, type Address, type Commitment, type EIP712Domain } from "../types.js";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../commitments.js";
 import { readCappedBytes } from "../cappedRead.js";
 import { strippingReviver } from "../safeJson.js";
@@ -316,7 +316,7 @@ export function parseSequencerStatus(body: unknown, statusCode = 200): Sequencer
     const refuse = (what: string): never => {
         throw new SequencerError(`the relay's /status answer ${what}`, statusCode);
     };
-    if (body === null || typeof body !== "object" || Array.isArray(body)) refuse("is not an object");
+    if (!isPlainRecord(body)) refuse("is not an object");
     const s = body as Record<string, unknown>;
     if (s.wire_format_version !== RELAY_WIRE_FORMAT_VERSION) {
         refuse(`names wire format version ${String(s.wire_format_version)}, and this client speaks ${RELAY_WIRE_FORMAT_VERSION}`);
@@ -335,7 +335,7 @@ export function parseSequencerStatus(body: unknown, statusCode = 200): Sequencer
     if (s.dropped_ops !== undefined) {
         const entries = s.dropped_ops;
         const isEntry = (e: unknown): boolean => {
-            if (e === null || typeof e !== "object" || Array.isArray(e)) return false;
+            if (!isPlainRecord(e)) return false;
             const { id, reason } = e as Record<string, unknown>;
             return typeof id === "number" && Number.isSafeInteger(id) && id >= 0 && typeof reason === "string";
         };
@@ -364,6 +364,7 @@ export function toSequencerSig(sig: Hex): SequencerSignature {
     if (clean.length !== 130) {
         throw new Error(`Invalid signature length: expected 130 hex chars, got ${clean.length}`);
     }
+    if (!isSignature65Hex(`0x${clean}`)) throw new Error("Invalid signature: not hex");
     return {
         r: `0x${clean.slice(0, 64)}` as Hex,
         s: `0x${clean.slice(64, 128)}` as Hex,

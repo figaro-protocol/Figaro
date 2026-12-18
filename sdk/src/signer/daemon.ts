@@ -10,6 +10,7 @@
  * is not a protocol operation and a free-form signature is a blank check.
  */
 
+import { errorMessage } from "../types.js";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as path from "node:path";
@@ -23,7 +24,7 @@ import {
     evaluateSimulation, evaluateTransaction, evaluateTypedData,
     type GateDecision, type SimulationOutcome, type TypedDataRequest,
 } from "./gate.js";
-import type { SignerPolicy } from "./policy.js";
+import { QUANTITY_TX_FIELDS, readQuantity, type SignerPolicy } from "./policy.js";
 import { appendAudit } from "./audit.js";
 import { SpendJournal } from "./window.js";
 import { assertOneDir, assertPrivateDir } from "./paths.js";
@@ -69,7 +70,9 @@ export function reviveTypedMessage(
     for (const f of fields) {
         const v = out[f.name];
         if (/^u?int\d*$/.test(f.type) && typeof v === "string") {
-            out[f.name] = BigInt(v);
+            const quantity = readQuantity(v.replace(/^-(?=[0-9]+$)/, ""));
+            if (quantity === null) throw new Error(`typed data ${f.name} is not a quantity`);
+            out[f.name] = v.startsWith("-") ? -quantity : quantity;
         } else if (types[f.type] && typeof v === "object" && v !== null) {
             out[f.name] = reviveTypedMessage(types, f.type, v as Record<string, unknown>);
         }
@@ -80,11 +83,9 @@ export function reviveTypedMessage(
 /** Revive a serialized transaction's quantity fields. */
 function reviveTx(params: Record<string, unknown>): TransactionSerializable {
     const out: Record<string, unknown> = { ...params };
-    for (const k of ["value", "gas", "maxFeePerGas", "maxPriorityFeePerGas", "gasPrice", "nonce", "chainId"]) {
-        const v = out[k];
-        if (typeof v === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(v)) {
-            out[k] = k === "nonce" || k === "chainId" ? Number(BigInt(v)) : BigInt(v);
-        }
+    for (const k of QUANTITY_TX_FIELDS) {
+        const v = typeof out[k] === "string" ? readQuantity(out[k]) : null;
+        if (v !== null) out[k] = k === "nonce" || k === "chainId" ? Number(v) : v;
     }
     return out as unknown as TransactionSerializable;
 }
@@ -273,7 +274,7 @@ export function createSignerDaemon(opts: SignerDaemonOptions): SignerDaemon {
                                 .then((res) => conn.write(`${wireStringify(res)}\n`))
                                 .catch((e) => conn.write(`${wireStringify({
                                     id: req.id, ok: false,
-                                    error: e instanceof Error ? e.message : String(e),
+                                    error: errorMessage(e),
                                 })}\n`));
                         }
                         if (buffer.length > MAX_REQUEST_LINE_CHARS) refuseOversize();

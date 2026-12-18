@@ -120,6 +120,12 @@ export interface QuoteRequestTerms {
  */
 export const MAX_COMMITMENT_PAYLOAD_BYTES = 256 * 1024;
 
+/** Whether a serialized offer or order is over `MAX_COMMITMENT_PAYLOAD_BYTES`,
+ *  measured in bytes, not characters. */
+export function payloadOverLimit(payload: string): boolean {
+    return new TextEncoder().encode(payload).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES;
+}
+
 export function serializeCommitmentPayload(p: CommitmentPayload): string {
     return JSON.stringify(p, (_k, v) => (typeof v === "bigint" ? `0x${v.toString(16)}` : v));
 }

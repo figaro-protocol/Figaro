@@ -36,7 +36,7 @@
  *     output, `disabled`.
  */
 
-import { isAddressHex, isPlainRecord } from "./types.js";
+import { errorMessage, isAddressHex, isPlainRecord } from "./types.js";
 
 /** One `block.checkout.heldValues` entry: the reader standard, the contracts
  *  per decimal chain id (each by the reader's own role name), and per enum
@@ -172,7 +172,7 @@ async function readPolicyCourts(
             const uri = await ctx.readContract({ address: policyRegistry, abi: POLICY_REGISTRY_ABI, functionName: "policies", args: [BigInt(id)] });
             if (typeof uri !== "string" || uri === "") return undefined;
             const doc = await ctx.fetchJson(uri);
-            const name = doc !== null && typeof doc === "object" ? (doc as { name?: unknown }).name : undefined;
+            const name = isPlainRecord(doc) ? doc.name : undefined;
             return typeof name === "string" && name !== "" ? name : undefined;
         } catch {
             return undefined;
@@ -224,7 +224,7 @@ export async function readHeldValuesOutcome(
         const held = await reader({ readContract: io.readContract, fetchJson: io.fetchJson, contracts, values: hint.values });
         return { kind: "held", values: Object.keys(hint.values).filter((v) => held.includes(v)) };
     } catch (err) {
-        return { kind: "unread", reason: err instanceof Error ? err.message : String(err) };
+        return { kind: "unread", reason: errorMessage(err) };
     }
 }
 

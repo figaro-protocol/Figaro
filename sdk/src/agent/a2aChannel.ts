@@ -27,8 +27,8 @@
 
 import { isPlainRecord, type Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import type { EndpointResolver } from "./httpChannel.js";
-import { readCappedResponseText } from "./httpChannel.js";
+import type { EndpointPostOptions, EndpointResolver } from "./httpChannel.js";
+import { postToEndpoint, readCappedResponseText } from "./httpChannel.js";
 import {
     answerOffer,
     answerRefusalText,
@@ -108,13 +108,11 @@ export function wireFromA2aMessage(message: A2aMessage): string | null {
 
 // ── Buyer side: the channel ──────────────────────────────────────────────────
 
-export interface A2aChannelOptions extends OfferSendOptions {
+export interface A2aChannelOptions extends OfferSendOptions, EndpointPostOptions {
     /** Resolve a seller address to its A2A endpoint — compose
      *  `didWebEndpointResolver(..., { serviceType: "A2AEndpoint" })`, a
      *  static map, or a registry read. */
     resolveEndpoint: EndpointResolver;
-    /** Injectable fetch (testing / non-global-fetch environments). */
-    fetchFn?: typeof fetch;
     /** Correlation-id source — injectable so runs are reproducible. */
     nextId?: () => string;
 }
@@ -128,18 +126,20 @@ export interface A2aChannelOptions extends OfferSendOptions {
  *   - result with a data part → counter-signed (open and return);
  *   - result with no data part → the seller DECLINED (return null);
  *   - unresolvable endpoint → null (absence, no counterparty);
+ *   - a redirect, or an endpoint `lookupHost` finds internal → THROW, as
+ *     `postToEndpoint` refuses both;
  *   - JSON-RPC error or non-2xx → THROW (a rejection is not a decline).
  */
 export class A2aChannel implements CoordinationChannel {
     private readonly resolveEndpoint: EndpointResolver;
-    private readonly fetchFn: typeof fetch;
+    private readonly post: EndpointPostOptions;
     private readonly nextId: () => string;
     private readonly send: OfferSendOptions;
     private counter = 0;
 
     constructor(opts: A2aChannelOptions) {
         this.resolveEndpoint = opts.resolveEndpoint;
-        this.fetchFn = opts.fetchFn ?? globalThis.fetch;
+        this.post = { fetchFn: opts.fetchFn, lookupHost: opts.lookupHost };
         this.nextId = opts.nextId ?? (() => `figaro-offer-${++this.counter}`);
         this.send = { sealing: opts.sealing };
     }
@@ -155,11 +155,7 @@ export class A2aChannel implements CoordinationChannel {
             method: "message/send",
             params: { message: a2aMessageFromWire(prepared.wire, "user", id) },
         };
-        const res = await this.fetchFn(url, {
-            method: "POST",
-            headers: { "content-type": "application/json", accept: "application/json" },
-            body: JSON.stringify(request),
-        });
+        const res = await postToEndpoint(url, JSON.stringify(request), this.post);
         if (!res.ok) throw new Error(`A2aChannel: offer to ${url} failed — HTTP ${res.status}`);
         // The endpoint is an attacker-authorable advertised URL: cap the body
         // read as the HTTP sibling does. The cap is the one carrier ceiling

@@ -101,7 +101,7 @@ export {
     makeHttpOfferResponder,
     didWebEndpointResolver,
     readCappedResponseText,
-    MAX_OFFER_RESPONSE_BYTES,
+    postToEndpoint,
 } from "./httpChannel.js";
 export type {
     EndpointResolver,

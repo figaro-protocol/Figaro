@@ -65,6 +65,15 @@ describe("projectFinancialStatements: the process scope is the process's own led
     });
 });
 
+describe("projectFinancialStatements: a resolved process whose order's own event was not read", () => {
+    it("holds no bond and states what resolution paid, as for an order read resolved", () => {
+        const unread = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
+        const scope = { kind: "process", processId: "0xP" } as const;
+        expect(projectFinancialStatements(unread, scope)).toEqual(projectFinancialStatements(processA(OrderState.Resolved), scope));
+        expect(row(projectFinancialStatements(unread, scope), TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+    });
+});
+
 describe("projectFinancialStatements: a seller's scope holds only that seller's position", () => {
     it("leaves out the buyer's legs and the other seller's orders", () => {
         const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "seller", seller: SELLER2 });

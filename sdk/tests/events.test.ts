@@ -423,11 +423,11 @@ const COORDINATOR = "0x000000000000000000000000000000000000a77e" as Address;
 
 /** A real `Attestation` log, encoded with the coordinator's ABI (the batch
  *  verifier re-emits under the same topic), under `address`. */
-function attested(address: Address, orderN: number, blockNumber: bigint, stage: number): Log {
+function attested(address: Address, orderN: number, blockNumber: bigint, stage: number, logIndex = 0): Log {
     return {
         address,
         blockNumber,
-        logIndex: 0,
+        logIndex,
         data: encodeAbiParameters(parseAbiParameters("bytes32, uint8, bytes32"), [id(0xdd), stage, id(0xce + orderN)]),
         topics: encodeEventTopics({
             abi: ATTESTATION_COORDINATOR_ABI,
@@ -440,7 +440,7 @@ function attested(address: Address, orderN: number, blockNumber: bigint, stage: 
 
 describe("parseAttestationLogs", () => {
     it("decodes every field of an Attestation log", () => {
-        const [row] = parseAttestationLogs([attested(COORDINATOR, 1, 7n, 2)]);
+        const [row] = parseAttestationLogs([attested(COORDINATOR, 1, 7n, 2, 5)]);
         expect(row).toEqual({
             orderHash: id(1),
             processId: id(1),
@@ -449,6 +449,7 @@ describe("parseAttestationLogs", () => {
             stage: 2,
             contentRef: id(0xcf),
             blockNumber: 7,
+            logIndex: 5,
             transactionHash: id(0xa1),
         });
     });
@@ -470,6 +471,14 @@ describe("tagAttestationUniverses", () => {
             [id(2), "batch", 7],
             [id(3), "direct", 9],
         ]);
+    });
+
+    it("orders two events of one block by their place in it, whichever path emitted them", () => {
+        const rows = tagAttestationUniverses(
+            [attested(COORDINATOR, 1, 5n, 0, 4), attested(COORDINATOR, 3, 5n, 0, 9)],
+            [attested(VERIFIER, 2, 5n, 0, 6)],
+        );
+        expect(rows.map((r) => [r.orderHash, r.universe])).toEqual([[id(1), "direct"], [id(2), "batch"], [id(3), "direct"]]);
     });
 });
 

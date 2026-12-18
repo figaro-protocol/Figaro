@@ -41,7 +41,7 @@ import {
     safeRegexTest,
 } from "./safeRegex.js";
 import { GEOHASH_FORMAT, capOfDisposition, grainCapOf, grainOf } from "./grain.js";
-import { isBytes32Hex, isAddressHex, isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
+import { isPlainRecord, isBytes32Hex, isAddressHex, isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
 
 export interface ValidationError {
     /** JSON-pointer-style path to the problem. */
@@ -370,7 +370,7 @@ export function validateContent(
  */
 export function validateSignedContent(content: unknown, spec: ClauseSpec): ValidationResult {
     if (spec.emptyAnchor !== true) return validateContent(content, spec);
-    const empty = content !== null && typeof content === "object" && !Array.isArray(content)
+    const empty = isPlainRecord(content)
         && Object.keys(content).length === 0;
     return empty ? { ok: true } : {
         ok: false,

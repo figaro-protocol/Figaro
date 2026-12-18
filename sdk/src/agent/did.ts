@@ -15,6 +15,7 @@
  *   7. Check the document's `id` matches the DID.
  */
 
+import { errorMessage, isPlainRecord } from "../types.js";
 import { readCappedBytes } from "../cappedRead.js";
 
 // ── W3C DID Document Types ──────────────────────────────────────────────────
@@ -121,7 +122,7 @@ export function validateDidDocument(
     doc: unknown,
     expectedDid?: string,
 ): string | null {
-    if (!doc || typeof doc !== "object") {
+    if (!isPlainRecord(doc)) {
         return "DID Document must be a non-null object";
     }
 
@@ -170,7 +171,7 @@ function requireEntries(
     }
     const requiredList = `${required.slice(0, -1).join(", ")}, and ${required[required.length - 1]}`;
     for (const entry of value as unknown[]) {
-        if (!entry || typeof entry !== "object") {
+        if (!isPlainRecord(entry)) {
             return `Each ${singular} must be an object`;
         }
         const e = entry as Record<string, unknown>;
@@ -335,7 +336,7 @@ export async function resolveDidWeb(
     } catch (e) {
         return {
             document: null,
-            error: e instanceof Error ? e.message : String(e),
+            error: errorMessage(e),
         };
     }
 
@@ -351,7 +352,7 @@ export async function resolveDidWeb(
     } catch (e) {
         return {
             document: null,
-            error: `Failed to fetch DID Document: ${e instanceof Error ? e.message : String(e)}`,
+            error: `Failed to fetch DID Document: ${errorMessage(e)}`,
         };
     }
 

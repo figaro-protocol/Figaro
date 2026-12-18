@@ -33,6 +33,7 @@
  * moves, the other must move too.
  */
 
+import { isNewProcessId } from "./commitments.js";
 import { readProcessState, type ProcessReadOptions, type ProcessStateReader } from "./events.js";
 
 /**
@@ -298,7 +299,7 @@ export async function assertOrderFitsResolveCap(
     transactionGasCap: bigint = TRANSACTION_GAS_CAP,
     options?: ProcessReadOptions,
 ): Promise<void> {
-    if (/^0x0+$/.test(processId)) return;
+    if (isNewProcessId(processId)) return;
     const { activeOrderCount, cap } = await readProcessResolveCapacity(client, core, processId, transactionGasCap, options);
     if (activeOrderCount + 1 > cap) {
         throw new Error(

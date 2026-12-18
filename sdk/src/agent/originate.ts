@@ -18,8 +18,8 @@
  * fields; no clause carries them.
  */
 
+import { errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
-import { verifyTypedData } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
@@ -312,7 +312,7 @@ export async function checkPayloadTerms(
             if (form === "whole") assertAgreementSignable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
             else assertPublicFormAnswerable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
         } catch (cause) {
-            return { ok: false, reason: cause instanceof Error ? cause.message : String(cause) };
+            return { ok: false, reason: errorMessage(cause) };
         }
     }
     if (policy) {
@@ -483,12 +483,9 @@ export async function counterSignOffer(
     // assembly the seller has not bound, THROWS.
     await gateSellerLeg(wallet, "counterSignOffer", "the offer", offer, validateOffer, specs, design, readProfile);
 
-    const domain = buildDomain(ctx.chainId, ctx.core);
-    const buyerSigValid = await verifyTypedData({
-        address: offer.commitment.buyer,
-        domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: offer.commitment,
-        signature: offer.buyerSig as Hex,
-    });
+    const buyerSigValid = await verifyCommitmentSignature(
+        offer.commitment, offer.buyerSig as Hex, offer.commitment.buyer, ctx,
+    );
     if (!buyerSigValid) throw new Error("counterSignOffer: buyer signature does not recover to the named buyer");
 
     // Both floors (economic, refuse-all): either one declining declines.

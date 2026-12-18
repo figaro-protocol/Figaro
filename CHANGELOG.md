@@ -255,6 +255,21 @@ give the detail of each change.
   at an `https://` address as any other reader does.
 - **The seeding scripts print no RPC key when they fail**, take the registration plan `EXPECTED`
   names, and take only a loopback host for a local node.
+- **`A2aChannel` guards the endpoint as `HttpChannel` does.** The endpoint is the seller's to name. The
+  A2A channel followed a redirect from it and had no `lookupHost`; both channels now post through
+  `postToEndpoint`, which refuses a redirect and, given a lookup, an internal address.
+- **An order of a resolved process is never stated as open.** Where `ProcessResolved` was read and the
+  order's own event was not, `projectFinancialStatements` counted its bonds as held. `Topology` now
+  marks each order of a resolved process (`Order.processResolved`).
+- **`agreementFromClauses` drops no value.** An override for a clause the bag does not hold now adds
+  that clause, as `mergeOverrides` does; it was lost with no error.
+- **Events of one block keep their order.** Attestations of the two paths, and orders, are sorted by
+  block and log index; only the block was compared.
+- **Smaller ones.** `toSequencerSig` refuses text that is not hex. A short `0x0` no longer passes
+  `assertOrderFitsResolveCap` as a new process. `DiscoveryGraph` finds a process design whatever the
+  letter case of its key. A written process design's process-wide clauses are held to the rule of a
+  drawn one. The signer's daemon refuses an empty quantity in typed data, which it read as zero.
+- **Removed:** `MAX_OFFER_RESPONSE_BYTES`. An offer's answer has one ceiling, `MAX_OFFER_WIRE_BYTES`.
 
 ### Changed
 

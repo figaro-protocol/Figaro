@@ -18,7 +18,7 @@
  */
 
 import type { Hex, Address, Order, Process, BondBreakdown, ResolutionBreakdown } from "../types.js";
-import { OrderState } from "../types.js";
+import { compareChainOrder, OrderState } from "../types.js";
 import type { CoreEvents } from "../state.js";
 import { Topology } from "../state.js";
 import { calculateBonds, calculateResolution } from "../bonds.js";
@@ -55,7 +55,7 @@ export function projectProcessGraph(events: CoreEvents): ProcessGraph {
 export function commitOrder(process: Process): Order[] {
     return [...process.orders.values()].sort((a, b) =>
         a.runningTotal === b.runningTotal
-            ? a.blockNumber - b.blockNumber
+            ? compareChainOrder(a, b)
             : a.runningTotal < b.runningTotal ? -1 : 1,
     );
 }

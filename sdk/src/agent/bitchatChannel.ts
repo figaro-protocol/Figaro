@@ -70,6 +70,7 @@
  *     own and binds nothing.
  */
 
+import { errorMessage } from "../types.js";
 import { bytesToHex, concatBytes, hexToBytes } from "viem";
 import type { Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
@@ -524,7 +525,7 @@ class BitchatEnd {
                 (got) => { if (got) handler(got.message, got.peerId, got.address); },
                 (e: unknown) => {
                     if (e instanceof BitchatFrameError) this.onRefused(e);
-                    else this.onRefused(new BitchatFrameError("malformed", e instanceof Error ? e.message : String(e)));
+                    else this.onRefused(new BitchatFrameError("malformed", errorMessage(e)));
                 },
             );
         });
@@ -654,7 +655,7 @@ export function serveBitchatOffers(
             else if (answer.outcome === "declined") await reply(peerId, message.requestId, KIND_DECLINED, "");
             else await reply(peerId, message.requestId, KIND_REJECTED, answerRefusalText(answer));
         })().catch((e: unknown) =>
-            opts.onRefused?.(new BitchatFrameError("malformed", `reply not sent: ${e instanceof Error ? e.message : String(e)}`)),
+            opts.onRefused?.(new BitchatFrameError("malformed", `reply not sent: ${errorMessage(e)}`)),
         );
     });
 }

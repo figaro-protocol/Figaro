@@ -705,6 +705,12 @@ describe("reviveTypedMessage", () => {
         expect((out.inner as { m: bigint }).m).toBe(7n);
         expect(out.who).toBe(OTHER);
     });
+
+    it("refuses text that is no quantity, an empty one among them, and keeps a negative integer", () => {
+        const types = { T: [{ name: "n", type: "uint256" }, { name: "d", type: "int64" }] };
+        for (const n of ["", " 5", "1e3", "0x"]) expect(() => reviveTypedMessage(types, "T", { n }), n).toThrow("typed data n is not a quantity");
+        expect(reviveTypedMessage(types, "T", { n: "0x10", d: "-5" })).toEqual({ n: 16n, d: -5n });
+    });
 });
 
 // ── Rolling-ceiling concurrency (TOCTOU regression) ─────────────────────────

@@ -32,7 +32,7 @@
 
 import { keccak256, toHex, concat, numberToHex, hexToBytes, type Hex } from "viem";
 import { ZERO_BYTES32 } from "./commitments.js";
-import { isBytes32Hex } from "./types.js";
+import { isPlainRecord, isBytes32Hex } from "./types.js";
 import { hasLoneSurrogate, type ClauseSpec } from "./clauses/spec.js";
 import { validateContent } from "./clauses/validate.js";
 
@@ -246,7 +246,7 @@ export function computeTopologyLeaf(follows: readonly Hex[]): Hex {
  *  and the key would drop out of the bytes, so two contents differing only
  *  there would share one hash. The guest reads the key as any other. */
 function sortedReplacer(_key: string, value: unknown): unknown {
-    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    if (isPlainRecord(value)) {
         return Object.keys(value as Record<string, unknown>)
             .sort()
             .reduce<Record<string, unknown>>((acc, k) => {

@@ -1725,7 +1725,7 @@ the verifier's `_attestDigest` to the same type strings.
 
 **Pattern**: The list of keys' clause entries stores a clause key and a `contentURI`, once, by
 whoever registers the key first (§ 7). The key is the hash of the spec without
-its `block` (`computeClauseKey` `sdk/src/discovery.ts:96`), so the key check
+its `block` (`computeClauseKey` `sdk/src/discovery.ts:97`), so the key check
 alone (`anchorClauseSpec` in `sdk/src/anchored.ts`) accepts any `block`. A
 second check closes that: the reader recomputes the CID of the fetched bytes
 in the form the URI's CID states (`checkContentAddress`,

@@ -38,7 +38,7 @@ import {
     asString,
     type UnknownRecord,
 } from "./documentParse.js";
-import { isBytes32Hex } from "./types.js";
+import { isPlainRecord, isSignature65Hex, isBytes32Hex } from "./types.js";
 import { isGeohash } from "./derive/geo.js";
 import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
@@ -452,7 +452,7 @@ function parseSealingKeyField(value: unknown, path: string): MemberSealingKey | 
         );
     }
     if (record.signature === undefined) return { scheme, publicKeyHex: record.publicKeyHex };
-    if (typeof record.signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(record.signature)) {
+    if (!isSignature65Hex(record.signature)) {
         throw new Error(`${path}.signature must be a 65-byte signature as 0x hex.`);
     }
     return { scheme, publicKeyHex: record.publicKeyHex, signature: record.signature };
@@ -580,12 +580,12 @@ export interface AgentServiceInfo {
  * no `services` object is present or the document is not an object.
  */
 export function projectAgentServices(value: unknown): AgentServiceInfo {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
+    if (!isPlainRecord(value)) {
         return { services: {}, capabilities: [], reachable: false };
     }
     const record = value as UnknownRecord;
     const rawServices = record.services;
-    if (!rawServices || typeof rawServices !== "object" || Array.isArray(rawServices)) {
+    if (!isPlainRecord(rawServices)) {
         return { services: {}, capabilities: [], reachable: false };
     }
 

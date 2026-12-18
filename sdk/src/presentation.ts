@@ -28,6 +28,7 @@
  * by its own means), or anything about revocation after the status time.
  */
 
+import { errorMessage } from "./types.js";
 import { computeCheckoutHash, type Agreement } from "./agreement.js";
 import { presentationChallenge } from "./commitments.js";
 import {
@@ -134,7 +135,7 @@ export async function checkPresentation(input: PresentationCheckInput): Promise<
     try {
         result = await verifier(input);
     } catch (err) {
-        return { kind: "does-not-verify", standard, reason: err instanceof Error ? err.message : String(err) };
+        return { kind: "does-not-verify", standard, reason: errorMessage(err) };
     }
     if (result.kind === "unchecked") return { kind: "unchecked", standard, reason: result.reason };
     const { kind: _shown, ...shown } = result;

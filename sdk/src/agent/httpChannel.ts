@@ -35,23 +35,16 @@ import {
 } from "./sealedOffer.js";
 
 /**
- * Byte ceiling on an offer-endpoint response. The endpoint is a counterparty's
- * ADVERTISED `service` URL — attacker-controllable by any registered
- * participant. Buffering its response whole (`res.text()`) before the
- * content-verification that would reject it lets a hostile candidate stream an
- * unbounded body and OOM the buyer's tab / an agent process (frontend security
- * audit, finding 6). An offer envelope is KB-scale; 8 MB clears every
- * real reply with margin. Mirrors the IPFS document cap.
- */
-export const MAX_OFFER_RESPONSE_BYTES = 8 * 1024 * 1024;
-
-/**
  * Read a fetch `Response` body as text with a hard byte ceiling
- * (`readCappedBytes`), refusing a body over it.
+ * (`readCappedBytes`), refusing a body over it. The endpoint is a
+ * counterparty's ADVERTISED `service` URL — attacker-controllable by any
+ * registered participant — so its response is never buffered whole before the
+ * checks that would reject it. The ceiling is the one every carrier of an
+ * offer has, `MAX_OFFER_WIRE_BYTES`, unless the caller names another.
  */
 export async function readCappedResponseText(
     res: Response,
-    maxBytes: number = MAX_OFFER_RESPONSE_BYTES,
+    maxBytes: number = MAX_OFFER_WIRE_BYTES,
 ): Promise<string> {
     const bytes = await readCappedBytes(res, maxBytes);
     if (bytes === null) throw new Error(`offer response exceeds ${maxBytes}-byte cap`);
@@ -117,9 +110,8 @@ export function didWebEndpointResolver(
  */
 export type HostLookup = (hostname: string) => Promise<readonly string[]>;
 
-/** Where an offer goes, and how: the seal (`OfferSendOptions`), the fetch,
- *  and the optional host-name lookup `postOffer` checks the endpoint with. */
-export interface OfferPostOptions extends OfferSendOptions {
+/** How a body is posted to a counterparty's advertised endpoint. */
+export interface EndpointPostOptions {
     /** Injectable fetch (testing / non-global-fetch environments). */
     fetchFn?: typeof fetch;
     /** With a lookup, the endpoint's host name is resolved before the POST,
@@ -127,6 +119,9 @@ export interface OfferPostOptions extends OfferSendOptions {
      *  private, link-local or metadata space is refused. */
     lookupHost?: HostLookup;
 }
+
+/** Where an offer goes, and how: the seal (`OfferSendOptions`) and the post. */
+export interface OfferPostOptions extends OfferSendOptions, EndpointPostOptions {}
 
 export interface HttpChannelOptions extends OfferPostOptions {
     resolveEndpoint: EndpointResolver;
@@ -171,35 +166,43 @@ export class HttpChannel implements CoordinationChannel {
  * non-2xx = a thrown transport/protocol error. `HttpChannel.sendOffer` is this
  * plus the `EndpointResolver` seam.
  *
- * The endpoint is a counterparty's advertised URL, so the wire refuses two
- * ways it could be turned inward. A redirect is refused (`redirect: "error"`):
- * a public first hop cannot hand the POST on to an internal second one. With
- * `opts.lookupHost`, the endpoint's host name is resolved first, and a name
- * that leads to a loopback, private, link-local or metadata address is
- * refused before anything is sent. Without a lookup (a browser has none), and
- * against a name that answers one address to the lookup and another to the
- * fetch (DNS rebinding), the caller's sandbox or egress proxy is the one
- * guard. Every other endpoint policy (https only, say) lives at each caller's
- * edge; the WIRE lives once.
+ * Every other endpoint policy (https only, say) lives at each caller's edge;
+ * the WIRE lives once. `postToEndpoint` guards the request.
  */
 export async function postOffer(
     url: string,
     offer: CommitmentPayload,
     opts: OfferPostOptions = {},
 ): Promise<CommitmentPayload | null> {
-    const fetchFn = opts.fetchFn ?? globalThis.fetch;
-    if (opts.lookupHost) await assertEndpointResolvesOutward(url, opts.lookupHost);
     const prepared = await prepareOffer(offer.commitment.seller, offer, opts);
-    const res = await fetchFn(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: prepared.wire,
-        redirect: "error",
-    });
+    const res = await postToEndpoint(url, prepared.wire, opts);
     if (res.status === 204) return null;
     if (!res.ok) throw new Error(`offer to ${url} failed — HTTP ${res.status}`);
     const text = await readCappedResponseText(res, MAX_OFFER_WIRE_BYTES);
     return text ? prepared.readAnswer(text) : null;
+}
+
+/**
+ * The one POST to a counterparty's advertised URL, whatever the body's wire
+ * (`postOffer`, `A2aChannel`). It refuses two ways such a URL could be turned
+ * inward. A redirect is refused (`redirect: "error"`):
+ * a public first hop cannot hand the POST on to an internal second one. With
+ * `opts.lookupHost`, the endpoint's host name is resolved first, and a name
+ * that leads to a loopback, private, link-local or metadata address is
+ * refused before anything is sent. Without a lookup (a browser has none), and
+ * against a name that answers one address to the lookup and another to the
+ * fetch (DNS rebinding), the caller's sandbox or egress proxy is the one
+ * guard.
+ */
+export async function postToEndpoint(url: string, body: string, opts: EndpointPostOptions = {}): Promise<Response> {
+    const fetchFn = opts.fetchFn ?? globalThis.fetch;
+    if (opts.lookupHost) await assertEndpointResolvesOutward(url, opts.lookupHost);
+    return fetchFn(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body,
+        redirect: "error",
+    });
 }
 
 /** Refuse an endpoint whose host name, or any address `lookupHost` resolves

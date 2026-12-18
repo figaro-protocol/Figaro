@@ -11,6 +11,7 @@
  * the end of the stream is not read; the token's signature covers `lst`.
  */
 
+import { isPlainRecord } from "./types.js";
 import { b64UrlDecode, b64UrlEncode } from "./handoff/ecdh.js";
 
 /** The most bytes of a list this reader decompresses to reach an index. */
@@ -62,7 +63,7 @@ async function inflatePrefix(compressed: Uint8Array, need: number): Promise<Uint
  * holds no entry at `idx`.
  */
 export async function statusListValue(list: unknown, idx: number): Promise<number> {
-    if (typeof list !== "object" || list === null || Array.isArray(list)) throw new StatusListUnreadable("the status list is not a JSON object");
+    if (!isPlainRecord(list)) throw new StatusListUnreadable("the status list is not a JSON object");
     const { bits, lst } = list as { bits?: unknown; lst?: unknown };
     if (bits !== 1 && bits !== 2 && bits !== 4 && bits !== 8) throw new StatusListUnreadable("the status list's bits is not 1, 2, 4 or 8");
     if (typeof lst !== "string" || !/^[A-Za-z0-9_-]+$/.test(lst) || lst.length % 4 === 1) throw new StatusListUnreadable("the status list's lst is not base64url");

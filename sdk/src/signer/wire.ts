@@ -7,6 +7,7 @@
  * prototype-pollution keys before any shape check.
  */
 
+import { isPlainRecord } from "../types.js";
 import { strippingReviver } from "../safeJson.js";
 
 export type SignerOp = "health" | "signTypedData" | "signTransaction" | "signMessage";
@@ -38,13 +39,13 @@ export function parseRequest(line: string): WireRequest | null {
     } catch {
         return null;
     }
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    if (!isPlainRecord(raw)) return null;
     const r = raw as Record<string, unknown>;
     if (typeof r.id !== "number" || !Number.isInteger(r.id)) return null;
     if (r.op !== "health" && r.op !== "signTypedData" && r.op !== "signTransaction" && r.op !== "signMessage") {
         return null;
     }
-    if (r.params !== undefined && (typeof r.params !== "object" || r.params === null || Array.isArray(r.params))) {
+    if (r.params !== undefined && !isPlainRecord(r.params)) {
         return null;
     }
     return { id: r.id, op: r.op, params: r.params as Record<string, unknown> | undefined };

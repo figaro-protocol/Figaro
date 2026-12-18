@@ -272,7 +272,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         const bare = base;
         const { assembly, agreements } = composeAuthoredProcessDesign({
             name: "editorial",
-            processClauses: { "figaro-applicable-law": { applicableLaw: "ch" } },
+            processClauses: { "figaro-applicable-law": {} },
             agreements: [
                 { id: "agreement-0", agreement: "bare" },
                 { id: "agreement-1", agreement: "bare", follows: ["agreement-0"] },
@@ -281,7 +281,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         }, { bare, handoff }, specs);
         expect(assembly.name).toBe("editorial");
         expect(assembly.imageURI).toBeUndefined();
-        expect(assembly.processClauses).toEqual({ [keyOf("figaro-applicable-law")]: { applicableLaw: "ch" } });
+        expect(assembly.processClauses).toEqual({ [keyOf("figaro-applicable-law")]: {} });
         // Two agreements bind one agreement; the set holds each distinct one once.
         expect(Object.keys(agreements)).toHaveLength(2);
         expect(assembly.agreements[0].agreementHash).toBe(assembly.agreements[1].agreementHash);
@@ -300,6 +300,15 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(pictured.imageURI).toBe("ipfs://bafyimage");
         expect(pictured.imageAlt).toBe("A harbor at dawn");
         expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(plain));
+    });
+
+    it("holds a written design's process-wide clauses to the drawn design's rule", () => {
+        const agreements = [{ id: "agreement-0", agreement: "bare" }];
+        const compose = (processClauses: Record<string, unknown>) =>
+            composeAuthoredProcessDesign({ processClauses, agreements }, { bare: base }, specs).assembly.processClauses;
+        expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process"/);
+        // A value the spec does not give the designer to fill is the order's, and is not kept.
+        expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });
 
     it("refuses a entry that names no agreement, an unknown one, or inline clauses", () => {

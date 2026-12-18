@@ -26,7 +26,7 @@ import type { Agreement } from "../agreement.js";
 import {
     buildProcessUsageClaims, fetchUsageClaimContext, fetchUsageSeasoning, recordUseArgs, usageDeferral, type UsageDeferral,
 } from "../rpgf/index.js";
-import { isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
+import { errorMessage, isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
 import type { ProposedAction, ResolveProcessAction, AttestAction } from "./proposer.js";
 import { batchAttestationTypedData, type SequencerClient } from "./sequencer.js";
 
@@ -208,7 +208,7 @@ export async function recordProcessUsage(
             if (claim.provenance !== null) report.attributed = claim.provenance.process_design_hash;
             if (!deferral) report.recorded.push(seller);
         } catch (error) {
-            report.failures.push(`seller ${seller}: ${error instanceof Error ? error.message : String(error)}`);
+            report.failures.push(`seller ${seller}: ${errorMessage(error)}`);
         }
     }
     return report;

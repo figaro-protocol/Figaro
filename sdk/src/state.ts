@@ -17,7 +17,7 @@ import type {
     AgentProcessContext,
     AgentOrderContext,
 } from "./types.js";
-import { OrderState as OS } from "./types.js";
+import { compareChainOrder, OrderState as OS } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 
 // ── One-shot reconstruction ─────────────────────────────────────────────────
@@ -71,8 +71,8 @@ export class Topology {
      *  `Process.path`); omitted, the events carry no path, as when both
      *  emitters' events arrive folded together. */
     applyEvents(events: CoreEvents, path?: ResolutionUniverse): void {
-        // 1. Process commits (sorted by block for deterministic replay)
-        const sorted = [...events.orderCommitted].sort((a, b) => a.blockNumber - b.blockNumber);
+        // 1. Process commits (sorted in chain order for deterministic replay)
+        const sorted = [...events.orderCommitted].sort(compareChainOrder);
         for (const e of sorted) {
             this.applyOrderCommitted(e, path);
         }
@@ -165,6 +165,8 @@ export class Topology {
             commitDeadline: e.commitDeadline,
             state: OS.Active,
             blockNumber: e.blockNumber,
+            ...(e.logIndex === undefined ? {} : { logIndex: e.logIndex }),
+            ...(this.processes.get(e.processId)?.resolved ? { processResolved: true } : {}),
             ...(path ? { path } : {}),
         };
 
@@ -206,5 +208,6 @@ export class Topology {
         if (!process) return;
 
         process.resolved = true;
+        for (const order of process.orders.values()) order.processResolved = true;
     }
 }

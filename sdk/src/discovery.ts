@@ -26,6 +26,7 @@
  * pinned document from IPFS is the consumer's job — the SDK is viem-only.
  */
 
+import { type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
 import { type PublicClient, type Log } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./abis.js";
 import { decodeLogs, fetchLogsChunked } from "./events.js";
@@ -62,7 +63,7 @@ import { strippedKeyPath } from "./safeJson.js";
  *  computes the key or the preimage, before anything is pinned or sent; a
  *  spec without those keys hashes exactly as before. */
 function protocolHalf(spec: unknown): unknown {
-    if (spec === null || typeof spec !== "object" || Array.isArray(spec)) return spec;
+    if (!isPlainRecord(spec)) return spec;
     const half = Object.fromEntries(Object.entries(spec).filter(([name]) => name !== "block"));
     const stripped = strippedKeyPath(half);
     if (stripped !== null) {
@@ -285,7 +286,7 @@ interface MemberEntry {
     metadataURI: string;
     live: boolean;
     /** (block, logIndex) of the event that set this state — for latest-wins folding. */
-    at: readonly [number, number];
+    at: ChainPosition;
 }
 
 /**
@@ -294,7 +295,7 @@ interface MemberEntry {
  */
 export class DiscoveryGraph {
     private readonly clauses = new Map<string, ClauseEntry>(); // key: lowercased clause key
-    private readonly assemblies = new Map<Hex, AssemblyEntry>(); // key: processDesignHash
+    private readonly assemblies = new Map<string, AssemblyEntry>(); // key: lowercased processDesignHash
     private readonly agreements = new Map<string, AgreementEntry>(); // key: lowercased agreement hash
     private readonly members = new Map<string, MemberEntry>(); // key: lowercased address
 
@@ -354,7 +355,7 @@ export class DiscoveryGraph {
 
     /** A single assembly by processDesignHash; undefined if unknown or de-surfaced. */
     getAssembly(processDesignHash: Hex): RegisteredProcessDesign | undefined {
-        const e = this.assemblies.get(processDesignHash);
+        const e = this.assemblies.get(processDesignHash.toLowerCase());
         return e && !e.withdrawn ? e.assembly : undefined;
     }
 
@@ -391,8 +392,8 @@ export class DiscoveryGraph {
     private applyAssemblyEvents(registered: ProcessRegisteredEvent[], withdrawn: ProcessWithdrawnEvent[]): void {
         for (const e of registered) {
             // processDesignHash is first-write-wins and permanent — first-seen wins.
-            if (!this.assemblies.has(e.processDesignHash)) {
-                this.assemblies.set(e.processDesignHash, {
+            if (!this.assemblies.has(e.processDesignHash.toLowerCase())) {
+                this.assemblies.set(e.processDesignHash.toLowerCase(), {
                     assembly: {
                         processDesignHash: e.processDesignHash,
                         registeredBy: e.registeredBy,
@@ -403,7 +404,7 @@ export class DiscoveryGraph {
             }
         }
         for (const w of withdrawn) {
-            const entry = this.assemblies.get(w.processDesignHash);
+            const entry = this.assemblies.get(w.processDesignHash.toLowerCase());
             if (entry) entry.withdrawn = true; // withdraw is terminal for a composition
         }
     }
@@ -437,28 +438,28 @@ export class DiscoveryGraph {
         // Note the second stream is `MemberWithdrawalRequested`, not
         // `MemberWithdrawn` — de-surfacing happens when the member asks to leave,
         // not when the cooldown finally releases their deposit.
-        type LC = { member: Address; at: readonly [number, number]; live: boolean; metadataURI?: string };
+        type LC = { member: Address; at: ChainPosition; live: boolean; metadataURI?: string };
         const timeline: LC[] = [
             ...registered.map((e) => ({
                 member: e.member,
-                at: [e.blockNumber, e.logIndex] as const,
+                at: { blockNumber: e.blockNumber, logIndex: e.logIndex },
                 live: true,
                 metadataURI: e.metadataURI,
             })),
             ...withdrawn.map((e) => ({
                 member: e.member,
-                at: [e.blockNumber, e.logIndex] as const,
+                at: { blockNumber: e.blockNumber, logIndex: e.logIndex },
                 live: false,
             })),
         ];
-        timeline.sort((a, b) => (a.at[0] - b.at[0]) || (a.at[1] - b.at[1]));
+        timeline.sort((a, b) => compareChainOrder(a.at, b.at));
 
         for (const e of timeline) {
             const key = e.member.toLowerCase();
             const existing = this.members.get(key);
             // Only advance state if this event is at-or-after the last one applied —
             // makes re-applying an overlapping batch idempotent.
-            if (existing && !isAtOrAfter(e.at, existing.at)) continue;
+            if (existing && compareChainOrder(e.at, existing.at) < 0) continue;
             if (e.live) {
                 this.members.set(key, { member: e.member, metadataURI: e.metadataURI ?? "", live: true, at: e.at });
             } else {
@@ -473,9 +474,4 @@ export class DiscoveryGraph {
             }
         }
     }
-}
-
-/** (block, logIndex) ordering: is `a` at or after `b`? */
-function isAtOrAfter(a: readonly [number, number], b: readonly [number, number]): boolean {
-    return a[0] > b[0] || (a[0] === b[0] && a[1] >= b[1]);
 }
