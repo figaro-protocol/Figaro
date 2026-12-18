@@ -63,7 +63,7 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   `figaro-clause-designer`, `figaro-assembly-designer`, `figaro-analyst`.
   `ecosystem-agents/README.md`.
 - **Verification** — `test/` (Foundry), `formal/` (TLA+ and Lean 4),
-  `certora/`, `echidna/`. `docs/VERIFICATION_MAP.md` maps each invariant to
+  `certora/`, `src/echidna/`. `docs/VERIFICATION_MAP.md` maps each invariant to
   its code, its tests, and its formal layer.
 
 Start with `docs/README.md` for the document map.
@@ -78,10 +78,9 @@ src/                        Solidity contracts (0.8.39, Foundry)
   core/kernel/              FigaroCore, CommitmentTypes
   core/attestation/         AttestationCoordinator
   core/verifier/            FigaroBatchVerifier, ISP1Verifier
-  build/registries/         KeyRegistry (clauses, agreements, process designs)
-  build/rewards/            UsageCounter, RpgfMinter
-  build/florin/             FlorinToken, IFlorinMinter
-  app/                      MembersRegistry, WitnessSwapAndCommitCoordinator
+  registries/               KeyRegistry (clauses, agreements, process designs), MembersRegistry
+  rewards/                  UsageCounter, RpgfMinter, FlorinToken
+  composability/            WitnessSwapAndCommitCoordinator
   mocks/  echidna/          test contracts, never deployed to a public network
 
 clauses/                    canonical clause specs
