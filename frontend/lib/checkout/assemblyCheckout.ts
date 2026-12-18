@@ -35,6 +35,7 @@ import {
     planProcessOrders as planAssemblyNodes,
     planSubOrderSellers,
     reconstructOrdersFromProcessDesign,
+    listedPriceInSmallestUnit,
     resolveSubOrderPricing,
     agreementClauses,
     rootAgreementOf,
@@ -49,12 +50,12 @@ import {
     type SpecSource,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
 import { chainDeadline, type OrderPreview } from "@/lib/checkout/orderPreview";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { parseToken } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import type { MemberCatalog } from "@/lib/registries/types";
@@ -453,8 +454,13 @@ function checkoutNodes(
         }
         const translatedUnit = pricing?.item && !pricing.issue ? params.subOrderUnitPrices?.[planned.nodeId] : undefined;
         const unitPrice = translatedUnit ?? pricing?.unitPrice ?? 0n;
-        const subPayment = selection
-            ? parseToken(selection.price, tokenDecimals)
+        // A picked price the token does not carry exactly is refused, never rounded.
+        const picked = selection ? listedPriceInSmallestUnit(selection.price, tokenDecimals) : null;
+        if (selection && picked === null) {
+            throw new Error(unpriceablePriceRefusal(selection.seller, selection.item.name, selection.price));
+        }
+        const subPayment = picked !== null
+            ? picked
             : translatedUnit !== undefined
                 ? translatedUnit * BigInt(pricing!.billedQuantity)
                 : pricing!.payment;

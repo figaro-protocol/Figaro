@@ -31,6 +31,7 @@ import { isAddress } from "viem";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
 import { hexEqual } from "@/lib/shared/evm";
+import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { Input } from "@/components/ui/Input";
 import { bindsAssembly } from "@/lib/registries/memberListing";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
@@ -44,8 +45,6 @@ export interface SellerSelection {
 }
 
 interface Props {
-    /** Token symbol for price display. */
-    tokenSymbol: string;
     /** The assembly hash of the assembly the order instantiates — the
      *  picked seller's profile must bind it. */
     processDesignHash: `0x${string}`;
@@ -55,7 +54,7 @@ interface Props {
 
 const FIELD = "rounded focus-visible:border-transparent";
 
-export function SellerCatalogPicker({ tokenSymbol, processDesignHash, onSelect }: Props) {
+export function SellerCatalogPicker({ processDesignHash, onSelect }: Props) {
     const [selectedSellerAddress, setSelectedSellerAddress] = useState("");
     const [selectedItemId, setSelectedItemId] = useState("");
 
@@ -80,13 +79,7 @@ export function SellerCatalogPicker({ tokenSymbol, processDesignHash, onSelect }
     const selectedItem = catalogItems.find((i) => i.id === selectedItemId);
     // A list price is quoted in the seller's own default token, never in the
     // buyer's picked denomination: label it with that token's symbol.
-    const basisSymbol = useMemo(() => {
-        const basis = memberCatalog?.defaultTokenAddress;
-        const declared = basis
-            ? memberCatalog?.acceptedTokens?.find((t) => hexEqual(t.address, basis))?.symbol
-            : undefined;
-        return declared ?? tokenSymbol;
-    }, [memberCatalog, tokenSymbol]);
+    const basisSymbol = useSymbolOrDeclared(memberCatalog?.defaultTokenAddress, memberCatalog?.acceptedTokens);
 
     // Report the completed selection up. `onSelect` is expected to be a
     // stable setter; the deps are primitives + a stable item ref.

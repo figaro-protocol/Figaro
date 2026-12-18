@@ -525,16 +525,6 @@ export function clauseWitnessStages(
 
 // ── Spec-derived reads ───────────────────────────────────────────────────────
 
-/** The first enum field on a spec — the eventType ladder (merchant / courier)
- *  or the band set (proximity). Looks through enum and enum-typed array fields. */
-function firstEnumField(spec: ClauseSpec | undefined): EnumFieldSpec | undefined {
-    for (const field of spec?.fields ?? []) {
-        if (field.type === "enum") return field;
-        if (field.type === "array" && field.items.type === "enum") return field.items;
-    }
-    return undefined;
-}
-
 /** The enum field carrying `value` as a member — for labeling a raw value
  *  through its spec. Returns the enum (or array-of-enum item) field, or undefined. */
 function enumFieldOf(field: FieldSpec): EnumFieldSpec | undefined {
@@ -553,7 +543,7 @@ export function labelEnumValue(field: { valueLabels?: Readonly<Record<string, st
 }
 
 /** Display text for a runtime attestation, read STRAIGHT from the clause spec:
- *  the title and the (labeled) enum value at `stage`. Callers pass DATA (the
+ *  the title and the (labeled) value of its marked ladder at `stage`. Callers pass DATA (the
  *  event's clause key + uint8 stage); no surface names a clause. Falls back to
  *  the short key + stage when the clause is unknown (not yet loaded).
  *  The agreement format's provenance leaf is described as such. */
@@ -581,7 +571,10 @@ export function describeAttestation(
     if (!clauseIsProcessLog(clauseKey) && attestationIsWitness(clauseKey, stage)) {
         return { clauseTitle: spec.title, eventLabel: spec.title, eventCode: `stage-${stage}` };
     }
-    const ladder = firstEnumField(spec);
+    const ladder = clauseLadderField(clauseKey);
+    // With no ladder marked, an enum field is content: stage 0 is an attestation
+    // of the clause, never of whichever value the enum lists first.
+    if (!ladder && stage === 0) return { clauseTitle: spec.title, eventLabel: "attested to this clause", eventCode: "stage-0" };
     const value = ladder?.values[stage];
     // eventLabel is the HUMANIZED display text (valueLabels); eventCode is the
     // STABLE raw enum value for targeting (data-testid / data-event-code), the

@@ -42,6 +42,23 @@ describe("parseCatalogCsv", () => {
         expect(items[0].name).toBe('He said "hi"');
     });
 
+    it("reads a quotation mark inside a field as text, and keeps every row after it", () => {
+        const { items, errors } = parseCatalogCsv('name,price\nPipe 5",10\nMug,3\nRod 6",4\nNut,1');
+        expect(errors).toEqual([]);
+        expect(items.map((i) => [i.name, i.price])).toEqual([['Pipe 5"', "10"], ["Mug", "3"], ['Rod 6"', "4"], ["Nut", "1"]]);
+    });
+
+    it("says which rows were not read when a quoted field is never closed", () => {
+        const { items, errors } = parseCatalogCsv('name,price\nMug,3\n"Pipe,10\nCup,4');
+        expect(items.map((i) => i.name)).toEqual(["Mug"]);
+        expect(errors).toEqual(["Row 3: a field opens with a quotation mark that is never closed, so this row and every row after it were not read."]);
+    });
+
+    it("skips blank lines, and reads a header whose quote is never closed as that error", () => {
+        expect(parseCatalogCsv("name,price\n\nMug,3\n  \n").items.map((i) => i.name)).toEqual(["Mug"]);
+        expect(parseCatalogCsv('"name,price\nMug,3').errors[0]).toMatch(/^Row 1: .*never closed/);
+    });
+
     it("parses optional numeric + boolean fields", () => {
         const csv = "name,price,massGrams,volumeMl,available\nA,1,250,500,true\nB,2,,,false";
         const { items, errors } = parseCatalogCsv(csv);

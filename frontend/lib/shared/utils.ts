@@ -1,4 +1,4 @@
-import { formatUnits, parseUnits } from "viem";
+import { formatUnits } from "viem";
 import { type ClassValue, clsx } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
@@ -29,22 +29,4 @@ export function formatToken(amount: bigint, decimals: number): string {
  *  the read fails, nothing: an amount not derived from the network is not surfaced. */
 export function tokenFigure(amount: bigint, decimals: number | undefined): string {
     return decimals === undefined ? "" : formatUnits(amount, decimals);
-}
-
-/** Parse a typed amount into base units. `decimals` is the token's `decimals()` read from the chain; there is no default. */
-export function parseToken(amount: string, decimals: number): bigint {
-    return parseUnits(amount, decimals);
-}
-
-/** A typed amount a party can send, in base units: null while the token's `decimals()` is unread,
- *  and when the text is empty, is no number, or is zero or less. */
-export function parseSendableToken(typed: string, decimals: number | undefined): bigint | null {
-    const text = typed.trim();
-    if (decimals === undefined || text === "") return null;
-    try {
-        const amount = parseUnits(text, decimals);
-        return amount > 0n ? amount : null;
-    } catch {
-        return null;
-    }
 }

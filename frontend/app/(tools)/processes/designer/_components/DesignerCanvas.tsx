@@ -83,6 +83,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
+import { withFieldValue } from "@/lib/checkout/checkoutDerivations";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 export type DesignerSeed =
@@ -409,15 +410,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         (orderId: string, clauseKey: string, field: string, value: unknown) => {
             setClausesByOrderId((prev) => {
                 const order = { ...(prev[orderId] ?? {}) };
-                const clause = { ...(order[clauseKey] ?? {}) };
-                const isEmpty =
-                    value === undefined ||
-                    value === null ||
-                    value === "" ||
-                    (Array.isArray(value) && value.length === 0);
-                if (isEmpty) delete clause[field];
-                else clause[field] = value;
-                order[clauseKey] = clause;
+                order[clauseKey] = withFieldValue(order[clauseKey], field, value);
                 return { ...prev, [orderId]: order };
             });
         },
@@ -937,7 +930,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                         onSetClauseField={(clauseKey, field, value) => {
                             setAssemblyClauses((prev) => ({
                                 ...prev,
-                                [clauseKey]: { ...prev[clauseKey], [field]: value },
+                                [clauseKey]: withFieldValue(prev[clauseKey], field, value),
                             }));
                         }}
                     />

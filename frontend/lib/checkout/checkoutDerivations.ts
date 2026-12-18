@@ -8,6 +8,7 @@
  */
 import {
     fillProfileClauses,
+    listedPriceInSmallestUnit,
     mechanicallyFilledFieldNames,
     planSubOrderSellers,
     profileValuesFor,
@@ -25,7 +26,6 @@ import {
     getClauseSpec,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
-import { parseToken } from "@/lib/shared/utils";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
@@ -38,6 +38,7 @@ type ListingCatalogs = Parameters<typeof displayNameForAddress>[0];
 export interface CandidatePick {
     seller: `0x${string}`;
     price: string;
+    item?: { name: string };
 }
 
 /** Compact, spec-agnostic value summary of a clause's composed fields — the
@@ -138,6 +139,14 @@ export function deriveKitBreakdown(args: {
     } catch {
         return null;
     }
+    // A picked price the token does not carry exactly is refused, never rounded.
+    const pickedRow = (pick: CandidatePick): KitBreakdown["rows"][number] => {
+        const name = nameOf(pick.seller);
+        const payment = listedPriceInSmallestUnit(pick.price, args.tokenDecimals);
+        return payment === null
+            ? { name, payment: 0n, refusal: unpriceablePriceRefusal(name, pick.item?.name ?? "", pick.price) }
+            : { name, payment };
+    };
     const rows: KitBreakdown["rows"] = [
         { name: nameOf(args.leadAddress), payment: args.cartTotal },
         ...plan.map(({ node, seller, itemId }) => {
@@ -171,10 +180,10 @@ export function deriveKitBreakdown(args: {
             // the commit mapping's overlay order); its price is already in
             // the process denomination.
             if (args.raceOutcome && args.raceOutcome.nodeId === node.nodeId) {
-                return { name: nameOf(args.raceOutcome.selection.seller), payment: parseToken(args.raceOutcome.selection.price, args.tokenDecimals) };
+                return pickedRow(args.raceOutcome.selection);
             }
             return args.sellerSelection
-                ? { name: nameOf(args.sellerSelection.seller), payment: parseToken(args.sellerSelection.price, args.tokenDecimals) }
+                ? pickedRow(args.sellerSelection)
                 : { name: "(choose below)", payment: 0n };
         }),
     ];
@@ -353,6 +362,15 @@ export function isFilledValue(value: unknown): boolean {
     if (Array.isArray(value)) return value.length > 0;
     if (typeof value === "object") return Object.keys(value as Record<string, unknown>).length > 0;
     return true;
+}
+
+/** A clause's values with one field set, or without it when `value` is empty (`isFilledValue`): a
+ *  form that clears a field leaves nothing of it, so the content is the one never filled. */
+export function withFieldValue(values: Readonly<Record<string, unknown>> | undefined, field: string, value: unknown): Record<string, unknown> {
+    const next = { ...values };
+    if (isFilledValue(value)) next[field] = value;
+    else delete next[field];
+    return next;
 }
 
 /** Whether the buyer must fill this field before the order can be signed:

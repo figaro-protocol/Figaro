@@ -6,6 +6,7 @@ import { GasCostLine } from "@/components/runtime/GasCostLine";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
+import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
 import type { FormatPreset } from "@/components/runtime/fieldFormatInputs";
 
 interface Props {
@@ -63,11 +64,7 @@ export function CapabilityRail({
     const inputsIncomplete = (capability: CapabilityModel): boolean => {
         if (!capability.inputFields?.length) return false;
         const values = inputValues[capability.id] ?? {};
-        return capability.inputFields.some((field) => {
-            if (!field.required) return false;
-            const v = values[field.name];
-            return v === undefined || v === null || v === "";
-        });
+        return capability.inputFields.some((field) => field.required && !isFilledValue(values[field.name]));
     };
 
     return (

@@ -54,67 +54,42 @@ function uid(): string {
 }
 
 /**
- * Tokenize one CSV row into fields. Handles double-quoted fields with
- * embedded commas and the standard `""` escape for a literal quote.
+ * The rows of a CSV text, each as its fields, read in one pass so one quote
+ * rule decides both. A `"` opens a quoted field only at the field's start:
+ * commas and newlines inside it are content and `""` is a literal quote. A `"`
+ * anywhere else is content (`Pipe 5"`). Blank lines are no rows. `unclosedRow`
+ * is the index of the row whose quoted field the text ends inside, or null.
  */
-function tokeniseRow(line: string): string[] {
-    const out: string[] = [];
+function readRows(text: string): { rows: string[][]; unclosedRow: number | null } {
+    const normalized = text.replace(/\r\n?/g, "\n");
+    const rows: string[][] = [];
+    let row: string[] = [];
     let buf = "";
     let inQuotes = false;
-    for (let i = 0; i < line.length; i += 1) {
-        const ch = line[i];
+    const endRow = () => {
+        row.push(buf);
+        if (row.length > 1 || buf.trim() !== "") rows.push(row);
+        row = [];
+        buf = "";
+    };
+    for (let i = 0; i < normalized.length; i += 1) {
+        const ch = normalized[i];
         if (inQuotes) {
-            if (ch === '"' && line[i + 1] === '"') {
+            if (ch !== '"') buf += ch;
+            else if (normalized[i + 1] === '"') {
                 buf += '"';
                 i += 1;
-            } else if (ch === '"') {
-                inQuotes = false;
-            } else {
-                buf += ch;
-            }
-        } else {
-            if (ch === '"' && buf.length === 0) {
-                inQuotes = true;
-            } else if (ch === ",") {
-                out.push(buf);
-                buf = "";
-            } else {
-                buf += ch;
-            }
-        }
+            } else inQuotes = false;
+        } else if (ch === '"' && buf.length === 0) inQuotes = true;
+        else if (ch === ",") {
+            row.push(buf);
+            buf = "";
+        } else if (ch === "\n") endRow();
+        else buf += ch;
     }
-    out.push(buf);
-    return out;
-}
-
-/**
- * Split the raw CSV text into rows. Newlines inside quoted fields are
- * preserved (the tokenizer handles them per-row), so this splitter
- * concatenates lines until quotes balance.
- */
-function splitRows(text: string): string[] {
-    // Normalize line endings.
-    const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    const lines = normalized.split("\n");
-    const rows: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (const line of lines) {
-        if (current.length > 0) {
-            current += "\n" + line;
-        } else {
-            current = line;
-        }
-        for (const ch of line) {
-            if (ch === '"') inQuotes = !inQuotes;
-        }
-        if (!inQuotes) {
-            rows.push(current);
-            current = "";
-        }
-    }
-    if (current.length > 0) rows.push(current);
-    return rows.filter((r) => r.trim().length > 0);
+    if (inQuotes) return { rows, unclosedRow: rows.length };
+    endRow();
+    return { rows, unclosedRow: null };
 }
 
 function parseBoolean(value: string): boolean {
@@ -132,12 +107,16 @@ function parseNumber(value: string): number | undefined {
 }
 
 export function parseCatalogCsv(text: string): CatalogCsvParseResult {
-    const rows = splitRows(text);
+    const { rows, unclosedRow } = readRows(text);
+    const unclosed = unclosedRow === null
+        ? []
+        : [`Row ${unclosedRow + 1}: a field opens with a quotation mark that is never closed, so this row and every row after it were not read.`];
+    if (rows.length === 0 && unclosed.length > 0) return { items: [], errors: unclosed };
     if (rows.length === 0) {
         return { items: [], errors: ["File is empty."] };
     }
 
-    const headerTokens = tokeniseRow(rows[0]).map((h) => h.trim().toLowerCase());
+    const headerTokens = rows[0].map((h) => h.trim().toLowerCase());
     const idx = (name: string) => headerTokens.indexOf(name.toLowerCase());
 
     const nameCol = idx("name");
@@ -168,7 +147,7 @@ export function parseCatalogCsv(text: string): CatalogCsvParseResult {
     const errors: string[] = [];
 
     for (let r = 1; r < rows.length; r += 1) {
-        const cells = tokeniseRow(rows[r]);
+        const cells = rows[r];
         const get = (i: number) => (i >= 0 && i < cells.length ? cells[i] : "");
         const name = get(nameCol).trim();
         const price = get(priceCol).trim();
@@ -215,5 +194,5 @@ export function parseCatalogCsv(text: string): CatalogCsvParseResult {
         items.push(item);
     }
 
-    return { items, errors };
+    return { items, errors: [...errors, ...unclosed] };
 }

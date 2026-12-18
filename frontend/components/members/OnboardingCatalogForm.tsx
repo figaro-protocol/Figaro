@@ -38,6 +38,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getClauseSpec, type KnownClause } from "@/lib/shared/clauseSpecSource";
+import { isFilledValue, withFieldValue } from "@/lib/checkout/checkoutDerivations";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import {
     catalogClausesForBindings,
@@ -147,7 +148,7 @@ function clauseValuesForSave(
     const out: Record<string, Record<string, unknown>> = {};
     for (const [clauseKey, data] of Object.entries(values)) {
         const kept = Object.fromEntries(
-            Object.entries(data).filter(([, v]) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)),
+            Object.entries(data).filter(([, v]) => isFilledValue(v)),
         );
         if (Object.keys(kept).length) out[clauseKey] = kept;
     }
@@ -682,9 +683,7 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                         if (fields.length === 0) return null;
                         const data = item.clauseValues[clauseKey] ?? {};
                         const setField = (fieldName: string, next: unknown) => {
-                            const nextData = { ...data };
-                            if (next === undefined) delete nextData[fieldName];
-                            else nextData[fieldName] = next;
+                            const nextData = withFieldValue(data, fieldName, next);
                             const nextMap = { ...item.clauseValues };
                             if (Object.keys(nextData).length) nextMap[clauseKey] = nextData;
                             else delete nextMap[clauseKey];

@@ -65,7 +65,8 @@ import { AgreementReview, pricedLineItems } from "@/components/runtime/Agreement
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
-import { parseToken, tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
+import { tokenFigure } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
@@ -329,9 +330,9 @@ function SignPageContent() {
     // The RFQ leg: this wallet names its price under the buyer's ceiling.
     const [quotePrice, setQuotePrice] = useState("");
     const handleQuoteReturn = async () => {
-        if (!parsed || !answerCanGo || !quotePrice.trim() || tokenDecimals === undefined) return;
+        if (!parsed || !answerCanGo || quoted === null) return;
         try {
-            const returned = await quoteAndReturn(parsed, parseToken(quotePrice.trim(), tokenDecimals));
+            const returned = await quoteAndReturn(parsed, quoted);
             setParsed(returned);
         } catch {
             // Error state handled by the order commitment flow.
@@ -344,13 +345,9 @@ function SignPageContent() {
     // whole draft a winner receives.
     const handleAnswerReturn = async () => {
         if (!parsed || !answerCanGo) return;
-        let quoted: bigint | undefined;
-        if (parsed.quoteRequest) {
-            if (!quotePrice.trim() || tokenDecimals === undefined) return;
-            quoted = parseToken(quotePrice.trim(), tokenDecimals);
-        }
+        if (parsed.quoteRequest && quoted === null) return;
         try {
-            await answerAndReturn(parsed, quoted);
+            await answerAndReturn(parsed, parsed.quoteRequest && quoted !== null ? quoted : undefined);
         } catch {
             // Error state handled by the order commitment flow.
             return;
@@ -438,6 +435,22 @@ function SignPageContent() {
     // Token and bond amount for approval flow
     const approvalCurrency = commitment?.token as `0x${string}` | undefined;
     const { decimals: tokenDecimals } = useTokenDecimals(approvalCurrency);
+    const quoted = parseSendableToken(quotePrice, tokenDecimals);
+    const quoteRefused = typedAmountRefusal(quotePrice, tokenDecimals);
+    const quoteInput = (
+        <>
+            <Input
+                type="text"
+                inputMode="decimal"
+                value={quotePrice}
+                onChange={(e) => setQuotePrice(e.target.value)}
+                placeholder="Your price"
+                className="rounded focus-visible:border-transparent"
+                data-testid="quote-price-input"
+            />
+            {quoteRefused && <p className="text-error-fg text-xs" role="alert" data-testid="quote-price-invalid">{quoteRefused}</p>}
+        </>
+    );
     const { data: currencySymbol } = useTokenSymbol(approvalCurrency ?? "");
 
     // SELLER-side swap funding — the on-ramp into the process denomination
@@ -1003,21 +1016,13 @@ function SignPageContent() {
                                             {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol}
                                         </span>.
                                     </p>
-                                    <Input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={quotePrice}
-                                        onChange={(e) => setQuotePrice(e.target.value)}
-                                        placeholder="Your price"
-                                        className="rounded focus-visible:border-transparent"
-                                        data-testid="quote-price-input"
-                                    />
+                                    {quoteInput}
                                 </>
                             )}
                             <Button
                                 onClick={handleAnswerReturn}
                                 disabled={step === "sharing" || !address || !answerCanGo
-                                    || (isQuoteRequest && (!quotePrice.trim() || tokenDecimals === undefined))}
+                                    || (isQuoteRequest && quoted === null)}
                                 data-testid="btn-answer-return"
                                 className="w-full"
                             >
@@ -1045,18 +1050,10 @@ function SignPageContent() {
                                 </span>. Your counter-signature binds you at YOUR figure
                                 if the buyer commits it before the deadline.
                             </p>
-                            <Input
-                                type="text"
-                                inputMode="decimal"
-                                value={quotePrice}
-                                onChange={(e) => setQuotePrice(e.target.value)}
-                                placeholder="Your price"
-                                className="rounded focus-visible:border-transparent"
-                                data-testid="quote-price-input"
-                            />
+                            {quoteInput}
                             <Button
                                 onClick={handleQuoteReturn}
-                                disabled={step === "signing" || step === "sharing" || !address || !answerCanGo || !quotePrice.trim() || tokenDecimals === undefined}
+                                disabled={step === "signing" || step === "sharing" || !address || !answerCanGo || quoted === null}
                                 data-testid="btn-quote-return"
                                 className="w-full"
                             >

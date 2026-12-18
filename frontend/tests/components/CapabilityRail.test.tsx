@@ -151,6 +151,18 @@ describe("CapabilityRail — only a capability the wallet may execute has a live
         expect(executed).toEqual([allowed.id]);
     });
 
+    it("a required choice ticked and then unticked holds the act", () => {
+        const onExecute = vi.fn();
+        const c = cap({ id: "p:o:multi", inputFields: [{ name: "bands", type: "array", required: true, items: { name: "band", type: "enum", required: true, values: ["near", "far"] } }] as unknown as CapabilityModel["inputFields"] });
+        render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={onExecute} />);
+        const act = screen.getByTestId("capability-execute-submit-clause-attestation");
+        const near = screen.getAllByRole("checkbox")[0]!;
+        fireEvent.click(near);
+        expect(act).toBeEnabled();
+        fireEvent.click(near);
+        expect(act).toBeDisabled();
+    });
+
     it("with no set handed in, no capability executes", () => {
         const executed: string[] = [];
         render(<CapabilityRail capabilities={[allowed, refused]} onExecute={(c) => { executed.push(c.id); }} />);

@@ -254,6 +254,15 @@ describe("clauseSpecSource — valueLabels humanize runtime enum codes (audit wo
         expect(ladder?.valueLabels?.["handed-off"]).toBe("Handed off");
     });
 
+    it("describeAttestation names a ladder's event, and never names a content enum's first value", async () => {
+        await primeClauseSpecs(["figaro-merchant-process", "figaro-modalities"]);
+        expect(describeAttestation(keyOf("figaro-merchant-process"), 0).eventCode).toBe(clauseLadderField(keyOf("figaro-merchant-process"))!.values[0]);
+        const modality = describeAttestation(keyOf("figaro-modalities"), 0);
+        expect(modality.eventLabel).toBe("attested to this clause");
+        expect(modality.eventCode).toBe("stage-0");
+        expect(describeAttestation(keyOf("figaro-modalities"), 1).eventLabel).toBe("stage 1");
+    });
+
     it("labelEnumValue humanizes a raw code via valueLabels, and falls back to the raw token when unlabeled", async () => {
         await primeClauseSpecs(["figaro-modalities"]);
         const field = getClauseSpec(keyOf("figaro-modalities"))?.fields.find((f) => f.type === "enum");
