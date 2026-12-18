@@ -34,6 +34,7 @@
 import { type Agreement, type AgreementClause, type ResolutionUniverse, computeProvenanceLeaf, computeClauseLeaf, computeTopologyLeaf } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
+import { hexEqual } from "@/lib/shared/evm";
 import type { ExtractedDocument } from "./types";
 import { truncateHex } from "@/lib/shared/formatHex";
 
@@ -186,7 +187,7 @@ export function buildHashAppendix(
 
     // 4. Lifecycle attestation contentRefs (scoped to this order).
     for (const att of attestations) {
-        if (att.orderHash !== order.orderHash) continue;
+        if (!hexEqual(att.orderHash, order.orderHash)) continue;
         anchors.push({
             kind: "attestation-content-ref",
             label: `Attestation contentRef — ${att.clauseId} stage ${att.stage}`,

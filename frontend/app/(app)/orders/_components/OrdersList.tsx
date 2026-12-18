@@ -689,7 +689,7 @@ export function OrdersList() {
         try {
             await shareSignedOrder({
                 payload: entry.payload,
-                recipientAddress: entry.payload.commitment.seller,
+                recipientAddress: counterpartyOf(partyRoleOf(address, entry.payload.commitment), entry.payload.commitment),
                 senderAddress: address,
                 walletClient,
                 chainId,

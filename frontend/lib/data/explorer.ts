@@ -30,7 +30,7 @@ import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { memberPictureUri } from "@/lib/registries/memberListing";
 import type { ResolvedMemberBranding } from "@/lib/registries/memberBranding";
 
 export { filterRows };
@@ -575,8 +575,8 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
  *  the cover is no IPFS address (a raw http(s) locator is never fetched).
  *  No image stands in for a cover the member did not choose. */
 export function memberCover(branding: ResolvedMemberBranding | null): { uri: string; alt: string } | null {
-    const uri = branding?.branding.coverImageURI;
-    if (!uri || !/^(ipfs:\/\/|\/ipfs\/)/.test(uri) || !resolveMemberDocumentUri(uri)) return null;
+    const uri = memberPictureUri(branding?.branding.coverImageURI);
+    if (!branding || !uri) return null;
     return { uri, alt: branding.branding.coverImageAlt ?? "" };
 }
 

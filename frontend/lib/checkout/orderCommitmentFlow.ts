@@ -48,7 +48,7 @@ import {
     type FollowedOrderRead,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS } from "@/lib/core/contracts";
-import { CLAUSE_KIND, KEY_REGISTRY_ABI, REGISTRY_CONTRACTS, getKeyRegistry } from "@/lib/registries/contracts";
+import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { cachedGetContractEvents, historyDisagreements, historyRead } from "@/lib/core/eventCache";
 import { disagreementsAmong } from "@/lib/core/useHistoryDisagreements";
 import { historyDisagreementSentence } from "@/lib/shared/historyDisagreementText";
@@ -56,7 +56,8 @@ import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { specSource, getClauseSpec, loadClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
+import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -297,36 +298,6 @@ export async function readSellerBinding(
     return bound.ok ? { ok: true } : { ok: false, reason: `Refusing this order — ${bindingRefusal(bound.reason)}` };
 }
 
-/** The specs of the agreement's clauses, resolved through the list of keys under the clause kind
- *  before the sign gate runs: every clause key the cache does not hold is
- *  looked up among the registry's registrations and its pinned spec loaded.
- *  The gate refuses a clause whose spec is still not loaded (the maintainer's
- *  ruling: a sign gate refuses what it cannot read), so a key no registry holds
- *  is never signed, and a key the cache merely had not warmed yet is. A read
- *  that fails loads nothing and leaves the refusal to the gate. */
-async function readSigningSpecs(agreement: Agreement, chainId: number): Promise<void> {
-    const missing = agreement.clauses.map((c) => c.clause).filter((key) => getClauseSpec(key) === undefined);
-    if (missing.length === 0) return;
-    const registry = getKeyRegistry();
-    if (!registry) return;
-    let rows: { args?: { kind?: `0x${string}`; key?: `0x${string}`; contentURI?: string; registeredBy?: `0x${string}` } }[] = [];
-    try {
-        // The signer's own act: a disagreement with a second reading never
-        // fails this read (`HistoryReadOptions`); each spec loaded is checked
-        // against its key when it loads.
-        rows = await cachedGetContractEvents(chainId, {
-            address: registry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: "Registered",
-        }, await historyRead({ ownAct: true })) as typeof rows;
-    } catch {
-        return;
-    }
-    for (const key of missing) {
-        const row = rows.find((r) => hexEqual(String(r.args?.kind ?? ""), CLAUSE_KIND) && hexEqual(String(r.args?.key ?? ""), key));
-        if (!row?.args?.contentURI) continue;
-        try { await loadClauseSpec(key as `0x${string}`, row.args.contentURI); } catch { /* the gate refuses an unloaded spec */ }
-    }
-}
-
 /** The counter-signer's own read of each order the agreement's topology leaf
  *  names (`FollowedOrderRead`): the process the chain holds it in
  *  (`OrderCommitted`, from every order emitter, so both paths), and its
@@ -389,7 +360,7 @@ export async function readSigningInputs(
     agreement: Agreement,
     chainId: number,
 ): Promise<HydratedProcessDesign | null> {
-    await readSigningSpecs(agreement, chainId);
+    await loadAgreementSpecs(agreement, chainId);
     return readSigningDesign(agreement);
 }
 

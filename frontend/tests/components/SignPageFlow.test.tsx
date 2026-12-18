@@ -24,6 +24,7 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, publicForm, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { registeredLog } from "../support/registeredLog";
 import { tokenFigure } from "@/lib/shared/utils";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -515,8 +516,8 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     it("clause specs the cache lacks but the registry holds are loaded before the check: the unread design is the only refusal", async () => {
         const { payload: p, commerce } = await unreadPayloadWithColdCache();
         m.registryRows = [
-            { args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } },
-            { args: { kind: CLAUSE_KIND, key: EXTRA.clauseKey, contentURI: "mem://extra" } },
+            registeredLog({ kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE }),
+            registeredLog({ kind: CLAUSE_KIND, key: EXTRA.clauseKey, contentURI: "mem://extra" }),
         ];
         m.search = await sealedLink(p);
         render(<SignPage />);
@@ -528,7 +529,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
 
     it("a clause spec no registry holds stays unloaded: the review names that clause beside the unread design", async () => {
         const { payload: p, commerce } = await unreadPayloadWithColdCache();
-        m.registryRows = [{ args: { kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE } }];
+        m.registryRows = [registeredLog({ kind: CLAUSE_KIND, key: commerce, contentURI: COMMERCE_FILE })];
         m.search = await sealedLink(p);
         render(<SignPage />);
         await flush();

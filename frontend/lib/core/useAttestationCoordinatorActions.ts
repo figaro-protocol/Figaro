@@ -139,7 +139,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         // target: a disagreement with a second reading never fails this read
         // (`HistoryReadOptions`).
         const log = (await getAllOrderCommitted(chainId, { ownAct: true }))
-            .find((l) => getStringArg(l, "orderHash") === orderHash);
+            .find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
         if (!log) {
             const message = `Unable to reconstruct commitment for ${truncateHex(orderHash, { head: 10, tail: 0 })}`;
             setError(message);

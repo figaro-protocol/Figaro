@@ -85,8 +85,9 @@ export function deriveSignState(
 
     const myBondAmount = (() => {
         if (!commitment) return 0n;
-        if (isSeller) return calculateBonds(commitment.runningTotal, commitment.payment).sellerBond;
+        // The buyer first, as the label beside this figure.
         if (isBuyer) return calculateBonds(commitment.runningTotal, commitment.payment).buyerBond;
+        if (isSeller) return calculateBonds(commitment.runningTotal, commitment.payment).sellerBond;
         return 0n;
     })();
 

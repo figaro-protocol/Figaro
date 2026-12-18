@@ -311,7 +311,7 @@ function parseDerivationInput(raw: unknown): DerivationInput | undefined {
         return field && r.from === undefined && r.combine === undefined ? { field } : undefined;
     }
     const from = nonEmptyString(r.from);
-    if (!from || (r.combine !== "sum" && r.combine !== "single-unit")) return undefined;
+    if (!from || !isKnownCombine(r.combine)) return undefined;
     return { from, combine: r.combine };
 }
 
@@ -326,7 +326,7 @@ function parseCatalogueMeasures(raw: unknown): Readonly<Record<string, Catalogue
         if (field.length === 0 || !isPlainRecord(entry)) continue;
         const { from, combine } = entry as Record<string, unknown>;
         if (typeof from !== "string" || from.length === 0) continue;
-        if (combine !== "sum" && combine !== "single-unit") continue;
+        if (!isKnownCombine(combine)) continue;
         out[field] = { from, combine };
     }
     return Object.keys(out).length > 0 ? out : undefined;
@@ -380,7 +380,7 @@ export function specHasPrivateField(spec: ProjectionSpecView): boolean {
  *  spec through a disposition-aware input), and an offline-delivered payload fires
  *  the re-pin at app boot when the background spec loader has not completed. So the
  *  CALLER must WARM the specs for the agreement's clauses before projecting (see
- *  `warmAgreementSpecs` in `agreementPublish.publishAgreement`); with the cache warm
+ *  the reference frontend's `loadAgreementSpecs`); with the cache warm
  *  this fail-closed form is EXACT — private clauses withheld, public clauses
  *  kept — and the over-redaction that fail-closed would otherwise cause for cold
  *  public clauses (commerce) does not occur. If warming fails, the
@@ -2040,4 +2040,10 @@ export function markedArrays<M>(
         if (!mark || !Array.isArray(values)) return [];
         return [{ clause, mark, values }];
     });
+}
+
+/** Whether `raw` is a way to combine a catalog measure that this version
+ *  knows (`CatalogueMeasure.combine`). */
+export function isKnownCombine(raw: unknown): raw is CatalogueMeasure["combine"] {
+    return raw === "sum" || raw === "single-unit";
 }

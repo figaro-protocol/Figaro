@@ -96,8 +96,9 @@ export function usePublishedAgreements(
 }
 
 /** The registry's binding for one key, read at the edge. Null when the key is
- *  not bound (resolved-empty), the registry is not configured, or the read
- *  fails. */
+ *  not bound (resolved-empty) or the registry is not configured; a read the
+ *  chain did not answer rejects, so a publish stops there and never takes a
+ *  registered agreement for an unregistered one. */
 export async function readAgreementBinding(
     agreementHash: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,

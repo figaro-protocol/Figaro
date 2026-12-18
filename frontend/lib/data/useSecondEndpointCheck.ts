@@ -16,6 +16,7 @@
  * The second endpoint is asked for which blocks and contracts this page
  * reads: the visitor who names it chooses to tell it that.
  */
+import { extractErrorMessage } from "@/lib/shared/errors";
 import { useEffect, useMemo, useState } from "react";
 import { createPublicClient, http } from "viem";
 import type { ReadScope } from "@figaro-protocol/sdk/derive";
@@ -54,7 +55,7 @@ export function useSecondEndpointCheck(scope: ReadScope | null): SecondEndpointC
                 : await compareWithSecondEndpoint(scope, page, { host, client: second });
             if (!canceled) setFound({ key, check });
         })().catch((err: unknown) => {
-            if (!canceled) setFound({ key, check: { state: "compared", host, check: { failure: err instanceof Error ? err.message : String(err) } } });
+            if (!canceled) setFound({ key, check: { state: "compared", host, check: { failure: extractErrorMessage(err, String(err)) } } });
         });
         return () => {
             canceled = true;

@@ -119,7 +119,7 @@ function matchesQuery(row: ExplorerRow, state: ExplorerQuery): boolean {
     if (state.stake === "withdrawn" && isLiveRegistration(row)) return false;
     if (state.article && row.article !== state.article) return false;
     if (state.registeredBy && !hexEqual(row.registeredBy, state.registeredBy)) return false;
-    if (state.clause && !row.clauses.includes(state.clause)) return false;
+    if (state.clause && !row.clauses.some((key) => hexEqual(key, state.clause))) return false;
     if (state.q) {
         const needle = state.q.toLowerCase();
         if (!row.text.toLowerCase().includes(needle)) return false;

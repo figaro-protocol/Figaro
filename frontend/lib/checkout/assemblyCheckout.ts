@@ -50,7 +50,7 @@ import {
     type SpecSource,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
+import { pricedByBuyer, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
 import { chainDeadline, type OrderPreview } from "@/lib/checkout/orderPreview";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { pathContract } from "@/lib/core/signedCommitment";
@@ -420,12 +420,12 @@ function checkoutNodes(
         const nodeClauses = { ...node.clauses, ...(params.clauseFills?.[planned.nodeId] ?? {}) };
         const pricing = selection
             ? null
-            : resolveSubOrderPricing({
+            : pricedByBuyer(resolveSubOrderPricing({
                 node: { clauses: nodeClauses },
                 seller: subSeller, sellerCatalogs, tokenDecimals, specs,
                 checkoutQuantity: params.subOrderQuantities?.[planned.nodeId],
                 itemId: bound?.itemId ?? undefined,
-            });
+            }), params.subOrderUnitPrices?.[planned.nodeId]);
         // The item the binding names is gone from the co-seller's catalog
         // (deleted, re-added under a new id, or marked unavailable): refuse,
         // never price another item in its place nor commit a payment of zero.
@@ -452,18 +452,12 @@ function checkoutNodes(
                 `The co-seller ${subSeller} offers no available catalog item to price this order, or its catalog could not be read.`,
             );
         }
-        const translatedUnit = pricing?.item && !pricing.issue ? params.subOrderUnitPrices?.[planned.nodeId] : undefined;
-        const unitPrice = translatedUnit ?? pricing?.unitPrice ?? 0n;
         // A picked price the token does not carry exactly is refused, never rounded.
         const picked = selection ? listedPriceInSmallestUnit(selection.price, tokenDecimals) : null;
         if (selection && picked === null) {
             throw new Error(unpriceablePriceRefusal(selection.seller, selection.item.name, selection.price));
         }
-        const subPayment = picked !== null
-            ? picked
-            : translatedUnit !== undefined
-                ? translatedUnit * BigInt(pricing!.billedQuantity)
-                : pricing!.payment;
+        const subPayment = picked ?? pricing!.payment;
         // Where a clause marking priced lines (`block.checkout.pricedLines`) is composed, the sub-order
         // commits WHAT the payment buys: the contributor's resolved catalog
         // item (the same item the payment was priced from), or the buyer's
@@ -480,7 +474,7 @@ function checkoutNodes(
                     itemId: pricing!.item.id,
                     name: pricing!.item.name,
                     quantity: pricing!.billedQuantity,
-                    unitPrice: unitPrice.toString(),
+                    unitPrice: pricing!.unitPrice.toString(),
                     catalogItem: pricing!.item,
                     clauseValues: pricing!.item.clauseValues,
                 }]

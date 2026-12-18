@@ -182,13 +182,14 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         expect(validateAgainstSchema(noArticle)).toBe(false);
     });
 
-    it("rejects a catalogueMeasures entry with no source field or an unknown combinator at the schema", () => {
+    it("rejects a catalogueMeasures entry with no source field or no combinator, and takes one it does not know: the set is open", () => {
         const withMeasures = (entry: unknown) => ({
             clauseId: "x", version: 1, title: "T", description: "D", fields: [],
             block: { design: { article: "logistics" }, checkout: { catalogueMeasures: { weight: entry } } },
         });
         expect(validateAgainstSchema(withMeasures({ from: "massGrams", combine: "sum" }))).toBe(true);
-        expect(validateAgainstSchema(withMeasures({ from: "massGrams", combine: "average" }))).toBe(false);
+        expect(validateAgainstSchema(withMeasures({ from: "massGrams", combine: "average" }))).toBe(true);
+        expect(validateAgainstSchema(withMeasures({ from: "massGrams", combine: "" }))).toBe(false);
         expect(validateAgainstSchema(withMeasures({ combine: "sum" }))).toBe(false);
     });
 
@@ -252,7 +253,8 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         ["a derivation over a field and a catalog measure", { derives: { w: { rule: "r", inputs: { a: { field: "f" }, b: { from: "massGrams", combine: "sum" } } } } }, true],
         ["a derivation with no rule", { derives: { w: { inputs: {} } } }, false],
         ["a derivation input that is both a field and a measure", { derives: { w: { rule: "r", inputs: { a: { field: "f", from: "m", combine: "sum" } } } } }, false],
-        ["a derivation input with an unknown combinator", { derives: { w: { rule: "r", inputs: { a: { from: "m", combine: "average" } } } } }, false],
+        ["a derivation input with a combinator this version does not know", { derives: { w: { rule: "r", inputs: { a: { from: "m", combine: "average" } } } } }, true],
+        ["a derivation input with an empty combinator", { derives: { w: { rule: "r", inputs: { a: { from: "m", combine: "" } } } } }, false],
         ["a time-window mark naming its start and end", { timeWindow: { start: "fromAt", end: "toAt" } }, true],
         ["a null time-window mark", { timeWindow: null }, true],
         ["a time-window mark without its end", { timeWindow: { start: "fromAt" } }, false],

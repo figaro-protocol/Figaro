@@ -381,6 +381,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `parseEachFieldSpec` | `/clauses` | Parse a list of field specs, element `i` at `path[i]`; returns the well-formed ones and reports every malformed one. |
 | `parseMemberCatalogDocument` | root | Strict parse of a pinned catalog document; throws on malformed input. |
 | `parseMemberProfileDocument` | root | Strict parse of a pinned profile document; throws on malformed input. |
+| `isKnownCombine` | root | Whether a catalog measure's `combine` is one this version knows; an entry with another is left out. |
 | `parseProjectionHints` | root | Read a spec's `block` projection hints — design fills, checkout fills, article. |
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |

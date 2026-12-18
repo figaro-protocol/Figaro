@@ -24,6 +24,7 @@ import type { Order } from "@/lib/core/store";
 import type { HeldWitnessReader } from "@/lib/core/witnessContent";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import type { Unread } from "@figaro-protocol/sdk/derive";
+import { hexEqual } from "@/lib/shared/evm";
 import type { ExtractedDocument } from "./types";
 import { attestationContentFields, attestationIsWitness, clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
@@ -93,7 +94,7 @@ export function extractProcessLogs(
     const missing: Unread[] = [];
 
     for (const att of attestations) {
-        if (att.orderHash !== order.orderHash) continue;
+        if (!hexEqual(att.orderHash, order.orderHash)) continue;
         // Attestation events carry the clause KEY; the spec reads key on it.
         // A key whose spec is not loaded cannot be placed in a clause's
         // timeline: the evidence file names the attestation as missing from it.

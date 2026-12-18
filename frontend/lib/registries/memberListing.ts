@@ -2,6 +2,7 @@ import { geohashCommonPrefix } from "@figaro-protocol/sdk/derive";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { hexEqual } from "@/lib/shared/evm";
+import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 /**
@@ -49,10 +50,10 @@ export interface Listing {
     bindings: ListingBinding[];
 }
 
-const SAFE_URI_RE = /^(https?:\/\/|ipfs:\/\/|\/ipfs\/)/i;
-function safeURI(uri: string | undefined): string | undefined {
-    if (!uri) return undefined;
-    return SAFE_URI_RE.test(uri) ? uri : undefined;
+/** The picture a profile names, when it is one this site fetches: content on
+ *  IPFS, never a host the member picked (`resolveMemberDocumentUri`). */
+export function memberPictureUri(uri: string | undefined): string | undefined {
+    return uri && resolveMemberDocumentUri(uri) ? uri : undefined;
 }
 
 /**
@@ -77,8 +78,8 @@ export function profileToListing(
         name: profile.name,
         description: profile.description ?? "",
         specialty: profile.specialty,
-        logoURI: safeURI(profile.branding?.logoURI),
-        coverImageURI: safeURI(profile.branding?.coverImageURI),
+        logoURI: memberPictureUri(profile.branding?.logoURI),
+        coverImageURI: memberPictureUri(profile.branding?.coverImageURI),
         coverImageAlt: profile.branding?.coverImageAlt,
         geohash: profile.location?.geohash,
         addressText: profile.location?.addressText,

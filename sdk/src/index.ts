@@ -350,6 +350,7 @@ export {
     composeOrderAgreement,
     buildOrderAgreement,
     parseProjectionHints,
+    isKnownCombine,
     publicForm,
     serializeProcessDesign,
     composeAuthoredAgreement,

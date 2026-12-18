@@ -14,7 +14,7 @@
 import { useState, useEffect } from "react";
 import type { Abi } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
-import type { RevertMessage } from "@/lib/shared/errors";
+import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
 import { getMembersRegistry } from "@/lib/registries/contracts";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -154,7 +154,7 @@ export async function readRegistrationDeposit(
         });
     } catch (err) {
         throw new Error(
-            `The registration stake could not be read from MembersRegistry, so nothing was sent: ${err instanceof Error ? err.message : String(err)}`,
+            `The registration stake could not be read from MembersRegistry, so nothing was sent: ${extractErrorMessage(err, String(err))}`,
         );
     }
     if (typeof deposit !== "bigint") {

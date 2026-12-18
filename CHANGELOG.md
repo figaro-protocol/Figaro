@@ -240,6 +240,14 @@ give the detail of each change.
 
 ### Fixed
 
+- **Site: one rule, one answer.** Two parts of the site could answer the same question differently.
+  A registry read that failed is reported as a failed read and no longer as "not registered". The
+  signer and the publisher load clause specs the same way. The buyer's own side is settled first
+  wherever one account is both parties. A link to a design whose short name two designs share says
+  so and does not open the first. A member's page shows every service its agent record names. A
+  clause that combines a catalog measure in a way this version does not know keeps its other hints.
+- **SDK: `isKnownCombine`** is exported, and `clause-spec.schema.json` takes any non-empty `combine`,
+  as the parser does.
 - **An agreement's fingerprint no longer depends on the machine's language.** `sortLeaves` ordered a
   tree's leaves by the language of the process. Danish and Norwegian sort "aa" last, so on such a
   machine `computeCheckoutHash`, `agreementHashOf` and `processDesignHashOf` could give a root that

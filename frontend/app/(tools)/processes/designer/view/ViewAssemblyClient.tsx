@@ -81,6 +81,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { designerEditHref, forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { hexEqual } from "@/lib/shared/evm";
+import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
@@ -102,6 +103,8 @@ type ResolvedSource =
     }
     /** The slug resolved to nothing on chain (a read that answered). */
     | { kind: "notFound"; slug: string }
+    /** More than one registered design derives the slug. */
+    | { kind: "shared"; slug: string }
     /** A read answered with nothing usable (no registry named, a binding not
      *  found, content that does not hash to its key): the page renders nothing. */
     | { kind: "absent" }
@@ -195,7 +198,16 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         // The slug is not on-chain — it is derived from the indexed
         // processDesignHash, so resolution finds the registration whose derived
         // slug matches.
-        const row = publishedRead.value.find((r) => r.slug === slug);
+        // Two designs can share a slug, its key's first 16 characters
+        // (`matchDesignSlug`): no design is shown for such a one.
+        const match = matchDesignSlug(publishedRead.value, slug);
+        if (match.kind === "many") {
+            setResolved({ kind: "shared", slug });
+            return;
+        }
+        const row = match.kind === "one"
+            ? publishedRead.value.find((r) => hexEqual(r.processDesignHash, match.processDesignHash))
+            : undefined;
         if (!row) {
             // Backoff schedule for the post-publish indexer race. Single-shot
             // for cold loads (justPublished=false) so non-existent slugs 404
@@ -447,14 +459,18 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         );
     }
 
-    if (resolved.kind === "notFound") {
+    if (resolved.kind === "notFound" || resolved.kind === "shared") {
         return (
             <div
                 className="min-h-screen bg-canvas p-8 flex flex-col items-start gap-4"
                 data-testid="assembly-view-error"
             >
-                <h1 className="text-heading-h2 text-ink-heading">Process design not found</h1>
-                <p className="text-sm text-ink-body max-w-2xl">No draft in this browser and no on-chain registration derives the slug &ldquo;{resolved.slug}&rdquo;.</p>
+                <h1 className="text-heading-h2 text-ink-heading">{resolved.kind === "shared" ? "More than one process design" : "Process design not found"}</h1>
+                <p className="text-sm text-ink-body max-w-2xl">
+                    {resolved.kind === "shared"
+                        ? <>More than one registered process design derives the slug &ldquo;{resolved.slug}&rdquo;, so none is shown. Open the one you mean by its full key.</>
+                        : <>No draft in this browser and no on-chain registration derives the slug &ldquo;{resolved.slug}&rdquo;.</>}
+                </p>
                 <Link
                     href="/processes/designer"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"

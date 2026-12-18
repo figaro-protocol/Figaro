@@ -1,13 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isAddress } from "viem";
+import { isValidAddress } from "@/lib/shared/evm";
 
 const subscribeNothing = () => () => {};
 
 function walletFromQuery(): string | undefined {
     const raw = new URLSearchParams(window.location.search).get("wallet");
-    return raw && isAddress(raw) ? raw : undefined;
+    return raw && isValidAddress(raw) ? raw : undefined;
 }
 
 /**

@@ -56,7 +56,7 @@ import {
 import { hexEqual } from "@/lib/shared/evm";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
-import { counterpartyOf, type PartyRole } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import type { HandoffMessageSigner } from "@/lib/data/handoff/sealedOrders";
 
 /**
@@ -354,9 +354,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     const attestationActions = useAttestationCoordinatorActions();
 
     const role: PartyRole | null =
-        address && hexEqual(address, seller) ? "seller"
-        : address && hexEqual(address, buyer) ? "buyer"
-        : null;
+        hexEqual(address, buyer) || hexEqual(address, seller) ? partyRoleOf(address, { buyer, seller }) : null;
     const counterparty = role ? counterpartyOf(role, { buyer, seller }) : seller;
     const { busy, error, run } = useBusyAction();
 

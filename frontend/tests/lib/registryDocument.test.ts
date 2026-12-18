@@ -42,10 +42,10 @@ describe("readRegistryBinding", () => {
         expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(BINDING))).toEqual(BINDING);
     });
 
-    it("is null for an unbound key, a binding with no contentURI, and a failed read", async () => {
+    it("is null for an unbound key and a binding with no contentURI, and rejects on a read the chain did not answer", async () => {
         expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(["0x0", 0n, false, ""]))).toBeNull();
         expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(["0x0", 7n, false, ""]))).toBeNull();
-        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(new Error("rpc down")))).toBeNull();
+        await expect(readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(new Error("rpc down")))).rejects.toThrow("rpc down");
     });
 });
 
