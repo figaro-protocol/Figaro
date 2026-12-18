@@ -2643,7 +2643,7 @@ browsers that disagree look like a broken order.
 4. The page guards the approval it gives. A coordinator a browser names must
    state the Permit2 the deployment record's coordinator states, since the
    page approves the party's input token to that Permit2
-   (`permit2Refusal` `frontend/lib/composability/swapFunding.ts:58`).
+   (`permit2Refusal` `frontend/lib/composability/swapFunding.ts:57`).
 5. `docs/OPEN_WORLD.md` § "Where a composed contract may stand — the four
    placements" places funding inside the `commit` transaction and terms under
    `checkoutHash`. A clause that named a coordinator would put a funding
@@ -2661,7 +2661,7 @@ signs, and before a fully signed order is sent, the page checks the buyer's
 relayed leg against the coordinator this browser names, its Permit2 and its
 router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
-(`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:341`; called from `acceptOrder`
+(`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:340`; called from `acceptOrder`
 and `commitOrder` through
 `assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:475`). A
 buyer whose address holds code is answered by that code in Permit2, so the

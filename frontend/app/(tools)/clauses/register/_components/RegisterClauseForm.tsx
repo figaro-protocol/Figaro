@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { noteRegistryWrite } from "@/lib/registries/registryWrites";
 import {
     useRegisterClause,
@@ -58,25 +59,18 @@ export function RegisterClauseForm() {
     const mounted = useMounted();
     const { register } = useRegisterClause();
     const [specText, setSpecText] = useState("");
-    const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState<string | null>(null);
+    const { busy: submitting, error: submitError, run } = useBusyAction();
     const [receipt, setReceipt] = useState<RegisterClauseOutcome | null>(null);
 
     const validation = useMemo(() => validate(specText), [specText]);
 
     async function handleRegister() {
         if (validation.state !== "valid") return;
-        setSubmitting(true);
-        setSubmitError(null);
-        try {
+        await run("Registering the clause failed.", async () => {
             const outcome = await register(validation.raw);
             setReceipt(outcome);
             noteRegistryWrite();
-        } catch (err) {
-            setSubmitError(extractErrorMessage(err, "Registering the clause failed."));
-        } finally {
-            setSubmitting(false);
-        }
+        });
     }
 
     // Receipt state: registration confirmed on-chain.

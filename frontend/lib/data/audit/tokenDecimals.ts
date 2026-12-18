@@ -1,4 +1,5 @@
-import { erc20Abi, type PublicClient } from "viem";
+import type { PublicClient } from "viem";
+import { ERC20_ABI } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 
 /**
@@ -16,7 +17,7 @@ export async function readProcessDecimals(
     consequence: string,
 ): Promise<number | undefined> {
     try {
-        return Number(await client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }));
+        return Number(await client.readContract({ address: token, abi: ERC20_ABI, functionName: "decimals" }));
     } catch {
         missing.push({ part, reason: `the decimals of the token ${token} could not be read, ${consequence}` });
         return undefined;

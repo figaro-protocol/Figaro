@@ -19,6 +19,7 @@
 import {
     anchorRegisteredAgreement,
     isBytes32Hex,
+    isPlainRecord,
     planProcessOrders,
     boundAgreement,
     type RegisteredAgreement,
@@ -118,7 +119,7 @@ export type ParsedAssemblyResult =
 export function parseAssemblyJson(text: string): ParsedAssemblyResult {
     const parsed = safeJsonParse<unknown>(text);
     if (parsed === null) return { ok: false, error: "Not valid JSON." };
-    if (typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (!isPlainRecord(parsed)) {
         return { ok: false, error: "A composition is a JSON object: `{ assembly, agreements }`, or a assembly with an `agreements` array." };
     }
     const bundle = parsed as { assembly?: unknown; agreements?: unknown };

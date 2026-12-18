@@ -11,7 +11,7 @@
  * `tests/lib/releaseCodeParity.test.ts` holds the two to the same bytes.
  */
 
-import { keccak256, type Hex } from "viem";
+import { bytesToHex, keccak256, type Hex } from "viem";
 
 /** A run of bytes in the runtime code that holds one copy of an immutable. */
 export interface CodeRange {
@@ -130,5 +130,5 @@ export function shortString(s: string): Hex {
     const word = new Uint8Array(32);
     word.set(bytes, 0);
     word[31] = bytes.length;
-    return `0x${Array.from(word, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    return bytesToHex(word);
 }

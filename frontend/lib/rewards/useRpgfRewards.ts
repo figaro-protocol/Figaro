@@ -33,7 +33,7 @@ import type { Abi } from "viem";
 import { cachedGetContractEvents, openHistoryView, scanClient, type HistoryRead, type HistoryView } from "@/lib/core/eventCache";
 import { getCoreEvents, walletOrders } from "@/lib/core/indexer";
 import { OrderState } from "@/lib/core/store";
-import { hexEqual } from "@/lib/shared/evm";
+import { hexEqual, ZERO_BYTES32 } from "@/lib/shared/evm";
 import {
     MEMBERS_REGISTRY_ABI,
     RPGF_MINTER_ABI,
@@ -51,7 +51,6 @@ import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 
 type Hex = `0x${string}`;
-const ZERO_HASH: Hex = `0x${"00".repeat(32)}`;
 
 /** One process design the address is designer of record for, with the
  *  tally it carried in a given period: one count for each seller of each
@@ -188,7 +187,7 @@ async function readSellerState(chainId: number, counter: Hex, account: Hex, now:
         ]);
         if (counted) continue;
         const [design, used, usedIn] = use;
-        if (design.toLowerCase() === ZERO_HASH) {
+        if (hexEqual(design, ZERO_BYTES32)) {
             uncounted.push({ processId, processDesignHash: null, state: "unattributed" });
             continue;
         }

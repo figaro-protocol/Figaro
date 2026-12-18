@@ -21,6 +21,7 @@
  *      it does not, they are read from the contract's public getters.
  */
 
+import { isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
 import type { ReleaseCodeFile, ReleaseContract } from "./releaseCodeFile";
@@ -38,27 +39,24 @@ export interface DeploymentInput {
     releaseCommit: string | null;
 }
 
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const UINT = /^\d+$/;
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A deployment record, as `deployments/<chainId>.json` lays it out, read as
  *  a `DeploymentInput`: every key whose value is an address is an address of
  *  the deployment. Null when the value is not an object naming at least one
  *  address. */
 export function deploymentInputOf(value: unknown): DeploymentInput | null {
-    if (!isObj(value)) return null;
+    if (!isPlainRecord(value)) return null;
     const addresses: Record<string, Address> = {};
     for (const [key, v] of Object.entries(value)) {
-        if (typeof v === "string" && ADDRESS.test(v)) addresses[key] = getAddress(v);
+        if (isAddressHex(v)) addresses[key] = getAddress(v);
     }
     if (Object.keys(addresses).length === 0) return null;
     const chainId = typeof value.chainId === "number" && Number.isSafeInteger(value.chainId) ? value.chainId : null;
-    const programVKey = typeof value.programVKey === "string" && BYTES32.test(value.programVKey) ? (value.programVKey.toLowerCase() as Hex) : null;
+    const programVKey = isBytes32Hex(value.programVKey) ? (value.programVKey.toLowerCase() as Hex) : null;
     const releaseCommit = typeof value.releaseCommit === "string" && SHA.test(value.releaseCommit) ? value.releaseCommit : null;
     return { chainId, addresses, programVKey, releaseCommit };
 }
@@ -74,12 +72,12 @@ export interface ExpectedValues {
 
 /** The expected-values file, or null when the value is not an object. */
 export function expectedValuesOf(value: unknown): ExpectedValues | null {
-    if (!isObj(value)) return null;
+    if (!isPlainRecord(value)) return null;
     const listed = Array.isArray(value.fingerprintAbsent) ? value.fingerprintAbsent.filter((k): k is string => typeof k === "string") : [];
     return { fingerprintAbsent: listed, raw: value };
 }
 
-const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((v, k) => (isObj(v) ? v[k] : undefined), o);
+const at = (o: unknown, path: readonly string[]): unknown => path.reduce<unknown>((v, k) => (isPlainRecord(v) ? v[k] : undefined), o);
 
 /** One release file and the address it was read from. */
 export interface ReleaseCandidate {
@@ -293,8 +291,8 @@ export const NO_CONSTANT_READS: ConstantReads = { domain: null, domainSeparator:
 type Kind = "address" | "bytes32" | "uint";
 
 function kindOf(value: string): Kind | null {
-    if (ADDRESS.test(value)) return "address";
-    if (BYTES32.test(value)) return "bytes32";
+    if (isAddressHex(value)) return "address";
+    if (isBytes32Hex(value)) return "bytes32";
     if (UINT.test(value)) return "uint";
     return null;
 }
@@ -328,7 +326,7 @@ function compare(word: NetworkRead<Hex>, against: string, value: NetworkRead<str
  *  `{ "code": … }` (compared by code) are not literals. */
 function literalOf(spec: unknown, deployment: DeploymentInput, expected: ExpectedValues, depth = 0): string | undefined {
     if (typeof spec === "string" && kindOf(spec)) return spec;
-    if (!isObj(spec) || depth > 4) return undefined;
+    if (!isPlainRecord(spec) || depth > 4) return undefined;
     if (typeof spec.record === "string") return deployment.addresses[spec.record];
     if (typeof spec.wallet === "string") return literalOf(at(expected.raw, ["wallets", spec.wallet]), deployment, expected, depth + 1);
     return undefined;
@@ -372,7 +370,7 @@ function comparisonsOf(
         if (override === "absent") {
             const result = word.status === "absent" ? "same" : word.status === "present" ? "differs" : "not read";
             out.push({ against: "the expected-values file, which states that this contract has no such getter", value: null, result });
-        } else if (typeof override === "string" && ADDRESS.test(override)) {
+        } else if (isAddressHex(override)) {
             out.push(compare(word, "the address the expected-values file states for this link", override));
         } else {
             const target = deployment.addresses[link[2]];
@@ -389,9 +387,9 @@ function comparisonsOf(
     if (key === "batchVerifier" && name === "verifier" && expected) {
         const gateway = at(expected.raw, ["batchVerifier", "gateway"]);
         const spec = at(expected.raw, ["batchVerifier", "verifier"]);
-        if (typeof gateway === "string" && ADDRESS.test(gateway) && reads.gatewayRoute) {
+        if (isAddressHex(gateway) && reads.gatewayRoute) {
             out.push(compare(word, `the verifier the gateway ${getAddress(gateway)} routes this contract's selector to`, reads.gatewayRoute));
-        } else if (isObj(spec) && typeof spec.code === "string") {
+        } else if (isPlainRecord(spec) && typeof spec.code === "string") {
             const v = reads.verifierCode;
             const result = !v || v.state === "reading" || v.state === "failed" ? "not read" : v.state === "match" ? "same" : "differs";
             if (v) out.push({ against: `the code the release files give for ${spec.code}`, value: v.state === "match" ? `${spec.code}, from ${v.candidate.url}` : null, result });

@@ -22,7 +22,7 @@
  */
 
 import Link from "@/components/shared/Link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useAccount } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { hexEqual } from "@/lib/shared/evm";
@@ -36,7 +36,7 @@ import { WalletGate, STRANGER_EXPLAINER } from "@/components/runtime/WalletGate"
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useRpgfRewards, type RpgfPeriodState } from "@/lib/rewards/useRpgfRewards";
 import { REWARDS_CONTRACTS } from "@/lib/rewards/contracts";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 /** The period's phase, DERIVED from chain state — never stored. The page
@@ -76,8 +76,7 @@ export function RewardsView() {
     const genesis = rewards.read.status === "present" ? rewards.read.value.genesis : null;
     const seller = rewards.read.status === "present" ? rewards.read.value.seller : null;
     const { decimals: florinDecimals } = useTokenDecimals(REWARDS_CONTRACTS.florinToken as `0x${string}` | undefined);
-    const [busy, setBusy] = useState<string | null>(null);
-    const [error, setError] = useState("");
+    const { busy, error, run } = useBusyAction();
     // The florin balance, read again whenever the rewards read is (a claim
     // moves both).
     const { read: florinRead, refetch: refetchFlorin } = useTokenBalance(
@@ -94,18 +93,6 @@ export function RewardsView() {
     // hydration-stable (config-derived `available`, static prose), and
     // WalletGate gates its own children on mounted — a blanket `return null`
     // here made the server render an empty body (probe move 10's finding).
-    const act = async (label: string, run: () => Promise<unknown>) => {
-        setBusy(label);
-        setError("");
-        try {
-            await run();
-        } catch (e) {
-            setError(extractErrorMessage(e, "The transaction failed."));
-        } finally {
-            setBusy(null);
-        }
-    };
-
     return (
         <section className="container mx-auto px-6 pt-24 pb-16 max-w-3xl" data-testid="rewards-page">
             <h1 className="text-heading-h1 text-ink-heading mb-3">Claim rewards</h1>
@@ -290,13 +277,13 @@ export function RewardsView() {
                                 {canClaim && t.periodClosed && !t.claimed && (
                                     <Button
                                         data-testid={`claim-${t.periodId}`}
-                                        disabled={busy !== null || t.claimable === 0n || memberLive === false}
-                                        onClick={() => act("claim", () => rewards.claim(t.periodId))}
+                                        disabled={busy || t.claimable === 0n || memberLive === false}
+                                        onClick={() => run("The transaction failed.", () => rewards.claim(t.periodId))}
                                     >
-                                        {busy === "claim" ? "Claiming…" : "Claim my share"}
+                                        {busy ? "Claiming…" : "Claim my share"}
                                     </Button>
                                 )}
-                                {canClaim && t.periodClosed && !t.claimed && busy === null && t.claimable > 0n && memberLive !== false && (
+                                {canClaim && t.periodClosed && !t.claimed && !busy && t.claimable > 0n && memberLive !== false && (
                                     <GasCostLine call={rewards.claimCall(t.periodId)} testId={`claim-gas-cost-${t.periodId}`} />
                                 )}
                                 {canClaim && memberLive === false && !t.claimed && (

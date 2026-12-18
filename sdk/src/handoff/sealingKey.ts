@@ -3,9 +3,10 @@
  * member profile publishes a sealing key under.
  *
  * Kept apart from `./ecdh.js` so the member-profile parser checks a key
- * without reaching the AES-GCM code: this module needs `@noble/curves` alone.
+ * without reaching the AES-GCM code: this module needs the noble libraries alone.
  */
 import { secp256k1 } from "@noble/curves/secp256k1";
+import { bytesToHex } from "@noble/hashes/utils";
 
 /** The scheme of a published sealing key: the construction `sealToKey`
  *  seals with (secp256k1 key agreement, HKDF-SHA256 with this same string as
@@ -48,7 +49,7 @@ export function isSealingKeyPair(publicKeyHex: unknown, privateKeyHex: unknown):
     if (typeof privateKeyHex !== "string" || !PRIVATE_KEY_RE.test(privateKeyHex)) return false;
     try {
         const derived = secp256k1.getPublicKey(privateKeyHex, true);
-        return Array.from(derived, (b) => b.toString(16).padStart(2, "0")).join("") === publicKeyHex;
+        return bytesToHex(derived) === publicKeyHex;
     } catch {
         return false;
     }

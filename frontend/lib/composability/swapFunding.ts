@@ -19,9 +19,10 @@
  * SwapRouter02 as siblings, the venue DERIVED by probing the router). This
  * module owns what is venue-neutral: the quote → witness → leg choreography.
  */
-import { parseAbi, recoverTypedDataAddress, type PublicClient } from "viem";
+import { recoverTypedDataAddress, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
+    ERC20_ABI,
     generateSalt,
     listedPriceInSmallestUnit,
     readSwapCoordinatorContracts,
@@ -35,8 +36,6 @@ import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contract
 import { checkContractCode, type ContractCheckRefusal } from "@/lib/composability/contractSetting";
 import { hexEqual, isEmptyHex } from "@/lib/shared/evm";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
-
-const ERC20_DECIMALS_ABI = parseAbi(["function decimals() view returns (uint8)"]);
 
 /** The swap composition of the page: its coordinator, the one this browser
  *  names or else the deployment record's (`namedSwapCoordinator`), and the
@@ -151,7 +150,7 @@ export async function translateListedPrice(
 ): Promise<ListedPriceTranslation | null> {
     const venue = await detectSwapVenue(publicClient, router);
     if (!venue) return null;
-    const listedDecimals = Number(await publicClient.readContract({ address: args.listedToken, abi: ERC20_DECIMALS_ABI, functionName: "decimals" }));
+    const listedDecimals = Number(await publicClient.readContract({ address: args.listedToken, abi: ERC20_ABI, functionName: "decimals" }));
     // The listed amount exactly, at the listed token's decimals: a price that
     // token cannot carry has no translation, never a zero or rounded one.
     const listedAmount = listedPriceInSmallestUnit(args.listedPrice, listedDecimals);

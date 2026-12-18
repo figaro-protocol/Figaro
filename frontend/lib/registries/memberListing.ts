@@ -2,6 +2,7 @@ import { geohashCommonPrefix } from "@figaro-protocol/sdk/derive";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { hexEqual } from "@/lib/shared/evm";
+import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 /**
  * Generic member-listing surface for `/discover`.
@@ -98,6 +99,12 @@ export function bindsAssembly(
     processDesignHash: string,
 ): boolean {
     return (member.processBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
+}
+
+/** The distinct slugs of the process designs a listing binds, in binding
+ *  order. */
+export function listingProcessDesignSlugs(listing: Listing): string[] {
+    return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
 }
 
 /** Find a member listing by wallet address. Case-insensitive. Accepts any

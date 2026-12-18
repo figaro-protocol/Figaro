@@ -92,13 +92,7 @@ export const PIN_STATUS_INTERVAL_MS = 2000;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function fetchWithin(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        return await fetch(url, { ...init, signal: controller.signal });
-    } finally {
-        clearTimeout(timer);
-    }
+    return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 /** The first 300 characters of a refusal's body, trimmed. */

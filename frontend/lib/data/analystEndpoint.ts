@@ -41,6 +41,7 @@
  * projections, are how a reader checks it.
  */
 
+import { isPlainRecord } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
 import { readUserEndpoints, sanitizeEndpointUrl } from "@/lib/shared/userEndpoints";
@@ -144,9 +145,7 @@ function readAnalystAnswer(body: unknown): AnalystAnswer | string {
         const input = (t as { input?: unknown }).input;
         trace.push({
             tool: (t as { tool: string }).tool,
-            input: typeof input === "object" && input !== null && !Array.isArray(input)
-                ? (input as Record<string, unknown>)
-                : {},
+            input: isPlainRecord(input) ? input : {},
         });
     }
     return {
@@ -166,13 +165,7 @@ function wireText(value: unknown): string | undefined {
 async function analystFetch(path: string, init?: RequestInit): Promise<Response> {
     const url = getAnalystUrl();
     if (!url) throw new Error("no analyst endpoint configured");
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    try {
-        return await fetch(`${url}${path}`, { ...init, signal: controller.signal });
-    } finally {
-        clearTimeout(timer);
-    }
+    return fetch(`${url}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 }
 
 /**

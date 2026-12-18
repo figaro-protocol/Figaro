@@ -1,21 +1,17 @@
 "use client";
 
 import Link from "@/components/shared/Link";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { InitialsAvatar } from "@/components/shared/InitialsAvatar";
 import { Button } from "@/components/ui/Button";
 import {
     type Listing,
     listingClickThroughHref,
+    listingProcessDesignSlugs,
 } from "@/lib/registries/memberListing";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
-
-function distinctAssemblySlugs(listing: Listing): string[] {
-    return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
-}
 
 interface MemberCardProps {
     listing: Listing;
@@ -32,7 +28,7 @@ export function MemberCard({
     onAssemblyClick,
 }: MemberCardProps) {
     const href = listingClickThroughHref(listing);
-    const assemblies = distinctAssemblySlugs(listing);
+    const assemblies = listingProcessDesignSlugs(listing);
     const { resolutionHistory } = useMemberResolutionHistory(listing.address);
     // The full accepted set: the declared tokens and each bound process
     // design's pin, derived here and stored nowhere.
