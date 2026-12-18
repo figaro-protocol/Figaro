@@ -14,7 +14,7 @@ figaro-kernel = { path = "../lib" }
 # `network`: `SP1_PROVER=network` submits program + inputs to the Succinct
 # Prover Network and receives the proof — a liveness-only proof source (the
 # proof still verifies against the program vkey; no prover can forge one).
-# Local `cpu`/`cuda` proving is unchanged. Needs alloy 1.x (the 2026-08-18 bump).
+# Local `cpu` proving is unchanged. Needs alloy 1.x (the 2026-08-18 bump).
 sp1-sdk = { version = "6.0", features = ["network"] }
 alloy-primitives = { version = "1", features = ["serde"] }
 alloy-sol-types = "1"

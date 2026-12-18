@@ -158,6 +158,8 @@ import {
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
+import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
+import { failed } from '../../scripts/url-host.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
@@ -805,7 +807,7 @@ export function clausesPlannedForOthers(expected, specs, planFile) {
     if (!plan || typeof plan !== 'object') {
         throw new Error(`no registration plan for this chain: ${planFile} ${expected ? 'has no registrations' : 'does not exist'} — a Ledger run registers nothing until the plan says which wallet registers each clause, since a first registration is permanent`);
     }
-    return specs.filter((s) => plan.byClause?.[s.clauseId] !== undefined && plan.byClause[s.clauseId] !== plan.default);
+    return specs.filter((s) => clauseRegistrant(plan, s.clauseId) !== plan.default);
 }
 
 /**
@@ -1039,7 +1041,8 @@ async function main() {
 
     // A Ledger-driven founder run registers the founder's own artifacts and
     // never a clause the chain's registration plan gives another wallet
-    // (`deployments/<chainId>.expected.json` § registrations.byClause, the
+    // (`deployments/<chainId>.expected.json`, or the file EXPECTED names as
+    // scripts/seed/seed.sh takes it, § registrations.byClause, the
     // plan `scripts/check-deployment.mjs` holds the chain to; RELEASE_READINESS
     // Task 13): first write wins forever. An assembly's prerequisite set
     // carries every clause its agreements name, so such a clause is taken back
@@ -1052,7 +1055,7 @@ async function main() {
         const named = process.env.SEED_CLAUSES
             ? new Set(resolveAuthoredClauseNames(process.env.SEED_CLAUSES.split(',').map((s) => s.trim()).filter(Boolean)).map((k) => k.toLowerCase()))
             : new Set();
-        const planFile = path.resolve(__dirname, `../../deployments/${chain.id}.expected.json`);
+        const planFile = process.env.EXPECTED || path.resolve(__dirname, `../../deployments/${chain.id}.expected.json`);
         const expected = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : undefined;
         const others = clausesPlannedForOthers(expected, authored.list(), planFile);
         const skipped = [];
@@ -1101,5 +1104,5 @@ async function main() {
 
 // Run as a script (not when imported).
 if (isProgram(import.meta.url)) {
-    main().catch((err) => { console.error(err); process.exit(1); });
+    main().catch(failed('populate-clauses'));
 }

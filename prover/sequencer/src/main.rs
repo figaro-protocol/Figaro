@@ -7,7 +7,7 @@
 /// Against a FigaroBatchVerifier bound to `MockSP1Verifier` the mock prover
 /// suffices. Against one bound to a real SP1 verifier (one routed verifier
 /// that names its circuit, `VERIFIER_HASH()`; the batch verifier refuses a
-/// gateway), set SP1_PROVER=cpu/cuda so the
+/// gateway), set SP1_PROVER=cpu so the
 /// sequencer self-proves with the local SP1 prover, or SP1_PROVER=network to
 /// buy the proof from the Succinct Prover Network (the relay operator pays;
 /// liveness only — the proof still verifies against the vkey).
@@ -120,6 +120,12 @@ async fn main() {
                 std::process::exit(2);
             }
         };
+    // Read here so that a misspelled name stops the relay before it takes an
+    // operation, not at its first batch.
+    if let Err(reason) = prover::prover_backend().and(prover::proof_mode().map(|_| ())) {
+        error!(%reason, "refusing to start");
+        std::process::exit(2);
+    }
     let listen_addr = env_or("LISTEN_ADDR", "0.0.0.0:3001");
     let batch_interval: u64 = env_parsed("BATCH_INTERVAL_SECS", "10");
     let max_ops: usize = env_parsed("MAX_BATCH_OPS", "100");

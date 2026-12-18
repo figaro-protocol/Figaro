@@ -255,7 +255,7 @@ open batch-path process unresolvable. SP1 verification is plain EVM code, so the
 EVM chain: the deployment target is Figaro's choice, not an SP1 limit.
 
 **Who proves is a liveness choice.** The relay proves with the backend `SP1_PROVER` names: locally
-(`cpu`, `cuda`) or on the Succinct Prover Network (`network`), paid by the relay's operator
+(`cpu`) or on the Succinct Prover Network (`network`), paid by the relay's operator
 (`prover/sequencer/src/prover.rs`). The proof verifies against the program key whoever made it, so a
 faulty prover can delay a batch and cannot forge one. Under `network` the whole batch input reaches
 the network's provers: the signed commitments, the signatures or wallet-code authorization bytes, the

@@ -38,6 +38,7 @@ import {
     DEFAULT_LOG_CHUNK_SIZE,
     fetchLogsChunked,
 } from "@figaro-protocol/sdk";
+import { contentUrl } from "../../scripts/check-deployment-held-values.mjs";
 
 // The canonical ABIs, never hand-written fragments: a fabricated ABI never
 // errors — it just sees nothing (lint-no-handwritten-kernel-abis.sh).
@@ -87,6 +88,12 @@ const fetchText = async (url) => {
     const res = await fetch(url, { redirect: "follow" });
     if (!res.ok) return null;
     return await res.text();
+};
+
+/** A registered document's text, read where its URI says (`contentUrl`). */
+const fetchUri = async (uri, gateway) => {
+    const url = contentUrl(uri, gateway);
+    return url ? fetchText(url) : null;
 };
 
 // ── 1. Site ─────────────────────────────────────────────────────────
@@ -159,8 +166,8 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
         for (const uri of uris) {
             const cid = uri.replace(/^ipfs:\/\//, "");
             const body =
-                (await fetchText(`${GATEWAY}/ipfs/${cid}`)) ??
-                (await fetchText(`${FALLBACK_GATEWAY}/ipfs/${cid}`));
+                (await fetchUri(uri, GATEWAY)) ??
+                (await fetchUri(uri, FALLBACK_GATEWAY));
             if (body === null) { flag(`${kind} ${cid}`, "unfetchable pin", uri); continue; }
             if (PIN_ALLOWLIST.has(cid)) {
                 console.log(`[estate] ${kind} ${cid} — allowlisted (${PIN_ALLOWLIST.get(cid)})`);

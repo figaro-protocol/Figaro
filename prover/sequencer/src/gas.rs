@@ -202,17 +202,19 @@ const RESOLVE_STREAM_FIXED_BYTES: u64 =
 /// code's check with the execution this relay plans for the wallet.
 const fn resolve_settle_gas(orders: u64) -> u64 {
     let stream_bytes = RESOLVE_STREAM_FIXED_BYTES + orders * RESOLVE_STREAM_ORDER_BYTES;
-    SETTLE_PROOF_VERIFY_GAS
-        + SETTLE_FIXED_EXEC_GAS
-        + TX_BASE_GAS
+    let items = SettleItems {
+        positions: orders as usize + 1,
+        stream_words: stream_bytes.div_ceil(32) as usize,
+        stream_resolutions: 1,
+        stream_resolved_orders: orders as usize,
+        stream_wallet_code_checks: 1,
+        ..SettleItems::NONE
+    };
+    TX_BASE_GAS
         + SETTLE_FRAMING_CALLDATA_GAS
-        + (orders + 1) * (SETTLE_GAS_PER_POSITION + POSITION_CALLDATA_GAS)
+        + (orders + 1) * POSITION_CALLDATA_GAS
         + stream_bytes * CALLDATA_NONZERO_BYTE_GAS
-        + stream_exec_gas(stream_bytes.div_ceil(32))
-        + SETTLE_GAS_PER_STREAM_RESOLUTION
-        + orders * SETTLE_GAS_PER_STREAM_RESOLVED_ORDER
-        + SETTLE_GAS_PER_STREAM_WALLET_CODE_CHECK
-        + WALLET_CODE_EXECUTION_GAS
+        + items.exec_gas()
 }
 
 /// The calldata one net position occupies, charged as nonzero bytes: the
@@ -256,19 +258,46 @@ pub struct SettleItems {
 }
 
 impl SettleItems {
+    /// A batch that publishes nothing (`Default`, in a constant).
+    const NONE: Self = Self {
+        positions: 0,
+        attestations: 0,
+        uses: 0,
+        stream_words: 0,
+        stream_commits: 0,
+        stream_resolved_orders: 0,
+        stream_resolutions: 0,
+        stream_claims: 0,
+        stream_wallet_code_checks: 0,
+        stream_wallet_code_attestations: 0,
+    };
+
+    /// The gas a settle of these items is planned to execute, its calldata
+    /// not counted.
+    const fn exec_gas(&self) -> u64 {
+        SETTLE_PROOF_VERIFY_GAS
+            + SETTLE_FIXED_EXEC_GAS
+            + self.positions as u64 * SETTLE_GAS_PER_POSITION
+            + self.attestations as u64 * SETTLE_GAS_PER_ATTESTATION
+            + self.uses as u64 * SETTLE_GAS_PER_USE
+            + stream_exec_gas(self.stream_words as u64)
+            + self.stream_commits as u64 * SETTLE_GAS_PER_STREAM_COMMIT
+            + self.stream_resolved_orders as u64 * SETTLE_GAS_PER_STREAM_RESOLVED_ORDER
+            + self.stream_resolutions as u64 * SETTLE_GAS_PER_STREAM_RESOLUTION
+            + self.stream_claims as u64 * SETTLE_GAS_PER_STREAM_CLAIM
+            + self.stream_wallet_code_checks as u64
+                * (SETTLE_GAS_PER_STREAM_WALLET_CODE_CHECK + WALLET_CODE_EXECUTION_GAS)
+            + self.stream_wallet_code_attestations as u64
+                * (SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION + WALLET_CODE_EXECUTION_GAS)
+    }
+
     /// The items of an executed batch.
     pub fn of(positions: &[NetPosition], events: &BatchEvents) -> Self {
         Self {
             positions: positions.len(),
             attestations: events.attestations.len(),
             uses: events.uses.len(),
-            stream_words: 0,
-            stream_commits: 0,
-            stream_resolved_orders: 0,
-            stream_resolutions: 0,
-            stream_claims: 0,
-            stream_wallet_code_checks: 0,
-            stream_wallet_code_attestations: 0,
+            ..Self::NONE
         }
     }
 
@@ -307,21 +336,7 @@ pub fn calldata_gas(calldata: &[u8]) -> u64 {
 /// The gas a settle of these items is planned on, with this calldata:
 /// a ceiling on the chain's charge.
 pub fn settle_gas_estimate(calldata: &[u8], items: SettleItems) -> u64 {
-    calldata_gas(calldata)
-        + SETTLE_PROOF_VERIFY_GAS
-        + SETTLE_FIXED_EXEC_GAS
-        + items.positions as u64 * SETTLE_GAS_PER_POSITION
-        + items.attestations as u64 * SETTLE_GAS_PER_ATTESTATION
-        + items.uses as u64 * SETTLE_GAS_PER_USE
-        + stream_exec_gas(items.stream_words as u64)
-        + items.stream_commits as u64 * SETTLE_GAS_PER_STREAM_COMMIT
-        + items.stream_resolved_orders as u64 * SETTLE_GAS_PER_STREAM_RESOLVED_ORDER
-        + items.stream_resolutions as u64 * SETTLE_GAS_PER_STREAM_RESOLUTION
-        + items.stream_claims as u64 * SETTLE_GAS_PER_STREAM_CLAIM
-        + items.stream_wallet_code_checks as u64
-            * (SETTLE_GAS_PER_STREAM_WALLET_CODE_CHECK + WALLET_CODE_EXECUTION_GAS)
-        + items.stream_wallet_code_attestations as u64
-            * (SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION + WALLET_CODE_EXECUTION_GAS)
+    calldata_gas(calldata) + items.exec_gas()
 }
 
 /// The gas a batch may plan on in a block with this limit, under the

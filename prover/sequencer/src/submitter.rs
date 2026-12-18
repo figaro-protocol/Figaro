@@ -205,6 +205,41 @@ pub fn bonds_of(c: &Commitment) -> Option<(U256, U256)> {
 const BOND_OVERFLOW: &str =
     "unfundable commitment: a bond passes 2^256, and the Core refuses the commit (Overflow)";
 
+/// What a commit draws, one entry per wallet: the party's label, its wallet
+/// and the bond it must cover. The buyer's and the seller's bonds draw on one
+/// balance and one allowance when the two are one wallet, so they are then
+/// one entry, their sum. `Err` is why no wallet can fund the commit, and the
+/// party that fails it.
+fn bond_draws(c: &Commitment) -> Result<Vec<(&'static str, Address, U256)>, (String, Address)> {
+    let Some((buyer_need, seller_need)) = bonds_of(c) else {
+        // The party whose own bond overflows: the buyer's is 2 × payment.
+        let party = if c.payment.checked_mul(U256::from(2u64)).is_none() {
+            c.buyer
+        } else {
+            c.seller
+        };
+        return Err((BOND_OVERFLOW.to_string(), party));
+    };
+    if c.seller != c.buyer {
+        return Ok(vec![
+            ("buyer", c.buyer, buyer_need),
+            ("seller", c.seller, seller_need),
+        ]);
+    }
+    // Checked: U256 addition wraps, and a wrapped sum would read as funded a
+    // draw no wallet can cover.
+    match buyer_need.checked_add(seller_need) {
+        Some(both) => Ok(vec![("buyer", c.buyer, both)]),
+        None => Err((
+            format!(
+                "unfunded commitment: buyer and seller {} are one wallet, and its two bonds together pass 2^256",
+                c.buyer
+            ),
+            c.buyer,
+        )),
+    }
+}
+
 /// Read both parties' funding for one commit. The outer `Err` is a read
 /// failure (the chain could not be asked); the inner `Err` is a verdict:
 /// the named party does not fund its bond.
@@ -214,13 +249,11 @@ pub async fn check_commit_funding(
 ) -> Result<Result<(), String>, String> {
     let provider = read_provider(&gate.rpc_url)?;
     let token = IERC20Funding::new(c.token, &provider);
-    let Some((buyer_need, seller_need)) = bonds_of(c) else {
-        return Ok(Err(BOND_OVERFLOW.to_string()));
+    let draws = match bond_draws(c) {
+        Ok(draws) => draws,
+        Err((reason, _)) => return Ok(Err(reason)),
     };
-    for (label, who, need) in [
-        ("buyer", c.buyer, buyer_need),
-        ("seller", c.seller, seller_need),
-    ] {
+    for (label, who, need) in draws {
         let balance = token
             .balanceOf(who)
             .call()
@@ -262,56 +295,37 @@ pub fn allocate_funding(
             valid.push(op);
             continue;
         };
-        let Some((buyer_need, seller_need)) = bonds_of(c) else {
-            // The party whose own bond overflows: the buyer's is 2 × payment.
-            let party = if c.payment.checked_mul(U256::from(2u64)).is_none() {
-                c.buyer
-            } else {
-                c.seller
-            };
-            dropped.push((op, BOND_OVERFLOW.to_string(), party));
-            continue;
+        let need = match bond_draws(c) {
+            Ok(need) => need,
+            Err((reason, party)) => {
+                dropped.push((op, reason, party));
+                continue;
+            }
         };
-        // The two bonds of one commit draw on the same wallet when the buyer
-        // is the seller. Every sum here is checked: U256 addition wraps, and
-        // a wrapped sum would read as funded a draw no wallet can cover —
-        // figaro-kernel then refuses the batch on its own checked sum.
-        let mut need: Vec<(&'static str, Address, U256)> = vec![("buyer", c.buyer, buyer_need)];
+        // Every sum here is checked: U256 addition wraps, and a wrapped sum
+        // would read as funded a draw no wallet can cover — figaro-kernel
+        // then refuses the batch on its own checked sum.
         let mut verdict = Ok(());
         let mut totals: Vec<(Address, U256)> = Vec::with_capacity(2);
-        if c.seller == c.buyer {
-            match buyer_need.checked_add(seller_need) {
-                Some(both) => need[0].2 = both,
-                None => {
-                    verdict = Err((format!(
-                        "unfunded commitment: buyer and seller {} are one wallet, and its two bonds together pass 2^256", c.buyer
-                    ), c.buyer));
-                }
+        for (label, who, bond) in &need {
+            let Some(&(balance, allowance)) = funds.get(&(c.token, *who)) else {
+                verdict = Err((format!("funding unverifiable, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
+                break;
+            };
+            let before = committed.get(&(c.token, *who)).copied().unwrap_or_default();
+            let Some(after) = before.checked_add(*bond) else {
+                verdict = Err((format!(
+                    "unfunded commitment: {label} {who}'s bonds in this batch pass 2^256: this batch already draws {before} and the bond needs {bond}"
+                ), *who));
+                break;
+            };
+            if !commit_funded(balance, allowance, after) {
+                verdict = Err((format!(
+                    "unfunded commitment: {label} {who} holds {balance} and allows {allowance} to the verifier; this batch already draws {before} and the bond needs {bond}"
+                ), *who));
+                break;
             }
-        } else {
-            need.push(("seller", c.seller, seller_need));
-        }
-        if verdict.is_ok() {
-            for (label, who, bond) in &need {
-                let Some(&(balance, allowance)) = funds.get(&(c.token, *who)) else {
-                    verdict = Err((format!("funding unverifiable, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
-                    break;
-                };
-                let before = committed.get(&(c.token, *who)).copied().unwrap_or_default();
-                let Some(after) = before.checked_add(*bond) else {
-                    verdict = Err((format!(
-                        "unfunded commitment: {label} {who}'s bonds in this batch pass 2^256: this batch already draws {before} and the bond needs {bond}"
-                    ), *who));
-                    break;
-                };
-                if !commit_funded(balance, allowance, after) {
-                    verdict = Err((format!(
-                        "unfunded commitment: {label} {who} holds {balance} and allows {allowance} to the verifier; this batch already draws {before} and the bond needs {bond}"
-                    ), *who));
-                    break;
-                }
-                totals.push((*who, after));
-            }
+            totals.push((*who, after));
         }
         match verdict {
             Ok(()) => {
@@ -840,8 +854,11 @@ pub async fn read_usage_context(
         return Ok(UsagePeriod::NoCounter);
     }
     let provider = read_provider(rpc_url)?;
-    let contract = IUsageCounter::new(usage_counter, &provider);
-    match contract.currentPeriod().call().await {
+    match IUsageCounter::new(usage_counter, &provider)
+        .currentPeriod()
+        .call()
+        .await
+    {
         Ok(period) => Ok(UsagePeriod::Open(period)),
         Err(e) if is_call_revert(&e) => Ok(UsagePeriod::Closed),
         Err(e) => Err(crate::api::read_failed("counter period", &e)),
@@ -902,9 +919,15 @@ pub async fn filter_usage_claims(
     if config.usage_counter_address == Address::ZERO || claims.is_empty() {
         return (claims, Vec::new());
     }
+    let drop_all = |claims: Vec<UsageClaim>, why: String| {
+        (
+            Vec::new(),
+            claims.into_iter().map(|c| (c, why.clone())).collect(),
+        )
+    };
     let provider = match read_provider(&config.rpc_url) {
         Ok(p) => p,
-        Err(_) => return (claims, Vec::new()), // unparsable RPC — leave to the on-chain backstop
+        Err(why) => return drop_all(claims, why),
     };
     let counter = IUsageCounter::new(config.usage_counter_address, &provider);
     let designs = IKeyRegistry::new(config.key_registry_address, &provider);
@@ -915,14 +938,17 @@ pub async fn filter_usage_claims(
     // reverts. A read the node never answered says nothing of the period, and
     // its claims are dropped as for any failed read, under their own reason.
     let context = async {
-        let open = counter.currentPeriod().call().await.map_err(|e| {
-            let text = without_urls(&e.to_string());
-            if is_call_revert(&e) {
-                format!("no open period: {text}")
-            } else {
-                format!("counter period read failed (the node did not answer; the period may be open): {text}")
+        let open = match read_usage_context(&config.rpc_url, config.usage_counter_address).await {
+            Ok(UsagePeriod::Open(period)) => period,
+            Ok(UsagePeriod::Closed | UsagePeriod::NoCounter) => {
+                return Err("no open period: the counter counts nothing".to_string())
             }
-        })?;
+            Err(read) => {
+                return Err(format!(
+                    "{read} (the node did not answer; the period may be open)"
+                ))
+            }
+        };
         let seasoning = counter
             .seasoning()
             .call()
@@ -938,12 +964,7 @@ pub async fn filter_usage_claims(
     .await;
     let (open, seasoning, kind) = match context {
         Ok(c) => c,
-        Err(why) => {
-            return (
-                Vec::new(),
-                claims.into_iter().map(|c| (c, why.clone())).collect(),
-            )
-        }
+        Err(why) => return drop_all(claims, why),
     };
     let seasoned = |since: u64| since.saturating_add(seasoning) <= now;
 
@@ -1456,6 +1477,23 @@ mod tests {
         c.payment = U256::from(100u64);
         c.running_total = U256::from(150u64);
         assert_eq!(bonds_of(&c), Some((U256::from(200u64), U256::from(300u64))));
+
+        // One wallet on both sides covers both bonds at once; two wallets
+        // each cover their own.
+        let (buyer, seller) = (c.buyer, c.seller);
+        assert_eq!(
+            bond_draws(&c),
+            Ok(vec![
+                ("buyer", buyer, U256::from(200u64)),
+                ("seller", seller, U256::from(300u64))
+            ])
+        );
+        c.seller = buyer;
+        assert_eq!(
+            bond_draws(&c),
+            Ok(vec![("buyer", buyer, U256::from(500u64))])
+        );
+        c.seller = seller;
 
         c.running_total = U256::from(1u8) << 255;
         assert_eq!(bonds_of(&c), None, "the seller's bond passes 2^256");
@@ -2139,10 +2177,7 @@ mod tests {
         // answer for no open period, and not for a read the double failed.
         for seller in [S1, S2] {
             let why = why_of(&dropped, seller);
-            assert!(
-                why.starts_with("no open period: ") && why.contains("execution reverted"),
-                "{why}"
-            );
+            assert!(why.starts_with("no open period: "), "{why}");
         }
         assert_eq!(
             double.calls_to("eth_call").len(),
@@ -2170,7 +2205,8 @@ mod tests {
         assert!(valid.is_empty());
         let why = why_of(&dropped, S1);
         assert!(
-            why.starts_with("counter period read failed (the node did not answer;"),
+            why.starts_with("counter period read failed: ")
+                && why.ends_with("(the node did not answer; the period may be open)"),
             "{why}"
         );
         assert!(!why.contains("no open period"), "{why}");

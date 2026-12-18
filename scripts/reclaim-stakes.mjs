@@ -58,7 +58,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { same } from "./same-hex.mjs";
-import { withUrlHosts } from "./url-host.mjs";
+import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 
 /** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
@@ -294,10 +294,6 @@ async function main() {
 }
 
 if (isProgram(import.meta.url)) {
-    main().catch((err) => {
-        // An RPC error quotes the endpoint, whose path or query can carry a key.
-        console.error(`reclaim-stakes: ${withUrlHosts(err instanceof Error ? err.message : String(err))}`);
-        process.exit(1);
-    });
+    main().catch(failed("reclaim-stakes"));
 }
 

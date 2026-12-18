@@ -22,10 +22,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
 RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
-case "$RPC_URL" in
-  *127.0.0.1*|*localhost*) ;;
-  *) echo "❌ devnet only: RPC_URL must be a local Anvil node" >&2; exit 1 ;;
-esac
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
+rpc_is_loopback || { echo "❌ devnet only: RPC_URL must be a local Anvil node" >&2; exit 1; }
 if [ "$(cast chain-id --rpc-url "$RPC_URL")" != "31337" ]; then
   echo "❌ devnet only: the node at RPC_URL is not chain 31337" >&2; exit 1
 fi

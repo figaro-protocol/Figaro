@@ -53,3 +53,11 @@ test("an unreadable URL prints none of its input", () => {
     const out = urlHost(`not a url ${SECRET}`);
     assert.ok(!out.includes(SECRET));
 });
+
+test("a script that fails prints its error with no key, and ends with status 1", () => {
+    const program = `import { failed } from ${JSON.stringify(new URL("./url-host.mjs", import.meta.url).href)};
+        Promise.reject(new Error("HTTP request failed. URL: https://rpc.example.io/v2/${SECRET}")).catch(failed("a-script"));`;
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", program], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.equal(r.stderr, "❌ a-script: HTTP request failed. URL: https://rpc.example.io\n");
+});

@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { failed } from '../../scripts/url-host.mjs';
 // Protocol canonicals come from the SDK (@figaro-protocol/sdk, file:../sdk): the
 // registry + ERC-20 ABIs, the canonical-JSON convention, and the assembly
 // identity (processDesignHash). Nothing is re-implemented here.
@@ -268,4 +269,4 @@ async function main() {
     console.log('\nDone — test clauses + seed assembly + sellers pre-populated.');
 }
 
-main().catch((err) => { console.error(err); process.exit(1); });
+main().catch(failed('populate-test-data'));

@@ -50,6 +50,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPublicClient, http } from 'viem';
+import { failed } from '../../scripts/url-host.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
     VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, readEnvLocal, registrarWalletClient, resolveAuthoredProcessDesigns,
@@ -127,4 +128,4 @@ async function main() {
     console.log(`  ✓ ${profile.name} (${member}) — registered; profile ${metadataURI}`);
 }
 
-main().catch((err) => { console.error(err); process.exit(1); });
+main().catch(failed('populate-members'));
