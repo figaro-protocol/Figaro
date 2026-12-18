@@ -25,8 +25,6 @@ export default defineConfig({
             // Exclude Solidity, lib, and contract test files
             '../lib/**',
             '../src/**',
-            '../archive-v3/**',
-            '../archive-v4/**',
             '../prover/**',
             '../test/**',
             '../corpus/**',
