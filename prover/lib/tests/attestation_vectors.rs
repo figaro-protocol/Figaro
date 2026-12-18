@@ -20,8 +20,10 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, empty_snapshot, encode_log, fixture, hex_bytes, make_signing_key, run_both,
-    run_both_with_state, s, sign_digest, sign_resolve, u256, words, BUYER_KEY, SELLER1_KEY,
+    addr, b256, encode_log, fixture, hex_bytes, run_both, run_both_with_state, s, u256, words,
+};
+use figaro_test_support::{
+    empty_snapshot, make_signing_key, sign_digest, sign_resolve, BUYER_KEY, SELLER1_KEY,
 };
 
 #[test]

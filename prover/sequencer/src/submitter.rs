@@ -412,7 +412,7 @@ pub fn wallet_code_question(
     verifier: Address,
     op: &KernelOp,
 ) -> Option<(Address, B256, Bytes)> {
-    use figaro_kernel::eip712::{domain_separator, resolve_struct_hash, typed_data_hash};
+    use figaro_kernel::eip712::{domain_separator, resolve_digest};
     let domain = domain_separator(chain_id, verifier);
     match op {
         KernelOp::ResolveByWalletCode {
@@ -424,7 +424,7 @@ pub fn wallet_code_question(
             let buyer = commitments.first()?.buyer;
             // The value the verifier derives: the listed payments' sum.
             let value = figaro_kernel::operation_stream::resolved_running_total(commitments)?;
-            let digest = typed_data_hash(&domain, &resolve_struct_hash(process_id, &value));
+            let digest = resolve_digest(&domain, process_id, &value);
             Some((buyer, digest, authorization.clone()))
         }
         KernelOp::AttestByWalletCode {
@@ -1809,7 +1809,7 @@ mod tests {
         use crate::rpc_double::{chain_id_answer, serve, unserved};
 
         serve(move |method, params| match method {
-            "eth_chainId" => chain_id_answer(figaro_prove_test::CHAIN_ID),
+            "eth_chainId" => chain_id_answer(figaro_test_support::CHAIN_ID),
             "eth_blockNumber" => Ok(serde_json::json!("0x1")),
             "eth_call" => counter_call(&chain, params),
             other => unserved(other),
@@ -2297,7 +2297,7 @@ mod tests {
                 .unwrap_or(WalletCode::Absent)
         };
         serve(move |method, params| match method {
-            "eth_chainId" => chain_id_answer(figaro_prove_test::CHAIN_ID),
+            "eth_chainId" => chain_id_answer(figaro_test_support::CHAIN_ID),
             "eth_getCode" => {
                 let who: Address = params[0].as_str().unwrap().parse().unwrap();
                 Ok(match held(who) {
@@ -2788,7 +2788,7 @@ mod tests {
     fn send_answers(method: &str, params: &serde_json::Value) -> Option<crate::rpc_double::Answer> {
         match method {
             "eth_chainId" => Some(crate::rpc_double::chain_id_answer(
-                figaro_prove_test::CHAIN_ID,
+                figaro_test_support::CHAIN_ID,
             )),
             "eth_getTransactionCount" => Some(Ok(serde_json::json!("0x0"))),
             "eth_feeHistory" => Some(Ok(serde_json::json!({
@@ -2949,8 +2949,8 @@ mod tests {
             config,
             submitter_config: submit_config(rpc_url),
             funding: None,
-            chain_id: figaro_prove_test::CHAIN_ID,
-            verifying_contract: figaro_prove_test::CORE,
+            chain_id: figaro_test_support::CHAIN_ID,
+            verifying_contract: figaro_test_support::CORE,
             prove: executed,
         }
     }
@@ -3012,7 +3012,7 @@ mod tests {
 
     async fn queued(salts: impl IntoIterator<Item = u64>) -> crate::mempool::Mempool {
         let mempool =
-            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+            crate::mempool::Mempool::new(figaro_test_support::CHAIN_ID, figaro_test_support::CORE);
         for salt in salts {
             mempool
                 .submit(signed_root_commit(salt))
@@ -3084,7 +3084,7 @@ mod tests {
         // Four root commits, each opening a process of its own. Commit 3's
         // deadline is 1200; the others' is 5000.
         let mempool =
-            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+            crate::mempool::Mempool::new(figaro_test_support::CHAIN_ID, figaro_test_support::CORE);
         for (salt, deadline) in [(1u64, 5000u64), (2, 5000), (3, 1200), (4, 5000)] {
             mempool
                 .submit(figaro_prove_test::signed_commit_of(&Commitment {
@@ -3140,7 +3140,7 @@ mod tests {
     async fn each_operation_dead_lettered_by_the_isolation_is_named_with_its_own_reason() {
         let double = tick_double(tick_chain(1000, vec![1, 2, 3, 4], 0)).await;
         let mempool =
-            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+            crate::mempool::Mempool::new(figaro_test_support::CHAIN_ID, figaro_test_support::CORE);
         let mut ids = Vec::new();
         for salt in 1..=4 {
             ids.push(
@@ -3196,7 +3196,7 @@ mod tests {
         })
         .await;
         let mempool =
-            crate::mempool::Mempool::new(figaro_prove_test::CHAIN_ID, figaro_prove_test::CORE);
+            crate::mempool::Mempool::new(figaro_test_support::CHAIN_ID, figaro_test_support::CORE);
         mempool
             .submit_usage_claim(seller_claim(order_of(S1, PROCESS, 1)))
             .await

@@ -20,7 +20,7 @@ use figaro_kernel::state_tree::ProofItem;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
+use figaro_test_support::{
     domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
     CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };

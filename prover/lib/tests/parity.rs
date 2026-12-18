@@ -11,53 +11,21 @@ use alloy_primitives::{keccak256, B256, U256};
 use k256::ecdsa::SigningKey;
 
 use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::derive_commitment_ids;
+use figaro_kernel::kernel::{derive_commitment_ids, format_leaf};
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    addr, b256, commitment_json, domain, empty_snapshot, fixture, make_signing_key, run_both,
-    sign_commitment, sign_digest, sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1,
-    SELLER1_KEY, SELLER2, SELLER2_KEY, TOKEN,
+use common::{addr, b256, commitment_json, fixture, run_both};
+use figaro_test_support::{
+    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve, BUYER,
+    BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2, SELLER2_KEY, TOKEN,
 };
 
 // ── Clause-key helpers ────────────────────────────────────────────
 //
-// The fixture's clause key is derived from its spec in `clauses/`, and
-// pinned to the SDK's key; the guest reads no spec.
-
-/// The SDK's `canonicalize`, the one canonical form of the Rust tests
-/// (`prover/script/src/canonical.rs`).
-#[path = "../../script/src/canonical.rs"]
-mod canonical;
-use canonical::canonicalize;
-
-/// The spec file as pinned: the SDK's `canonicalize` of the whole document,
-/// `block` included.
-fn load_pinned_spec_json(clause_id_str: &str) -> String {
-    let p = common::repo_root()
-        .join("clauses")
-        .join(format!("{clause_id_str}.json"));
-    let raw = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    let value: serde_json::Value = serde_json::from_str(&raw).expect("spec JSON");
-    canonicalize(&value)
-}
-
-/// The canonical form of the spec without its top-level `block` — the
-/// bytes the clause key hashes. `sdk_clause_key` pins the
-/// result to the SDK's key.
-fn load_spec_json(clause_id_str: &str) -> String {
-    let mut value: serde_json::Value =
-        serde_json::from_str(&load_pinned_spec_json(clause_id_str)).expect("spec JSON");
-    value.as_object_mut().expect("spec object").remove("block");
-    let canonical = canonicalize(&value);
-    assert_eq!(
-        keccak256(canonical.as_bytes()),
-        sdk_clause_key(clause_id_str),
-        "{clause_id_str}: the witness bytes hash to the clause key"
-    );
-    canonical
-}
+// The fixture's clause key is the SDK's key for its spec in `clauses/`;
+// `prover/script/tests/clause_keys.rs` holds the Rust canonical form to the
+// same keys. The guest reads no spec.
 
 /// The SDK's key for a clause in `clauses/`, from the harvested
 /// `test/fixtures/clause-keys.json`.
@@ -67,16 +35,6 @@ fn sdk_clause_key(clause_id_str: &str) -> B256 {
         .unwrap_or_else(|| panic!("{clause_id_str} is not in the fixture"))
         .parse()
         .expect("bytes32")
-}
-
-/// The agreement Merkle leaf for a clause:
-/// `keccak256(keccak256(clauseId ++ keccak256(clauseData)))` — double-hashed
-/// for leaf/node domain separation.
-fn clause_leaf(clause_key: &B256, clause_data: &str) -> B256 {
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(clause_key.as_slice());
-    preimage[32..].copy_from_slice(keccak256(clause_data.as_bytes()).as_slice());
-    keccak256(keccak256(preimage))
 }
 
 // ── The frozen commitments ────────────────────────────────────────
@@ -322,9 +280,9 @@ struct AttestFixture {
 /// `CLAUSE_DATA`: the order commits the one leaf, so `checkoutHash` is that
 /// leaf.
 fn attest_fixture() -> AttestFixture {
-    // The clause key: keccak256 of the canonical spec without its `block`.
-    let clause_key = keccak256(load_spec_json("figaro-modalities").as_bytes());
-    let leaf = clause_leaf(&clause_key, CLAUSE_DATA);
+    // The clause key: the SDK's key of the figaro-modalities spec.
+    let clause_key = sdk_clause_key("figaro-modalities");
+    let leaf = format_leaf(&clause_key, &keccak256(CLAUSE_DATA.as_bytes()));
 
     let root = Commitment {
         checkout_hash: leaf,

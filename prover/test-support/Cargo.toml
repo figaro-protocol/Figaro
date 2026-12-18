@@ -1,0 +1,20 @@
+[package]
+name = "figaro-test-support"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version.workspace = true
+publish = false
+
+# The Rust tests' one home for the parity keys, the deployment they sign
+# for, and the signing helpers. Its own crate so the rules crate's tests
+# (a dev-dependency of figaro-kernel) and the prove-test harness
+# (figaro-prove-test, which pulls sp1-sdk) share one copy: the rules crate's
+# tests cannot depend on the harness.
+[dependencies]
+figaro-kernel = { path = "../lib" }
+alloy-primitives = { version = "1", features = ["serde"] }
+k256 = { version = "0.13", features = ["ecdsa", "arithmetic"] }
+# `float_roundtrip`: the canonicalizer reads a spec's fractions and writes
+# them back as ECMAScript does, so each must survive the parse exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }

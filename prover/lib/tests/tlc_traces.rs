@@ -28,9 +28,10 @@ use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    batch_on, domain, empty_snapshot, key_address, make_signing_key, run_both_with_state,
-    sign_resolve, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, TOKEN,
+use common::{batch_on, run_both_with_state};
+use figaro_test_support::{
+    domain, empty_snapshot, key_address, make_signing_key, sign_resolve, BUYER_KEY, SELLER1_KEY,
+    SELLER2_KEY, TOKEN,
 };
 
 /// The model's parties in its order (`parties`: b1, b2, s1, s2), each with
@@ -53,7 +54,7 @@ fn party(i: u64) -> Address {
 }
 
 fn sign(party_index: u64, digest: &B256) -> Signature {
-    common::sign(PARTY_KEYS[party_index as usize], digest)
+    figaro_test_support::sign(PARTY_KEYS[party_index as usize], digest)
 }
 
 /// The key that signs for the model's party `party_index`.

@@ -1,57 +1,28 @@
-//! The rules crate's tests' one support module: the parity keys and addresses, the
-//! fixture loader and its field readers, signing, and the one helper that
+//! The rules crate's tests' one support module: the fixture loader and its
+//! field readers, the batch builders, and the one helper that
 //! runs a batch through BOTH entries of the rules — the relay's native run
 //! (`apply_batch_with_state`) and the proof program's (`apply_guest` on the
 //! witness the relay builds, `guest_input`) — and holds them to the same
 //! answer.
 //!
-//! Each test file includes it with `mod common;`; a file uses only part of
-//! it, so unused items are allowed here.
+//! The parity keys, their deployment and the signing helpers are
+//! `figaro_test_support`'s, which the prove-test harness and the relay's tests
+//! share. Each test file includes this module with `mod common;`; a file uses
+//! only part of it, so unused items are allowed here.
 #![allow(dead_code)]
 
 use std::str::FromStr;
 
-use alloy_primitives::{address, keccak256, Address, B256, U256};
-use k256::ecdsa::SigningKey;
+use alloy_primitives::{keccak256, Address, B256, U256};
 
-use figaro_kernel::eip712::{
-    commitment_struct_hash, domain_separator, resolve_struct_hash, typed_data_hash,
-};
 use figaro_kernel::kernel::{
     apply_batch_with_state, apply_claims, apply_guest, apply_operations, guest_input,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
-
-// ── The parity keys and the Foundry deployment they sign for ─────────
-
-/// The secrets the Foundry parity tests sign with (`vm.addr`).
-pub const BUYER_KEY: u64 = 0xB0B;
-pub const SELLER1_KEY: u64 = 0x5E11;
-pub const SELLER2_KEY: u64 = 0x5E12;
-pub const SELLER3_KEY: u64 = 0x5E13;
-
-/// The wallets those secrets derive (`vm.addr`), pinned so a key and its
-/// address are two independent statements (`a_parity_key_recovers_its_pinned_address`
-/// in `parity.rs` holds them to the rules crate's signer recovery).
-pub const BUYER: Address = address!("0376AAc07Ad725E01357B1725B5ceC61aE10473c");
-pub const SELLER1: Address = address!("Ad29D7a8aD3639F97798c768202F27C1dE81DC55");
-pub const SELLER2: Address = address!("C22667C5926d1C9af6C0fa8Cedc4ea3e489F6F70");
-
-/// Foundry's deterministic deployments in the parity tests.
-pub const TOKEN: Address = address!("5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f");
-pub const CORE: Address = address!("2e234DAe75C793f67A35089C9d99245E1C58470b");
-pub const CHAIN_ID: u64 = 31337;
+use figaro_test_support::{empty_snapshot, repo_root, CHAIN_ID, CORE};
 
 // ── Fixtures ─────────────────────────────────────────────────────────
-
-/// The repository's root, two levels above this crate.
-pub fn repo_root() -> std::path::PathBuf {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p
-}
 
 /// The JSON file at `path`.
 pub fn read_json(path: &std::path::Path) -> serde_json::Value {
@@ -173,66 +144,7 @@ pub fn encode_log(e: &AttestationEventData) -> (Vec<B256>, Vec<u8>) {
     )
 }
 
-// ── Keys and signatures ─────────────────────────────────────────────
-
-/// The EIP-712 domain of the parity deployment (`CHAIN_ID`, `CORE`).
-pub fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
-}
-
-pub fn make_signing_key(secret: u64) -> SigningKey {
-    let mut bytes = [0u8; 32];
-    bytes[24..].copy_from_slice(&secret.to_be_bytes());
-    SigningKey::from_bytes((&bytes).into()).unwrap()
-}
-
-/// The wallet a key signs for, derived from its public key.
-pub fn key_address(key: &SigningKey) -> Address {
-    let pubkey = key.verifying_key().to_encoded_point(false);
-    Address::from_slice(&keccak256(&pubkey.as_bytes()[1..])[12..])
-}
-
-pub fn sign_digest(key: &SigningKey, digest: &B256) -> Signature {
-    use k256::ecdsa::{signature::hazmat::PrehashSigner, RecoveryId};
-    let (sig, recid): (k256::ecdsa::Signature, RecoveryId) =
-        key.sign_prehash(digest.as_slice()).unwrap();
-    let bytes = sig.to_bytes();
-    Signature {
-        v: recid.to_byte() + 27,
-        r: B256::from_slice(&bytes[..32]),
-        s: B256::from_slice(&bytes[32..]),
-    }
-}
-
-/// `digest` signed by the key of `secret`.
-pub fn sign(secret: u64, digest: &B256) -> Signature {
-    sign_digest(&make_signing_key(secret), digest)
-}
-
-pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signature {
-    sign_digest(key, &typed_data_hash(domain, &commitment_struct_hash(c)))
-}
-
-/// A resolve of `process_id` at `running_total`, signed by `key` under
-/// `domain` (the `ResolveProcess` digest the Core recovers the buyer from).
-pub fn sign_resolve(
-    process_id: &B256,
-    running_total: &U256,
-    domain: &B256,
-    key: &SigningKey,
-) -> Signature {
-    sign_digest(
-        key,
-        &typed_data_hash(domain, &resolve_struct_hash(process_id, running_total)),
-    )
-}
-
-pub fn empty_snapshot() -> KernelStateSnapshot {
-    KernelStateSnapshot {
-        processes: vec![],
-        order_status: vec![],
-    }
-}
+// ── Batches ─────────────────────────────────────────────────────────
 
 /// A batch of `operations` under the parity deployment at block time 1000,
 /// over `prev_state`, claiming no use.

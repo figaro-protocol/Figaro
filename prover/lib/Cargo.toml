@@ -26,3 +26,7 @@ required-features = ["cross-impl-fuzz"]
 serde_json = { version = "1", features = ["float_roundtrip"] }
 k256 = { version = "0.13", features = ["ecdsa", "arithmetic"] }
 bincode = "1.3"
+# The parity keys and the signing helpers, shared with the harness and the
+# relay's tests. A dev-dependency only: Cargo builds it against this crate for
+# the integration tests under tests/.
+figaro-test-support = { path = "../test-support" }

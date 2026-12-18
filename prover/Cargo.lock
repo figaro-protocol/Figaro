@@ -3164,6 +3164,7 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "bincode",
+ "figaro-test-support",
  "k256",
  "serde",
  "serde_json",
@@ -3176,6 +3177,7 @@ dependencies = [
  "alloy-primitives",
  "bincode",
  "figaro-kernel",
+ "figaro-test-support",
  "k256",
  "serde_json",
  "sp1-build",
@@ -3201,6 +3203,7 @@ dependencies = [
  "axum",
  "figaro-kernel",
  "figaro-prove-test",
+ "figaro-test-support",
  "k256",
  "serde",
  "serde_json",
@@ -3211,6 +3214,16 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "figaro-test-support"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "figaro-kernel",
+ "k256",
+ "serde_json",
 ]
 
 [[package]]

@@ -85,9 +85,10 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, count, encode_log, hex_bytes, key_address, make_signing_key, run_both_with_state,
-    s, sign_digest, sign_resolve, signature, stream_commitment, u256, words,
+    addr, b256, count, encode_log, hex_bytes, run_both_with_state, s, signature, stream_commitment,
+    u256, words,
 };
+use figaro_test_support::{key_address, make_signing_key, sign_digest, sign_resolve};
 
 /// The Foundry half's keyring.
 const KEYS: [u64; 5] = [0xB0B, 0x5E11, 0x5E12, 0x5E13, 0xB0B2];
@@ -95,7 +96,9 @@ const KEYS: [u64; 5] = [0xB0B, 0x5E11, 0x5E12, 0x5E13, 0xB0B2];
 fn stream() -> Vec<serde_json::Value> {
     let path = std::env::var("KERNEL_FUZZ_STREAM")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|_| common::repo_root().join("test/fixtures/streams/kernel.jsonl"));
+        .unwrap_or_else(|_| {
+            figaro_test_support::repo_root().join("test/fixtures/streams/kernel.jsonl")
+        });
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "read {}: {e} — run scripts/test-cross-impl-fuzz.sh, which writes the stream first",

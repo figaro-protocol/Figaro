@@ -40,3 +40,5 @@ tower = { version = "0.5", features = ["util"] }
 
 # Canonical batch fixtures (witness-based ops) shared with the prove-test harness.
 figaro-prove-test = { path = "../script" }
+# The parity keys and the signing helpers.
+figaro-test-support = { path = "../test-support" }

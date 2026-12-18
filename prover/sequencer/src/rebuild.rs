@@ -179,7 +179,8 @@ mod tests {
     use alloy::sol_types::SolCall;
     use figaro_kernel::kernel::apply_batch_with_state;
     use figaro_kernel::operation_stream::encode_operation_stream;
-    use figaro_prove_test::{build_canonical_batch_input, CHAIN_ID, CORE};
+    use figaro_prove_test::build_canonical_batch_input;
+    use figaro_test_support::{CHAIN_ID, CORE};
 
     /// One log the double serves: its block, transaction and body.
     #[derive(Clone)]
@@ -407,9 +408,8 @@ mod tests {
     #[tokio::test]
     async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
         use figaro_kernel::types::{Commitment, KernelOp};
-        use figaro_prove_test::{
-            domain, make_signing_key, sign_resolve, signed_commit_of, BUYER_KEY,
-        };
+        use figaro_prove_test::signed_commit_of;
+        use figaro_test_support::{domain, make_signing_key, sign_resolve, BUYER_KEY};
         let canonical = build_canonical_batch_input();
         let root_op = canonical.operations[0].clone();
         let KernelOp::Commit {

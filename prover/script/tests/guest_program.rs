@@ -12,14 +12,15 @@
 
 use alloy_primitives::{keccak256, B256, U256};
 use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
-use figaro_kernel::kernel::{apply_batch_with_state, provenance_leaf_bytes};
+use figaro_kernel::kernel::{apply_batch_with_state, format_leaf, provenance_leaf_bytes};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
     BatchInput, Commitment, KernelError, KernelOp, PublicValues, UsageClaim, UsageProvenance,
 };
-use figaro_prove_test::{
-    build_canonical_batch_input, domain, empty_snapshot, make_signing_key, sign_commitment,
-    sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+use figaro_prove_test::build_canonical_batch_input;
+use figaro_test_support::{
+    domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
 use sp1_sdk::{Prover, ProverClient, SP1Stdin};
 
@@ -256,15 +257,6 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
 }
 
 // ── A first order's claim inside the VM ──────────────────────────────
-
-/// A leaf of the agreement format, `keccak256(keccak256(key ‖ content))` — the
-/// provenance leaf under `checkoutHash`.
-fn format_leaf(key: &B256, content: &B256) -> B256 {
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(key.as_slice());
-    preimage[32..].copy_from_slice(content.as_slice());
-    keccak256(keccak256(preimage))
-}
 
 /// One first order whose agreement's lone leaf is the provenance leaf naming
 /// an agreement and a process design; committed and resolved in the batch,
