@@ -14,7 +14,8 @@ import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual } from "@/lib/shared/evm";
-import { parseSendableToken, tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
+import { tokenFigure } from "@/lib/shared/utils";
 
 type Address = `0x${string}`;
 
@@ -92,6 +93,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
     const unit = typeof symbol === "string" && symbol.length > 0 ? symbol : null;
 
     const parsed = parseSendableToken(amount, decimals);
+    const amountRefused = typedAmountRefusal(amount, decimals);
     const recipient = recipients.find((r) => hexEqual(r.address, to));
     const ready = !!recipient && parsed !== null && !isSending;
 
@@ -174,6 +176,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
                         data-testid="party-transfer-amount"
                         className="font-mono"
                     />
+                    {amountRefused && <p className="text-xs text-error-fg" role="alert" data-testid="party-transfer-amount-invalid">{amountRefused}</p>}
                     <div className="flex justify-end">
                         <Button
                             type="button"

@@ -1087,6 +1087,18 @@ describe("/sign — a race draft in its public form", () => {
         expect((m.answer as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(800n);
     });
 
+    it("a price that is no amount is refused in words, and no answer can be sent", async () => {
+        const { publicDraft } = drafts({ quote: true });
+        await opened(await sealedLink(publicDraft));
+        for (const typed of ["abc", "0", "0.0000001"]) {
+            fireEvent.change(screen.getByTestId("quote-price-input"), { target: { value: typed } });
+            expect(screen.getByTestId("quote-price-invalid").textContent).toContain("Enter an amount above zero");
+            expect(screen.getByTestId("btn-answer-return")).toBeDisabled();
+        }
+        fireEvent.change(screen.getByTestId("quote-price-input"), { target: { value: "0.0008" } });
+        expect(screen.queryByTestId("quote-price-invalid")).toBeNull();
+    });
+
     // Mutations caught: not clearing the answered order (the page stops
     // listening), not skipping the answered public form (it loads again
     // from the inbox), and keying what was answered by the order id alone

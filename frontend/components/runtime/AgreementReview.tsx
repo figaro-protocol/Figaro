@@ -216,7 +216,9 @@ export function AgreementReview({ commitment, agreement }: Props) {
                         {lineItems.map((item, i) => (
                             <li key={i} className="px-3 py-2 flex justify-between">
                                 <span className="text-ink-primary">{item.name}</span>
-                                <span className="text-ink-body font-mono text-xs">×{item.quantity} @ {item.unitPrice}</span>
+                                <span className="text-ink-body font-mono text-xs">×{item.quantity} @ {/^\d+$/.test(item.unitPrice)
+                                    ? <>{figure(BigInt(item.unitPrice))} <span className="text-ink-muted">(raw: {item.unitPrice})</span></>
+                                    : item.unitPrice}</span>
                             </li>
                         ))}
                     </ul>

@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ZERO_BYTES32, type Agreement, type Commitment } from "@figaro-protocol/sdk";
 
-vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => ({ decimals: undefined, ready: false, loading: true }) }));
+const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefined, ready: false, loading: true }));
+vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => decimalsState }));
 
 import { AgreementReview, fullDumpClauses, pricedLineItems, withheldLeafNotice } from "@/components/runtime/AgreementReview";
 import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -135,6 +136,16 @@ describe("AgreementReview renders every committed clauseEntry (finding 1)", () =
         cleanup();
         render(<AgreementReview commitment={commitment} agreement={{ clauses: [] } as unknown as Agreement} />);
         expect(screen.queryByTestId("preview-line-items-sum")).toBeNull();
+        cleanup();
+    });
+
+    it("shows each line's unit price in the token's units, beside the raw figure", () => {
+        const commitment = { processId: ZERO_BYTES32, payment: 180_000_000n, runningTotal: 180_000_000n, salt: 1n, commitDeadline: 1_900_000_000n } as unknown as Commitment;
+        const one = { clauses: [{ clause: STRANGER.clauseKey, data: { rows: [{ label: "Desk", count: 1, each: "180000000" }] } }] } as unknown as Agreement;
+        decimalsState.decimals = 6;
+        render(<AgreementReview commitment={commitment} agreement={one} />);
+        decimalsState.decimals = undefined;
+        expect(screen.getByTestId("preview-line-items").textContent).toBe("Desk×1 @ 180 (raw: 180000000)");
         cleanup();
     });
 

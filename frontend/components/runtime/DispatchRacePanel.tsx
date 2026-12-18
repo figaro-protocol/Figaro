@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
@@ -68,7 +69,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
             windowMs,
             ...(Number.isInteger(k) && k > 0 ? { maxCandidates: k } : {}),
         };
-        const ceilingValid = /^\d+(\.\d+)?$/.test(ceiling.trim()) && Number(ceiling) > 0;
+        const ceilingRefused = typedAmountRefusal(ceiling, decimals);
         return (
             <Card className="rounded-lg p-4 space-y-3" data-testid="race-panel">
                 <p className="text-xs text-ink-body">
@@ -117,10 +118,11 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                             className={FIELD} data-testid="quote-ceiling-input"
                         />
                     </label>
+                    {ceilingRefused && <p className="text-xs text-error-fg" role="alert" data-testid="quote-ceiling-invalid">{ceilingRefused}</p>}
                     <Button
                         type="button"
                         onClick={() => onStart({ ...policy, ceiling: ceiling.trim() })}
-                        disabled={!ceilingValid}
+                        disabled={parseSendableToken(ceiling, decimals) === null}
                         className="w-full"
                         data-testid="quote-start"
                     >

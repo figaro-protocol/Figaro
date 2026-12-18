@@ -18,6 +18,7 @@
  */
 
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { withFieldValue } from "@/lib/checkout/checkoutDerivations";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import {
     clauseProfileFills,
@@ -59,9 +60,7 @@ export function ProfileClauseValues({
                 if (fields.length === 0) return null;
                 const data = values[clauseKey] ?? {};
                 const setField = (fieldName: string, next: unknown) => {
-                    const nextData = { ...data };
-                    if (next === undefined || next === "") delete nextData[fieldName];
-                    else nextData[fieldName] = next;
+                    const nextData = withFieldValue(data, fieldName, next);
                     const nextMap = { ...values };
                     if (Object.keys(nextData).length) nextMap[clauseKey] = nextData;
                     else delete nextMap[clauseKey];

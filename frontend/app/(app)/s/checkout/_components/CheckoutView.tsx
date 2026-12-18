@@ -75,12 +75,13 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { isSiblingFormatSource, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { calculateBonds } from "@figaro-protocol/sdk";
-import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
+import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { parseSendableToken, parseToken, tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
+import { tokenFigure } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
@@ -328,16 +329,10 @@ export function CheckoutView({ sellerAddress }: Props) {
     if (currencyChanged) setTranslationEdits({});
     // The lead's quote basis's symbol — the token its catalog (and so the
     // cart) is priced in: read from the token, else as the seller declared it.
-    const { data: basisResolvedSymbol } = useTokenSymbol(sellerDefault ?? "");
-    const basisSymbol = basisResolvedSymbol
-        ?? (sellerDefault ? memberCatalog?.acceptedTokens?.find((t) => hexEqual(t.address, sellerDefault))?.symbol : undefined)
-        ?? "";
+    const basisSymbol = useSymbolOrDeclared(sellerDefault, memberCatalog?.acceptedTokens);
     // The basis token's decimals: the cart echo shows each line as listed.
     const { decimals: basisDecimals } = useTokenDecimals(sellerDefault);
-    const { data: resolvedSymbol } = useTokenSymbol(currency ?? "");
-    const tokenSymbol = resolvedSymbol
-        ?? (currency ? memberCatalog?.acceptedTokens?.find((t) => hexEqual(t.address, currency))?.symbol : undefined)
-        ?? "";
+    const tokenSymbol = useSymbolOrDeclared(currency, memberCatalog?.acceptedTokens);
     const {
         decimals: tokenDecimals,
         balance: tokenBalance,
@@ -930,12 +925,14 @@ export function CheckoutView({ sellerAddress }: Props) {
         const built = buildWalkParams();
         const racedNode = buyerPickSubOrders[0]?.node;
         if (!built || !racedNode) return;
+        const ceiling = policy.ceiling === undefined ? undefined : parseSendableToken(policy.ceiling, tokenDecimals);
+        if (ceiling === null) return;
         void race.start({
             checkout: built.params,
             racedNodeId: racedNode.nodeId,
             windowMs: policy.windowMs,
             maxCandidates: policy.maxCandidates,
-            quote: policy.ceiling && tokenDecimals !== undefined ? { ceiling: parseToken(policy.ceiling, tokenDecimals) } : undefined,
+            quote: ceiling === undefined ? undefined : { ceiling },
         });
     };
 
@@ -1232,7 +1229,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                             )}
                                             {typed !== undefined && editedAmount(l.key) === null && (
                                                 <p className="text-error-fg" data-testid={`payment-translation-invalid-${l.key}`}>
-                                                    {ZERO_PAYMENT_MESSAGE} Enter it in {tokenSymbol}.
+                                                    {typedAmountRefusal(typed, tokenDecimals) ?? `Enter the amount you sign, in ${tokenSymbol || "the token you pay in"}.`}
                                                 </p>
                                             )}
                                         </div>
@@ -1507,7 +1504,6 @@ export function CheckoutView({ sellerAddress }: Props) {
                             <>
                                 {!raceOutcome && pickedAssembly && (
                                     <SellerCatalogPicker
-                                        tokenSymbol={tokenSymbol}
                                         processDesignHash={processDesignHashOf(pickedAssembly.hydratedAssembly.assembly)}
                                         onSelect={setSellerSelection}
                                     />

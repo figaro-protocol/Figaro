@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { parseUnits, type Hex } from "viem";
+import type { Hex } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
 import useTokenApproval from "@/lib/core/useTokenApproval";
@@ -82,7 +83,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
 
     const parsedLegs = (): PayoutLeg[] => legs.map((leg) => ({
         recipient: leg.recipient.trim() as `0x${string}`,
-        amount: leg.amount.trim() === "" || decimals === undefined ? 0n : parseUnits(leg.amount.trim(), decimals),
+        amount: parseSendableToken(leg.amount, decimals) ?? 0n,
     }));
 
     const setLeg = (i: number, patch: Partial<LegDraft>) =>
@@ -99,12 +100,9 @@ export function PayoutRoutingPanel({ currency }: Props) {
         }
     };
 
-    let incomplete = true;
-    try {
-        incomplete = !decimalsReady || validatePayoutLegs(parsedLegs()) !== null;
-    } catch {
-        // An unparseable amount string counts as incomplete, not a crash.
-    }
+    // An amount that cannot be read is zero here, so its leg is incomplete.
+    const incomplete = !decimalsReady || validatePayoutLegs(parsedLegs()) !== null;
+    const amountRefused = legs.map((leg) => typedAmountRefusal(leg.amount, decimals)).find((refusal) => refusal !== null);
 
     // The gas cost of the first transaction the split sends. Before an
     // approval is on the chain the split itself cannot be estimated, so the
@@ -212,6 +210,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
                                     )}
                                 </div>
                             ))}
+                            {amountRefused && <p className="text-xs text-error-fg" role="alert" data-testid="payout-routing-amount-invalid">{amountRefused}</p>}
                         </div>
                         <div className="mt-3 flex items-center justify-between gap-3">
                             <Button
