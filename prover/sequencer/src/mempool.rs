@@ -361,9 +361,7 @@ impl Mempool {
                 // Admission checks the signer against the root buyer of a
                 // held or queued process (`refuse_unknown`); the signer
                 // stays in the key.
-                let digest =
-                    typed_data_hash(&domain, &resolve_struct_hash(process_id, running_total));
-                if let Ok(signer) = recover_signer(&digest, buyer_sig) {
+                if let Ok(signer) = resolve_signer(&domain, process_id, running_total, buyer_sig) {
                     buf.extend_from_slice(signer.as_slice());
                 }
                 // The signature covers the process id and the cumulative
@@ -752,9 +750,9 @@ impl Mempool {
             KernelOp::Commit { commitment, .. } => vec![process(commitment)],
             KernelOp::Resolve { process_id, .. }
             | KernelOp::ResolveByWalletCode { process_id, .. } => vec![*process_id],
-            KernelOp::AttestAsSeller { target, .. } => vec![process(target)],
-            KernelOp::AttestAsBuyer { target, .. } => vec![process(target)],
-            KernelOp::AttestByWalletCode { target, .. } => vec![process(target)],
+            KernelOp::AttestAsSeller { target, .. }
+            | KernelOp::AttestAsBuyer { target, .. }
+            | KernelOp::AttestByWalletCode { target, .. } => vec![process(target)],
         }
     }
 
@@ -1177,9 +1175,7 @@ impl Mempool {
                 let Some(buyer) = root_buyer(*process_id).await else {
                     return Err(unknown("the resolve's process", process_id));
                 };
-                let digest =
-                    typed_data_hash(&domain, &resolve_struct_hash(process_id, running_total));
-                let signer = recover_signer(&digest, buyer_sig)
+                let signer = resolve_signer(&domain, process_id, running_total, buyer_sig)
                     .map_err(|e| format!("invalid resolve signature: {e}"))?;
                 if signer != buyer {
                     return Err(format!(
@@ -1235,9 +1231,7 @@ impl Mempool {
                 commitments,
                 buyer_sig,
             } => {
-                let struct_hash = resolve_struct_hash(process_id, running_total);
-                let digest = typed_data_hash(&domain, &struct_hash);
-                recover_signer(&digest, buyer_sig)
+                resolve_signer(&domain, process_id, running_total, buyer_sig)
                     .map_err(|e| format!("invalid resolve signature: {e}"))?;
                 // Note: we can't check rootBuyer match without state — the
                 // proof enforces this. Pre-check only verifies sig is valid.
@@ -1343,6 +1337,19 @@ fn refuse_an_order_listed_twice(
         }
     }
     Ok(())
+}
+
+/// The wallet a resolve's signature recovers: the signer of the
+/// `ResolveProcess` digest over `process_id` and `running_total` under
+/// `domain`, as the guest recovers it.
+fn resolve_signer(
+    domain: &B256,
+    process_id: &B256,
+    running_total: &alloy_primitives::U256,
+    buyer_sig: &Signature,
+) -> Result<alloy_primitives::Address, KernelError> {
+    let digest = typed_data_hash(domain, &resolve_struct_hash(process_id, running_total));
+    recover_signer(&digest, buyer_sig)
 }
 
 /// A signed attestation's stateless gates, the guest's own: the signature

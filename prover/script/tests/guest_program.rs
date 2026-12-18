@@ -11,18 +11,15 @@
 //! the regular `cargo test` loop, no proving keys involved.
 
 use alloy_primitives::{keccak256, B256, U256};
-use figaro_kernel::eip712::{
-    commitment_struct_hash, domain_separator, resolve_struct_hash, typed_data_hash,
-};
+use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
 use figaro_kernel::kernel::{apply_batch_with_state, provenance_leaf_bytes};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
-    BatchInput, Commitment, KernelError, KernelOp, KernelStateSnapshot, PublicValues, UsageClaim,
-    UsageProvenance,
+    BatchInput, Commitment, KernelError, KernelOp, PublicValues, UsageClaim, UsageProvenance,
 };
 use figaro_prove_test::{
-    build_canonical_batch_input, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    build_canonical_batch_input, domain, empty_snapshot, make_signing_key, sign_commitment,
+    sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
 use sp1_sdk::{Prover, ProverClient, SP1Stdin};
 
@@ -206,10 +203,7 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
         ..
     } = &input.operations[0]
     {
-        let digest = typed_data_hash(
-            &domain_separator(CHAIN_ID, CORE),
-            &commitment_struct_hash(commitment),
-        );
+        let digest = typed_data_hash(&domain(), &commitment_struct_hash(commitment));
         assert_eq!(
             recover_without_s_check(&digest, buyer_sig),
             BUYER,
@@ -279,7 +273,7 @@ fn format_leaf(key: &B256, content: &B256) -> B256 {
 fn provenance_batch(names_the_committed_design: bool) -> BatchInput {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let provenance_key = keccak256(b"figaro-agreement-provenance");
 
     let agreement = keccak256(b"an-agreement");
@@ -303,10 +297,7 @@ fn provenance_batch(names_the_committed_design: bool) -> BatchInput {
         commit_deadline: U256::from(2000u64),
     };
     let process_id = typed_data_hash(&domain, &commitment_struct_hash(&order));
-    let resolve_sig = sign_digest(
-        &buyer_key,
-        &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &order.payment)),
-    );
+    let resolve_sig = sign_resolve(&process_id, &order.payment, &domain, &buyer_key);
 
     BatchInput {
         chain_id: CHAIN_ID,
@@ -325,10 +316,7 @@ fn provenance_batch(names_the_committed_design: bool) -> BatchInput {
                 buyer_sig: resolve_sig,
             },
         ],
-        prev_state: KernelStateSnapshot {
-            processes: vec![],
-            order_status: vec![],
-        },
+        prev_state: empty_snapshot(),
         usage_claims: vec![UsageClaim {
             order,
             provenance: Some(UsageProvenance {

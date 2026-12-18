@@ -16,9 +16,9 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, commitment_json, empty_snapshot, fixture, make_signing_key, run_both,
-    sign_commitment, sign_digest, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2,
-    SELLER2_KEY, TOKEN,
+    addr, b256, commitment_json, domain, empty_snapshot, fixture, make_signing_key, run_both,
+    sign_commitment, sign_digest, sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1,
+    SELLER1_KEY, SELLER2, SELLER2_KEY, TOKEN,
 };
 
 // ── Clause-key helpers ────────────────────────────────────────────
@@ -108,7 +108,7 @@ fn root_commitment() -> Commitment {
 
 /// The root order's process, derived as the Core derives it.
 fn root_process_id() -> B256 {
-    derive_commitment_ids(&domain_separator(CHAIN_ID, CORE), &root_commitment()).1
+    derive_commitment_ids(&domain(), &root_commitment()).1
 }
 
 /// The second order: the SDK's frozen sub-order vector, under the root's
@@ -150,7 +150,7 @@ fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
     let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
 
     let root = root_commitment();
     let root_buyer_sig = sign_commitment(&root, &domain, &buyer_key);
@@ -226,7 +226,7 @@ fn test_full_batch_commit_resolve_payouts() {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
     let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
 
     let root = root_commitment();
     let sub = sub_commitment();
@@ -239,9 +239,7 @@ fn test_full_batch_commit_resolve_payouts() {
     // Sign resolve authorization over the process as it stands after both
     // commits: 100 + 50 ether.
     let resolved_value = sub.running_total;
-    let resolve_hash = resolve_struct_hash(&root_process_id(), &resolved_value);
-    let resolve_digest = typed_data_hash(&domain, &resolve_hash);
-    let resolve_sig = sign_digest(&buyer_key, &resolve_digest);
+    let resolve_sig = sign_resolve(&root_process_id(), &resolved_value, &domain, &buyer_key);
 
     let input = BatchInput {
         chain_id: CHAIN_ID,
@@ -333,7 +331,7 @@ fn attest_fixture() -> AttestFixture {
         salt: U256::from(4242u64),
         ..root_commitment()
     };
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let struct_hash = commitment_struct_hash(&root);
     let process_id = typed_data_hash(&domain, &struct_hash);
     let root_order_hash = compute_order_hash(&process_id, &struct_hash);
@@ -369,7 +367,7 @@ fn run_attest_batch(
 ) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents), KernelError> {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
 
     let buyer_sig = sign_commitment(&f.root, &domain, &buyer_key);
     let seller_sig = sign_commitment(&f.root, &domain, &seller1_key);
@@ -401,7 +399,7 @@ fn seller_attest_op(
     content_ref: B256,
     signer: &SigningKey,
 ) -> KernelOp {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let struct_hash = attest_seller_struct_hash(&f.root_order_hash, &f.clause_key, 0, &content_ref);
     let digest = typed_data_hash(&domain, &struct_hash);
     KernelOp::AttestAsSeller {
@@ -446,7 +444,7 @@ fn buyer_attest_op(
     content_ref: B256,
     signer: &SigningKey,
 ) -> KernelOp {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let struct_hash = attest_buyer_struct_hash(
         &f.process_id,
         &f.root_order_hash,
@@ -527,7 +525,7 @@ fn an_attestation_on_an_order_of_another_agreement_is_refused() {
     stranger.checkout_hash = keccak256("some other agreement");
     stranger.salt = U256::from(777u64);
 
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let struct_hash = commitment_struct_hash(&stranger);
     let process_id = typed_data_hash(&domain, &struct_hash);
     let order_hash = compute_order_hash(&process_id, &struct_hash);
@@ -607,10 +605,9 @@ fn attest_on_resolved_order_fails() {
     let f = attest_fixture();
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
 
-    let resolve_hash = resolve_struct_hash(&f.process_id, &f.root.payment);
-    let resolve_sig = sign_digest(&buyer_key, &typed_data_hash(&domain, &resolve_hash));
+    let resolve_sig = sign_resolve(&f.process_id, &f.root.payment, &domain, &buyer_key);
 
     let content_ref = keccak256("evidence");
     let att_struct = attest_seller_struct_hash(&f.root_order_hash, &f.clause_key, 0, &content_ref);
@@ -655,7 +652,7 @@ fn attest_on_resolved_order_fails() {
 // ── The boundaries a mutant crosses unseen ────────────────────────
 
 fn commit_at(timestamp: u64) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents), KernelError> {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let root = root_commitment();
     let input = BatchInput {
         chain_id: CHAIN_ID,
@@ -719,7 +716,7 @@ fn the_state_root_binds_every_map_it_covers() {
     use figaro_kernel::state::KernelState;
     // The verifier chains batches by this root: a map the root does not
     // bind is state a prover may rewrite between batches.
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let (root_order_hash, _) = derive_commitment_ids(&domain, &root_commitment());
     let (sub_order_hash, _) = derive_commitment_ids(&domain, &sub_commitment());
     let base = {
@@ -813,7 +810,7 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
     // PANICKED here, crashing the sequencer's batch loop for free; now it is a
     // clean KernelError::Overflow that the batch rejects.
     let key = make_signing_key(BUYER_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let huge = U256::from(1u8) << 254;
     let c = Commitment {
         process_id: B256::ZERO,
@@ -855,24 +852,11 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
 // committed, resolved and claimed with the provenance the SDK froze: the
 // use names the process design.
 
-fn process_design_vectors() -> serde_json::Value {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop();
-    p.pop();
-    p.push("test/fixtures/process-design-vectors.json");
-    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
-}
-
-fn hex32(v: &serde_json::Value) -> B256 {
-    v.as_str().expect("hex").parse().expect("bytes32")
-}
-
 /// A resolved order under `checkout_hash`, and the batch's operations.
 fn resolved_order_under(checkout_hash: B256, salt: u64) -> (Commitment, Vec<KernelOp>) {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let order = Commitment {
         process_id: B256::ZERO,
         buyer: BUYER,
@@ -895,10 +879,7 @@ fn resolved_order_under(checkout_hash: B256, salt: u64) -> (Commitment, Vec<Kern
             process_id,
             running_total: order.payment,
             commitments: vec![order.clone()],
-            buyer_sig: sign_digest(
-                &buyer_key,
-                &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &order.payment)),
-            ),
+            buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer_key),
         },
     ];
     (order, ops)
@@ -921,8 +902,8 @@ fn first_order_claim(order: &Commitment, entry: &serde_json::Value) -> UsageClai
     UsageClaim {
         order: order.clone(),
         provenance: Some(UsageProvenance {
-            agreement_hash: hex32(&entry["provenance"]["agreementHash"]),
-            process_design_hash: hex32(&entry["provenance"]["processDesignHash"]),
+            agreement_hash: b256(&entry["provenance"]["agreementHash"]),
+            process_design_hash: b256(&entry["provenance"]["processDesignHash"]),
             inclusion_proof: vec![],
         }),
     }
@@ -930,13 +911,13 @@ fn first_order_claim(order: &Commitment, entry: &serde_json::Value) -> UsageClai
 
 #[test]
 fn every_vector_agreement_s_first_order_names_its_process_design() {
-    let fx = process_design_vectors();
+    let fx = fixture("process-design-vectors.json");
     let mut salt = 1000u64;
     for design in fx["processDesigns"].as_array().unwrap() {
-        let process_design_hash = hex32(&design["processDesignHash"]);
+        let process_design_hash = b256(&design["processDesignHash"]);
         for entry in design["agreements"].as_array().unwrap() {
             salt += 1;
-            let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), salt);
+            let (order, ops) = resolved_order_under(b256(&entry["provenance"]["leaf"]), salt);
             let (_, _, events) =
                 run_both(&claims_batch(ops, vec![first_order_claim(&order, entry)]))
                     .unwrap_or_else(|e| panic!("{} {}: {e}", design["label"], entry["id"]));
@@ -952,12 +933,12 @@ fn every_vector_agreement_s_first_order_names_its_process_design() {
 /// opens nothing.
 #[test]
 fn a_vector_claim_with_the_wrong_agreement_hash_is_refused() {
-    let fx = process_design_vectors();
+    let fx = fixture("process-design-vectors.json");
     let entry = &fx["processDesigns"][2]["agreements"][2];
-    let (order, ops) = resolved_order_under(hex32(&entry["provenance"]["leaf"]), 1);
+    let (order, ops) = resolved_order_under(b256(&entry["provenance"]["leaf"]), 1);
     let mut claim = first_order_claim(&order, entry);
     if let Some(p) = claim.provenance.as_mut() {
-        p.agreement_hash = hex32(&fx["processDesigns"][2]["agreements"][0]["agreementHash"]);
+        p.agreement_hash = b256(&fx["processDesigns"][2]["agreements"][0]["agreementHash"]);
     }
     match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
         Err(KernelError::UsageInvalidInclusionProof) => {}
@@ -973,16 +954,10 @@ fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller1_key = make_signing_key(SELLER1_KEY);
     let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let root = root_commitment();
     let sub = sub_commitment();
-    let resolve_sig = sign_digest(
-        &buyer_key,
-        &typed_data_hash(
-            &domain,
-            &resolve_struct_hash(&root_process_id(), &signed_value),
-        ),
-    );
+    let resolve_sig = sign_resolve(&root_process_id(), &signed_value, &domain, &buyer_key);
     BatchInput {
         chain_id: CHAIN_ID,
         verifying_contract: CORE,
@@ -1221,16 +1196,8 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
         let ops = vec![
             KernelOp::Commit {
                 commitment: f.root.clone(),
-                buyer_sig: sign_commitment(
-                    &f.root,
-                    &domain_separator(CHAIN_ID, CORE),
-                    &make_signing_key(BUYER_KEY),
-                ),
-                seller_sig: sign_commitment(
-                    &f.root,
-                    &domain_separator(CHAIN_ID, CORE),
-                    &make_signing_key(SELLER1_KEY),
-                ),
+                buyer_sig: sign_commitment(&f.root, &domain(), &make_signing_key(BUYER_KEY)),
+                seller_sig: sign_commitment(&f.root, &domain(), &make_signing_key(SELLER1_KEY)),
             },
             op,
         ];

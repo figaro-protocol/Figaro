@@ -86,7 +86,7 @@ use figaro_kernel::types::*;
 mod common;
 use common::{
     addr, b256, count, encode_log, hex_bytes, key_address, make_signing_key, run_both_with_state,
-    s, sign_digest, signature, u256, words,
+    s, sign_digest, sign_resolve, signature, stream_commitment, u256, words,
 };
 
 /// The Foundry half's keyring.
@@ -106,10 +106,6 @@ fn stream() -> Vec<serde_json::Value> {
         .filter(|l| !l.trim().is_empty())
         .map(|l| serde_json::from_str(l).expect("stream line is JSON"))
         .collect()
-}
-
-fn commitment(o: &serde_json::Value) -> Commitment {
-    common::commitment_json(o, "commitmentProcessId")
 }
 
 /// The process id of the empty `0x02` entry the Foundry half writes after
@@ -429,7 +425,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
         let mut applied_value = U256::ZERO;
         let op = match kind {
             "commit" => KernelOp::Commit {
-                commitment: commitment(step),
+                commitment: stream_commitment(step),
                 buyer_sig: signature(&step["buyerSig"]),
                 seller_sig: signature(&step["sellerSig"]),
             },
@@ -465,18 +461,21 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
                         authorization: authorization.into(),
                     }
                 } else {
-                    let digest =
-                        typed_data_hash(&domain, &resolve_struct_hash(&process_id, &running_total));
                     KernelOp::Resolve {
                         process_id,
                         running_total,
                         commitments,
-                        buyer_sig: sign_digest(&keys[&caller], &digest),
+                        buyer_sig: sign_resolve(
+                            &process_id,
+                            &running_total,
+                            &domain,
+                            &keys[&caller],
+                        ),
                     }
                 }
             }
             "attestAsSeller" | "attestAsBuyer" => {
-                let target = commitment(step);
+                let target = stream_commitment(step);
                 let (order_hash, process_id) = derive_commitment_ids(&domain, &target);
                 let clause_id = b256(&step["clauseId"]);
                 let stage: u8 = s(&step["stage"]).parse().unwrap();
@@ -615,7 +614,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
                     }
                 }
                 if kind == "commit" {
-                    let c = commitment(step);
+                    let c = stream_commitment(step);
                     let (order_hash, process_id) = derive_commitment_ids(&domain, &c);
                     if process_id != b256(&step["processId"]) {
                         divergences.push(format!("step {i}: process id differs"));

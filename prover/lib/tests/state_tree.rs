@@ -661,11 +661,10 @@ mod common;
 #[test]
 fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
     use alloy_primitives::U256;
-    use figaro_kernel::eip712::domain_separator;
     use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, guest_input};
-    use figaro_kernel::types::{BatchInput, Commitment, KernelOp, KernelStateSnapshot};
+    use figaro_kernel::types::{Commitment, KernelOp, KernelStateSnapshot};
 
-    let domain = domain_separator(common::CHAIN_ID, common::CORE);
+    let domain = common::domain();
     let commit = |salt: u64| {
         let c = Commitment {
             process_id: B256::ZERO,
@@ -692,15 +691,7 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
             commitment: c,
         }
     };
-    let batch = |op: KernelOp, prev: KernelStateSnapshot| BatchInput {
-        chain_id: common::CHAIN_ID,
-        verifying_contract: common::CORE,
-        block_timestamp: 1000,
-        operations: vec![op],
-        prev_state: prev,
-        usage_claims: vec![],
-        usage_period: 0,
-    };
+    let batch = |op: KernelOp, prev: KernelStateSnapshot| common::batch_on(vec![op], prev);
     // A stored state of six leaves (three orders and their processes), so
     // the next batch's witness names leaves beside its own.
     let mut stored_state = common::empty_snapshot();

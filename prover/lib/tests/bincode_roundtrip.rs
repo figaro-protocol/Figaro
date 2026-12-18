@@ -15,15 +15,14 @@
 //! `GuestInput` (a skipped field desyncs the guest's reader).
 
 use alloy_primitives::{keccak256, Bytes, B256, U256};
-use figaro_kernel::eip712::{domain_separator, resolve_struct_hash, typed_data_hash};
 use figaro_kernel::kernel::{apply_guest, derive_commitment_ids, guest_input};
 use figaro_kernel::state_tree::ProofItem;
 use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    empty_snapshot, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY, CHAIN_ID,
-    CORE, SELLER1, SELLER1_KEY, TOKEN,
+    domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
 
 fn sig(byte: u8) -> Signature {
@@ -212,7 +211,7 @@ fn a_guest_input_with_every_variant_crosses_bincode_unchanged() {
 /// run on what was written: the same public values.
 #[test]
 fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
-    let domain = domain_separator(CHAIN_ID, CORE);
+    let domain = domain();
     let order = Commitment {
         process_id: B256::ZERO,
         buyer: BUYER,
@@ -240,10 +239,7 @@ fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
                 process_id,
                 running_total: order.payment,
                 commitments: vec![order.clone()],
-                buyer_sig: sign_digest(
-                    &buyer,
-                    &typed_data_hash(&domain, &resolve_struct_hash(&process_id, &order.payment)),
-                ),
+                buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer),
             },
         ],
         prev_state: empty_snapshot(),
