@@ -22,7 +22,8 @@ import type { CodeReader } from "@/lib/shared/readDeployedCode";
 const m = vi.hoisted(() => ({ deployment: null as DeploymentInput | null }));
 vi.mock("@/app/(app)/contracts/_components/pageDeployment", () => ({ pageDeploymentInput: () => m.deployment }));
 
-import { REPOSITORY, useReleaseCheck } from "@/app/(app)/contracts/_components/useReleaseCheck";
+import { useReleaseCheck } from "@/app/(app)/contracts/_components/useReleaseCheck";
+import { REPOSITORY } from "@/lib/shared/repository";
 
 const COMMIT = "a".repeat(40);
 const OTHER = "b".repeat(40);

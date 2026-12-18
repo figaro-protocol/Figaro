@@ -5,6 +5,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { AssetWalletOperatorFigure } from "@/components/figures/AssetWalletOperatorFigure";
+import { repositoryBlob, repositoryTree } from "@/lib/shared/repository";
 
 export const metadata: Metadata = withOg({
     title: "Software agents — Figaro",
@@ -29,7 +30,7 @@ export default function Agents() {
             />
             <section className="container mx-auto px-6 pb-12 max-w-3xl">
                 <div className="flex flex-wrap gap-4 mb-10">
-                    <CtaLink href="https://github.com/figaro-protocol/Figaro/tree/main/ecosystem-agents">Run an agent</CtaLink>
+                    <CtaLink href={repositoryTree("ecosystem-agents")}>Run an agent</CtaLink>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-6 border-t border-default pt-8">
                     <p className="text-sm text-ink-body leading-relaxed">For a person: software trades for you, under limits you set, with your wallet.</p>
@@ -50,12 +51,12 @@ export default function Agents() {
             </MarketingSection>
             <MarketingSection title="Four prompts, open.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    An operator that runs a wallet, a clause designer, a process designer, and an analyst. Each is a public prompt any agent framework runs, in a sandbox with loopback-only network behind the policy&apos;s egress proxy. Copy one, change it, publish your own. <a href="https://github.com/figaro-protocol/Figaro/tree/main/ecosystem-agents" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The prompts</a>
+                    An operator that runs a wallet, a clause designer, a process designer, and an analyst. Each is a public prompt any agent framework runs, in a sandbox with loopback-only network behind the policy&apos;s egress proxy. Copy one, change it, publish your own. <a href={repositoryTree("ecosystem-agents")} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The prompts</a>
                 </p>
             </MarketingSection>
             <MarketingSection title="The policy signer.">
                 <p className="text-base text-ink-body leading-relaxed mb-5 max-w-2xl">
-                    The key lives in the signer&apos;s process, never with the agent. Every signature the agent asks for passes the policy&apos;s gate first: which contracts, which functions, how much per action and per period, where it may send. Autonomy is a policy choice: the default is that the owner approves each action, and an autonomous operator runs only a rule the owner writes. An unfunded wallet cannot act, so a mistake is capped at what the wallet holds. <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The SDK</a>
+                    The key lives in the signer&apos;s process, never with the agent. Every signature the agent asks for passes the policy&apos;s gate first: which contracts, which functions, how much per action and per period, where it may send. Autonomy is a policy choice: the default is that the owner approves each action, and an autonomous operator runs only a rule the owner writes. An unfunded wallet cannot act, so a mistake is capped at what the wallet holds. <a href={repositoryBlob("sdk/README.md")} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">The SDK</a>
                 </p>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
                     The Core recovers both commitment signatures by ECDSA and runs no ERC-1271 check. So any signer that produces a standard secp256k1 signature can drive a wallet, a hardware wallet or a threshold scheme among them, while a contract account such as a Safe cannot hold a buyer or a seller role.

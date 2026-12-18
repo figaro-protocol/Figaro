@@ -16,6 +16,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DesignerCanvas, type DesignerSeed } from "../_components/DesignerCanvas";
+import { designerEditHref } from "@/lib/designer/forkAssembly";
 
 export function NewAssemblyClient() {
     const router = useRouter();
@@ -35,7 +36,7 @@ export function NewAssemblyClient() {
     // doesn't re-trigger the seed and clobber in-progress work.
     useEffect(() => {
         if (draftParam) {
-            router.replace(`/processes/designer/edit?slug=${encodeURIComponent(draftParam)}`, { scroll: false });
+            router.replace(designerEditHref(draftParam), { scroll: false });
         } else if (freshParam) {
             router.replace("/processes/designer/new", { scroll: false });
         }

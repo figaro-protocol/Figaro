@@ -74,7 +74,7 @@ export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestatio
     const [kept, setKept] = useState(0);
 
     const {
-        role, channel, peerPubKey, requested, requestedHere, received, anchoredEach, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
+        role, counterparty, channel, peerPubKey, requested, requestedHere, received, anchoredEach, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<ReceivedPrivateFilings>({
         ceremonyId: filingsCeremonyId(orderHash), orderHash, path, buyer, seller,
         decryptBlob: decryptPrivateFilings, expectedAnchor, request: requestPrivateFilings, requestLabels: REQUEST_LABELS,
@@ -91,7 +91,6 @@ export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestatio
     }, [holder, received, anchoredEach, onKept]);
 
     const own = heldOwnPrivateFilings(orderHash, attestations, holder);
-    const counterparty = role === "buyer" ? seller : buyer;
     const notHeld = role ? privateFilingsNotHeld(orderHash, attestations, counterparty, holder) : 0;
 
     const handleSend = useCallback(async () => {

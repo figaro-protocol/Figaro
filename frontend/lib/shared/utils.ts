@@ -35,3 +35,16 @@ export function tokenFigure(amount: bigint, decimals: number | undefined): strin
 export function parseToken(amount: string, decimals: number): bigint {
     return parseUnits(amount, decimals);
 }
+
+/** A typed amount a party can send, in base units: null while the token's `decimals()` is unread,
+ *  and when the text is empty, is no number, or is zero or less. */
+export function parseSendableToken(typed: string, decimals: number | undefined): bigint | null {
+    const text = typed.trim();
+    if (decimals === undefined || text === "") return null;
+    try {
+        const amount = parseUnits(text, decimals);
+        return amount > 0n ? amount : null;
+    } catch {
+        return null;
+    }
+}

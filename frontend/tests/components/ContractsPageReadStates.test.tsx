@@ -29,7 +29,6 @@ vi.mock("wagmi", () => ({
     useAccount: () => ({ address: undefined, isConnected: false, status: "disconnected" as const }),
 }));
 vi.mock("@/app/(app)/contracts/_components/useReleaseCheck", () => ({
-    REPOSITORY: "figaro-protocol/Figaro",
     useReleaseCheck: () => m.check,
 }));
 

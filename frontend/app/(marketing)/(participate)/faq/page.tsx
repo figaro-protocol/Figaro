@@ -6,6 +6,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { FaqJumpIndex } from "@/components/marketing/FaqJumpIndex";
 import { LayeredDefenseFigure } from "@/components/figures/LayeredDefenseFigure";
 import { AssemblyFaqs } from "@/components/assemblies/AssemblyFaqs";
+import { repositoryBlob } from "@/lib/shared/repository";
 
 export const metadata: Metadata = withOg({
     title: "Before your first trade — Figaro",
@@ -104,7 +105,7 @@ export default function Faq() {
                     Not about a trade already committed: the Core checks both signatures against the agreement&apos;s fingerprint itself. The gap is the moment before you sign. A tampered page could show one document and ask your wallet to sign another&apos;s fingerprint. Two checks reach past the page, and you run both:
                 </p>
                 <ul className="space-y-3 text-base text-ink-body mb-5 ml-6">
-                    <li>&mdash; <strong className="text-ink-heading font-medium">Before you sign.</strong> <code>scripts/verify-signed-agreement.mjs</code> recomputes the fingerprint from the document the page showed and the payload your wallet showed, and returns MATCH or MISMATCH. It needs developer tools; the recipe is in the <a href="https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md" target="_blank" rel="noopener noreferrer" className={LINK}>SDK README</a>.</li>
+                    <li>&mdash; <strong className="text-ink-heading font-medium">Before you sign.</strong> <code>scripts/verify-signed-agreement.mjs</code> recomputes the fingerprint from the document the page showed and the payload your wallet showed, and returns MATCH or MISMATCH. It needs developer tools; the recipe is in the <a href={repositoryBlob("sdk/README.md")} target="_blank" rel="noopener noreferrer" className={LINK}>SDK README</a>.</li>
                     <li>&mdash; <strong className="text-ink-heading font-medium">Afterwards.</strong> The audit page checks that each signature recovers to the address its order names: <Link href="/audit" className={LINK}>verify any trade yourself</Link>.</li>
                 </ul>
                 <p className={P}>

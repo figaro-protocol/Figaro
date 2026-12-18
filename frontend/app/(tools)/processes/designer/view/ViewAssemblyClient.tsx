@@ -39,7 +39,7 @@
 
 import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -79,7 +79,7 @@ import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
-import { forkPublishedAssembly } from "@/lib/designer/forkAssembly";
+import { designerEditHref, forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { hexEqual } from "@/lib/shared/evm";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -121,8 +121,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
      *  non-existent slugs 404 fast. */
     const justPublished = searchParams.get("just-published") === "1";
     const [resolved, setResolved] = useState<ResolvedSource>({ kind: "loading" });
-    const [forking, setForking] = useState(false);
-    const [confirming, setConfirming] = useState(false);
+    const { busy: confirming, error: publishError, setError: setPublishError, run: runPublish } = useBusyAction();
     const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
     // Receipt held in local state — persists until the user clicks
     // Continue. Mirrors the member wizard's post-publish pattern.
@@ -134,12 +133,10 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         slug: string;
         agreements: { agreementHash: `0x${string}`; hash: `0x${string}`; ipfsURI: string }[];
     } | null>(null);
-    const [publishError, setPublishError] = useState<string | null>(null);
     const { publish } = usePublishAssembly();
     const { address } = useAccount();
     const { withdraw } = useWithdrawAssembly();
-    const [withdrawing, setWithdrawing] = useState(false);
-    const [withdrawError, setWithdrawError] = useState<string | null>(null);
+    const { busy: withdrawing, error: withdrawError, run: runWithdraw } = useBusyAction();
     // The advisory commits==resolves gate for THIS assembly — in-flight trades
     // composed from it (derived from chain + IPFS by the SDK). Null (no
     // assembly) for drafts/errors; the hook no-ops. The reclaim affordance
@@ -390,9 +387,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             );
             return;
         }
-        setConfirming(true);
-        setPublishError(null);
-        try {
+        // A failure stays on the review page so the user can hit "← Back to
+        // editor" and fix the underlying problem (e.g. rename the slug).
+        await runPublish("Publishing the process design failed.", async () => {
             const outcome = await publish(resolved.snapshot, review.processDesignHash);
             // publish() waits for receipt-confirmed status:success, so
             // it's safe to remove the named draft and its autosaves here.
@@ -404,14 +401,8 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 slug: outcome.slug,
                 agreements: outcome.agreements,
             });
-        } catch (err) {
-            setPublishError(extractErrorMessage(err, "Publishing the process design failed."));
-            // Stay on the review page so the user can hit "← Back to editor"
-            // and fix the underlying problem (e.g. rename the slug).
-        } finally {
-            setConfirming(false);
-        }
-    }, [resolved, publish, review, missingTerms]);
+        });
+    }, [resolved, publish, review, missingTerms, runPublish, setPublishError]);
 
     const handleContinueAfterPublish = useCallback(() => {
         // Don't clear receipt locally — that triggers a re-render of the
@@ -424,32 +415,18 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
 
     const handleWithdraw = useCallback(async () => {
         if (resolved.kind !== "published") return;
-        setWithdrawing(true);
-        setWithdrawError(null);
-        try {
+        await runWithdraw("Withdrawing the stake failed.", async () => {
             await withdraw(resolved.processDesignHash);
             // Reflect the reclaim locally — the binding stays; only the stake moved.
             setResolved((prev) => (prev.kind === "published"
                 ? { ...prev, binding: { ...prev.binding, stakeWithdrawn: true } }
                 : prev));
-        } catch (err) {
-            setWithdrawError(extractErrorMessage(err, "Withdrawing the stake failed."));
-        } finally {
-            setWithdrawing(false);
-        }
-    }, [resolved, withdraw]);
+        });
+    }, [resolved, withdraw, runWithdraw]);
 
-    const handleFork = useCallback(async () => {
+    const handleFork = useCallback(() => {
         if (resolved.kind !== "published") return;
-        setForking(true);
-        try {
-            const outcome = forkPublishedAssembly(slug, resolved.hydratedAssembly);
-            router.push(`/processes/designer/edit?slug=${encodeURIComponent(outcome.finalSlug)}`);
-        } catch (err) {
-            window.alert(`Fork failed: ${extractErrorMessage(err, "unknown error")}`);
-        } finally {
-            setForking(false);
-        }
+        forkPublishedAssembly(slug, resolved.hydratedAssembly, router);
     }, [slug, resolved, router]);
 
     if (resolved.kind === "loading") {
@@ -578,7 +555,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const actionButton = inReviewMode ? (
         <div className="ml-auto flex items-center gap-2">
             <Link
-                href={`/processes/designer/edit?slug=${encodeURIComponent(slug)}`}
+                href={designerEditHref(slug)}
                 className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-heading"
                 data-testid="review-back-to-editor"
             >
@@ -621,7 +598,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         </div>
     ) : resolved.kind === "draft" ? (
         <Link
-            href={`/processes/designer/edit?slug=${encodeURIComponent(slug)}`}
+            href={designerEditHref(slug)}
             className="ml-auto text-xs px-3 py-1.5 rounded border border-ink-heading bg-paper hover:bg-subtle text-ink-heading font-semibold"
             data-testid="view-edit-button"
         >
@@ -660,11 +637,10 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 variant="outline"
                 size="compact"
                 onClick={handleFork}
-                disabled={forking}
                 className="border-ink-heading text-ink-heading font-semibold"
                 data-testid="view-fork-button"
             >
-                {forking ? "Forking…" : "Fork"}
+                Fork
             </Button>
         </div>
     );

@@ -14,7 +14,7 @@ import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual } from "@/lib/shared/evm";
-import { parseToken, tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, tokenFigure } from "@/lib/shared/utils";
 
 type Address = `0x${string}`;
 
@@ -91,16 +91,9 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
 
     const unit = typeof symbol === "string" && symbol.length > 0 ? symbol : null;
 
-    let parsed: bigint | null = null;
-    if (decimals !== undefined && amount.trim() !== "") {
-        try {
-            parsed = parseToken(amount.trim(), decimals);
-        } catch {
-            parsed = null;
-        }
-    }
+    const parsed = parseSendableToken(amount, decimals);
     const recipient = recipients.find((r) => hexEqual(r.address, to));
-    const ready = !!recipient && parsed !== null && parsed > 0n && !isSending;
+    const ready = !!recipient && parsed !== null && !isSending;
 
     const send = async () => {
         if (!recipient || parsed === null) return;

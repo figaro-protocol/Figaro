@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
+import { readDeviceLocation } from "@/lib/shared/deviceLocation";
 
 type DeviceLocationStatus = "idle" | "requesting" | "granted" | "denied" | "unsupported" | "error";
 
@@ -23,8 +24,9 @@ export interface UseDeviceLocationResult extends DeviceLocationState {
 }
 
 /**
- * Hook that wraps `navigator.geolocation.getCurrentPosition` and projects
- * the result into a geohash at the requested precision. Caller drives the
+ * Hook that keeps the React state of one device read (`readDeviceLocation`,
+ * the shared Geolocation read) and projects the position into a geohash at
+ * the requested precision. Caller drives the
  * permission prompt explicitly via `request()` — the hook does not
  * auto-request on mount.
  */
@@ -38,42 +40,15 @@ export function useDeviceLocation(precision = 5): UseDeviceLocationResult {
     });
 
     const request = useCallback(() => {
-        if (typeof window === "undefined" || !("geolocation" in navigator)) {
-            setState({
-                status: "unsupported",
-                geohash: null,
-                latitude: null,
-                longitude: null,
-                error: "Geolocation is not available in this browser.",
-            });
-            return;
-        }
-
         setState((prev) => ({ ...prev, status: "requesting", error: null }));
-
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                const lat = pos.coords.latitude;
-                const lon = pos.coords.longitude;
-                setState({
-                    status: "granted",
-                    geohash: encodeGeohash(lat, lon, precision),
-                    latitude: lat,
-                    longitude: lon,
-                    error: null,
-                });
-            },
-            (err) => {
-                setState({
-                    status: err.code === err.PERMISSION_DENIED ? "denied" : "error",
-                    geohash: null,
-                    latitude: null,
-                    longitude: null,
-                    error: err.message,
-                });
-            },
-            { timeout: 8000, maximumAge: 60_000 },
-        );
+        void readDeviceLocation().then((read) => {
+            if (read.ok) {
+                const { lat, lon } = read.location;
+                setState({ status: "granted", geohash: encodeGeohash(lat, lon, precision), latitude: lat, longitude: lon, error: null });
+            } else {
+                setState({ status: read.reason, geohash: null, latitude: null, longitude: null, error: read.message });
+            }
+        });
     }, [precision]);
 
     const setManualGeohash = useCallback((geohash: string) => {

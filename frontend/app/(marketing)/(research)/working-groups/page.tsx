@@ -6,6 +6,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { DisciplineIntersectionFigure } from "@/components/figures/DisciplineIntersectionFigure";
 import { PAPER_GROUPS, tagIndex } from "@/app/(marketing)/_lib/paperGroups";
 import { PaperRow } from "./_components/PaperRow";
+import { REPOSITORY_URL } from "@/lib/shared/repository";
 
 /** The taxonomy's source — cited ONCE, in the page footnote. */
 const TAXONOMY_URL =
@@ -51,7 +52,7 @@ export default function WorkingGroups() {
                     </li>
                     <li>
                         <span className="text-ink-heading font-medium">Publish.</span> A new paper, a correction, or your group&rsquo;s venue: one pull request against{" "}
-                        <a href="https://github.com/figaro-protocol/Figaro" className="underline" rel="noreferrer">
+                        <a href={REPOSITORY_URL} className="underline" rel="noreferrer">
                             the papers index in the repository
                         </a>
                         .

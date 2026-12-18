@@ -17,7 +17,8 @@
  * serializable.
  */
 
-import { formatUnits, type Abi, type PublicClient } from "viem";
+import { type Abi, type PublicClient } from "viem";
+import { tokenFigure } from "@/lib/shared/utils";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
@@ -104,8 +105,7 @@ function bigintStr(v: unknown): string {
 function amountIn(decimals: number | undefined) {
     return (v: unknown): string => {
         if (v === undefined || v === null) return "";
-        const n = typeof v === "bigint" ? v : BigInt(String(v));
-        return decimals === undefined ? "" : formatUnits(n, decimals);
+        return tokenFigure(typeof v === "bigint" ? v : BigInt(String(v)), decimals);
     };
 }
 

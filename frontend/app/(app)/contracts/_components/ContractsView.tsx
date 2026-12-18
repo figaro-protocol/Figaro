@@ -3,7 +3,8 @@
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContractCodeRow, OutsideCodeRow } from "./ContractCodeRow";
 import { DeploymentInputs, ReleaseSource, sourceWords } from "./ReleaseSource";
-import { REPOSITORY, useReleaseCheck } from "./useReleaseCheck";
+import { useReleaseCheck } from "./useReleaseCheck";
+import { repositoryBlob } from "@/lib/shared/repository";
 
 const code = "font-mono text-xs break-all";
 
@@ -96,7 +97,7 @@ export function ContractsView() {
                 </p>
                 <p>
                     Whether the proofs hold, you check by running them at {sha};{" "}
-                    <a className="underline" href={`https://github.com/${REPOSITORY}/blob/${commits[0] ?? "main"}/docs/VERIFICATION_MAP.md`}>docs/VERIFICATION_MAP.md</a>{" "}
+                    <a className="underline" href={repositoryBlob("docs/VERIFICATION_MAP.md", commits[0] ?? "main")}>docs/VERIFICATION_MAP.md</a>{" "}
                     names each command and its last recorded run.
                 </p>
                 <p>Apart from the three proxy storage locations, it reads nothing the contracts keep in storage.</p>

@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { REPOSITORY_URL } from "@/lib/shared/repository";
 
 export const metadata: Metadata = withOg({
     title: "Who is behind Figaro — Figaro",
@@ -28,7 +29,7 @@ export default function About() {
 
             <MarketingSection title="What the name signs.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    Every paper carries the same byline, Figaro, with the model that drafted it named beside it, Claude (Anthropic); no person signs. The code is published under the MIT license, on <a href="https://github.com/figaro-protocol/Figaro" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub</a>, for anyone to read, run, and fork. Figaro&reg; is a registered trademark, so that the name means this protocol and no other.
+                    Every paper carries the same byline, Figaro, with the model that drafted it named beside it, Claude (Anthropic); no person signs. The code is published under the MIT license, on <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub</a>, for anyone to read, run, and fork. Figaro&reg; is a registered trademark, so that the name means this protocol and no other.
                 </p>
             </MarketingSection>
 

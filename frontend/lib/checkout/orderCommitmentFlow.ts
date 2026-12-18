@@ -61,8 +61,8 @@ import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
-import { extractErrorMessage } from "@/lib/shared/errors";
-import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
+import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
     requestCommitConfirmation,
@@ -730,7 +730,7 @@ export function useOrderCommitmentFlow() {
             ownPresentations?: readonly PresentationAttachment[] | null;
         },
     ): Promise<Hex | RelayReceipt> => runStep("Accept failed", async () => {
-        const role: PartyRole = hexEqual(address, incoming.commitment.buyer) ? "buyer" : "seller";
+        const role = partyRoleOf(address, incoming.commitment);
 
         // Verify the COUNTERPARTY's existing signature before we sign and
         // broadcast (acceptOrder): a relayed payload
@@ -741,7 +741,7 @@ export function useOrderCommitmentFlow() {
         // signature follows it.
         assertSigningDomain(CONTRACTS.core, chainId);
         const counterSig = role === "seller" ? incoming.buyerSig : incoming.sellerSig;
-        const counterparty = role === "seller" ? incoming.commitment.buyer : incoming.commitment.seller;
+        const counterparty = counterpartyOf(role, incoming.commitment);
         const path = counterSig ? await signedPath(incoming.commitment, counterSig as Hex, counterparty as Hex, chainId) : null;
         if (!counterSig || !path) {
             throw new Error("The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.");
@@ -940,10 +940,8 @@ export function useOrderCommitmentFlow() {
             if (!terms) {
                 throw new Error("This draft carries no quote request — counter-sign it instead.");
             }
-            if (quotedPayment < 1n) throw new Error("A quote must be at least 1 unit.");
-            if (quotedPayment > incoming.commitment.payment) {
-                throw new Error("Your quote is above the buyer's ceiling — they asked for at most the figure shown.");
-            }
+            const refusal = quoteRefusal(quotedPayment, incoming.commitment.payment);
+            if (refusal) throw new Error(refusal);
             const counter = buildCounterDraft(incoming, terms, quotedPayment);
             await assertAnswerCanGo(incoming);
             setStep("signing");
@@ -992,10 +990,8 @@ export function useOrderCommitmentFlow() {
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             if (incoming.quoteRequest) {
                 if (quotedPayment === undefined) throw new Error("This draft asks for your price — name it first.");
-                if (quotedPayment < 1n) throw new Error("A quote must be at least 1 unit.");
-                if (quotedPayment > incoming.commitment.payment) {
-                    throw new Error("Your quote is above the buyer's ceiling — they asked for at most the figure shown.");
-                }
+                const refusal = quoteRefusal(quotedPayment, incoming.commitment.payment);
+                if (refusal) throw new Error(refusal);
             }
             await assertAnswerCanGo(incoming);
             const returned = availabilityAnswer(incoming, incoming.quoteRequest ? quotedPayment : undefined);
@@ -1096,4 +1092,13 @@ export function useOrderCommitmentFlow() {
         commitOrder,
         reset,
     } as const;
+}
+
+/** Why a seller's quote cannot answer a buyer's quote request, or null when it can: the Core
+ *  refuses a zero payment, and the buyer named a ceiling the quote may not pass. The one check
+ *  for both ways a quote is sent (`quoteAndReturn`, `answerAndReturn`). */
+export function quoteRefusal(quoted: bigint, ceiling: bigint): string | null {
+    if (quoted < 1n) return ZERO_PAYMENT_MESSAGE;
+    if (quoted > ceiling) return "Your quote is above the buyer's ceiling — they asked for at most the figure shown.";
+    return null;
 }

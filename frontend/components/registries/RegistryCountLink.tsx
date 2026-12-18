@@ -27,6 +27,7 @@ import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import type { RegistryFamily } from "@/lib/registries/explorer";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";
+import { repositoryBlob, repositoryTree } from "@/lib/shared/repository";
 
 const NOUN: Record<RegistryFamily, [string, string]> = {
     clauses: ["clause", "clauses"],
@@ -35,7 +36,7 @@ const NOUN: Record<RegistryFamily, [string, string]> = {
     members: ["member", "members"],
 };
 
-const SDK_README = "https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md";
+const SDK_README = repositoryBlob("sdk/README.md");
 
 /** Per-family scaffolding: the registry contract whose event stream IS the
  *  inventory, and the repository directory holding the reference set's
@@ -81,7 +82,7 @@ export function RegistryCountLink({ family }: { family: RegistryFamily }) {
                         it shows exactly what is registered today, nothing more and nothing less.
                         The reference set&apos;s canonical source is the{" "}
                         <a
-                            href={`https://github.com/figaro-protocol/Figaro/tree/main/${scaffolding.dir}`}
+                            href={repositoryTree(scaffolding.dir)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="underline"
