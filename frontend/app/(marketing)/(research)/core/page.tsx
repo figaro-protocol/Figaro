@@ -51,7 +51,7 @@ const SUBJECTS: { line: string; body: ReactNode; cta: string; href: string }[] =
     },
     {
         line: "The contracts are proven and checked.",
-        body: "The equilibrium is machine-checked in Lean 4, and further benches check the contracts. What each covers is on Security.",
+        body: "The equilibrium's best replies are machine-checked in Lean 4, and further benches check the contracts. What each covers is on Security.",
         cta: "Security",
         href: "/security",
     },

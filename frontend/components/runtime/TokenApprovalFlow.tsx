@@ -147,10 +147,10 @@ export function TokenApprovalFlow({
             <div className="bg-warning/10 border border-warning/30 rounded-lg p-4">
                 <h3 className="text-lg font-semibold text-warning-fg mb-2">Payment Authorization Needed</h3>
                 <p className="text-warning-fg mb-4">
-                    Authorize Figaro to hold your deposit for this order.
+                    Authorize Figaro to hold your bond for this order.
                 </p>
                 <div className="space-y-2 mb-4 text-sm text-warning-fg">
-                    <p>• Deposit amount: {tokenFigure(requiredAmount, decimals)}</p>
+                    <p>• Bond: {tokenFigure(requiredAmount, decimals)}</p>
                     <p>• This exact amount will be authorized — nothing more.</p>
                 </div>
                 {/* The action is the filled-sumi default, not an amber fill:

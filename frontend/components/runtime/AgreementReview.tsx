@@ -300,7 +300,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                         <dd className="font-mono text-ink-primary break-all" data-testid="preview-provenance-agreement-hash">
                             {agreement.provenance.agreementHash}
                         </dd>
-                        <dt className="text-ink-muted">Assembly root</dt>
+                        <dt className="text-ink-muted">Process design root</dt>
                         <dd className="font-mono text-ink-primary break-all" data-testid="preview-provenance-assembly-hash">
                             {agreement.provenance.processDesignHash}
                         </dd>

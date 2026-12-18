@@ -216,7 +216,7 @@ describe("/s/checkout — each network read resolved empty", () => {
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await flush();
         // 5 paid and 5 bonded: the locked figure, then straight to its arithmetic.
-        expect(screen.getByTestId("checkout-bond-arithmetic").textContent).toMatch(/^10 = twice the payment/);
+        expect(screen.getByTestId("checkout-bond-arithmetic").textContent).toMatch(/^Your bond is 10, twice the payment/);
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
     });
 });

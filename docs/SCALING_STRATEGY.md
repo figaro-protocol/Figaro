@@ -208,8 +208,8 @@ ceiling several-fold and removes the batch path's advantage.
 ## The proof program reads no clause
 
 Permissionless clause composition is an axiom of the protocol, not a forecast. The list of keys'
-`register` is permissionless, and the designer rewards run for 256 periods over clauses anyone
-writes. An architecture is correct only if it serves an unbounded, growing set of clauses.
+`register` is permissionless, and the designer rewards run for 256 periods over process designs that
+compose clauses anyone writes. An architecture is correct only if it serves an unbounded, growing set of clauses.
 
 Compiling specs into the guest fails that test. A new clause would change the guest's bytes, so the
 program key, so the verifier's address. Registering a clause would become a protocol migration, and

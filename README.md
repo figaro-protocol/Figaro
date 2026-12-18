@@ -41,9 +41,9 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
   stake), the swap-and-commit coordinator, and the usage counter. Each
   contract's NatSpec states its surface.
-- **The florin and designer rewards** — `src/rewards/`, `src/rewards/`: a
+- **The florin and designer rewards** — `src/rewards/`: a
   one-billion-cap ERC-20 and the minter that rewards designers of record in
-  proportion to the use their clauses and assemblies carried.
+  proportion to the use of their process designs.
   `docs/FLORIN_TOKEN.md` (the token), `docs/DESIGNER_REWARDS.md` (the reward),
   `docs/DAO.md` (the treasury that bootstraps).
 - **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
@@ -128,12 +128,12 @@ states what an e2e test is and what it asserts.
 `FigaroCore`'s safety properties — conservation, solvency, non-negativity,
 accumulator integrity, atomic resolution — are machine-checked across Foundry,
 Halmos, Certora, Echidna, and TLA+. The equilibrium itself is an analytic
-derivation (`docs/THEORY.md` § "The outcome table") that is also
+derivation (`docs/THEORY.md` § "The outcome table"). Its best replies are
 machine-checked in Lean 4 (`formal/lean/FigaroEquilibrium.lean` —
 dependency-free, `sorry`-free, constructive) over the same payoff table the
 TLA+ invariants pin to `FigaroCore`: the model checkers establish that the
 payoffs the proof reasons over are exactly the payoffs the contract produces, and
-Lean checks the choosing. `docs/VERIFICATION_MAP.md` maps it; the external
+Lean checks those best replies. `docs/VERIFICATION_MAP.md` maps it; the external
 audit's handover is `docs/AUDITOR_HANDOVER.md`.
 
 ## Documents

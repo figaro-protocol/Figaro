@@ -15,7 +15,7 @@ export default function EditCatalogPage() {
                     Edit catalog.
                 </h1>
                 <p className="text-body-lead text-ink-body">
-                    Add, remove, or update items. Saving pins a new catalog document, then a new profile document pointing at it, then dispatches <code>updateProfile</code>. Two pins, one transaction. Deposit and lock period are unaffected.
+                    Add, remove, or update items. Saving pins a new catalog document, then a new profile document pointing at it, then dispatches <code>updateProfile</code>. Two pins, one transaction. Stake and lock period are unaffected.
                 </p>
             </div>
             <MemberEditCatalog />

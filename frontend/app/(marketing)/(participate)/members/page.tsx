@@ -42,7 +42,7 @@ export default function Join() {
 
             <MarketingSection title="What a member publishes.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    One profile carries your identity as well as both sides of you. The selling side: a catalog of items priced in the tokens you accept, and the process designs you offer through. The buying side: the process designs you buy through, and which of the data your own trades produce you offer for sale. Either side puts the wallet in the data market, because every trade it takes part in co-produces data. Your side of it is yours to sell, on your terms, at your price.
+                    One profile carries your identity as well as both sides of you. The selling side: a catalog of items priced in your default token, and the process designs you offer through. The buying side: the process designs you buy through, and which of the data your own trades produce you offer for sale. Either side puts the wallet in the data market, because every trade it takes part in co-produces data. Your side of it is yours to sell, on your terms, at your price.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     The profile is your own declaration. What stands behind it is the stake you posted yourself and can withdraw yourself. Nobody else can raise it, lower it, or take it from you. None of it is a grade: nothing here issues a standing, ranks one, or can revoke one.
@@ -57,7 +57,7 @@ export default function Join() {
 
             <MarketingSection title="Joining." bottomPad="wide">
                 <p className="text-base text-ink-body leading-relaxed mb-6">
-                    You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Any standard EVM wallet works, and there is no Figaro-specific one to install.
+                    You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Any standard EVM wallet whose address has its own private key works, and there is no Figaro-specific one to install. A contract&apos;s address cannot sign an order.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-6">
                     Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond, refunded when the buyer closes (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).
