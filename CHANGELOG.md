@@ -245,6 +245,16 @@ give the detail of each change.
   machine `computeCheckoutHash`, `agreementHashOf` and `processDesignHashOf` could give a root that
   the same agreement has nowhere else. The order is now by value. Roots computed under English
   settings do not change.
+- **The relay's door adds a wallet's two bonds.** Where one wallet is the buyer and the seller, the
+  relay accepted the order and dropped it at the batch, because only the batch added the bonds.
+- **The relay reads `SP1_PROVER` at startup** and refuses any name but `mock`, `cpu` and `network`. It
+  took `CPU` or `cuda` and stopped at its first batch: this relay is built without the GPU prover,
+  which its documents offered.
+- **A usage claim is never kept on an endpoint that cannot be read**, as for any other failed read.
+- **The deployment check reads events in chunks** through the SDK's reader, and reads a member profile
+  at an `https://` address as any other reader does.
+- **The seeding scripts print no RPC key when they fail**, take the registration plan `EXPECTED`
+  names, and take only a loopback host for a local node.
 
 ### Changed
 

@@ -58,7 +58,7 @@ import {
     http, isAddress, keccak256, pad, parseAbi, toHex, zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { withUrlHosts } from "./url-host.mjs";
+import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
@@ -287,9 +287,5 @@ async function main() {
 }
 
 if (isProgram(import.meta.url)) {
-    main().catch((error) => {
-        // An RPC error quotes the endpoint, whose path or query can carry a key.
-        console.error(`❌ ${withUrlHosts(error.shortMessage ?? error.message)}`);
-        process.exit(1);
-    });
+    main().catch(failed("safe-treasury"));
 }

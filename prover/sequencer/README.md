@@ -84,7 +84,7 @@ SP1_REAL_PROOF=1 cargo run -p figaro-prove-test --release
 This runs a real local CPU proof of the canonical batch and prints cycle
 count, proof generation time, and proof size for your machine. Without
 `SP1_REAL_PROOF=1` it only mock-executes (fast, no proof). `SP1_PROVER=cpu`
-(or `cuda`) proves locally; `SP1_PROVER=network` submits the same program and
+proves locally; `SP1_PROVER=network` submits the same program and
 inputs to the Succinct Prover Network, paid by the requester's
 `NETWORK_PRIVATE_KEY` (`src/prover.rs`). Because
 `FigaroBatchVerifier.settleBatch` is permissionless, a proof produced any
@@ -127,7 +127,7 @@ cargo run -p figaro-sequencer --bin sequencer
 ```
 
 Against a `FigaroBatchVerifier` bound to `MockSP1Verifier`, the SP1 mock prover
-suffices. For a real verifier, set `SP1_PROVER=cpu` (or `cuda`) so the sequencer self-proves
+suffices. For a real verifier, set `SP1_PROVER=cpu` so the sequencer self-proves
 locally — or `SP1_PROVER=network` with `NETWORK_PRIVATE_KEY` to have the
 Succinct Prover Network prove it (a relay operator without hardware; paid per
 proof in PROVE by that operator; liveness only — the proof still verifies
@@ -156,7 +156,7 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `USAGE_COUNTER_ADDRESS` | zero | The designer-reward `UsageCounter`; zero = credit no usage |
 | `KEY_REGISTRY_ADDRESS` | zero | `KeyRegistry`, the list of keys, read by the usage-claim pre-filter for a process design's registration and its time under the counter's `processDesignKind`, as the counter reads it |
 | `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter for a seller's stake and its time (`liveSince`); with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
-| `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu`, `cuda` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users') — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
+| `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users'); the names are exact and in lower case, and any other stops the relay at startup — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to |
 | `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
 | `LISTEN_ADDR` | `0.0.0.0:3001` | HTTP listen address |

@@ -40,12 +40,18 @@ export function walletAddress(expected, record, name) {
     return { error: `wallet "${name}" is unreadable: ${JSON.stringify(spec)}` };
 }
 
+/** The wallet name a plan (`registrations`) gives a clause, by the spec's own
+ *  `clauseId`: the one `byClause` names, else the default. */
+export function clauseRegistrant(plan, clauseId) {
+    return plan.byClause?.[clauseId] ?? plan.default;
+}
+
 /** Every spec in clauses/ with the wallet the plan gives it. */
 export function clausePlan(expected) {
     const plan = expected.registrations ?? {};
     return fs.readdirSync(path.join(root, "clauses")).filter((f) => f.endsWith(".json")).sort().map((f) => {
         const spec = JSON.parse(fs.readFileSync(path.join(root, "clauses", f), "utf8"));
-        return { ref: `${spec.clauseId}@${spec.version}`, key: computeClauseKey(spec), wallet: plan.byClause?.[spec.clauseId] ?? plan.default };
+        return { ref: `${spec.clauseId}@${spec.version}`, key: computeClauseKey(spec), wallet: clauseRegistrant(plan, spec.clauseId) };
     });
 }
 

@@ -1260,6 +1260,24 @@ mod funding_door_tests {
             1,
             "the funded commitment is queued"
         );
+
+        // One wallet on both sides draws both bonds on one balance: what
+        // covers each bond alone does not cover the two.
+        let mut both = c.clone();
+        both.seller = buyer;
+        let need = buyer_need + seller_need;
+        let door = relay(covered.url.clone()).funding.unwrap();
+        let verdict = submitter::check_commit_funding(&door, &both).await.unwrap();
+        assert_eq!(
+            verdict,
+            Err(format!(
+                "buyer {buyer} holds {buyer_need} and allows {buyer_need} to the verifier; the bond needs {need}"
+            ))
+        );
+        let enough = node(move |_, _| word(need)).await;
+        let door = relay(enough.url.clone()).funding.unwrap();
+        let verdict = submitter::check_commit_funding(&door, &both).await.unwrap();
+        assert_eq!(verdict, Ok(()));
     }
 
     /// The door asks a wallet-code attestation's party, through its code,

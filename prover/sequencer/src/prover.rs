@@ -29,8 +29,8 @@ pub struct ProveResult {
 ///
 /// The prover backend is selected by the `SP1_PROVER` environment variable:
 /// unset or `mock` runs the mock prover (emits no proof; it serves a batch
-/// verifier bound to `MockSP1Verifier`, which accepts any proof); `cpu` /
-/// `cuda` run the real local SP1 prover; `network` submits the same program +
+/// verifier bound to `MockSP1Verifier`, which accepts any proof); `cpu` runs
+/// the real local SP1 prover; `network` submits the same program +
 /// inputs to the Succinct Prover Network (`NETWORK_PRIVATE_KEY` = the requester
 /// key that pays, in PROVE) and receives the proof — a LIVENESS dependency only: the proof still verifies
 /// against the program vkey, so no prover can forge a resolving proof. Whoever
@@ -72,10 +72,11 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
     let mut stdin = SP1Stdin::new();
     stdin.write(&guest);
 
-    let proof_bytes = if real_prover_selected() {
-        prove_wrapped(elf, stdin, &pv, proof_mode()?).await?
-    } else {
-        prove_mock(elf, stdin, &pv).await?
+    let proof_bytes = match prover_backend()? {
+        ProverBackend::Mock => prove_mock(elf, stdin, &pv).await?,
+        ProverBackend::Cpu | ProverBackend::Network => {
+            prove_wrapped(elf, stdin, &pv, proof_mode()?).await?
+        }
     };
 
     let public_values_bytes = pv.abi_encode();
@@ -94,13 +95,31 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
     })
 }
 
-/// Whether to generate a real proof, per the `SP1_PROVER` env var. Unset or
-/// `mock` → mock prover, for a batch verifier bound to `MockSP1Verifier`, which
-/// accepts any proof; any other value → a real, wrapped proof.
-fn real_prover_selected() -> bool {
-    match std::env::var("SP1_PROVER") {
-        Ok(v) => !v.is_empty() && !v.eq_ignore_ascii_case("mock"),
-        Err(_) => false,
+/// Who proves, per `SP1_PROVER`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProverBackend {
+    /// No proof, for a batch verifier bound to `MockSP1Verifier`, which
+    /// accepts any.
+    Mock,
+    /// A real, wrapped proof made on this machine.
+    Cpu,
+    /// A real, wrapped proof made by the Succinct Prover Network.
+    Network,
+}
+
+/// The prover `SP1_PROVER` names: unset or empty is the mock. The names are
+/// exact, in lower case, because the SP1 library reads the variable again and
+/// aborts the process at any other spelling. Anything else is a
+/// configuration error, refused at startup.
+pub fn prover_backend() -> Result<ProverBackend, String> {
+    match std::env::var("SP1_PROVER").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("" | "mock") => Ok(ProverBackend::Mock),
+        Ok("cpu") => Ok(ProverBackend::Cpu),
+        Ok("network") => Ok(ProverBackend::Network),
+        other => Err(format!(
+            "SP1_PROVER must be `mock`, `cpu` or `network`, in lower case, got `{}`",
+            other.unwrap_or("(not text)")
+        )),
     }
 }
 
@@ -118,7 +137,7 @@ pub enum ProofMode {
 /// and its figure is a ceiling. With no real prover selected the mock
 /// verifier takes no proof bytes.
 pub fn proof_calldata_len() -> usize {
-    if !real_prover_selected() {
+    if prover_backend() == Ok(ProverBackend::Mock) {
         return 0;
     }
     match proof_mode() {
@@ -319,7 +338,7 @@ async fn prove_mock(elf: Elf, stdin: SP1Stdin, pv: &PublicValues) -> Result<Vec<
 /// Real prover, for a batch verifier bound to a real SP1 verifier. Generates a
 /// WRAPPED proof — Groth16 or PLONK per `mode`, each the form one SP1 verifier
 /// contract verifies on-chain —
-/// with the prover backend named by `SP1_PROVER` (`cpu`, `cuda`, `network`).
+/// with the prover backend named by `SP1_PROVER` (`cpu`, `network`).
 async fn prove_wrapped(
     elf: Elf,
     stdin: SP1Stdin,
@@ -360,7 +379,10 @@ fn check_committed_values(committed: &[u8], local: &PublicValues) -> Result<(), 
 
 #[cfg(test)]
 mod proof_mode_tests {
-    use super::{check_committed_values, proof_calldata_len, proof_mode, ProofMode};
+    use super::{
+        check_committed_values, proof_calldata_len, proof_mode, prover_backend, ProofMode,
+        ProverBackend,
+    };
 
     /// One test walks every case of both variables: they are process-global,
     /// so parallel tests over them would race. No other test of this crate's
@@ -400,7 +422,21 @@ mod proof_mode_tests {
         );
         std::env::set_var("SP1_PROOF_MODE", "groth16");
         assert_eq!(proof_calldata_len(), 356, "a real prover, Groth16");
+        // One spelling of each name: a name the SP1 library would abort on
+        // is refused here, with the names that are taken.
+        assert_eq!(prover_backend(), Ok(ProverBackend::Cpu));
+        std::env::set_var("SP1_PROVER", "network");
+        assert_eq!(prover_backend(), Ok(ProverBackend::Network));
+        for name in ["CPU", "Mock", "cuda", "light"] {
+            std::env::set_var("SP1_PROVER", name);
+            let why = prover_backend().unwrap_err();
+            assert!(
+                why.contains("`mock`, `cpu` or `network`") && why.contains(name),
+                "{why}"
+            );
+        }
         std::env::remove_var("SP1_PROVER");
+        assert_eq!(prover_backend(), Ok(ProverBackend::Mock));
         std::env::remove_var("SP1_PROOF_MODE");
     }
 

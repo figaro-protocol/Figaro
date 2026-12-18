@@ -83,7 +83,7 @@ import { createPublicClient, getAbiItem, http, parseAbi } from "viem";
 // `npm run build` in sdk/ when dist/ is stale.
 import { computeClauseKey } from "../sdk/dist/discovery.js";
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/abis.js";
-import { readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
+import { fetchLogsChunked, readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
@@ -92,7 +92,8 @@ import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { CONTRACTS, LINKS, masked } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
-import { withUrlHosts } from "./url-host.mjs";
+import { clauseRegistrant } from "./seed/plan.mjs";
+import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -411,7 +412,7 @@ async function main() {
             .map((f) => JSON.parse(fs.readFileSync(path.join(root, "clauses", f), "utf8")));
         for (const spec of specs) {
             const ref = `${spec.clauseId}@${spec.version}`;
-            const owner = plan.byClause?.[spec.clauseId] ?? plan.default;
+            const owner = clauseRegistrant(plan, spec.clauseId);
             const key = clauseKey(spec);
             const [registeredBy, registeredAt, withdrawn] = await read("keyRegistry", "bindings", [CLAUSE_KIND, key]);
             if (registeredAt === 0n) { bad(`${ref} registered`, `not registered (key ${key})`); continue; }
@@ -433,32 +434,37 @@ async function main() {
         });
     }
 
+    // Every event is read through the SDK's reader, which splits the range
+    // for a node that limits it; every document through one gateway.
+    const eventsOf = (address, events) => fetchLogsChunked(client, {
+        address, events, fromBlock: BigInt(record.deploymentBlock ?? 0), toBlock: "latest",
+    });
+    const gateway = process.env.IPFS_GATEWAY_URL;
+
     console.log("\nWho registered each named member profile");
     if (!plan?.members) {
         console.log("  · the expectations file names none under registrations.members — not checked");
     } else {
-        const fromBlock = BigInt(record.deploymentBlock ?? 0);
         const MEMBER_EVENTS = [
             getAbiItem({ abi: ABI_OF.membersRegistry, name: "MemberRegistered" }),
             getAbiItem({ abi: ABI_OF.membersRegistry, name: "MemberProfileUpdated" }),
         ];
-        const gateway = process.env.IPFS_GATEWAY_URL?.replace(/\/$/, "");
         const vault = resolveAddress({ wallet: "daoVault" }, "daoVault");
+        let memberLogs;
         await checkMembers({
             planned: plannedMembers(plan),
             // MembersRegistry.registered takes an address, read through the
             // members registry's own ABI.
             readRegistered: (member) => read("membersRegistry", "registered", [member]),
             readProfileURI: async (member) => {
-                const logs = (await Promise.all(MEMBER_EVENTS.map((event) => client.getLogs({
-                    address: record.membersRegistry, event, args: { member }, fromBlock,
-                })))).flat().sort((x, y) => Number(x.blockNumber - y.blockNumber) || x.logIndex - y.logIndex);
-                return logs.at(-1)?.args.metadataURI ?? null;
+                memberLogs ??= await eventsOf(record.membersRegistry, MEMBER_EVENTS);
+                return memberLogs.filter((log) => same(log.args.member, member)).at(-1)?.args.metadataURI ?? null;
             },
             readProfile: async (uri) => {
-                if (!gateway) return null;
-                const res = await fetch(`${gateway}/ipfs/${uri.replace(/^ipfs:\/\//, "")}`);
-                return res.ok ? res.json() : { name: `(the gateway answered ${res.status})` };
+                const url = contentUrl(uri, gateway);
+                if (!url) return gateway ? { name: "(not a content address this check reads)" } : null;
+                const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+                return res.ok ? res.json() : { name: `(its address answered ${res.status})` };
             },
             walletAddress: (name) => resolveAddress({ wallet: name }, name),
             vaultAddress: vault.address,
@@ -472,16 +478,11 @@ async function main() {
     {
         // Every clause registered under the clause kind, from the list of keys'
         // own events: the set is what the chain lists, never the clauses/ folder.
-        const gateway = process.env.IPFS_GATEWAY_URL?.replace(/\/$/, "");
         if (!gateway) {
             bad("held values", "not read: IPFS_GATEWAY_URL is unset, so no registered spec can be fetched");
         } else {
-            const registered = await client.getLogs({
-                address: record.keyRegistry,
-                event: getAbiItem({ abi: ABI_OF.keyRegistry, name: "Registered" }),
-                args: { kind: CLAUSE_KIND },
-                fromBlock: BigInt(record.deploymentBlock ?? 0),
-            });
+            const registered = (await eventsOf(record.keyRegistry, [getAbiItem({ abi: ABI_OF.keyRegistry, name: "Registered" })]))
+                .filter((log) => same(log.args.kind, CLAUSE_KIND));
             const byKey = new Map();
             for (const log of registered) if (!byKey.has(log.args.key)) byKey.set(log.args.key, log.args.contentURI);
             const clauses = [];
@@ -522,8 +523,4 @@ async function main() {
     }
 }
 
-main().catch((err) => {
-    // An RPC error quotes the endpoint, whose path or query can carry a key.
-    console.error(`check-deployment: ${withUrlHosts(err instanceof Error ? err.message : String(err))}`);
-    process.exit(1);
-});
+main().catch(failed("check-deployment"));
