@@ -28,6 +28,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 const API = "https://api.github.com";
 const SP1_REPO = "succinctlabs/sp1";
@@ -174,7 +175,7 @@ async function main(argv) {
     return 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     main(process.argv.slice(2)).then(
         (code) => process.exit(code),
         (err) => {

@@ -22,6 +22,9 @@ on:
       # The coverage job holds its figure to this floor with this script.
       - "coverage-floors.json"
       - "scripts/coverage-floor.mjs"
+      # The scripts of frontend/scripts/ import these.
+      - "scripts/run-as-program.mjs"
+      - "scripts/mined.mjs"
       - ".github/actions/frontend-install/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/frontend-ci.yml"
@@ -45,6 +48,9 @@ on:
       # The coverage job holds its figure to this floor with this script.
       - "coverage-floors.json"
       - "scripts/coverage-floor.mjs"
+      # The scripts of frontend/scripts/ import these.
+      - "scripts/run-as-program.mjs"
+      - "scripts/mined.mjs"
       - ".github/actions/frontend-install/**"
       - ".github/actions/tectonic/**"
 

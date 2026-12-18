@@ -17,6 +17,7 @@
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "pkg:github/figaro-protocol/Figaro";
@@ -139,7 +140,7 @@ function selfTest() {
 }
 
 const arg = process.argv[2];
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     if (arg === "--self-test") selfTest();
     else {
         const byId = load(ROOT);

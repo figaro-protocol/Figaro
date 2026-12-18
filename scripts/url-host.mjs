@@ -14,8 +14,7 @@
 //   printf '%s' "$RPC_URL" | node scripts/url-host.mjs
 
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 /** The scheme and host of `url` (the port kept, the user and password left
  *  out), or "(an unreadable URL)" when it does not parse. */
@@ -34,6 +33,6 @@ export function withUrlHosts(text) {
     return String(text).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()]+/gi, (u) => urlHost(u));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     process.stdout.write(`${urlHost(fs.readFileSync(0, "utf8"))}\n`);
 }

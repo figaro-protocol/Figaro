@@ -22,6 +22,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { LINKS } from "./release-code-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wrapper = path.join(root, "scripts/deploy-sepolia.sh");
@@ -166,7 +167,7 @@ test("each wrapper that can deploy a swap coordinator runs guard_swap_venue befo
     const firstTransaction = {
         "scripts/deploy-mainnet.sh": "\nensure_treasury_safe\n",
         "scripts/deploy-sepolia.sh": "\nensure_treasury_safe\n",
-        "scripts/deploy-swap-coordinator.sh": "forge script",
+        "scripts/deploy-swap-coordinator.sh": "\nrun_forge_script ",
     };
     for (const [file, first] of Object.entries(firstTransaction)) {
         const text = fs.readFileSync(path.join(root, file), "utf8");
@@ -174,5 +175,31 @@ test("each wrapper that can deploy a swap coordinator runs guard_swap_venue befo
         assert.ok(call >= 0, `${file} runs guard_swap_venue`);
         const tx = text.indexOf(first);
         assert.ok(tx > call, `${file} runs guard_swap_venue before ${first.trim()}`);
+    }
+});
+
+/** The variable parse_stack_addresses (scripts/deploy-common.sh) sets for each record key. */
+const ADDRESS_VARIABLE = {
+    figaroCore: "CORE_ADDR",
+    attestationCoordinator: "ATTESTATION_ADDR",
+    keyRegistry: "KEY_ADDR",
+    membersRegistry: "MEMBERS_ADDR",
+    florinToken: "FLORIN_TOKEN_ADDR",
+    usageCounter: "USAGE_COUNTER_ADDR",
+    rpgfMinter: "RPGF_MINTER_ADDR",
+    batchVerifier: "BATCH_VERIFIER_ADDR",
+    witnessSwapAndCommitCoordinator: "SWAP_COORD_ADDR",
+};
+
+test("the wiring read-back after a deploy reads every link between the release's contracts", () => {
+    const common = fs.readFileSync(path.join(root, "scripts/deploy-common.sh"), "utf8");
+    assert.ok(LINKS.length > 0);
+    for (const [from, getter, to] of LINKS) {
+        const holder = ADDRESS_VARIABLE[from];
+        const held = ADDRESS_VARIABLE[to];
+        assert.ok(holder && held, `${from}.${getter}() → ${to}: a variable for each end`);
+        const read = common.split("\n").find((l) => l.includes("expect_eq") && l.includes(`"$${holder}" '${getter}()(address)'`));
+        assert.ok(read, `${from}.${getter}() is read back`);
+        assert.ok(read.trimEnd().endsWith(`"$${held}"`), `${from}.${getter}() is compared with ${to}`);
     }
 });

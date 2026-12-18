@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { CONTRACTS, masked, splitMetadata } from "./release-code-lib.mjs";
+import { isProgram } from "./run-as-program.mjs";
 
 const BYTES32 = /^0x[0-9a-f]{64}$/;
 
@@ -331,4 +332,4 @@ function main() {
     }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isProgram(import.meta.url)) main();

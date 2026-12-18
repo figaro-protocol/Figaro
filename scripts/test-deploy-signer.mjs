@@ -191,7 +191,7 @@ test("each wrapper chooses its signer after the chain-id read-back and before an
     for (const [file, firstSend] of [
         ["scripts/deploy-mainnet.sh", "ensure_treasury_safe"],
         ["scripts/deploy-sepolia.sh", "run_forge_script script/DeploySepoliaPair"],
-        ["scripts/deploy-swap-coordinator.sh", "FORGE_OUT=$(forge script"],
+        ["scripts/deploy-swap-coordinator.sh", "run_forge_script script/DeploySwapCoordinator"],
     ]) {
         const source = fs.readFileSync(path.join(root, file), "utf8");
         const code = source.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
@@ -200,7 +200,7 @@ test("each wrapper chooses its signer after the chain-id read-back and before an
             assert.ok(i >= 0, `${file}: ${needle}`);
             return i;
         };
-        const readBack = file.endsWith("swap-coordinator.sh") ? at("CHAIN_ID=$(cast chain-id") : at("guard_chain_id ");
+        const readBack = file.endsWith("swap-coordinator.sh") ? at("\nread_chain_id\n") : at("guard_chain_id ");
         assert.ok(readBack < at("choose_signer "), `${file}: the chain is read before the signer is chosen`);
         assert.ok(at("choose_signer ") < at("confirm_signer"), `${file}: chosen, then confirmed`);
         assert.ok(at("confirm_signer") < at(firstSend), `${file}: confirmed before the first transaction`);
@@ -330,7 +330,7 @@ test("the swap wrapper hands confirm_signer the chain's expectations file", () =
         .split("\n")
         .filter((l) => !l.trim().startsWith("#"))
         .join("\n");
-    const set = code.indexOf('EXPECTED_FILE="${EXPECTED_FILE:-$ROOT/deployments/${CHAIN_ID}.expected.json}"');
+    const set = code.indexOf('EXPECTED_FILE="${EXPECTED_FILE:-$REPO_ROOT/deployments/${ACTUAL_CHAIN_ID}.expected.json}"');
     assert.ok(set >= 0, "EXPECTED_FILE is set from the chain id");
     assert.ok(set < code.indexOf("confirm_signer"), "before confirm_signer reads it");
 });

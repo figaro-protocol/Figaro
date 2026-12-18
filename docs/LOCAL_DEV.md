@@ -87,7 +87,7 @@ node scripts/reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]   # 
 node scripts/check-licence.mjs           # every LICENSE is the MIT text, and no manifest declares another license
 
 # --- Tests of the deploy tooling (no chain unless stated) ---
-node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs scripts/test-check-deployment-held-values.mjs scripts/test-reclaim-stakes.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-broadcast-addresses.mjs scripts/test-deploy-chains.mjs scripts/test-deploy-signer.mjs scripts/test-url-host.mjs   # the SDK built
+node --test scripts/test-verify-etherscan.mjs scripts/test-check-deployment-registrars.mjs scripts/test-check-deployment-members.mjs scripts/test-check-deployment-fingerprint.mjs scripts/test-check-deployment-held-values.mjs scripts/test-reclaim-stakes.mjs scripts/test-propose-gas-constants.mjs scripts/test-check-release-revision.mjs scripts/test-safe-treasury.mjs scripts/test-broadcast-addresses.mjs scripts/test-deploy-chains.mjs scripts/test-deploy-signer.mjs scripts/test-url-host.mjs scripts/test-run-as-program.mjs scripts/test-mined.mjs scripts/test-deploy-swap-coordinator.mjs   # the SDK built
 node --test scripts/test-safe-treasury-chain.mjs   # the treasury Safe on an Anvil node it starts and stops; Anvil on the PATH
 bash scripts/prover-box/test-checkout-release.sh   # the prover host's release checkout
 bash scripts/test-write-signer-policy.sh           # the wrappers' signer-policy step

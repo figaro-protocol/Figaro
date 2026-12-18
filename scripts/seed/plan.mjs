@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { computeClauseKey } from "../../sdk/dist/discovery.js";
 import { plannedRegistrations } from "../check-deployment-registrars.mjs";
 import { plannedMembers } from "../check-deployment-members.mjs";
+import { isProgram } from "../run-as-program.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -112,4 +113,4 @@ function main() {
     }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isProgram(import.meta.url)) main();

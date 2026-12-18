@@ -2,7 +2,7 @@
 // Verify every contract a deployment record names on Etherscan, each with the
 // constructor arguments it was created with.
 //
-//   node scripts/verify-etherscan.mjs <record.json> [--broadcast <run.json>]... [--artifacts <dir>] [--dry-run]
+//   node scripts/verify-etherscan.mjs <record.json> [--broadcast <run.json>]... [--artifacts <dir>] [--only <record key>] [--dry-run]
 //
 // <record.json> is deployments/<chainId>.json. The chain is the record's
 // `chainId`; nothing in this script names a chain. Each contract's creation is
@@ -15,6 +15,10 @@
 // With no --broadcast, every `broadcast/*/<chainId>/run-latest.json` is read;
 // a creation counts only when its address is one the record names, so files
 // from other runs cannot be mistaken for this deployment's.
+//
+// --only <record key> verifies that contract alone: the one a deploy added to
+// a record whose other contracts another build made. A key the record does not
+// name is refused.
 //
 // The compiler, its optimizer runs, the EVM version and the via-IR flag are
 // read from each artifact's own metadata, so the settings Etherscan compiles
@@ -41,6 +45,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CONTRACTS, OPTIONAL_CONTRACTS } from "./release-code-lib.mjs";
+import { isProgram } from "./run-as-program.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -181,19 +186,25 @@ function main() {
     const broadcasts = [];
     let artifactsDir = path.join(root, "out");
     let dryRun = false;
+    let only;
     const positional = [];
     for (let i = 0; i < args.length; i++) {
         if (args[i] === "--broadcast") broadcasts.push(args[++i]);
         else if (args[i] === "--artifacts") artifactsDir = args[++i];
+        else if (args[i] === "--only") only = args[++i];
         else if (args[i] === "--dry-run") dryRun = true;
         else positional.push(args[i]);
     }
     const [recordPath] = positional;
     if (!recordPath) {
-        console.error("usage: verify-etherscan.mjs <record.json> [--broadcast <run.json>]... [--artifacts <dir>] [--dry-run]");
+        console.error("usage: verify-etherscan.mjs <record.json> [--broadcast <run.json>]... [--artifacts <dir>] [--only <record key>] [--dry-run]");
         process.exit(2);
     }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    if (only !== undefined && !contractsOf(record).some(({ key }) => key === only && record[key])) {
+        console.error(`--only ${only}: ${recordPath} names no such contract`);
+        process.exit(2);
+    }
     const chainId = record.chainId;
     const files = broadcasts.length ? broadcasts : defaultBroadcastFiles(chainId);
     const verifierUrl = process.env.ETHERSCAN_VERIFIER_URL || etherscanUrl(chainId);
@@ -205,7 +216,8 @@ function main() {
     console.log(`  creations read from: ${files.length ? files.join(", ") : "(none)"}`);
     console.log(`  artifacts: ${artifactsDir}\n`);
 
-    const plan = planVerification({ record, creations: readCreations(files), artifactsDir });
+    const plan = planVerification({ record, creations: readCreations(files), artifactsDir })
+        .filter(({ key }) => only === undefined || key === only);
     const failures = [];
     for (const entry of plan) {
         if (entry.error) {
@@ -239,4 +251,4 @@ function main() {
     }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isProgram(import.meta.url)) main();

@@ -17,8 +17,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { paperExportDir } from "./paper-latex.mjs";
+import { isProgram } from "../../scripts/run-as-program.mjs";
 
 // A script element as a browser reads one: either case, and an end tag that may carry whitespace
 // or stray attributes before its `>`.
@@ -48,7 +48,7 @@ function* htmlFiles(dir) {
     }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     const dir = process.argv[2] ?? paperExportDir();
     let pages = 0;
     for (const file of htmlFiles(dir)) {

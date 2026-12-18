@@ -4,8 +4,8 @@
 #
 # Sourced, never run: scripts/deploy-mainnet.sh and scripts/deploy-sepolia.sh
 # take every step they have in common from here, so both chains run the same
-# guards in the same words, and scripts/deploy-swap-coordinator.sh takes the
-# canonical Permit2 address from here. Each wrapper keeps only its chain's
+# guards in the same words, and scripts/deploy-swap-coordinator.sh, which adds
+# one contract to a stack that stands, takes its steps from here too. Each wrapper keeps only its chain's
 # parameters (chain id, confirmation variable, script name, record shape) and
 # its genuine differences. Sourcing defines functions and one constant and
 # runs nothing.
@@ -36,11 +36,15 @@ guard_release_revision() {
 }
 
 # ── Verification on Etherscan ────────────────────────────────────────────────
-verify_record() { # <record path>
+# With a record key, that contract alone: a deploy that adds one contract to a
+# record holds the build of that one, not of the contracts that stood before.
+verify_record() { # <record path> [record key]
+  local what="every contract $1 names"
+  [ -z "${2:-}" ] || what="$2 of $1"
   echo ""
-  echo "🔎 Verifying every contract $1 names on Etherscan ..."
-  if node "$REPO_ROOT/scripts/verify-etherscan.mjs" "$1" --artifacts "$REPO_ROOT/out"; then
-    echo "✅ Every contract verified."
+  echo "🔎 Verifying $what on Etherscan ..."
+  if node "$REPO_ROOT/scripts/verify-etherscan.mjs" "$1" --artifacts "$REPO_ROOT/out" ${2:+--only "$2"}; then
+    echo "✅ Verified: $what."
   else
     echo "❌ Verification did not complete. The record stands at $1;"
     echo "   rerun only the verification, which sends no transaction:"
@@ -50,14 +54,14 @@ verify_record() { # <record path>
 }
 
 # ── Verify only: the deployment the record names, no transaction ────────────
-verify_only_if_asked() { # <chain id>
+verify_only_if_asked() { # <chain id> [record key]
   if [ "${VERIFY_ONLY:-}" = "1" ]; then
     : "${ETHERSCAN_API_KEY:?VERIFY_ONLY needs ETHERSCAN_API_KEY}"
     local record="${RECORD_DIR:-$DEPLOY_DIR}/$1.json"
     [ -f "$record" ] || { echo "❌ no record at $record to verify"; exit 1; }
     # The artifacts must reproduce the deployed creation code: the deploy's own build.
     (cd "$REPO_ROOT" && forge build --via-ir) || exit 1
-    verify_record "$record"
+    verify_record "$record" "${2:-}"
     exit 0
   fi
 }
@@ -86,13 +90,16 @@ require_env() { # <variable name>...
 }
 
 # ── Guard 3: chain-id read-back before broadcasting ─────────────────────────
-# Sets ACTUAL_CHAIN_ID. The refusal's closing lines are the wrapper's, since
-# they name its chain.
+# Sets ACTUAL_CHAIN_ID from the node.
+read_chain_id() {
+  echo "🔎 Reading chain id from $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs") (scheme and host only) ..."
+  ACTUAL_CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
+}
+# The refusal's closing lines are the wrapper's, since they name its chain.
 guard_chain_id() { # <expected chain id> <chain name> <refusal line>...
   local expected="$1" name="$2"
   shift 2
-  echo "🔎 Reading chain id from $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs") (scheme and host only) ..."
-  ACTUAL_CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
+  read_chain_id
   echo "   RPC_URL   = $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs")"
   echo "   chain id  = $ACTUAL_CHAIN_ID (expecting $expected — $name)"
   if [ "$ACTUAL_CHAIN_ID" != "$expected" ]; then
@@ -100,6 +107,14 @@ guard_chain_id() { # <expected chain id> <chain name> <refusal line>...
     printf '%s\n' "$@"
     exit 1
   fi
+}
+
+# holds_code: the node answered, and code stands at the address. A node that
+# does not answer is never read as code.
+holds_code() { # <address>
+  local code
+  code=$(cast code --rpc-url "$RPC_URL" "$1") || return 1
+  [ -n "$code" ] && [ "$code" != "0x" ]
 }
 
 # ── The signer ───────────────────────────────────────────────────────────────
@@ -536,7 +551,8 @@ parse_stack_addresses() {
 # refuses to write the record. test/script/DeployWiringTest.t.sol runs the
 # same read-back, and more, against the scripts in Foundry. Both chains run
 # this one guard: the full stack through read_back_stack_wiring, the Sepolia
-# pair redeploy through read_back_pair_wiring.
+# pair redeploy through read_back_pair_wiring, the swap coordinator alone
+# through read_back_swap_wiring.
 lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 expect_eq() { # label, got, want
   if [ "$(lower "$2")" != "$(lower "$3")" ]; then
@@ -597,6 +613,7 @@ read_back_stack_wiring() {
   _expect_swap_wiring
   expect_eq "rpgfMinter.florin()"            "$(read_call "$RPGF_MINTER_ADDR" 'florin()(address)')"            "$FLORIN_TOKEN_ADDR"
   expect_eq "rpgfMinter.counter()"           "$(read_call "$RPGF_MINTER_ADDR" 'counter()(address)')"           "$USAGE_COUNTER_ADDR"
+  expect_eq "rpgfMinter.members()"           "$(read_call "$RPGF_MINTER_ADDR" 'members()(address)')"           "$MEMBERS_ADDR"
   expect_eq "rpgfMinter.processDesigns()"    "$(read_call "$RPGF_MINTER_ADDR" 'processDesigns()(address)')"        "$KEY_ADDR"
   expect_eq "florin.deployerMintRenounced()" "$(read_call "$FLORIN_TOKEN_ADDR" 'deployerMintRenounced()(bool)')" "true"
   expect_eq "florin.balanceOf(founder)"      "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$FOUNDER_WALLET" | awk '{print $1}')"    "$GENESIS_FOUNDER_WEI"
@@ -631,6 +648,21 @@ read_back_pair_wiring() {
     echo "   The broadcast above has happened; these are the addresses it produced:"
     echo "   usageCounter=$USAGE_COUNTER_ADDR batchVerifier=$BATCH_VERIFIER_ADDR"
     echo "   No record is updated; a pair with a wrong immutable is redeployed, never recorded."
+    exit 1
+  fi
+}
+
+# The swap coordinator alone, against the live stack's core.
+read_back_swap_wiring() {
+  echo ""
+  echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
+  WIRING_FAIL=0
+  _expect_swap_wiring
+  if [ "$WIRING_FAIL" != "0" ]; then
+    echo ""
+    echo "❌ The swap coordinator's wiring does not match what this script was given."
+    echo "   The broadcast above has happened; it produced swapCoordinator=$SWAP_COORD_ADDR"
+    echo "   No record is updated; a coordinator with a wrong immutable is redeployed, never recorded."
     exit 1
   fi
 }
