@@ -674,10 +674,10 @@ function hashPair(a: Hex, b: Hex): Hex {
         : keccak256(concat([b, a]));
 }
 
-/** The leaves of a tree in the order it is built: lexicographic on the
- *  lowercased hex, the order every root and proof here assumes. */
+/** The leaves of a tree in the order it is built: ascending by value, never by
+ *  the machine's language (Danish sorts "aa" last), as every root here assumes. */
 export function sortLeaves(leaves: readonly Hex[]): Hex[] {
-    return [...leaves].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    return [...leaves].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
 }
 
 /** The sorted-pair merkle root over leaves already in `sortLeaves` order —

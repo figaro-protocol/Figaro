@@ -238,6 +238,14 @@ give the detail of each change.
   the constants `BITCHAT_FRAGMENT_TYPE`, `BITCHAT_ASSIGNED_TYPES`, `BITCHAT_MAX_FRAGMENTS` and
   `MAX_BITCHAT_OFFER_PACKET_BYTES`. The SDK adds no Bluetooth and no package dependency.
 
+### Fixed
+
+- **An agreement's fingerprint no longer depends on the machine's language.** `sortLeaves` ordered a
+  tree's leaves by the language of the process. Danish and Norwegian sort "aa" last, so on such a
+  machine `computeCheckoutHash`, `agreementHashOf` and `processDesignHashOf` could give a root that
+  the same agreement has nowhere else. The order is now by value. Roots computed under English
+  settings do not change.
+
 ### Changed
 
 - **A published sealing key is signed by its wallet.** The members' Agents page asks the wallet for
