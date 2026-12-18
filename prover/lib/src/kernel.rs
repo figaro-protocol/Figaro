@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::eip712::{
     attest_buyer_struct_hash, attest_seller_struct_hash, commitment_struct_hash,
-    compute_order_hash, domain_separator, recover_signer, resolve_struct_hash, typed_data_hash,
+    compute_order_hash, domain_separator, recover_signer, resolve_digest, typed_data_hash,
 };
 use crate::state::KernelState;
 use crate::types::*;
@@ -236,8 +236,7 @@ fn apply_resolve(
 
     // ── Buyer authorization via EIP-712 signature ──
     if let Some(buyer_sig) = buyer_sig {
-        let resolve_hash = resolve_struct_hash(process_id, running_total);
-        let digest = typed_data_hash(domain, &resolve_hash);
+        let digest = resolve_digest(domain, process_id, running_total);
         let recovered = recover_signer(&digest, buyer_sig)?;
         if recovered != ps.root_buyer {
             return Err(KernelError::NotProcessBuyer);
@@ -584,8 +583,9 @@ pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) 
 
 /// A leaf of the agreement format, `keccak256(keccak256(key ‖ content_hash))`
 /// — the convention for a clause of an agreement, the provenance leaf among
-/// them.
-fn format_leaf(key: &B256, content_hash: &B256) -> B256 {
+/// them. The guest rebuilds each leaf it opens with it, and the tests and the
+/// prove-test harness build their agreements with it.
+pub fn format_leaf(key: &B256, content_hash: &B256) -> B256 {
     let mut preimage = [0u8; 64];
     preimage[..32].copy_from_slice(key.as_slice());
     preimage[32..].copy_from_slice(content_hash.as_slice());

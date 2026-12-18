@@ -24,10 +24,10 @@ use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    addr, b256, count, empty_snapshot, key_address, make_signing_key, run_both_with_state, s,
-    sign_digest, sign_resolve, stream_commitment, u256, BUYER_KEY, SELLER1_KEY, SELLER2_KEY,
-    SELLER3_KEY,
+use common::{addr, b256, count, run_both_with_state, s, stream_commitment, u256};
+use figaro_test_support::{
+    empty_snapshot, key_address, make_signing_key, sign_digest, sign_resolve, BUYER_KEY,
+    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY,
 };
 
 const BLOCK_TIMESTAMP: u64 = 1000;

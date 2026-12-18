@@ -21,15 +21,16 @@ use k256::ecdsa::SigningKey;
 
 use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::{
-    apply_guest, compute_usage_accrual_hash, derive_commitment_ids, guest_input,
+    apply_guest, compute_usage_accrual_hash, derive_commitment_ids, format_leaf, guest_input,
     PROVENANCE_LEAF_KEY,
 };
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    batch_on, domain, empty_snapshot, key_address as address_of, make_signing_key, run_both,
-    run_both_with_state, sign_digest, sign_resolve, BUYER_KEY, SELLER1, SELLER1_KEY, TOKEN,
+use common::{batch_on, run_both, run_both_with_state};
+use figaro_test_support::{
+    domain, empty_snapshot, key_address as address_of, make_signing_key, sign_digest, sign_resolve,
+    BUYER_KEY, SELLER1, SELLER1_KEY, TOKEN,
 };
 
 /// A second buyer and a second seller of this file's own (the parity keys'
@@ -50,14 +51,17 @@ fn provenance_key() -> B256 {
     keccak256(b"figaro-agreement-provenance")
 }
 
-/// A leaf of the agreement format, `keccak256(keccak256(key ‖ data_hash))`.
-/// A single-clause agreement's root is its one leaf, so every inclusion proof
-/// over such a root is empty.
-fn format_leaf(leaf_key: &B256, clause_data_hash: &B256) -> B256 {
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(leaf_key.as_slice());
-    preimage[32..].copy_from_slice(clause_data_hash.as_slice());
-    keccak256(keccak256(preimage))
+/// The guest's leaf of the agreement format, held to a vector computed outside
+/// Rust with Foundry's `cast`: `cast keccak $(cast keccak $(cast concat-hex
+/// $(cast keccak a-clause-key) $(cast keccak clause-bytes)))`. The tests here
+/// build their agreements with the guest's own `format_leaf`, so this vector
+/// is what keeps them from agreeing with a wrong leaf.
+#[test]
+fn the_agreement_leaf_is_the_double_hash_of_key_and_content() {
+    assert_eq!(
+        format_leaf(&keccak256(b"a-clause-key"), &keccak256(b"clause-bytes")),
+        b256!("b81bcbd61adcc146d367ccb7d88fde0edfb77db927c663b6540908d2ac28fa8a"),
+    );
 }
 
 /// The provenance leaf's canonical JSON, reproduced from both keys —

@@ -13,7 +13,7 @@ use figaro_kernel::state::{KernelState, ORDER_TAG, PROCESS_TAG};
 use figaro_kernel::types::*;
 
 mod common;
-use common::{BUYER, TOKEN};
+use figaro_test_support::{BUYER, TOKEN};
 
 fn a_process() -> ProcessState {
     ProcessState {

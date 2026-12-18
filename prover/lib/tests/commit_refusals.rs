@@ -14,9 +14,10 @@ use figaro_kernel::eip712::*;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    batch, batch_on, domain, key_address, make_signing_key, run_both, sign, sign_resolve, BUYER,
-    BUYER_KEY, CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, TOKEN,
+use common::{batch, batch_on, run_both};
+use figaro_test_support::{
+    domain, key_address, make_signing_key, sign, sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE,
+    SELLER1_KEY, SELLER2_KEY, TOKEN,
 };
 
 fn digest_of(c: &Commitment) -> B256 {

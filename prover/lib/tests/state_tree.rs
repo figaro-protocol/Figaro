@@ -664,13 +664,13 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
     use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, guest_input};
     use figaro_kernel::types::{Commitment, KernelOp, KernelStateSnapshot};
 
-    let domain = common::domain();
+    let domain = figaro_test_support::domain();
     let commit = |salt: u64| {
         let c = Commitment {
             process_id: B256::ZERO,
-            buyer: common::BUYER,
-            seller: common::SELLER1,
-            token: common::TOKEN,
+            buyer: figaro_test_support::BUYER,
+            seller: figaro_test_support::SELLER1,
+            token: figaro_test_support::TOKEN,
             payment: U256::from(10u64),
             running_total: U256::from(10u64),
             checkout_hash: keccak256(salt.to_be_bytes()),
@@ -678,15 +678,15 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
             commit_deadline: U256::from(2000u64),
         };
         KernelOp::Commit {
-            buyer_sig: common::sign_commitment(
+            buyer_sig: figaro_test_support::sign_commitment(
                 &c,
                 &domain,
-                &common::make_signing_key(common::BUYER_KEY),
+                &figaro_test_support::make_signing_key(figaro_test_support::BUYER_KEY),
             ),
-            seller_sig: common::sign_commitment(
+            seller_sig: figaro_test_support::sign_commitment(
                 &c,
                 &domain,
-                &common::make_signing_key(common::SELLER1_KEY),
+                &figaro_test_support::make_signing_key(figaro_test_support::SELLER1_KEY),
             ),
             commitment: c,
         }
@@ -694,7 +694,7 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
     let batch = |op: KernelOp, prev: KernelStateSnapshot| common::batch_on(vec![op], prev);
     // A stored state of six leaves (three orders and their processes), so
     // the next batch's witness names leaves beside its own.
-    let mut stored_state = common::empty_snapshot();
+    let mut stored_state = figaro_test_support::empty_snapshot();
     for salt in 1..=3 {
         let (_, _, _, next) =
             apply_batch_with_state(&batch(commit(salt), stored_state)).expect("the order commits");

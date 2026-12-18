@@ -1348,7 +1348,7 @@ fn resolve_signer(
     running_total: &alloy_primitives::U256,
     buyer_sig: &Signature,
 ) -> Result<alloy_primitives::Address, KernelError> {
-    let digest = typed_data_hash(domain, &resolve_struct_hash(process_id, running_total));
+    let digest = resolve_digest(domain, process_id, running_total);
     recover_signer(&digest, buyer_sig)
 }
 
@@ -1425,7 +1425,8 @@ fn claim_key(claim: &UsageClaim) -> B256 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use figaro_prove_test::{build_canonical_batch_input, CHAIN_ID, CORE};
+    use figaro_prove_test::build_canonical_batch_input;
+    use figaro_test_support::{CHAIN_ID, CORE};
 
     /// An op re-queued once, drained again, and not re-queued (its batch is
     /// on chain, or the relay refused it): the next drain holds no count for

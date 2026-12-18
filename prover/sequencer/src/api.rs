@@ -1078,7 +1078,8 @@ mod funding_door_tests {
     use axum::body::Body;
     use axum::http::Request;
     use figaro_kernel::types::Commitment;
-    use figaro_prove_test::{build_canonical_batch_input, CHAIN_ID, CORE};
+    use figaro_prove_test::build_canonical_batch_input;
+    use figaro_test_support::{CHAIN_ID, CORE};
     use tower::util::ServiceExt;
 
     /// The spender the bonds are approved to in these tests.

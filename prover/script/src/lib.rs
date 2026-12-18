@@ -18,108 +18,19 @@
 //! takes them. The builder loads the canonical spec from `clauses/` on the
 //! host only to derive the clause key, `keccak256` of those bytes.
 
-use alloy_primitives::{address, keccak256, Address, B256, U256};
-use k256::ecdsa::SigningKey;
-
-pub mod canonical;
-pub use canonical::canonicalize;
+use alloy_primitives::{keccak256, B256, U256};
 
 use figaro_kernel::eip712::*;
+use figaro_kernel::kernel::format_leaf;
 use figaro_kernel::types::*;
-
-// ── Canonical test fixtures (mirror parity tests) ────────────────────
-
-pub const BUYER_KEY: u64 = 0xB0B;
-pub const SELLER1_KEY: u64 = 0x5E11;
-
-pub const BUYER: Address = address!("0376AAc07Ad725E01357B1725B5ceC61aE10473c");
-pub const SELLER1: Address = address!("Ad29D7a8aD3639F97798c768202F27C1dE81DC55");
-pub const TOKEN: Address = address!("5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f");
-pub const CORE: Address = address!("2e234DAe75C793f67A35089C9d99245E1C58470b");
-pub const CHAIN_ID: u64 = 31337;
+use figaro_test_support::{
+    domain, empty_snapshot, load_spec_json, make_signing_key, sign_commitment, sign_digest,
+    sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+};
 
 /// The committed agreement clause this batch attests against — the
 /// canonical-JSON clauseData for the figaro-modalities clause.
 pub const CLAUSE_DATA: &str = r#"{"modality":"delivery"}"#;
-
-// ── Signing helpers ──────────────────────────────────────────────────
-
-pub fn make_signing_key(secret: u64) -> SigningKey {
-    let mut bytes = [0u8; 32];
-    bytes[24..].copy_from_slice(&secret.to_be_bytes());
-    SigningKey::from_bytes((&bytes).into()).unwrap()
-}
-
-pub fn sign_digest(key: &SigningKey, digest: &B256) -> Signature {
-    use k256::ecdsa::{signature::hazmat::PrehashSigner, RecoveryId};
-    let (sig, recid): (k256::ecdsa::Signature, RecoveryId) =
-        key.sign_prehash(digest.as_slice()).unwrap();
-    let sig_bytes = sig.to_bytes();
-    Signature {
-        v: recid.to_byte() + 27,
-        r: B256::from_slice(&sig_bytes[..32]),
-        s: B256::from_slice(&sig_bytes[32..]),
-    }
-}
-
-pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signature {
-    let struct_hash = commitment_struct_hash(c);
-    let digest = typed_data_hash(domain, &struct_hash);
-    sign_digest(key, &digest)
-}
-
-/// A resolve of `process_id` at `running_total`, signed by `key` under
-/// `domain` (the `ResolveProcess` digest the Core recovers the buyer from).
-pub fn sign_resolve(
-    process_id: &B256,
-    running_total: &U256,
-    domain: &B256,
-    key: &SigningKey,
-) -> Signature {
-    sign_digest(
-        key,
-        &typed_data_hash(domain, &resolve_struct_hash(process_id, running_total)),
-    )
-}
-
-/// The EIP-712 domain of the canonical deployment (`CHAIN_ID`, `CORE`).
-pub fn domain() -> B256 {
-    domain_separator(CHAIN_ID, CORE)
-}
-
-/// The state before any batch: no process and no order.
-pub fn empty_snapshot() -> KernelStateSnapshot {
-    KernelStateSnapshot {
-        processes: vec![],
-        order_status: vec![],
-    }
-}
-
-/// The repository's root, two levels above this crate.
-pub fn repo_root() -> std::path::PathBuf {
-    let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    p.pop(); // prover/
-    p.pop(); // repo root
-    p
-}
-
-// ── Witness-spec loading (host-side; the guest sees only the bytes) ──
-
-/// Load a clause's spec from `clauses/` at the repo root as the witness
-/// carries it: the canonical serialization of the spec without its
-/// top-level `block` — the bytes its clause key hashes (the SDK's
-/// `clauseKeyPreimage`).
-pub fn load_spec_json(clause_id_str: &str) -> String {
-    let p = repo_root()
-        .join("clauses")
-        .join(format!("{clause_id_str}.json"));
-    let raw = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    let mut value: serde_json::Value = serde_json::from_str(&raw).expect("spec JSON");
-    if let Some(spec) = value.as_object_mut() {
-        spec.remove("block");
-    }
-    canonicalize(&value)
-}
 
 // ── Canonical batch builder ──────────────────────────────────────────
 
@@ -160,13 +71,9 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     // the clause leaf's fingerprint as well.
     let re_assert_content_ref = keccak256(CLAUSE_DATA.as_bytes());
 
-    // Single-clause agreement: checkout_hash IS the lone clause leaf
-    // keccak256(keccak256(clauseKey ++ keccak256(clauseData))) — double-
-    // hashed for leaf/node domain separation.
-    let mut leaf_preimage = [0u8; 64];
-    leaf_preimage[..32].copy_from_slice(clause_key.as_slice());
-    leaf_preimage[32..].copy_from_slice(re_assert_content_ref.as_slice());
-    let agreement_leaf = keccak256(keccak256(leaf_preimage));
+    // Single-clause agreement: checkout_hash IS the lone clause leaf, the
+    // agreement format's leaf over the clause key and the clauseData's hash.
+    let agreement_leaf = format_leaf(&clause_key, &re_assert_content_ref);
 
     let mut operations = Vec::with_capacity(processes * 4);
     // Designer rewards: one usage claim for each process this batch resolves,

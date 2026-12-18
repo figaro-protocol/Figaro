@@ -16,7 +16,8 @@
 //!                        Cargo.toml) to fit consumer-machine memory.
 
 use figaro_kernel::types::PublicValues;
-use figaro_prove_test::{build_canonical_batch_input, CHAIN_ID, CORE};
+use figaro_prove_test::build_canonical_batch_input;
+use figaro_test_support::{CHAIN_ID, CORE};
 use sp1_sdk::{self, HashableKey, Prover, ProverClient, ProvingKey, SP1Stdin};
 
 #[tokio::main]

@@ -88,6 +88,13 @@ fn the_guest_reproduces_every_batch_authorization() {
             b256(&a["digest"]),
             "{kind}: digest — {m}"
         );
+        if kind == "ResolveProcess" {
+            assert_eq!(
+                resolve_digest(&domain, &b256(&m["processId"]), &u256(&m["runningTotal"])),
+                b256(&a["digest"]),
+                "resolve_digest: the digest the buyer signs — {m}"
+            );
+        }
         seen.insert(kind.to_string());
     }
     assert_eq!(

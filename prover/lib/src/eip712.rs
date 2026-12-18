@@ -79,6 +79,13 @@ pub fn resolve_struct_hash(process_id: &B256, running_total: &U256) -> B256 {
     keccak256(&data)
 }
 
+/// The digest a buyer signs to resolve `process_id` at `running_total` under
+/// `domain`: the EIP-712 hash of the `ResolveProcess` struct, the one the
+/// guest, the relay and the verifier recover the buyer from.
+pub fn resolve_digest(domain: &B256, process_id: &B256, running_total: &U256) -> B256 {
+    typed_data_hash(domain, &resolve_struct_hash(process_id, running_total))
+}
+
 // ── Attestation authorization ─────────────────────────────────────
 //
 // Batched equivalent of msg.sender checks in AttestationCoordinator.

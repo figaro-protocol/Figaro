@@ -20,9 +20,10 @@ use figaro_kernel::kernel::order_hash_in;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{
-    batch, domain, key_address, make_signing_key, run_both, sign, sign_resolve, BUYER, BUYER_KEY,
-    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
+use common::{batch, run_both};
+use figaro_test_support::{
+    domain, key_address, make_signing_key, sign, sign_resolve, BUYER, BUYER_KEY, SELLER1_KEY,
+    SELLER2_KEY, SELLER3_KEY, TOKEN,
 };
 
 fn address_of(secret: u64) -> Address {

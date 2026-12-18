@@ -13,21 +13,22 @@ use tower::util::ServiceExt;
 
 use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::{
-    apply_batch_with_state, compute_positions_hash, derive_commitment_ids, provenance_leaf_bytes,
+    apply_batch_with_state, compute_positions_hash, derive_commitment_ids, format_leaf,
+    provenance_leaf_bytes,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
-use figaro_prove_test::{
-    build_canonical_batch_input, domain, empty_snapshot, make_signing_key, sign_commitment,
-    sign_digest, sign_resolve, wallet_code_attestation_of, BUYER, BUYER_KEY, CHAIN_ID, CORE,
-    SELLER1, SELLER1_KEY,
-};
+use figaro_prove_test::{build_canonical_batch_input, wallet_code_attestation_of};
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler::{self, UsageContext};
 use figaro_sequencer::gas::{self, SettleItems};
 use figaro_sequencer::mempool::{Mempool, PendingOp, Refiltered, SubmitError};
 use figaro_sequencer::state::{held_state_for, Held, NextState, StateMirror, StateStore};
 use figaro_sequencer::submitter::settle_calldata;
+use figaro_test_support::{
+    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve, BUYER,
+    BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY,
+};
 
 fn mempool() -> Mempool {
     Mempool::new(CHAIN_ID, CORE)
@@ -1517,16 +1518,13 @@ fn claim_filter_keeps_the_first_order_s_claim_naming_its_process_design() {
     let agreement = keccak256(b"an-agreement");
     let process_design = keccak256(b"a-process-design");
     let leaf_data = keccak256(provenance_leaf_bytes(&agreement, &process_design));
-    let mut preimage = [0u8; 64];
-    preimage[..32].copy_from_slice(provenance_key.as_slice());
-    preimage[32..].copy_from_slice(leaf_data.as_slice());
 
     let input = build_canonical_batch_input();
     let domain = domain();
     let buyer_key = make_signing_key(BUYER_KEY);
     let seller_key = make_signing_key(SELLER1_KEY);
     let order = Commitment {
-        checkout_hash: keccak256(keccak256(preimage)),
+        checkout_hash: format_leaf(&provenance_key, &leaf_data),
         ..input.usage_claims[0].order.clone()
     };
     let (_, process_id) = derive_commitment_ids(&domain, &order);
