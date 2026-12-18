@@ -22,7 +22,7 @@ import { hexToBytes } from "viem";
 import { encodeBip32Path } from "../src/signer/ledger.js";
 
 const CLI = fileURLToPath(new URL("../src/signer/cli.ts", import.meta.url));
-const VITE_NODE = path.join(path.dirname(createRequire(import.meta.url).resolve("vite-node/package.json")), "vite-node.mjs");
+const VITE_NODE = createRequire(import.meta.url).resolve("vite-node/cli");
 
 const KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
 const WALLET = privateKeyToAccount(KEY).address;

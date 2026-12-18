@@ -562,7 +562,9 @@ function build(seed: number, perSpec: number, generatedSpecs: number): Case[] {
     return cases;
 }
 
-describe("Clause fuzz — the SDK's clause engine on generated specs and content", () => {
+// The draws take about a minute, and several under coverage, so the suite
+// states its own limit; it goes before the command line's --testTimeout.
+describe("Clause fuzz — the SDK's clause engine on generated specs and content", { timeout: 600_000 }, () => {
     // Drawn once, inside the first test that reads them, so a throw fails a test.
     let drawn: Case[][] | undefined;
     const runs = (): Case[][] => (drawn ??= [1, 2, 3].map((seed) => build(seed, 8, 40)));
