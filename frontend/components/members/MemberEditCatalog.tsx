@@ -190,9 +190,8 @@ export function MemberEditCatalog() {
  * Bottom-of-page destructive footer. Mirrors the Withdraw row
  * pattern on /members/manage: muted link expands inline to a
  * confirm/cancel pair on click. Action clears `catalogURI` from
- * the profile (one-pin sequence — the existing catalog document
- * stays pinned on IPFS but is no longer referenced from the
- * member's on-chain metadata).
+ * the profile (one-pin sequence); once that save confirms, the
+ * replaced catalog document is unpinned (`profileErasure.ts`).
  */
 function DeleteCatalogFooter({
     disabled,
@@ -235,7 +234,7 @@ function DeleteCatalogFooter({
     return (
         <div className="pt-4 border-t border-default space-y-2 text-sm text-ink-body">
             <p className="text-xs">
-                Clears <code>catalogURI</code> from the on-chain profile. The catalog document remains pinned on IPFS (content-addressed pins are immutable) but the buyer-side discovery surface no longer surfaces it. Re-add items by editing the catalog again. Deposit and lock period are unaffected.
+                Removes the catalog from your profile, so buyers no longer find it there, then asks your IPFS node or pinning service to unpin the catalog document. A copy someone else keeps stays readable. To sell again, add your items again. Your stake and its lock period are unaffected.
             </p>
             <div className="flex items-center gap-3">
                 <Button

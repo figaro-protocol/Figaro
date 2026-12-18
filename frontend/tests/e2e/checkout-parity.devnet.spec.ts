@@ -200,7 +200,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         await expect(page.getByTestId('cart-kit-total'), 'the total is the sum of the payments').toHaveText(figure(total));
         await expect(page.getByTestId('checkout-locked-total'), 'the buyer locks twice the total').toHaveText(figure(2n * total));
         await expect(page.getByTestId('checkout-bond-arithmetic'), 'the doubling is stated on one line').toContainText(
-            `${figure(2n * total)} ${symbol} = twice the total: ${figure(total)} transfers to the sellers when you resolve, and ${figure(total)} is your bond`,
+            `Your bond is ${figure(2n * total)} ${symbol}, twice the total. When you resolve, ${figure(total)} of it transfers to the sellers, and the other ${figure(total)} is refunded to you`,
         );
 
         // Every order and every composed clause, under the seller it is

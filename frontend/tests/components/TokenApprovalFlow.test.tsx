@@ -107,7 +107,7 @@ describe("TokenApprovalFlow", () => {
             />,
         );
 
-        expect(screen.getByText(/Deposit amount: 1/i)).toBeInTheDocument();
+        expect(screen.getByText(/Bond: 1/)).toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "Authorize Payment" }));
 

@@ -6,6 +6,7 @@ import { focusablesIn, trapTabFocus } from "@/lib/shared/focusTrap";
 import { createPortal } from "react-dom";
 import Menu from "@/components/icons/Menu";
 import X from "@/components/icons/X";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import Link from "@/components/shared/Link";
 import { usePathname } from "next/navigation";
 import { NAV_LINKS, NavLink } from "@/components/shared/navLinks";
@@ -218,9 +219,7 @@ export function MobileNav({ links }: MobileNavProps) {
                     >
                         {/* Menu Header */}
                         <div className="flex items-center justify-between gap-sm border-b border-default px-md py-sm">
-                            <span className="text-heading-h3 text-ink-heading">
-                                Figaro<span className="align-super text-xs ml-1" aria-label="registered trademark">®</span> Protocol
-                            </span>
+                            <BrandLogo asLink={false} />
                             <Button
                                 variant="ghost"
                                 size="icon"

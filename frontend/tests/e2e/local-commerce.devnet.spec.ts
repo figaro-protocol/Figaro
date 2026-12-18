@@ -342,8 +342,8 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // labels the payment "your bond".
         const bondLine = page.getByTestId('checkout-bond-arithmetic');
         await expect(bondLine, 'the locked figure states its own arithmetic').toContainText('twice the total');
-        await expect(bondLine).toContainText('transfers to the sellers when you resolve');
-        await expect(bondLine).toContainText('is your bond, refunded to you in the same transaction');
+        await expect(bondLine).toContainText('of it transfers to the sellers');
+        await expect(bondLine).toContainText('is refunded to you in the same transaction');
         await expect(bondLine).toContainText('4');
         await expect(bondLine).toContainText('2');
 

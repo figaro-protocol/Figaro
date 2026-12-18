@@ -165,7 +165,7 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                 </FormField>
                 <p className="text-xs text-ink-muted">
                     Stored in this browser only &mdash; never pinned, never published.
-                    Empty fields use this deployment&apos;s defaults.
+                    An empty field uses this site&apos;s default, where the site has one.
                 </p>
             </Card>
             <div className="flex flex-wrap items-center gap-4">
@@ -174,7 +174,7 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                 </Button>
                 {nextHref && (
                     <Link href={nextHref} className="text-sm text-ink-muted hover:underline">
-                        Skip &mdash; use the defaults
+                        Skip
                     </Link>
                 )}
                 {saved && !nextHref && (

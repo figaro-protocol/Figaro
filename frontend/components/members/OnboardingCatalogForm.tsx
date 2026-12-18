@@ -369,7 +369,7 @@ export function OnboardingCatalogForm({
                 </p>
                 <p>
                     Items are priced in <span className="font-semibold text-ink-heading">{defaultTokenSymbol || "your default token"}</span>.
-                    Buyers paying in another accepted token see a converted price at commit time.
+                    A buyer paying in another token you accept states the amount in that token, and you sign it or decline.
                 </p>
                 <div className="flex items-center gap-4">
                     <span className="text-xs font-semibold text-ink-heading">

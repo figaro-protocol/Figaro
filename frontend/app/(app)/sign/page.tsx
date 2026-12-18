@@ -917,7 +917,7 @@ function SignPageContent() {
                             <p className="text-xs text-ink-muted">
                                 {sellerShortOfDenomination && sellerFundingCandidates.length > 0 && !sellerFundingToken
                                     ? "Your balance is short of the bond. Pick a funding token below: the swap supplies the bond when you submit, and the authorization here is what the Core pulls it with."
-                                    : "Authorize the deposit for this order before signing."}
+                                    : "Authorize the bond for this order before signing."}
                             </p>
                             {/* A chosen funding leg supplies the bond at commit, so the
                                 balance is no gate for the authorization (the buyer's

@@ -15,7 +15,7 @@ export default function EditProfilePage() {
                     Edit profile.
                 </h1>
                 <p className="text-body-lead text-ink-body">
-                    Update identity, branding, accepted tokens, default-pricing token, location. On save, a new profile JSON is pinned to IPFS and the on-chain metadataURI is updated via <code>updateProfile</code>. Deposit and lock period are unaffected.
+                    Update identity, branding, accepted tokens, default-pricing token, location. On save, a new profile JSON is pinned to IPFS and the on-chain metadataURI is updated via <code>updateProfile</code>. Stake and lock period are unaffected.
                 </p>
             </div>
             <MemberEditProfile />

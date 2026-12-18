@@ -672,7 +672,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 <>
                     <p className="text-sm text-ink-body" data-testid="wallet-summary">
                         {summary.processesAsRootBuyer} process
-                        {summary.processesAsRootBuyer === 1 ? "" : "es"} resolved as root buyer
+                        {summary.processesAsRootBuyer === 1 ? "" : "es"} as root buyer
                         {summary.processesAsRootBuyer > 0 ? ` (${summary.resolvedProcesses} resolved)` : ""} ·{" "}
                         {summary.ordersAsBuyer} order{summary.ordersAsBuyer === 1 ? "" : "s"} as buyer ·{" "}
                         {summary.ordersAsSeller} order{summary.ordersAsSeller === 1 ? "" : "s"} as seller ·{" "}

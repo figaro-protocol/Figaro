@@ -744,7 +744,7 @@ export function CheckoutView({ sellerAddress }: Props) {
 
     // The buyer commits EVERY order in the plan (buyer == rootBuyer on each
     // — the star shape): 2× payment locked per order, payment to that
-    // order's seller + an equal refundable bond. Aggregate over the WHOLE
+    // order's seller, the rest refunded. Aggregate over the WHOLE
     // plan — a root-only figure under-reports every multi-order checkout.
     // Null while any amount is unknown or any breakdown row is refused:
     // nothing is shown or locked on it.
@@ -1332,9 +1332,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 row and a bond row it read as 1:1 — the eye takes
                                 "payment X · bond X" and stops, against copy that
                                 says twice the payment. The arithmetic is stated
-                                where the figure is: 2X = X + X, in the lexicon's
-                                words (the payment TRANSFERS, the bond is
-                                REFUNDED). The total keeps its own testid as a
+                                where the figure is, in the lexicon's words: the
+                                bond is the whole locked figure, 2X; at resolution
+                                X of it TRANSFERS and the rest is REFUNDED. The total keeps its own testid as a
                                 bare number — specs read it. */}
                             {planTotal !== null && lockedTotal !== null && <>
                                 <div className="flex justify-between border-t border-default pt-1.5 font-semibold">
@@ -1344,18 +1344,17 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     </span>
                                 </div>
                                 <p className="text-xs text-ink-body leading-relaxed" data-testid="checkout-bond-arithmetic">
-                                    {tokenFigure(lockedTotal, tokenDecimals)}{tokenSymbol ? ` ${tokenSymbol}` : ""} = twice the
-                                    {kitBreakdown ? " total" : " payment"}: {tokenFigure(planTotal, tokenDecimals)} transfers to
-                                    {kitBreakdown ? " the sellers" : " the seller"} when you resolve, and{" "}
-                                    {tokenFigure(planTotal, tokenDecimals)} is your bond, refunded to you in the same
-                                    transaction.
+                                    Your bond is {tokenFigure(lockedTotal, tokenDecimals)}{tokenSymbol ? ` ${tokenSymbol}` : ""}, twice the
+                                    {kitBreakdown ? " total" : " payment"}. When you resolve, {tokenFigure(planTotal, tokenDecimals)} of it transfers to
+                                    {kitBreakdown ? " the sellers" : " the seller"}, and the other{" "}
+                                    {tokenFigure(planTotal, tokenDecimals)} is refunded to you in the same transaction.
                                 </p>
                             </>}
                             <p className="text-[11px] text-ink-muted pt-1.5 leading-relaxed" data-testid="checkout-bond-rationale">
                                 Both you and the seller lock a bond against this trade, so performing is the
                                 seller&apos;s best move as long as you resolve once it has performed and not
                                 before — no arbitrator, no timeout. You alone resolve it; your bond is refunded
-                                when you do, and you pay only the price above.
+                                less the price above when you do.
                             </p>
                             {(cartMassGrams > 0 || cartVolumeMl > 0) && (
                                 <div

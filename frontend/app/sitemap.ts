@@ -25,17 +25,17 @@ type Entry = {
 // sitemap must agree with the nav in both directions — a nav-listed page
 // absent here is drift a blind probe flags.
 //
-// Drift audit for this hand list (papers are derived below):
-//   cd frontend && find app -name page.tsx | sort
-// Every route in that listing is either present here or enumerated in the
-// deliberately-NOT-emitted set:
+// `tests/lib/sitemap.test.ts` reads the pages on disk and fails when one is
+// neither listed here nor in its deliberately-NOT-emitted set (papers are
+// derived below):
 //   - Query-param app views (`/orders/view?process=`, `/audit/view?process=`,
 //     `/s/view?seller=`, `/s/checkout?seller=`, `/sign?payload=`,
-//     `/processes/designer/edit?slug=`, `/processes/designer/view?slug=`):
+//     `/processes/designer/edit?slug=`, `/processes/designer/view?slug=`,
+//     `/communities/agreements?slug=`):
 //     the id is an open-world value unknowable at build time, so there is no
 //     enumerable URL set to publish.
 //   - `/processes/designer/new`: a per-instance authoring form, not a document.
-//   - The `/members/{identity,catalog,assemblies,buyer,endpoints,agents,review}`
+//   - The `/members/{identity,catalog,processes,buyer,endpoints,agents,review}`
 //     and `/members/edit/*` steps: interior states of the `/members` enrollment
 //     wizard, entered from it and meaningless as landings.
 //   - `/evidence-display`: a deliberate orphan — the iframe target for a
@@ -59,6 +59,7 @@ const PUBLIC_ROUTES: Entry[] = [
     // landing that reads walletlessly — the same case as /registries.
     { path: "/data/explore", changeFrequency: "daily", priority: 0.7 },
     { path: "/faq", changeFrequency: "monthly", priority: 0.8 },
+    { path: "/participate", changeFrequency: "weekly", priority: 0.9 },
     { path: "/communities", changeFrequency: "daily", priority: 0.9 },
     { path: "/terms/faq", changeFrequency: "monthly", priority: 0.8 },
     { path: "/composition", changeFrequency: "monthly", priority: 0.7 },
@@ -67,6 +68,7 @@ const PUBLIC_ROUTES: Entry[] = [
     { path: "/trade", changeFrequency: "weekly", priority: 0.8 },
     { path: "/rpgf", changeFrequency: "monthly", priority: 0.7 },
     { path: "/tokenomics", changeFrequency: "monthly", priority: 0.7 },
+    { path: "/dao", changeFrequency: "monthly", priority: 0.7 },
     { path: "/clauses", changeFrequency: "weekly", priority: 0.7 },
     { path: "/attestations", changeFrequency: "weekly", priority: 0.7 },
     { path: "/processes", changeFrequency: "weekly", priority: 0.7 },
@@ -80,6 +82,8 @@ const PUBLIC_ROUTES: Entry[] = [
     { path: "/audit", changeFrequency: "weekly", priority: 0.5 },
     { path: "/rewards", changeFrequency: "weekly", priority: 0.5 },
     { path: "/members/manage", changeFrequency: "weekly", priority: 0.5 },
+    { path: "/contracts", changeFrequency: "monthly", priority: 0.5 },
+    { path: "/endpoints", changeFrequency: "monthly", priority: 0.5 },
 ];
 
 /**
