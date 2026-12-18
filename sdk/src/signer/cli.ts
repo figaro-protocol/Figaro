@@ -19,6 +19,7 @@
  * cannot be opened refuses to start.
  */
 
+import { errorMessage } from "../types.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as readline from "node:readline";
@@ -116,4 +117,4 @@ async function main() {
     process.on("SIGTERM", shutdown);
 }
 
-main().catch((e) => fail(e instanceof Error ? e.message : String(e)));
+main().catch((e) => fail(errorMessage(e)));

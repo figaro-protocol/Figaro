@@ -63,11 +63,42 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** True for a 65-byte signature as 0x hex: r, s and v. */
+export function isSignature65Hex(value: unknown): value is Hex {
+    return typeof value === "string" && /^0x[0-9a-fA-F]{130}$/.test(value);
+}
+
+/** The order the chain emitted two events in: block, then the log's index in
+ *  it. An event whose source carried no index keeps its place in the input. */
+export function compareChainOrder(a: ChainPosition, b: ChainPosition): number {
+    const ab = BigInt(a.blockNumber ?? 0);
+    const bb = BigInt(b.blockNumber ?? 0);
+    if (ab !== bb) return ab < bb ? -1 : 1;
+    return (a.logIndex ?? 0) - (b.logIndex ?? 0);
+}
+
+/** Where an event stands on the chain, as a log or a parsed event carries it. */
+export interface ChainPosition {
+    blockNumber: bigint | number | null;
+    logIndex?: number | null;
+}
+
+/** The short text of a thrown value: an error's message, or the value itself. */
+export function errorMessage(thrown: unknown): string {
+    return thrown instanceof Error ? thrown.message : String(thrown);
+}
+
 // ── Order state ─────────────────────────────────────────────────────────────
 
 export enum OrderState {
     Active = 0,
     Resolved = 1,
+}
+
+/** Whether an order's bonds are still held: neither its own resolution nor its
+ *  process's was read. The one rule for every reader of an order's figures. */
+export function isOrderOpen(order: { state: OrderState; processResolved?: boolean }): boolean {
+    return order.state === OrderState.Active && order.processResolved !== true;
 }
 
 // ── On-chain order (reconstructed from events) ──────────────────────────────
@@ -90,6 +121,12 @@ export interface Order {
     state: OrderState;
     /** Block number when committed. */
     blockNumber: number;
+    /** The commit's log index in that block, when its event carried it. */
+    logIndex?: number;
+    /** True once the process's `ProcessResolved` was read. A process resolves
+     *  every order at once, so the order is closed even where its own
+     *  `OrderResolved` was not read and `state` still says Active. */
+    processResolved?: boolean;
     /** Set when resolved. */
     sellerPayout?: bigint;
     /** Set when resolved. */
@@ -138,6 +175,8 @@ export interface OrderCommittedEvent {
     salt: bigint;
     commitDeadline: bigint;
     blockNumber: number;
+    /** The log's index in its block, when the source log carries it. */
+    logIndex?: number;
     /** The commit transaction — its receipt carries any funding legs
      *  (`readFundingLegs`, `@figaro-protocol/sdk/derive`). */
     transactionHash: Hex | null;
@@ -176,6 +215,8 @@ export interface AttestationEvent {
     stage: number;
     contentRef: Hex;
     blockNumber: number;
+    /** The log's index in its block, when the source log carries it. */
+    logIndex?: number;
     /** Set when the source log carries it; calldata recovery
      *  (`getAttestationContent`) starts from this. */
     transactionHash: Hex | null;

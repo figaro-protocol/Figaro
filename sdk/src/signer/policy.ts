@@ -90,6 +90,22 @@ export function policyForbidsPrimaryType(policy: SignerPolicy, primaryType: stri
         && !(policy.primaryTypes as readonly string[]).includes(primaryType);
 }
 
+/** The fields of a transaction that hold a quantity. The gate refuses one it
+ *  cannot read, and the daemon revives exactly these off the wire. */
+export const QUANTITY_TX_FIELDS = [
+    "value", "gas", "maxFeePerGas", "maxPriorityFeePerGas", "gasPrice", "nonce", "chainId",
+] as const;
+
+/** A quantity in one of the spellings the signer reads, or null: a
+ *  non-negative bigint or safe integer, or digits in decimal or 0x hex. The
+ *  one reading of the gate that judges a request and the daemon that signs it. */
+export function readQuantity(v: unknown): bigint | null {
+    if (typeof v === "bigint") return v;
+    if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+    if (typeof v === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(v)) return BigInt(v);
+    return null;
+}
+
 /** Parse a non-negative decimal-string amount, or null. */
 export function parseAmount(v: unknown): bigint | null {
     if (typeof v !== "string" || !DECIMAL_RE.test(v)) return null;

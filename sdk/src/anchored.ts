@@ -35,7 +35,7 @@ import {
     type RegisteredAgreement,
     type HydratedProcessDesign,
 } from "./process.js";
-import { isBytes32Hex } from "./types.js";
+import { isPlainRecord, isBytes32Hex } from "./types.js";
 
 declare const ANCHORED: unique symbol;
 
@@ -95,9 +95,9 @@ export function anchorRegisteredAgreement(
             return null;
         }
     }
-    if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return null;
+    if (!isPlainRecord(doc)) return null;
     const clauses = (doc as { clauses?: unknown }).clauses;
-    if (clauses === null || typeof clauses !== "object" || Array.isArray(clauses)) return null;
+    if (!isPlainRecord(clauses)) return null;
     if (!isBytes32Hex(agreementHash)) return null;
     try {
         assertNotReservedKey(agreementHash);
@@ -106,11 +106,11 @@ export function anchorRegisteredAgreement(
     }
     let recomputed: Hex;
     try {
-        recomputed = agreementHashOf(doc as RegisteredAgreement);
+        recomputed = agreementHashOf(doc as unknown as RegisteredAgreement);
     } catch {
         return null;
     }
-    return sameHex(recomputed, agreementHash) ? (doc as Anchored<RegisteredAgreement>) : null;
+    return sameHex(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
 }
 
 /**
@@ -174,7 +174,7 @@ export function anchorAgreement(raw: unknown, checkoutHash: Hex | string): Ancho
     if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { clauses?: unknown }).clauses)) return null;
     const provenance = (raw as { provenance?: unknown }).provenance;
     if (provenance !== undefined) {
-        if (provenance === null || typeof provenance !== "object") return null;
+        if (!isPlainRecord(provenance)) return null;
         const { agreementHash, processDesignHash } = provenance as { agreementHash?: unknown; processDesignHash?: unknown };
         if (!isBytes32Hex(agreementHash) || !isBytes32Hex(processDesignHash)) return null;
     }

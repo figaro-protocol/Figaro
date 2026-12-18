@@ -98,7 +98,8 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
 }
 
 /** Build an Agreement from a assembly node's clause bag: each clause key → a
- *  clause, caller overrides merged in. The key is the clause's identity, so
+ *  clause, caller overrides merged in (`mergeOverrides`: a value for a clause
+ *  the bag does not hold adds that clause, never drops). The key is the clause's identity, so
  *  the assembly pinned WHICH clause it composed and no registry read is made. */
 export function agreementFromClauses(
     clauses: Record<string, Record<string, unknown>>,
@@ -106,9 +107,9 @@ export function agreementFromClauses(
     seller: Address,
     overrides?: Record<string, Record<string, unknown>>,
 ): Agreement {
-    const clauseEntries: AgreementClause[] = Object.entries(clauses).map(([clauseKey, data]) => ({
+    const clauseEntries: AgreementClause[] = Object.entries(mergeOverrides(clauses, overrides)).map(([clauseKey, data]) => ({
         clause: clauseKey as Hex,
-        data: { ...data, ...(overrides?.[clauseKey] ?? {}) },
+        data: { ...data },
     }));
     return { version: "a1", buyer, seller, clauses: clauseEntries };
 }

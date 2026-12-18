@@ -140,6 +140,7 @@ describe("toSequencerSig", () => {
 
     it("throws on invalid length", () => {
         expect(() => toSequencerSig("0xdead")).toThrow("Invalid signature length");
+        expect(() => toSequencerSig(`0x${"zz".repeat(65)}`)).toThrow("Invalid signature: not hex");
     });
 });
 

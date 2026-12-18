@@ -33,7 +33,7 @@
  */
 import { keccak256, toBytes, verifyTypedData, type Address, type Hex } from "viem";
 import { buildDomain } from "../commitments.js";
-import { isAddressHex } from "../types.js";
+import { isSignature65Hex, isAddressHex } from "../types.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
 import type { SealedReplyKey } from "./ecdh.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
@@ -331,8 +331,6 @@ export type PublishedSealingKey =
     | { status: "absent" }
     | { status: "unbound"; reason: UnboundSealingKeyReason };
 
-const SIGNATURE_65_RE = /^0x[0-9a-fA-F]{130}$/;
-
 /**
  * Is `key` the sealing key `expect.member` published on `expect.chainId`? Its
  * signature must recover to the member over `sealingKeyTypedData`. The check
@@ -348,7 +346,7 @@ export async function verifyPublishedSealingKey(
 ): Promise<PublishedSealingKey> {
     if (!key || key.scheme !== SEALING_KEY_SCHEME || !isCanonicalPublicKey(key.publicKeyHex)) return { status: "absent" };
     if (key.signature === undefined) return { status: "unbound", reason: "unsigned" };
-    if (typeof key.signature !== "string" || !SIGNATURE_65_RE.test(key.signature) || !isAddressHex(expect.member)) {
+    if (!isSignature65Hex(key.signature) || !isAddressHex(expect.member)) {
         return { status: "unbound", reason: "bad-signature" };
     }
     try {
@@ -356,7 +354,7 @@ export async function verifyPublishedSealingKey(
         const ok = await verifyTypedData({
             address: member,
             ...sealingKeyTypedData({ member, chainId: expect.chainId, publicKeyHex: key.publicKeyHex }),
-            signature: key.signature as Hex,
+            signature: key.signature,
         });
         return ok ? { status: "present", publicKeyHex: key.publicKeyHex } : { status: "unbound", reason: "bad-signature" };
     } catch {

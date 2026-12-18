@@ -27,7 +27,7 @@
  */
 
 import type { Hex, Address, Process, Order } from "../types.js";
-import { OrderState } from "../types.js";
+import { compareChainOrder, OrderState } from "../types.js";
 import { depthsOverParents } from "../topology.js";
 import { anchorAgreement } from "../anchored.js";
 import { commitOrder, type ProcessGraph } from "./graphs.js";
@@ -284,9 +284,7 @@ export function walletRecord(graph: ProcessGraph, wallet: Address): WalletRecord
             if (order.buyer.toLowerCase() === lc) ordersAsBuyer.push(order);
         }
     }
-    const byBlock = (a: { blockNumber: number }, b: { blockNumber: number }) =>
-        a.blockNumber - b.blockNumber;
-    ordersAsBuyer.sort(byBlock);
-    const ordersAsSeller = graph.topology.getOrdersBySeller(wallet).sort(byBlock);
+    ordersAsBuyer.sort(compareChainOrder);
+    const ordersAsSeller = graph.topology.getOrdersBySeller(wallet).sort(compareChainOrder);
     return { boundary: "protocol-enforced", wallet, processesAsRootBuyer, ordersAsBuyer, ordersAsSeller };
 }

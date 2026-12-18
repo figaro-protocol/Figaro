@@ -58,7 +58,7 @@ import {
 } from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec } from "./clauses/index.js";
 import { generateSalt } from "./commitments.js";
-import { isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
+import { errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── The spec seam ───────────────────────────────────────────────────────────
 
@@ -198,10 +198,10 @@ export interface SpecSource {
  *  surfaced here. */
 export function parseProjectionHints(rawSpec: unknown): ProjectionHints {
     const block = (rawSpec as { block?: Record<string, unknown> } | null)?.block;
-    if (!block || typeof block !== "object") return {};
+    if (!isPlainRecord(block)) return {};
     const hints: ProjectionHints = {};
     const design = block.design;
-    if (design && typeof design === "object" && !Array.isArray(design)) {
+    if (isPlainRecord(design)) {
         const d = design as Record<string, unknown>;
         if (typeof d.article === "string") hints.article = d.article;
         if (typeof d.scope === "string") hints.scope = d.scope;
@@ -209,7 +209,7 @@ export function parseProjectionHints(rawSpec: unknown): ProjectionHints {
         if (fills) hints.designFills = fills;
     }
     const checkout = block.checkout;
-    if (checkout && typeof checkout === "object" && !Array.isArray(checkout)) {
+    if (isPlainRecord(checkout)) {
         const c = checkout as Record<string, unknown>;
         const catalog = parseFillList(c.catalogueFills);
         if (catalog) hints.catalogueFills = catalog;
@@ -236,7 +236,7 @@ export function parseProjectionHints(rawSpec: unknown): ProjectionHints {
  *  fields exist, with the format the window needs, is the quantity source's
  *  check against the spec's own fields. */
 export function parseTimeWindowMark(raw: unknown): TimeWindowMark | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const start = nonEmptyString((raw as Record<string, unknown>).start);
     const end = nonEmptyString((raw as Record<string, unknown>).end);
     return start && end ? { start, end } : undefined;
@@ -247,7 +247,7 @@ export function parseTimeWindowMark(raw: unknown): TimeWindowMark | undefined {
  *  fields exist, with the format a distance needs, is the quantity source's
  *  check against the spec's own fields. */
 export function parseEndpointsMark(raw: unknown): EndpointsMark | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const from = nonEmptyString((raw as Record<string, unknown>).from);
     const to = nonEmptyString((raw as Record<string, unknown>).to);
     return from && to ? { from, to } : undefined;
@@ -264,7 +264,7 @@ function nonEmptyString(raw: unknown): string | undefined {
  *  with the types their roles need, is `specPricedLines`'s check against the
  *  spec's own fields. */
 export function parsePricedLinesMark(raw: unknown): PricedLinesMark | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const r = raw as Record<string, unknown>;
     const field = nonEmptyString(r.field);
     const quantity = nonEmptyString(r.quantity);
@@ -284,12 +284,12 @@ export function parsePricedLinesMark(raw: unknown): PricedLinesMark | undefined 
  *  input is `{ field }` or a catalog measure (`{ from, combine }`); an entry
  *  with any malformed input is skipped whole, as an absent attribute is. */
 export function parseCheckoutDerivations(raw: unknown): Readonly<Record<string, CheckoutDerivation>> | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const out: Record<string, CheckoutDerivation> = {};
     for (const [field, entry] of Object.entries(raw as Record<string, unknown>)) {
-        if (field.length === 0 || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        if (field.length === 0 || !isPlainRecord(entry)) continue;
         const { rule, inputs } = entry as Record<string, unknown>;
-        if (!nonEmptyString(rule) || !inputs || typeof inputs !== "object" || Array.isArray(inputs)) continue;
+        if (!nonEmptyString(rule) || !isPlainRecord(inputs)) continue;
         const parsed: Record<string, DerivationInput> = {};
         let ok = true;
         for (const [name, input] of Object.entries(inputs as Record<string, unknown>)) {
@@ -304,7 +304,7 @@ export function parseCheckoutDerivations(raw: unknown): Readonly<Record<string, 
 
 /** One derivation input: `{ field }` alone, or a well-formed catalog measure. */
 function parseDerivationInput(raw: unknown): DerivationInput | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const r = raw as Record<string, unknown>;
     if (r.field !== undefined) {
         const field = nonEmptyString(r.field);
@@ -320,10 +320,10 @@ function parseDerivationInput(raw: unknown): DerivationInput | undefined {
  *  attribute is: the schema is open, so a later combinator never breaks an
  *  older reader. */
 function parseCatalogueMeasures(raw: unknown): Readonly<Record<string, CatalogueMeasure>> | undefined {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
     const out: Record<string, CatalogueMeasure> = {};
     for (const [field, entry] of Object.entries(raw as Record<string, unknown>)) {
-        if (field.length === 0 || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        if (field.length === 0 || !isPlainRecord(entry)) continue;
         const { from, combine } = entry as Record<string, unknown>;
         if (typeof from !== "string" || from.length === 0) continue;
         if (combine !== "sum" && combine !== "single-unit") continue;
@@ -919,7 +919,7 @@ function designIssues(
     try {
         processDesignHash = processDesignHashOf(design.assembly);
     } catch (cause) {
-        return [{ clause: "(provenance)", path: "processDesignHash", message: `the design does not hash: ${cause instanceof Error ? cause.message : String(cause)}` }];
+        return [{ clause: "(provenance)", path: "processDesignHash", message: `the design does not hash: ${errorMessage(cause)}` }];
     }
     if (processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase()) {
         return [{
@@ -932,7 +932,7 @@ function designIssues(
     try {
         bags = designClauseBags(design, provenance.agreementHash);
     } catch (cause) {
-        return [{ clause: "(provenance)", path: "agreementHash", message: `the design cannot be read: ${cause instanceof Error ? cause.message : String(cause)}` }];
+        return [{ clause: "(provenance)", path: "agreementHash", message: `the design cannot be read: ${errorMessage(cause)}` }];
     }
     if (bags.length === 0) {
         return [{
@@ -1066,7 +1066,7 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
     try {
         topologyLeafBytes(agreement.follows);
     } catch (cause) {
-        return [{ clause: "(topology)", path: "follows", message: cause instanceof Error ? cause.message : String(cause) }];
+        return [{ clause: "(topology)", path: "follows", message: errorMessage(cause) }];
     }
     if (isZeroProcessId(commitment.processId) && agreement.follows.length > 0) {
         return [{
@@ -1532,7 +1532,7 @@ function commitmentAgreementIssues(
             issues.push({
                 clause: "(merkle)",
                 path: "checkoutHash",
-                message: `agreement content failed to encode: ${cause instanceof Error ? cause.message : String(cause)}`,
+                message: `agreement content failed to encode: ${errorMessage(cause)}`,
             });
         }
         if (computed && computed.toLowerCase() !== expectedHash.toLowerCase()) {
@@ -1644,6 +1644,36 @@ function clauseLabel(clauseKey: string, spec: ProjectionSpecView | undefined): s
     return spec ? `${spec.clauseId} (${clauseKey})` : clauseKey;
 }
 
+/** The spec of a clause composed at `level`; throws when it is not loaded or
+ *  declares a scope this reader does not know. */
+function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): ProjectionSpecView {
+    const spec = specs.get(clauseKey);
+    if (!spec) throw new Error(`clause ${clauseKey} is composed ${level} but its spec is not loaded`);
+    assertKnownScope(clauseKey, spec);
+    return spec;
+}
+
+/** The clauses that bind a whole process design, as its assembly carries them:
+ *  each one's spec declares `design.scope: "process"`, and only its
+ *  `design.fills` values are kept, the value-free rule agreements follow. The
+ *  one rule for a drawn design and a written one. */
+function composeProcessClauses(
+    processClauses: Readonly<Record<Hex, Record<string, unknown>>>,
+    specs: SpecSource,
+): Record<Hex, Record<string, unknown>> {
+    const out: Record<Hex, Record<string, unknown>> = {};
+    for (const [clauseKey, values] of Object.entries(processClauses) as [Hex, Record<string, unknown>][]) {
+        const spec = composedSpec(specs, clauseKey, "for the whole process design");
+        if (!specIsProcessScoped(spec)) {
+            throw new Error(
+                `${clauseLabel(clauseKey, spec)} does not declare design.scope "process" — compose it on an order, not for the whole process design`,
+            );
+        }
+        out[clauseKey] = designFillValues(spec, values);
+    }
+    return out;
+}
+
 /** What a design-time build produces: the assembly (one agreement per
  *  canvas order, each binding a registered agreement by key) and the
  *  agreements newly composed for it, keyed by `agreementHashOf` — the ones to
@@ -1736,17 +1766,9 @@ export function buildProcessDesign(args: {
     // never a silent no-op. Duplicates across levels are impossible once both
     // directions are refused. A composed key whose spec is not loaded is a
     // build error too: the build never composes a clause it cannot read.
-    const composedSpec = (clauseKey: Hex, level: string): ProjectionSpecView => {
-        const spec = specs.get(clauseKey);
-        if (!spec) {
-            throw new Error(`clause ${clauseKey} is composed ${level} but its spec is not loaded`);
-        }
-        assertKnownScope(clauseKey, spec);
-        return spec;
-    };
     for (const clauseMap of Object.values(clausesByOrderId)) {
         for (const clauseKey of Object.keys(clauseMap) as Hex[]) {
-            const spec = composedSpec(clauseKey, "on an order");
+            const spec = composedSpec(specs, clauseKey, "on an order");
             if (specIsProcessScoped(spec)) {
                 throw new Error(
                     `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
@@ -1754,24 +1776,11 @@ export function buildProcessDesign(args: {
             }
         }
     }
-    for (const clauseKey of Object.keys(processClauses ?? {}) as Hex[]) {
-        const spec = composedSpec(clauseKey, "for the whole process design");
-        if (!specIsProcessScoped(spec)) {
-            throw new Error(
-                `${clauseLabel(clauseKey, spec)} does not declare design.scope "process" — compose it on an order, not for the whole process design`,
-            );
-        }
-    }
+    const assemblySelection = composeProcessClauses(processClauses ?? {}, specs);
     // Re-label each design-time (synthetic) order id to a clean local label
     // naming the future agreement. The assembly carries no chain ids and no
     // party addresses.
     const idToLocal = new Map(orders.map((o, i) => [o.orderHash, `agreement-${i}`]));
-    // Assembly-scoped clauses keep the same value-free rule as agreements:
-    // only design.fills values survive into the assembly.
-    const assemblySelection: Record<Hex, Record<string, unknown>> = {};
-    for (const [clauseKey, values] of Object.entries(processClauses ?? {}) as [Hex, Record<string, unknown>][]) {
-        assemblySelection[clauseKey] = designFillValues(specs.get(clauseKey), values);
-    }
     const agreements: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = orders.map((order, i) => {
         const id = `agreement-${i}`;
@@ -1836,11 +1845,11 @@ export function composeAuthoredAgreement(
     const doc = resolveAuthoredClauseKeys(authored, specs) as Partial<AuthoredAgreement> & {
         clauses?: Record<Hex, Record<string, unknown>>;
     };
-    if (!doc.clauses || typeof doc.clauses !== "object" || Array.isArray(doc.clauses)) {
+    if (!isPlainRecord(doc.clauses)) {
         throw new Error("the authored agreement has no clauses");
     }
     for (const [clauseKey, fills] of Object.entries(doc.clauses)) {
-        if (fills === null || typeof fills !== "object" || Array.isArray(fills)) {
+        if (!isPlainRecord(fills)) {
             throw new Error(`clause ${clauseKey}: the designer's fills are not an object — write {} for a clause only selected`);
         }
     }
@@ -1919,7 +1928,7 @@ export function composeAuthoredProcessDesign(
             ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
             ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
             ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-            ...(doc.processClauses !== undefined ? { processClauses: doc.processClauses } : {}),
+            ...(doc.processClauses !== undefined ? { processClauses: composeProcessClauses(doc.processClauses, specs) } : {}),
             agreements: entries,
         },
         agreements,

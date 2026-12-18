@@ -15,6 +15,7 @@
  *   const events = parseOrderCommittedLogs(logs);
  */
 
+import { compareChainOrder } from "./types.js";
 import { type Abi, type AbiEvent, type PublicClient, type Log, decodeEventLog } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI, EV_ORDER_COMMITTED, EV_ORDER_RESOLVED } from "./abis.js";
 import type {
@@ -86,8 +87,7 @@ export function parseOrderCommittedLogs(logs: Log[]): OrderCommittedEvent[] {
         checkoutHash: a.checkoutHash as Hex,
         salt: a.salt as bigint,
         commitDeadline: a.commitDeadline as bigint,
-        blockNumber: at.blockNumber,
-        transactionHash: at.transactionHash,
+        ...at,
     }));
 }
 
@@ -125,7 +125,7 @@ export type UniverseAttestationEvent = AttestationEvent & { universe: Resolution
 
 /**
  * The pure fold under `fetchAttestationRecords`: tag each already-fetched
- * stream with its universe and merge in (blockNumber) order. The emitters
+ * stream with its universe and merge in (blockNumber, logIndex) order. The emitters
  * share one topic hash, so the caller's ADDRESS-FILTERED fetch is what
  * separates the streams — this fold only preserves that separation.
  */
@@ -133,7 +133,7 @@ export function tagAttestationUniverses(directLogs: Log[], batchLogs: Log[]): Un
     const out: UniverseAttestationEvent[] = [];
     for (const ev of parseAttestationLogs(directLogs)) out.push({ ...ev, universe: "direct" });
     for (const ev of parseAttestationLogs(batchLogs)) out.push({ ...ev, universe: "batch" });
-    return out.sort((a, b) => a.blockNumber - b.blockNumber);
+    return out.sort(compareChainOrder);
 }
 
 /**
@@ -142,7 +142,7 @@ export function tagAttestationUniverses(directLogs: Log[], batchLogs: Log[]): Un
  * stream fetched ADDRESS-FILTERED and tagged, never merged blind
  * (docs/SCALING_STRATEGY.md § "A reader must fold BOTH": a reader that
  * watches only the coordinator under-reports everything that scaled).
- * Returned in (blockNumber) order across both streams. Its sibling
+ * Returned in (blockNumber, logIndex) order across both streams. Its sibling
  * `fetchCoreEvents` folds the same two paths for the order and process
  * events, which the verifier emits under the Core's own shapes.
  */
@@ -168,8 +168,7 @@ export function parseAttestationLogs(logs: Log[]): AttestationEvent[] {
         clauseId: a.clauseId as Hex,
         stage: Number(a.stage),
         contentRef: a.contentRef as Hex,
-        blockNumber: at.blockNumber,
-        transactionHash: at.transactionHash,
+        ...at,
     }));
 }
 
@@ -340,18 +339,6 @@ export async function fetchLogsChunked(
 }
 
 // ── Bulk fetch helpers ──────────────────────────────────────────────────────
-
-/**
- * Chain order across several contracts' logs: block number, then log index.
- * Each `fetchLogsChunked` stream is already in this order; merging two of
- * them needs the log index to keep two contracts' logs in one block apart.
- */
-function compareChainOrder(a: Log, b: Log): number {
-    const ab = a.blockNumber ?? 0n;
-    const bb = b.blockNumber ?? 0n;
-    if (ab !== bb) return ab < bb ? -1 : 1;
-    return (a.logIndex ?? 0) - (b.logIndex ?? 0);
-}
 
 /**
  * Fetch the order and process events of BOTH resolution paths from the given

@@ -55,6 +55,7 @@ import type { CommitmentPayload, OfferHandler } from "./coordination.js";
 import {
     deserializeCommitmentPayload,
     MAX_COMMITMENT_PAYLOAD_BYTES,
+    payloadOverLimit,
     serializeCommitmentPayload,
 } from "./coordination.js";
 import { computeOrderHash } from "../commitments.js";
@@ -166,7 +167,7 @@ function readInbound(wire: string | Uint8Array): Inbound {
     } catch {
         throw new SealedOpenError("malformed");
     }
-    if (new TextEncoder().encode(text).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES) throw new SealedOpenError("too-large");
+    if (payloadOverLimit(text)) throw new SealedOpenError("too-large");
     try {
         const payload = deserializeCommitmentPayload(text);
         if (typeof payload !== "object" || payload === null || typeof payload.commitment !== "object") throw new Error();
@@ -202,7 +203,7 @@ export async function prepareOffer(
     opts: OfferSendOptions = {},
 ): Promise<PreparedOffer> {
     const payload = serializeCommitmentPayload(offer);
-    if (new TextEncoder().encode(payload).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES) {
+    if (payloadOverLimit(payload)) {
         throw new Error(`The offer is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
     }
     if (typeof offer.commitment.seller !== "string" || offer.commitment.seller.toLowerCase() !== seller.toLowerCase()) {

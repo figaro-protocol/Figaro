@@ -24,11 +24,11 @@ import { BATCH_VERIFIER_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGI
 import type { Agreement } from "../agreement.js";
 import { PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof } from "../agreement.js";
 import { decodeLogs, fetchLogsChunked } from "../events.js";
-import { computeCommitmentProcessId } from "../commitments.js";
+import { ZERO_BYTES32 as ZERO_HASH, computeCommitmentProcessId, isNewProcessId } from "../commitments.js";
 import { usageClaimsOfOperationStream } from "../operationStream.js";
 import type { SequencerUsageClaim } from "../agent/sequencer.js";
 import { toSequencerCommitment } from "../agent/sequencer.js";
-import type { Commitment } from "../types.js";
+import { errorMessage, compareChainOrder, type Commitment } from "../types.js";
 import formula from "./formula.json" with { type: "json" };
 
 // ── Formula constants — derived from the canonical spec, never
@@ -39,7 +39,6 @@ import formula from "./formula.json" with { type: "json" };
  *  live one is `RpgfMinter.divisor()`, an immutable each deployment sets. */
 export const RPGF_RELEASE_DIVISOR = BigInt(formula.parameters.releaseDivisor);
 
-const ZERO_HASH: Hex = `0x${"00".repeat(32)}`;
 
 // ── Usage records (the counter's event stream) ───────────────────────
 
@@ -86,9 +85,7 @@ export interface UsagePeriodAccrual {
  *  refused count, so the replay refuses only what a repeated or reordered
  *  input would add. */
 export function computeUsageAccruals(records: readonly UsageRecord[]): Map<number, UsagePeriodAccrual> {
-    const sorted = [...records].sort((a, b) =>
-        a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1,
-    );
+    const sorted = [...records].sort(compareChainOrder);
 
     const periods = new Map<number, UsagePeriodAccrual>();
     const sellerCounted = new Set<string>(); // processId|seller (GLOBAL)
@@ -221,9 +218,6 @@ export function computeRpgfAllocations(
 
 // ── Chain fetchers ───────────────────────────────────────────────────
 
-const byChainOrder = <T extends { blockNumber: bigint; logIndex: number }>(a: T, b: T) =>
-    a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1;
-
 /** Fetch the counter's `UsageRecorded` stream over `[0, toBlock]`, in
  *  (blockNumber, logIndex) order. `chunkSize` overrides
  *  `DEFAULT_LOG_CHUNK_SIZE` for providers with a different (or no)
@@ -246,7 +240,7 @@ export async function fetchUsageRecords(
             seller: a.seller as Address,
             tally: a.tally as bigint,
         }))
-        .sort(byChainOrder);
+        .sort(compareChainOrder);
 }
 
 /** One `UsageCounter.ProcessAttributed` log: the process design a process's
@@ -278,7 +272,7 @@ export async function fetchProcessAttributions(
             processId: a.processId as Hex,
             processDesignHash: a.processDesignHash as Hex,
         }))
-        .sort(byChainOrder);
+        .sort(compareChainOrder);
 }
 
 const PERIOD_FINALIZED_EVENT = RPGF_MINTER_ABI.find(
@@ -497,7 +491,7 @@ export interface UsageClaimContext {
 /** True for an order that is its process's first: its SIGNED `processId` is
  *  zero, and the process's id is derived from it. */
 function isFirstOrder(order: Commitment): boolean {
-    return order.processId.toLowerCase() === ZERO_HASH;
+    return isNewProcessId(order.processId);
 }
 
 /**
@@ -562,7 +556,7 @@ export function buildProcessUsageClaims<O extends UsageClaimOrder>(
         try {
             claim = buildUsageClaim(order.commitment, order.agreement, order.context);
         } catch (error) {
-            refuse(order, error instanceof Error ? error.message : String(error));
+            refuse(order, errorMessage(error));
             continue;
         }
         seen.add(seller);

@@ -36,7 +36,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { utf8ToBytes } from "@noble/hashes/utils";
 import { b64UrlDecode, b64UrlEncode } from "./handoff/ecdh.js";
 import { strippedKeyPath } from "./safeJson.js";
-import { isPlainRecord } from "./types.js";
+import { errorMessage, isPlainRecord } from "./types.js";
 import { StatusIndexOutOfBounds, statusListValue, statusTypeName } from "./tokenStatusList.js";
 import {
     certificateBindsIssuer,
@@ -492,7 +492,7 @@ async function checkStatus(claims: Record<string, unknown>, input: PresentationC
     } catch (err) {
         if (err instanceof Unchecked) throw err;
         if (err instanceof StatusIndexOutOfBounds) throw new Error(`the credential's status index is beyond the status list at ${uri}`);
-        const why = err instanceof Error ? err.message : String(err);
+        const why = errorMessage(err);
         throw new Unchecked(`no statement about the credential's status can be made: ${why}`);
     }
     if (value !== 0) {

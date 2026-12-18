@@ -219,7 +219,7 @@ definition) and `RPGF_*` constant is a **root** export.
 
 | Export | Entry point | What it does |
 |---|---|---|
-| `A2aChannel` | `/agent` | Coordination channel over the A2A JSON-RPC wire, the offer sealed as `prepareOffer` gives it; a declining seller comes back as `null`. |
+| `A2aChannel` | `/agent` | Coordination channel over the A2A JSON-RPC wire, the offer sealed as `prepareOffer` gives it; a declining seller comes back as `null`. It posts under `HttpChannel`'s two guards: a redirect is refused and, given `lookupHost`, so is an internal address. |
 | `a2aMessageFromWire` | `/agent` | Wrap the string a carrier takes (a sealed offer or a sealed answer) as the data part of an A2A message. |
 | `answerOffer` | `/agent` | The responder's whole step for one message: refuse one over `MAX_SEALED_ORDER_MESSAGE_BYTES` before decoding it, open a sealed offer with the seller's own sealing key, refuse a sealed offer whose commitment names another seller, pick where the answer goes (the buyer's signed reply key, else the buyer's published key read through the caller's `MemberProfileReader` and taken only when the buyer's wallet signed it on the chain `sealing` names; with neither, a key the buyer's wallet did not sign, a reader that throws, or none, it gives `no-answer-key`, whose `buyerProfile` says why) before running the handler, and seal the answer. No answer goes unsealed, whatever form the offer came in. Never throws; the result says what happened (`signed`, `declined`, `rejected`, `refused`, `no-answer-key`). |
 | `answerRefusalText` | `/agent` | The text a responder hands the carrier for a result it does not seal: a fixed sentence for each result, never the handler's own text; a rejection is "offer rejected" whether the offer came sealed or not, and its reason stays with the seller. |
@@ -355,7 +355,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `geohashesMatch` | `/derive` | Do two geohashes agree at a given precision? Default 6 characters. |
 | `getRateQuantityResolver` | root | Look up a registered rate-quantity resolver by its source name. |
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
-| `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postOffer`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
+| `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
 | `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
@@ -602,7 +602,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:32-34`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:86`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:92`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS

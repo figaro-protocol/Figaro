@@ -21,7 +21,7 @@
  */
 
 import type { Address, Hex } from "../types.js";
-import { OrderState } from "../types.js";
+import { OrderState, isOrderOpen } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
 import type { ReadScope, Unread } from "./scope.js";
 
@@ -110,9 +110,7 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
                 byToken.set(tokenKey, row);
             }
             const resolved = entry.state === OrderState.Resolved;
-            // A process resolves every order at once, so an order of a
-            // resolved process is closed even where its own event is unread.
-            const open = !resolved && !chain.resolved;
+            const open = isOrderOpen({ state: entry.state, processResolved: chain.resolved });
             if (!resolved && chain.resolved) {
                 unread.push({
                     part: "the payout of an order of a resolved process",

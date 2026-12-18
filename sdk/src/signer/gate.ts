@@ -26,7 +26,7 @@
 import type { Address, Hex } from "viem";
 import { calculateBonds } from "../bonds.js";
 import { isBytes32Hex } from "../types.js";
-import { APPROVE_SELECTOR, parseAmount, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
+import { APPROVE_SELECTOR, QUANTITY_TX_FIELDS, parseAmount, readQuantity, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
 
 /** What a request would add to the wallet's exposure. */
 export interface RiskDelta {
@@ -48,13 +48,6 @@ export interface SpentWindow {
 
 const refuse = (reason: string): GateDecision =>
     ({ allow: false, risk: { token: 0n, native: 0n }, reason });
-
-function toBigInt(v: unknown): bigint | null {
-    if (typeof v === "bigint") return v;
-    if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
-    if (typeof v === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(v)) return BigInt(v);
-    return null;
-}
 
 function ceilings(policy: SignerPolicy) {
     return {
@@ -116,7 +109,7 @@ export function evaluateTypedData(
     req: TypedDataRequest,
     spent: SpentWindow,
 ): GateDecision {
-    const chainId = toBigInt(req.domain.chainId);
+    const chainId = readQuantity(req.domain.chainId);
     if (chainId === null || chainId !== BigInt(policy.chainId)) {
         return refuse(`domain chainId ${String(req.domain.chainId)} is not the policy chain ${policy.chainId}`);
     }
@@ -131,8 +124,8 @@ export function evaluateTypedData(
     if (req.primaryType === "Commitment") {
         const buyer = typeof req.message.buyer === "string" ? req.message.buyer.toLowerCase() : "";
         const seller = typeof req.message.seller === "string" ? req.message.seller.toLowerCase() : "";
-        const payment = toBigInt(req.message.payment);
-        const cumulative = toBigInt(req.message.runningTotal);
+        const payment = readQuantity(req.message.payment);
+        const cumulative = readQuantity(req.message.runningTotal);
         const token = typeof req.message.token === "string" ? req.message.token.toLowerCase() : "";
         if (payment === null || cumulative === null) {
             return refuse("Commitment payment/runningTotal are not quantities");
@@ -151,7 +144,7 @@ export function evaluateTypedData(
         risk = { token: mine, native: 0n };
     } else if (req.primaryType === "ResolveProcess") {
         const processId = typeof req.message.processId === "string" ? req.message.processId.toLowerCase() : "";
-        const cumulative = toBigInt(req.message.runningTotal);
+        const cumulative = readQuantity(req.message.runningTotal);
         if (!isBytes32Hex(processId)) {
             return refuse("ResolveProcess processId is not a bytes32");
         }
@@ -197,9 +190,6 @@ const EVALUATED_TX_FIELDS = new Set([
     "gasPrice", "chainId", "nonce", "type", "accessList", "from",
 ]);
 const EVALUATED_TX_TYPES = new Set(["legacy", "eip2930", "eip1559"]);
-const QUANTITY_TX_FIELDS = [
-    "value", "gas", "maxFeePerGas", "maxPriorityFeePerGas", "gasPrice", "nonce", "chainId",
-] as const;
 
 /**
  * Decide a `signTransaction` request: target + selector must be allowlisted;
@@ -227,14 +217,14 @@ export function evaluateTransaction(
         return refuse(`transaction type ${String(req.type)} is not one the gate evaluates — never signed blind`);
     }
     // Every quantity present is one the gate can read. The serializer reads
-    // more spellings than `toBigInt` does (" 1e15", "0X…", ["…"], true): a
+    // more spellings than `readQuantity` does (" 1e15", "0X…", ["…"], true): a
     // quantity the gate cannot read is one it would not count, so it refuses.
     for (const field of QUANTITY_TX_FIELDS) {
-        if (req[field] !== undefined && toBigInt(req[field]) === null) {
+        if (req[field] !== undefined && readQuantity(req[field]) === null) {
             return refuse(`transaction ${field} is not a quantity`);
         }
     }
-    const chainId = toBigInt(req.chainId);
+    const chainId = readQuantity(req.chainId);
     if (chainId === null || chainId !== BigInt(policy.chainId)) {
         return refuse(`transaction chainId ${String(req.chainId ?? "(missing)")} is not the policy chain ${policy.chainId}`);
     }
@@ -251,13 +241,13 @@ export function evaluateTransaction(
         return refuse(`selector ${selector} is not allowlisted on ${to}`);
     }
 
-    const value = toBigInt(req.value ?? 0n);
+    const value = readQuantity(req.value ?? 0n);
     if (value === null) return refuse("transaction value is not a quantity");
 
     // The fee is ETH leaving the wallet, to whoever builds the block. The
     // most it can be is the gas limit at the fee cap.
-    const gas = toBigInt(req.gas);
-    const caps = [toBigInt(req.maxFeePerGas), toBigInt(req.gasPrice)].filter((c): c is bigint => c !== null);
+    const gas = readQuantity(req.gas);
+    const caps = [readQuantity(req.maxFeePerGas), readQuantity(req.gasPrice)].filter((c): c is bigint => c !== null);
     if (gas === null || caps.length === 0) {
         return refuse("transaction carries no gas limit or no fee cap — its fee cannot be bounded");
     }

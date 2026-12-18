@@ -78,6 +78,12 @@ export const ZERO_BYTES32 = `0x${"0".repeat(64)}` as Hex;
  *  exported so reconstruction callers can restore it. */
 export const ZERO_PROCESS_ID: Hex = ZERO_BYTES32;
 
+/** Whether a commitment's `processId` opens a new process: the zero id, 32
+ *  bytes of it. A shorter zero is no process id and opens none. */
+export function isNewProcessId(processId: string): boolean {
+    return processId.toLowerCase() === ZERO_PROCESS_ID;
+}
+
 /** The EIP-712 type string, derived from COMMITMENT_TYPES (single source). */
 const COMMITMENT_TYPE_STRING =
     `Commitment(${COMMITMENT_TYPES.Commitment.map((f) => `${f.type} ${f.name}`).join(",")})`;

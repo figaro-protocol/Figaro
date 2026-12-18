@@ -341,6 +341,22 @@ describe("the A2A channel — the edges of each check", () => {
         expect(wireFromA2aMessage(message as never)).toBe('{"a":1}');
     });
 
+    it("posts with redirects refused, and sends nothing to an endpoint its lookup finds internal", async () => {
+        const sent: RequestInit[] = [];
+        const fetchFn = (async (_url: string, init: RequestInit) => {
+            sent.push(init);
+            return new Response(decline(), { status: 200 });
+        }) as unknown as typeof fetch;
+        const over = (address: string) => new A2aChannel({
+            resolveEndpoint: async () => "https://seller.example.com/a2a", fetchFn, lookupHost: async () => [address], ...SEALED_SEND,
+        });
+        const offer = await buildOffer();
+        await expect(over("169.254.169.254").sendOffer(SELLER.address, offer)).rejects.toThrow(/internal address 169\.254\.169\.254/);
+        expect(sent).toEqual([]);
+        expect(await over("93.184.216.34").sendOffer(SELLER.address, offer)).toBeNull();
+        expect(sent.map((init) => init.redirect)).toEqual(["error"]);
+    });
+
     it("refuses a request one character past the ceiling before parsing it, and parses one at the ceiling", async () => {
         expect(await ask("x".repeat(CEILING + 1))).toEqual(error(null, -32602, "offer refused: too-large", { outcome: "refused", refusal: "too-large" }));
         expect(await ask("x".repeat(CEILING))).toEqual(error(null, -32700, "request is not JSON", MALFORMED));

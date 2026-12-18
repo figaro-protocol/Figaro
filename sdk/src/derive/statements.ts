@@ -24,7 +24,7 @@
  */
 
 import { calculateBonds, calculateResolution } from "../bonds.js";
-import { OrderState } from "../types.js";
+import { isOrderOpen, type OrderState } from "../types.js";
 
 /**
  * What every label the statements emit means: the row keys of each statement
@@ -60,6 +60,9 @@ export interface StatementOrder {
     payment: bigint;
     runningTotal: bigint;
     state: OrderState;
+    /** True where the process is known resolved (`Order.processResolved`): the
+     *  order then counts as resolved, whether or not its own event was read. */
+    processResolved?: boolean;
 }
 
 /** Whose statements: a process, one seller of it, or one wallet anywhere. */
@@ -132,7 +135,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
             sums.set(token, s);
         }
         const { buyerBond, sellerBond } = calculateBonds(o.runningTotal, o.payment);
-        const open = o.state === OrderState.Active;
+        const open = isOrderOpen(o);
         if (asBuyer) {
             if (open) s.buyerBonds += buyerBond;
             cashFlow.push({ kind: "commit-buyer-deposit", orderHash: o.orderHash, party: o.buyer, amount: buyerBond });
@@ -141,7 +144,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
             if (open) s.sellerBonds += sellerBond;
             cashFlow.push({ kind: "commit-seller-deposit", orderHash: o.orderHash, party: o.seller, amount: sellerBond });
         }
-        if (o.state === OrderState.Resolved) {
+        if (!open) {
             const paid = calculateResolution(o.payment, sellerBond, buyerBond);
             if (asBuyer) {
                 s.paymentsPaid += o.payment;

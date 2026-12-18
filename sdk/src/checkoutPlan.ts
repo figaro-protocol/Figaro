@@ -38,7 +38,7 @@ import {
 } from "./projection.js";
 import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./process.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
-import { isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
+import { isPlainRecord, isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";
 import type { CatalogItemMetadata } from "./memberCatalog.js";
 
@@ -170,7 +170,7 @@ export function readPricedLines(
     return markedArrays(clauseEntries, specs, specPricedLines, (mark) => mark.field).map(({ clause, mark, values }) => ({
         clause,
         lines: values.map((entry): PricedLine => {
-            const line = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+            const line = isPlainRecord(entry) ? entry : {};
             const text = (role: string | undefined) => role !== undefined && typeof line[role] === "string" ? line[role] as string : undefined;
             return {
                 itemId: text(mark.item),

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readCappedResponseText, MAX_OFFER_RESPONSE_BYTES } from "../src/agent/httpChannel.js";
+import { readCappedResponseText } from "../src/agent/httpChannel.js";
+import { MAX_OFFER_WIRE_BYTES } from "../src/agent/sealedOffer.js";
 import { readCappedBytes } from "../src/cappedRead.js";
 
 /**
@@ -17,7 +18,7 @@ describe("readCappedResponseText", () => {
 
     it("rejects an over-declared Content-Length up front", async () => {
         const res = {
-            headers: { get: (k: string) => (k.toLowerCase() === "content-length" ? String(MAX_OFFER_RESPONSE_BYTES + 1) : null) },
+            headers: { get: (k: string) => (k.toLowerCase() === "content-length" ? String(MAX_OFFER_WIRE_BYTES + 1) : null) },
             text: async () => "should not be read",
         } as unknown as Response;
         await expect(readCappedResponseText(res)).rejects.toThrow(/cap/);
@@ -28,7 +29,7 @@ describe("readCappedResponseText", () => {
         let emitted = 0;
         const stream = new ReadableStream<Uint8Array>({
             pull(controller) {
-                if (emitted > MAX_OFFER_RESPONSE_BYTES + 4 * 1024 * 1024) {
+                if (emitted > MAX_OFFER_WIRE_BYTES + 4 * 1024 * 1024) {
                     controller.close();
                     return;
                 }
@@ -38,7 +39,7 @@ describe("readCappedResponseText", () => {
             },
         });
         const res = { headers: { get: () => null }, body: stream } as unknown as Response;
-        await expect(readCappedResponseText(res, 8 * 1024 * 1024)).rejects.toThrow(/cap/);
+        await expect(readCappedResponseText(res)).rejects.toThrow(/cap/);
     });
 
     it("caps a non-stream fallback body too", async () => {

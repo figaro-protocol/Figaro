@@ -26,7 +26,7 @@
  */
 
 import type { Address, Hex } from "../types.js";
-import { isBytes32Hex } from "../types.js";
+import { isPlainRecord, isBytes32Hex } from "../types.js";
 import { canonicalContentHash, hashClauseData, type AgreementClause } from "../agreement.js";
 import { anchorAgreement, anchorAttestationContent } from "../anchored.js";
 import type { Unread } from "./scope.js";
@@ -91,7 +91,7 @@ export interface HoldingsCheck {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    return isPlainRecord(value) ? (value as Record<string, unknown>) : {};
 }
 
 function asList(value: unknown): unknown[] {

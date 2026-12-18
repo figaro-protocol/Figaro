@@ -25,9 +25,9 @@
  * any is answered to, is the counterparty's.
  */
 import { bytesToHex } from "viem";
-import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, type CommitmentPayload } from "../agent/coordination.js";
+import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, payloadOverLimit, type CommitmentPayload } from "../agent/coordination.js";
 import { computeOrderHash } from "../commitments.js";
-import { isAddressHex, type Address } from "../types.js";
+import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
     openSealed,
     SealedOpenError,
@@ -67,7 +67,7 @@ export function newThreadId(): string {
 /** The message's fields in their one spelling, or a `malformed` or
  *  `too-large` refusal. Reads no byte of the sealed content. */
 function checkShape(value: unknown): SealedCommitmentPayloadMessage {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new SealedOpenError("malformed");
+    if (!isPlainRecord(value)) throw new SealedOpenError("malformed");
     const m = value as Record<string, unknown>;
     if (m.type !== "SEALED_COMMITMENT_PAYLOAD") throw new SealedOpenError("malformed");
     if (typeof m.sealedB64 !== "string") throw new SealedOpenError("malformed");
@@ -138,7 +138,7 @@ export async function sealOrder(params: {
     /** The exchange's thread id; an answer passes the order's. */
     threadId?: string;
 }): Promise<SealedCommitmentPayloadMessage> {
-    if (new TextEncoder().encode(params.payload).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES) {
+    if (payloadOverLimit(params.payload)) {
         throw new Error(`The order is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
     }
     const threadId = params.threadId ?? newThreadId();
@@ -204,7 +204,7 @@ export async function openSealedOrder(params: {
         recipientPrivateKeyHex: params.recipientPrivateKeyHex,
         threadId: message.threadId,
     });
-    if (new TextEncoder().encode(contents.payload).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES) {
+    if (payloadOverLimit(contents.payload)) {
         throw new SealedOpenError("too-large");
     }
 
