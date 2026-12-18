@@ -165,7 +165,7 @@ async fn latest_header(rpc_url: &str) -> Result<alloy::rpc::types::Header, Strin
     let block = read_provider(rpc_url)?
         .get_block_by_number(alloy::eips::BlockNumberOrTag::Latest)
         .await
-        .map_err(|e| format!("latest block read failed: {}", without_urls(&e.to_string())))?
+        .map_err(|e| crate::api::read_failed("latest block", &e))?
         .ok_or_else(|| "the node returned no latest block".to_string())?;
     Ok(block.header)
 }
@@ -175,7 +175,7 @@ pub async fn read_chain_id(rpc_url: &str) -> Result<u64, String> {
     read_provider(rpc_url)?
         .get_chain_id()
         .await
-        .map_err(|e| format!("chain id read failed: {}", without_urls(&e.to_string())))
+        .map_err(|e| crate::api::read_failed("chain id", &e))
 }
 
 /// A bond is funded when the wallet holds it AND has approved it to the
@@ -221,22 +221,16 @@ pub async fn check_commit_funding(
         ("buyer", c.buyer, buyer_need),
         ("seller", c.seller, seller_need),
     ] {
-        let balance = token.balanceOf(who).call().await.map_err(|e| {
-            format!(
-                "balanceOf({who}) read failed: {}",
-                without_urls(&e.to_string())
-            )
-        })?;
+        let balance = token
+            .balanceOf(who)
+            .call()
+            .await
+            .map_err(|e| crate::api::read_failed(&format!("balanceOf({who})"), &e))?;
         let allowance = token
             .allowance(who, gate.verifier)
             .call()
             .await
-            .map_err(|e| {
-                format!(
-                    "allowance({who}) read failed: {}",
-                    without_urls(&e.to_string())
-                )
-            })?;
+            .map_err(|e| crate::api::read_failed(&format!("allowance({who})"), &e))?;
         if !commit_funded(balance, allowance, need) {
             return Ok(Err(format!(
                 "{label} {who} holds {balance} and allows {allowance} to the verifier; the bond needs {need}"
@@ -850,10 +844,7 @@ pub async fn read_usage_context(
     match contract.currentPeriod().call().await {
         Ok(period) => Ok(UsagePeriod::Open(period)),
         Err(e) if is_call_revert(&e) => Ok(UsagePeriod::Closed),
-        Err(e) => Err(format!(
-            "counter period read failed: {}",
-            without_urls(&e.to_string())
-        )),
+        Err(e) => Err(crate::api::read_failed("counter period", &e)),
     }
 }
 
@@ -918,9 +909,6 @@ pub async fn filter_usage_claims(
     let counter = IUsageCounter::new(config.usage_counter_address, &provider);
     let designs = IKeyRegistry::new(config.key_registry_address, &provider);
     let members = IMembersRegistry::new(config.members_registry_address, &provider);
-    let read_failed = |what: &str, e: &dyn std::fmt::Display| {
-        format!("{what} read failed: {}", without_urls(&e.to_string()))
-    };
 
     // The counter's period, seasoning and process design kind, once for the
     // batch. With no open period the counter counts nothing: `currentPeriod`
@@ -939,12 +927,12 @@ pub async fn filter_usage_claims(
             .seasoning()
             .call()
             .await
-            .map_err(|e| read_failed("counter seasoning", &e))?;
+            .map_err(|e| crate::api::read_failed("counter seasoning", &e))?;
         let kind = counter
             .processDesignKind()
             .call()
             .await
-            .map_err(|e| read_failed("counter process design kind", &e))?;
+            .map_err(|e| crate::api::read_failed("counter process design kind", &e))?;
         Ok::<(u8, u64, B256), String>((open, seasoning, kind))
     }
     .await;
@@ -976,7 +964,7 @@ pub async fn filter_usage_claims(
                 .call()
                 .await
                 .map(|u| (u.processDesignHash, u.counted, u.period))
-                .map_err(|e| read_failed("counter processUse", &e));
+                .map_err(|e| crate::api::read_failed("counter processUse", &e));
             stored.insert(*pid, read);
         }
     }
@@ -1041,7 +1029,7 @@ pub async fn filter_usage_claims(
                         .call()
                         .await
                         .map(|b| (b.registeredBy, b.registeredAt, b.depositWithdrawn))
-                        .map_err(|e| read_failed("list of keys standing", &e));
+                        .map_err(|e| crate::api::read_failed("list of keys standing", &e));
                     slot.insert(read);
                 }
                 let (by, at, withdrawn) = design_reads[&design].clone()?;
@@ -1060,7 +1048,7 @@ pub async fn filter_usage_claims(
                         .liveSince(seller)
                         .call()
                         .await
-                        .map_err(|e| read_failed("member liveSince", &e));
+                        .map_err(|e| crate::api::read_failed("member liveSince", &e));
                     slot.insert(read);
                 }
                 let since = seller_reads[&seller].clone()?;
@@ -1086,7 +1074,7 @@ pub async fn filter_usage_claims(
                         Err("the counter has already counted this seller of the process"
                             .to_string())
                     }
-                    Err(e) => Err(read_failed("counter sellerCounted", &e)),
+                    Err(e) => Err(crate::api::read_failed("counter sellerCounted", &e)),
                 }
             }
             .await;
@@ -1362,7 +1350,7 @@ pub async fn read_state_root(
         .stateRoot()
         .call()
         .await
-        .map_err(|e| format!("stateRoot() call failed: {}", without_urls(&e.to_string())))?;
+        .map_err(|e| crate::api::call_failed("stateRoot()", &e))?;
 
     Ok(root)
 }
@@ -1377,12 +1365,11 @@ pub async fn read_program_vkey(
 ) -> Result<alloy::primitives::B256, String> {
     let provider = read_provider(rpc_url)?;
     let contract = IFigaroBatchVerifier::new(verifier_address, &provider);
-    contract.programVKey().call().await.map_err(|e| {
-        format!(
-            "programVKey() call failed: {}",
-            without_urls(&e.to_string())
-        )
-    })
+    contract
+        .programVKey()
+        .call()
+        .await
+        .map_err(|e| crate::api::call_failed("programVKey()", &e))
 }
 
 #[cfg(test)]

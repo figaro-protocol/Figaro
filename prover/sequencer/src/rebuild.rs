@@ -47,12 +47,10 @@ pub async fn rebuild_from_chain(
 ) -> Result<Rebuilt, String> {
     let provider = crate::submitter::read_provider(rpc_url)?;
     let contract = IFigaroBatchVerifier::new(verifier, &provider);
-    let head = provider.get_block_number().await.map_err(|e| {
-        format!(
-            "block number read failed: {}",
-            crate::api::without_urls(&e.to_string())
-        )
-    })?;
+    let head = provider
+        .get_block_number()
+        .await
+        .map_err(|e| crate::api::read_failed("block number", &e))?;
 
     let mut state = KernelState::new();
     let mut root = state.compute_root();
@@ -150,12 +148,11 @@ pub async fn rebuild_from_chain(
         from = to + 1;
     }
 
-    let on_chain = contract.stateRoot().call().await.map_err(|e| {
-        format!(
-            "stateRoot() call failed: {}",
-            crate::api::without_urls(&e.to_string())
-        )
-    })?;
+    let on_chain = contract
+        .stateRoot()
+        .call()
+        .await
+        .map_err(|e| crate::api::call_failed("stateRoot()", &e))?;
     if on_chain != root {
         return Err(format!(
             "the replay of {batches} batch(es) reaches {root}, the verifier holds {on_chain} (a batch landed after the logs were read, or before REBUILD_FROM_BLOCK)"
