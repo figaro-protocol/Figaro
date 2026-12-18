@@ -207,6 +207,7 @@ import {
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { SequencerClient, batchAttestationTypedData } from '@figaro-protocol/sdk/agent';
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
+import { mined } from '../../scripts/mined.mjs';
 import { preflightFindings } from './drive-live-batch-preflight.mjs';
 import { execSync } from 'node:child_process';
 
@@ -467,12 +468,8 @@ console.log('preflight:         all checks pass\n');
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-async function mined(hash, what) {
-    // A slow public node confirms late; a receipt wait outlasts its lag.
-    const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 600_000 });
-    if (receipt.status !== 'success') throw new Error(`${what} reverted: ${hash}`);
-    return receipt;
-}
+// A slow public node confirms late; a receipt wait outlasts its lag.
+const minedHere = (hash, what) => mined(publicClient, hash, what, { timeout: 600_000 });
 
 async function approveIfNeeded(wallet, who, allowance, bond) {
     if (allowance >= bond) {
@@ -482,7 +479,7 @@ async function approveIfNeeded(wallet, who, allowance, bond) {
     const hash = await wallet.writeContract({
         address: TOKEN, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bond],
     });
-    await mined(hash, `${who} approve`);
+    await minedHere(hash, `${who} approve`);
     console.log(`${who} approved ${bond} to the verifier (${hash})`);
 }
 
@@ -502,7 +499,7 @@ async function setDelegation(wallet, account, target) {
             abi: WALLET_CODE_ABI, functionName: 'setBalanceCeiling', args: [zeroAddress, 0n],
         }),
     });
-    await mined(hash, `delegation of ${account.address} to ${target}`);
+    await minedHere(hash, `delegation of ${account.address} to ${target}`);
     const code = (await publicClient.getCode({ address: account.address })) ?? '0x';
     const expected = target === zeroAddress ? '0x' : `0xef0100${target.slice(2).toLowerCase()}`;
     if (code.toLowerCase() !== expected) {
@@ -517,7 +514,7 @@ async function approveDigest(wallet, account, digest, authorization) {
     const hash = await wallet.writeContract({
         address: account.address, abi: WALLET_CODE_ABI, functionName: 'approve', args: [digest, authorization],
     });
-    await mined(hash, `digest approval on ${account.address}`);
+    await minedHere(hash, `digest approval on ${account.address}`);
     const answer = await read(account.address, WALLET_CODE_ABI, 'isValidSignature', [digest, authorization]);
     if (answer !== ERC1271_MAGIC) throw new Error(`${account.address}'s code answers ${answer} for ${digest} after approval`);
 }
@@ -652,7 +649,7 @@ try {
             }
             const artifact = JSON.parse(fs.readFileSync(artifactPath, 'utf-8'));
             const hash = await buyerWallet.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object });
-            delegate = (await mined(hash, 'MockERC1271Wallet deployment')).contractAddress;
+            delegate = (await minedHere(hash, 'MockERC1271Wallet deployment')).contractAddress;
             console.log(`deployed the test wallet code MockERC1271Wallet at ${delegate}`);
         }
         saveRecord({ walletCodeDelegate: delegate });
@@ -739,7 +736,7 @@ try {
         await approveDigest(buyerWallet, buyerAccount, digest, authorization);
         // Yes while the buyer holds at most the maximum: the code reads the
         // balance now, as it will when it refuses.
-        await mined(await buyerWallet.writeContract({
+        await minedHere(await buyerWallet.writeContract({
             address: buyerAccount.address, abi: WALLET_CODE_ABI, functionName: 'setBalanceCeiling', args: [TOKEN, maxUint256],
         }), 'ceiling at the maximum');
         signedRecord.attestations.push({ form: 'wallet-code-refused', role: 'Buyer', clauseId: clauseKey, stage: 0, contentRef, document: doc, clauseData, digest, authorization });
@@ -798,7 +795,7 @@ try {
         check('no Attestation was emitted for the refused entry',
             settleReceipt.status === 'success' && !attLogs.some((l) => l.args.contentRef === contentRef) && !(await attestationsOf()).some((l) => l.args.contentRef === contentRef));
         // The buyer's code answers yes again for every digest it approved.
-        await mined(await buyerWallet.writeContract({
+        await minedHere(await buyerWallet.writeContract({
             address: buyerAccount.address, abi: WALLET_CODE_ABI, functionName: 'setBalanceCeiling', args: [zeroAddress, 0n],
         }), 'ceiling reset');
     }

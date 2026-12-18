@@ -19,6 +19,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isProgram } from '../../scripts/run-as-program.mjs';
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
     'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
@@ -73,7 +74,7 @@ export function substituteCounts(text, counts) {
     return out;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
     process.stdout.write(JSON.stringify(verificationCounts(repoRoot)) + '\n');
 }

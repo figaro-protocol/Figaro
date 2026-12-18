@@ -208,8 +208,7 @@ choose_signer "$CHAIN_NAME"
 # transaction. The script still probes the router for behavior.
 if [ "${PAIR_ONLY:-}" != "1" ] && [ -n "${SWAP_ROUTER:-}" ]; then
   for venue in PERMIT2 SWAP_ROUTER; do
-    venue_code=$(cast code --rpc-url "$RPC_URL" "${!venue}")
-    if [ -z "$venue_code" ] || [ "$venue_code" = "0x" ]; then
+    if ! holds_code "${!venue}"; then
       echo "❌ Refusing to deploy — $venue=${!venue} holds no code on chain $ACTUAL_CHAIN_ID ($CHAIN_NAME)."
       echo "   script/DeployBase.s.sol requires Permit2 and a Uniswap SwapRouter02 (_requireSwapVenue)."
       exit 1

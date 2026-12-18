@@ -32,6 +32,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 /** The paths whose bytes decide what a deploy builds: the deployed code and
  *  the guest key. `src`, `prover` and `script` are the release's code, its
@@ -105,4 +106,4 @@ function main() {
     process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isProgram(import.meta.url)) main();

@@ -23,6 +23,7 @@
 
 import fs from "node:fs";
 import { VERIFIED_CONTRACTS } from "./verify-etherscan.mjs";
+import { isProgram } from "./run-as-program.mjs";
 
 /** Record key → the line the script prints for it. */
 export const PRINTED_NAMES = {
@@ -116,4 +117,4 @@ function main() {
     }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isProgram(import.meta.url)) main();

@@ -23,6 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { isProgram } from "./run-as-program.mjs";
 
 export function classify(vkey, dir) {
     const key = String(vkey).toLowerCase();
@@ -87,7 +88,7 @@ function selfTest() {
     return rc;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isProgram(import.meta.url)) {
     const args = process.argv.slice(2);
     if (args.includes("--self-test")) process.exit(selfTest());
     const at = (flag, dflt) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : dflt);

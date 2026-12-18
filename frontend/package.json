@@ -28,7 +28,6 @@
         "populate:clauses": "node scripts/populate-clauses.mjs",
         "populate:members": "node scripts/populate-members.mjs",
         "populate:test-data": "node scripts/populate-test-data.mjs",
-        "withdraw:deposits": "node scripts/withdraw-deposits.mjs",
         "batch:drive": "node scripts/drive-live-batch.mjs",
         "dao:operator": "node scripts/dao-operator-delegation.mjs",
         "test:e2e:devnet": "node scripts/verify-devnet-deployment.mjs && node scripts/populate-test-data.mjs && playwright test --project=devnet --workers=1",

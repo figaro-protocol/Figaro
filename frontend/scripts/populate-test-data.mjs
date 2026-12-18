@@ -30,7 +30,7 @@ import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
     AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
     deployedProcessDesignHash, loadAuthoredAgreements,
-    populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount,
+    populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
 
@@ -42,7 +42,6 @@ const AUTHORED_AGREEMENTS = loadAuthoredAgreements(AUTHORED);
 
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
-const REGISTRATION_DEPOSIT = 1_000_000_000_000_000n; // 0.001 ETH
 
 // The test members, each with something to sell. addressIndex ∈ [5,19]; the buyers, anvil[0..4], are not registered.
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.
@@ -74,8 +73,6 @@ const DEVNET_RECORD = path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 const readDevnetRecord = () => (fs.existsSync(DEVNET_RECORD) ? JSON.parse(fs.readFileSync(DEVNET_RECORD, 'utf8')) : {});
 
 const slugifyId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-const isAlreadyRegistered = (err) => /AlreadyRegistered/i.test(err instanceof Error ? err.message : String(err));
-
 
 // ── Seed assembly (the list of keys (process design kind)) ─────────────────────────────────────────
 // The suite's runtime specs need >=1 anchored assembly BEFORE any test runs
@@ -161,7 +158,7 @@ async function main() {
     const registrar = registrarAccount(await publicClient.getChainId());
     const registrarClient = createWalletClient({ account: registrar, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     console.log('Clauses:');
-    await populateClauses({ publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, ipfsApiUrl });
+    await populateClauses({ publicClient, walletClient: registrarClient, registry: keyRegistry, ipfsApiUrl });
 
     // ── 1b. Seed assemblies (idempotent) ────────────────────────────────────
     //  The REFERENCE assemblies (`process-designs/*.json` — the user-onboarding
@@ -178,7 +175,7 @@ async function main() {
     //  (`discoverSeedAssemblies` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
     console.log('\nAssemblies:');
-    const anchorArgs = { publicClient, walletClient: registrarClient, account: registrar, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
+    const anchorArgs = { publicClient, walletClient: registrarClient, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
     const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {
@@ -206,6 +203,10 @@ async function main() {
             name: await publicClient.readContract({ address: permitErc20, abi: ERC20_ABI, functionName: 'name' }),
         }]
         : [];
+
+    const memberDeposit = await publicClient.readContract({
+        address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
+    });
 
     console.log('\nSellers:');
     for (const s of SELLERS) {
@@ -251,25 +252,18 @@ async function main() {
         }, AUTHORED);
         const metadataURI = await pinJSON(ipfsApiUrl, JSON.stringify(profile));
 
-        try {
-            const { request } = await publicClient.simulateContract({
-                account: account.address, address: membersRegistry, abi: MEMBERS_REGISTRY_ABI,
-                functionName: 'register', args: [metadataURI], value: REGISTRATION_DEPOSIT,
-            });
-            const hash = await sellerClient.writeContract(request);
-            await publicClient.waitForTransactionReceipt({ hash });
-            console.log(`  ✓ ${s.name} (anvil[${s.addressIndex}]) — registered; profile ${metadataURI}`);
-        } catch (err) {
-            if (!isAlreadyRegistered(err)) throw err;
-            // Already registered — refresh the pinned profile so a re-run repairs it.
-            const { request } = await publicClient.simulateContract({
-                account: account.address, address: membersRegistry, abi: MEMBERS_REGISTRY_ABI,
-                functionName: 'updateProfile', args: [metadataURI],
-            });
-            const hash = await sellerClient.writeContract(request);
-            await publicClient.waitForTransactionReceipt({ hash });
-            console.log(`  ↻ ${s.name} — already registered; profile updated ${metadataURI}`);
-        }
+        const registered = await publicClient.readContract({
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [account.address],
+        });
+        // Already registered — refresh the pinned profile so a re-run repairs it.
+        await sendCall({
+            publicClient, walletClient: sellerClient, address: membersRegistry, abi: MEMBERS_REGISTRY_ABI,
+            functionName: registered ? 'updateProfile' : 'register', args: [metadataURI],
+            value: registered ? 0n : memberDeposit, what: `the registration of ${s.name}`,
+        });
+        console.log(registered
+            ? `  ↻ ${s.name} — already registered; profile updated ${metadataURI}`
+            : `  ✓ ${s.name} (anvil[${s.addressIndex}]) — registered; profile ${metadataURI}`);
     }
     console.log('\nDone — test clauses + seed assembly + sellers pre-populated.');
 }

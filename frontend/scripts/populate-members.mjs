@@ -49,11 +49,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createPublicClient, encodeFunctionData, http } from 'viem';
+import { createPublicClient, http } from 'viem';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
     VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, readEnvLocal, registrarWalletClient, resolveAuthoredProcessDesigns,
-    resolveChain, vaultExecute, vaultOwnerClients,
+    resolveChain, sendCall, vaultOwnerClients,
 } from './populate-clauses.mjs';
 
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
@@ -118,26 +118,12 @@ async function main() {
     if (balance < deposit) throw new Error(`${member} holds ${balance} wei but the registration deposit is ${deposit} wei — fund it first`);
     const metadataURI = await pinJSON(ipfsApiUrl, JSON.stringify(profile));
 
-    if (vault) {
-        // Nonce = the member address itself: unique per member, deterministic across re-runs.
-        await vaultExecute({
-            publicClient, vault, ownerClients, to: registry, value: deposit,
-            data: encodeFunctionData({ abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [metadataURI] }),
-            nonce: BigInt(member),
-        });
-    } else {
-        await publicClient.simulateContract({
-            account: walletClient.account.address, address: registry, abi: MEMBERS_REGISTRY_ABI,
-            functionName: 'register', args: [metadataURI], value: deposit,
-        });
-        // Write through the client's own shape (never the simulated request —
-        // that carries a JSON-RPC account and needs the node to hold the key).
-        const hash = await walletClient.writeContract({
-            address: registry, abi: MEMBERS_REGISTRY_ABI,
-            functionName: 'register', args: [metadataURI], value: deposit,
-        });
-        await publicClient.waitForTransactionReceipt({ hash });
-    }
+    await sendCall({
+        publicClient, walletClient, vault, ownerClients,
+        address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [metadataURI], value: deposit,
+        // The member's address itself: unique per member, the same on every run.
+        nonce: BigInt(member), what: `the registration of ${profile.name}`,
+    });
     console.log(`  ✓ ${profile.name} (${member}) — registered; profile ${metadataURI}`);
 }
 

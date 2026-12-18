@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPublicClient, getAbiItem, http, toEventSelector } from "viem";
+import { isProgram } from "./run-as-program.mjs";
 // The SDK by its build output: the contracts' own ABIs, never a hand-written
 // event, and its chunked log reader.
 import {
@@ -186,6 +187,6 @@ async function main() {
     }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isProgram(import.meta.url)) {
     main().catch((e) => { console.error(`propose-gas-constants: ${e instanceof Error ? e.message.split("\n")[0] : e}`); process.exit(1); });
 }

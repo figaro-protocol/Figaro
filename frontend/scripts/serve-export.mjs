@@ -25,7 +25,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isProgram } from "../../scripts/run-as-program.mjs";
 
 const MIME = {
     ".html": "text/html; charset=utf-8",
@@ -98,7 +98,7 @@ function sendFile(req, res, file, status) {
     stream.pipe(res);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     const ROOT = path.resolve(process.argv[2] || process.env.SERVE_DIR || "out");
     const PORT = Number(process.argv[3] || process.env.PORT || 3000);
 

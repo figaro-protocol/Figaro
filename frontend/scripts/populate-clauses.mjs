@@ -156,6 +156,8 @@ import {
     agreementHashOf, fillDeployTimeCurrency, deployTimeCurrencyOf,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
+import { mined } from '../../scripts/mined.mjs';
+import { isProgram } from '../../scripts/run-as-program.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
@@ -547,13 +549,52 @@ export async function vaultExecute({ publicClient, vault, ownerClients, to, valu
         const hash = await ownerClient.writeContract({
             address: vault, abi: tx.abi, functionName: 'approveHash', args: [tx.txHash],
         });
-        await publicClient.waitForTransactionReceipt({ hash });
+        await mined(publicClient, hash, `${address}'s approval of vault tx ${tx.txHash}`);
         log(`  · ${address} approved vault tx ${tx.txHash}`);
     }
     const execHash = await tx.execute(executor, counted);
-    const receipt = await publicClient.waitForTransactionReceipt({ hash: execHash });
-    if (receipt.status !== 'success') throw new Error(`the vault's execution ${execHash} of ${tx.txHash} reverted`);
+    await mined(publicClient, execHash, `the vault's execution of ${tx.txHash}`);
     log(`  · the ${tx.kind === 'safe' ? 'Safe' : 'vault'} executed ${tx.txHash} with ${counted.join(', ')} (tx ${execHash})`);
+}
+
+/** One contract call by the invocation's one actor, returned only once it has
+ *  taken effect: a vault's, routed through its owners (`vaultExecute`), or a
+ *  wallet's own transaction, simulated first and refused when it reverts.
+ *  `nonce` is the mock vault's: unique per logical action and the same on
+ *  every run. `what` names the call in an error. */
+export async function sendCall({ publicClient, walletClient, vault, ownerClients, address, abi, functionName, args, value = 0n, nonce, what, log = console.log }) {
+    if (vault) {
+        await vaultExecute({
+            publicClient, vault, ownerClients, to: address, value,
+            data: encodeFunctionData({ abi, functionName, args }), nonce, log,
+        });
+        return;
+    }
+    await publicClient.simulateContract({ account: walletClient.account.address, address, abi, functionName, args, value });
+    // Write through the client's own shape (never the simulated request — it
+    // carries a JSON-RPC account and needs the node to hold the key; the
+    // devnet's unlocked accounts masked this).
+    const hash = await walletClient.writeContract({ address, abi, functionName, args, value });
+    await mined(publicClient, hash, what);
+}
+
+/** Pin `document`'s canonical bytes (sorted keys at every depth, no
+ *  whitespace), then register `key` under `kind` on the list of keys with the
+ *  deposit the registry asks, as the invocation's one registrar. In vault mode
+ *  the vault is msg.sender and so the registrar of record. Returns the pinned
+ *  document's URI. */
+async function pinAndRegister({ publicClient, walletClient, registry, ipfsApiUrl, kind, key, document, what, vault, ownerClients, log }) {
+    const contentURI = await pinJSON(ipfsApiUrl, canonicalize(document));
+    const deposit = await publicClient.readContract({
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
+    });
+    await sendCall({
+        publicClient, walletClient, vault, ownerClients,
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [kind, key, contentURI], value: deposit,
+        // The key itself: unique per entry, the same on every run.
+        nonce: BigInt(key), what: `the registration of ${what}`, log,
+    });
+    return contentURI;
 }
 
 /** Read frontend/.env.local into a flat key→value map. */
@@ -772,7 +813,7 @@ export function clausesPlannedForOthers(expected, specs, planFile) {
  * `only` is a set of clause KEYS (resolved from authored names by the caller).
  * @returns the number of clauses newly registered.
  */
-export async function populateClauses({ publicClient, walletClient, account, registry, ipfsApiUrl, vault, ownerClients, limit, only, log = console.log }) {
+export async function populateClauses({ publicClient, walletClient, registry, ipfsApiUrl, vault, ownerClients, limit, only, log = console.log }) {
     const { specs } = loadAuthoredSpecs();
     // First pass: what actually needs registering (idempotent skips are free).
     let pending = [];
@@ -812,57 +853,12 @@ export async function populateClauses({ publicClient, walletClient, account, reg
         }
     }
     for (const { spec, clauseKey, label } of pending) {
-
-        // Pin the spec's CANONICAL bytes (sorted keys at every depth, no
-        // whitespace, `block` included). The clause key is keccak256 of the
-        // canonical spec without `block`; a reader parses what it fetches,
-        // drops `block` and checks the result against the key.
-        const contentURI = await pinJSON(ipfsApiUrl, canonicalize(spec));
-
-        // Registering = staked intent (K4): every registration posts the
-        // registry's deposit, reclaimable via withdrawDeposit (which
-        // de-surfaces the clause).
-        const deposit = await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
+        // The document is the spec whole, `block` included. The clause key is
+        // keccak256 of the canonical spec without `block`; a reader parses what
+        // it fetches, drops `block` and checks the result against the key.
+        const contentURI = await pinAndRegister({
+            publicClient, walletClient, registry, ipfsApiUrl, kind: CLAUSE_KIND, key: clauseKey, document: spec, what: label, vault, ownerClients, log,
         });
-        // No reward tag: the 600M reward is UNIFORM — the
-        // registry stores no incentive input. The only classification a clause
-        // carries is block.design.article, a reader grouping that stays off-chain.
-        if (vault) {
-            // Vault-registrar: the vault is msg.sender, so the vault's owner
-            // (the DAO, for genesis) — not any EOA — is registrar/author-of-
-            // record for THIS artifact. Nonce = the clause key itself: unique
-            // per clause, deterministic across re-runs.
-            await vaultExecute({
-                publicClient, vault, ownerClients,
-                to: registry,
-                value: deposit,
-                data: encodeFunctionData({
-                    abi: KEY_REGISTRY_ABI,
-                    functionName: 'register',
-                    args: [CLAUSE_KIND, clauseKey, contentURI],
-                }),
-                nonce: BigInt(clauseKey),
-                log,
-            });
-        } else {
-            await publicClient.simulateContract({
-                account: account.address,
-                address: registry,
-                abi: KEY_REGISTRY_ABI,
-                functionName: 'register',
-                args: [CLAUSE_KIND, clauseKey, contentURI],
-                value: deposit,
-            });
-            // Write through the client's own shape (never the simulated
-            // request — it carries a JSON-RPC account and needs the node to
-            // hold the key; the devnet's unlocked accounts masked this).
-            const hash = await walletClient.writeContract({
-                address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
-                args: [CLAUSE_KIND, clauseKey, contentURI], value: deposit,
-            });
-            await publicClient.waitForTransactionReceipt({ hash });
-        }
         registered += 1;
         log(`  ✓ ${label} ${clauseKey} — pinned ${contentURI} (article ${spec.block?.design?.article ?? '-'})`);
     }
@@ -876,7 +872,7 @@ export async function populateClauses({ publicClient, walletClient, account, reg
  *  binds is skipped). The pinned document carries the editorial `name` beside
  *  the keyed clauses. In vault mode the multisig is msg.sender, so the DAO is
  *  the agreement's designer of record. */
-export async function registerAgreement({ publicClient, walletClient, account, registry, ipfsApiUrl, agreementHash, document, vault, ownerClients, log = console.log }) {
+export async function registerAgreement({ publicClient, walletClient, registry, ipfsApiUrl, agreementHash, document, vault, ownerClients, log = console.log }) {
     const [, registeredAt] = await publicClient.readContract({
         address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
     });
@@ -884,31 +880,10 @@ export async function registerAgreement({ publicClient, walletClient, account, r
         log(`    · agreement ${agreementHash} — already registered, skipped`);
         return { registered: false };
     }
-    const contentURI = await pinJSON(ipfsApiUrl, canonicalize(document));
-    const deposit = await publicClient.readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
+    const contentURI = await pinAndRegister({
+        publicClient, walletClient, registry, ipfsApiUrl, kind: AGREEMENT_KIND, key: agreementHash, document,
+        what: `agreement ${agreementHash}`, vault, ownerClients, log,
     });
-    if (vault) {
-        await vaultExecute({
-            publicClient, vault, ownerClients,
-            to: registry,
-            value: deposit,
-            data: encodeFunctionData({ abi: KEY_REGISTRY_ABI, functionName: 'register', args: [AGREEMENT_KIND, agreementHash, contentURI] }),
-            // Nonce = the agreement hash: unique per agreement, deterministic across re-runs.
-            nonce: BigInt(agreementHash),
-            log,
-        });
-    } else {
-        await publicClient.simulateContract({
-            account: account.address, address: registry, abi: KEY_REGISTRY_ABI,
-            functionName: 'register', args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
-        });
-        const hash = await walletClient.writeContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
-            args: [AGREEMENT_KIND, agreementHash, contentURI], value: deposit,
-        });
-        await publicClient.waitForTransactionReceipt({ hash });
-    }
     log(`    ✓ agreement ${agreementHash} — registered; document ${contentURI}`);
     return { registered: true };
 }
@@ -938,7 +913,7 @@ export async function anchorBuiltAssembly({ built, agreementRegistry, ...args })
 /** Anchor one Assembly (idempotent — processDesignHash is content-derived,
  *  first-write-wins). In vault mode the multisig is msg.sender, so the DAO
  *  becomes the assembly's designer of record. */
-export async function anchorProcessDesign({ publicClient, walletClient, account, registry, ipfsApiUrl, assembly, vault, ownerClients, log = console.log }) {
+export async function anchorProcessDesign({ publicClient, walletClient, registry, ipfsApiUrl, assembly, vault, ownerClients, log = console.log }) {
     // Assembly hash over the COMPOSITION ONLY (editorial excluded); the slug
     // is presentation, derived off-chain. Both from the SDK single home — the
     // registry keys bindings by processDesignHash.
@@ -957,36 +932,10 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
         return { slug, anchored: false };
     }
 
-    const contentURI = await pinJSON(ipfsApiUrl, canonicalize(assembly));
-    const deposit = await publicClient.readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
+    const contentURI = await pinAndRegister({
+        publicClient, walletClient, registry, ipfsApiUrl, kind: PROCESS_DESIGN_KIND, key: processDesignHash, document: assembly,
+        what: `process design ${slug}`, vault, ownerClients, log,
     });
-    if (vault) {
-        // Nonce = the processDesignHash itself: unique per assembly,
-        // deterministic across re-runs.
-        await vaultExecute({
-            publicClient, vault, ownerClients,
-            to: registry,
-            value: deposit,
-            data: encodeFunctionData({
-                abi: KEY_REGISTRY_ABI,
-                functionName: 'register',
-                args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI],
-            }),
-            nonce: BigInt(processDesignHash),
-            log,
-        });
-    } else {
-        await publicClient.simulateContract({
-            account: account.address, address: registry, abi: KEY_REGISTRY_ABI,
-            functionName: 'register', args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI], value: deposit,
-        });
-        const hash = await walletClient.writeContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register',
-            args: [PROCESS_DESIGN_KIND, processDesignHash, contentURI], value: deposit,
-        });
-        await publicClient.waitForTransactionReceipt({ hash });
-    }
     log(`  ✓ ${slug} — anchored; assembly ${contentURI}`);
     return { slug, anchored: true };
 }
@@ -997,7 +946,7 @@ export async function anchorProcessDesign({ publicClient, walletClient, account,
  *  file names (`readDeployedAssembly`). The ONE reference-assembly population
  *  path — devnet (EOA, mock token) and testnet/mainnet (vault, ruled token)
  *  differ only in the arguments. */
-export async function populateReferenceAssemblies({ publicClient, walletClient, account, registry, agreementRegistry, ipfsApiUrl, tokenAddress, record = {}, vault, ownerClients, limit, only, log = console.log }) {
+export async function populateReferenceAssemblies({ publicClient, walletClient, registry, agreementRegistry, ipfsApiUrl, tokenAddress, record = {}, vault, ownerClients, limit, only, log = console.log }) {
     const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {
@@ -1019,7 +968,7 @@ export async function populateReferenceAssemblies({ publicClient, walletClient, 
         const { assembly, agreements } = readDeployedAssembly(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, authored, agreementsByName);
         const result = await anchorBuiltAssembly({
             built: { assembly, agreements }, agreementRegistry,
-            publicClient, walletClient, account, registry, ipfsApiUrl, vault, ownerClients, log,
+            publicClient, walletClient, registry, ipfsApiUrl, vault, ownerClients, log,
         });
         if (result.anchored) anchored += 1;
     }
@@ -1053,7 +1002,6 @@ async function main() {
     }
     // In vault mode the executing owner sends every transaction the run sends.
     const walletClient = vault ? ownerClients[0] : await registrarWalletClient({ chain, rpcUrl: RPC_URL });
-    const account = walletClient.account;
 
     if (vault) {
         // Every configured signer must be a vault owner — a non-owner's
@@ -1125,9 +1073,9 @@ async function main() {
     }
 
     console.log(`Populating clauses → the list of keys ${registry} (chain ${chain.id})`);
-    console.log(vault ? `  registrar (vault) ${vault}` : `  registrar ${account.address}`);
+    console.log(vault ? `  registrar (vault) ${vault}` : `  registrar ${walletClient.account.address}`);
     console.log(`  IPFS      ${pinService() ? `pin service (${pinService().api})` : ipfsApiUrl}\n`);
-    const n = await populateClauses({ publicClient, walletClient, account, registry, ipfsApiUrl, vault, ownerClients, limit: seedLimit, only: onlyClauses });
+    const n = await populateClauses({ publicClient, walletClient, registry, ipfsApiUrl, vault, ownerClients, limit: seedLimit, only: onlyClauses });
     console.log(`\nDone — ${n} clause(s) newly registered + pinned.`);
 
     // Reference assemblies ride the same invocation when the registry and the
@@ -1143,7 +1091,7 @@ async function main() {
         } else {
             console.log(`\nPopulating reference assemblies → the list of keys ${registry} (token ${processDesignToken})`);
             const a = await populateReferenceAssemblies({
-                publicClient, walletClient, account, registry, agreementRegistry: registry, ipfsApiUrl,
+                publicClient, walletClient, registry, agreementRegistry: registry, ipfsApiUrl,
                 tokenAddress: processDesignToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyAssemblies,
             });
             console.log(`Done — ${a} reference assembly(ies) newly anchored.`);
@@ -1152,6 +1100,6 @@ async function main() {
 }
 
 // Run as a script (not when imported).
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isProgram(import.meta.url)) {
     main().catch((err) => { console.error(err); process.exit(1); });
 }

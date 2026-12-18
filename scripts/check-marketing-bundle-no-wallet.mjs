@@ -46,6 +46,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 export const MARKERS = [
     ["wagmi", "WagmiProviderNotFoundError"],
@@ -230,7 +231,7 @@ function selfTest() {
     return ok ? 0 : 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     const arg = process.argv[2];
     if (arg === "--self-test") process.exit(selfTest());
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

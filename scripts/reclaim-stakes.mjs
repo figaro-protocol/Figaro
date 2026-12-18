@@ -43,18 +43,23 @@
 //   RPC_URL                   the node (default: http://127.0.0.1:8545; a deployment record names no endpoint)
 //   RECLAIM_LEDGER_HD_PATH    the signer: a Ledger account, through `cast send --ledger`
 //   RECLAIM_PRIVATE_KEY       or the signer: a key held in the caller's environment
-// The key is read from the environment only, never from a file, and never
-// printed. With neither set, --wallet names the wallet whose plan is printed;
+//   RECLAIM_VAULT             or the wallet is this multisig: its owners approve each
+//                             step and the first of them executes it, from
+//                             VAULT_OWNER_KEYS and VAULT_LEDGER_HD_PATH
+//                             (frontend/scripts/populate-clauses.mjs); the stakes
+//                             return to the multisig
+// A key is read from the environment only, never from a file, and never
+// printed. With none set, --wallet names the wallet whose plan is printed;
 // --send then refuses.
 
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
     createPublicClient, createWalletClient, decodeEventLog, getAddress, http, isAddress, parseAbiItem, toEventSelector, toFunctionSelector,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { same } from "./same-hex.mjs";
 import { withUrlHosts } from "./url-host.mjs";
+import { isProgram } from "./run-as-program.mjs";
 
 /** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
  *  the PUSHn opcode of its length without leading zero bytes, then its bytes. */
@@ -206,17 +211,27 @@ export function describePlan(plan, wallet) {
 
 // ── The command ────────────────────────────────────────────────────────────
 
-/** The signer from the caller's environment, or null. Never prints the key. */
-async function signerFromEnv({ chain, rpcUrl }) {
-    if (process.env.RECLAIM_LEDGER_HD_PATH && process.env.RECLAIM_PRIVATE_KEY) {
-        throw new Error("RECLAIM_LEDGER_HD_PATH and RECLAIM_PRIVATE_KEY are two signers — set one");
+/** Who acts, from the caller's environment: `{ address, … }` with what
+ *  `sendCall` (frontend/scripts/populate-clauses.mjs) sends through, or null.
+ *  Never prints a key. */
+async function actorFromEnv({ chain, rpcUrl, publicClient }) {
+    const set = ["RECLAIM_LEDGER_HD_PATH", "RECLAIM_PRIVATE_KEY", "RECLAIM_VAULT"].filter((name) => process.env[name]);
+    if (set.length > 1) throw new Error(`${set.join(" and ")} name different wallets — set one`);
+    const seeding = () => import("../frontend/scripts/populate-clauses.mjs");
+    const log = (l) => console.error(l);
+    if (process.env.RECLAIM_VAULT) {
+        const vault = process.env.RECLAIM_VAULT;
+        const ownerClients = await (await seeding()).vaultOwnerClients({ chain, rpcUrl, publicClient, vault, log });
+        if (ownerClients.length === 0) throw new Error("RECLAIM_VAULT needs its owners: VAULT_OWNER_KEYS, VAULT_LEDGER_HD_PATH or both");
+        return { address: vault, vault, ownerClients };
     }
     if (process.env.RECLAIM_LEDGER_HD_PATH) {
-        const { ledgerWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
-        return ledgerWalletClient({ hdPath: process.env.RECLAIM_LEDGER_HD_PATH, rpcUrl, log: (l) => console.error(l) });
+        const walletClient = (await seeding()).ledgerWalletClient({ hdPath: process.env.RECLAIM_LEDGER_HD_PATH, rpcUrl, log });
+        return { address: walletClient.account.address, walletClient };
     }
     if (process.env.RECLAIM_PRIVATE_KEY) {
-        return createWalletClient({ account: privateKeyToAccount(process.env.RECLAIM_PRIVATE_KEY), chain, transport: rpcTransport(rpcUrl) });
+        const walletClient = createWalletClient({ account: privateKeyToAccount(process.env.RECLAIM_PRIVATE_KEY), chain, transport: rpcTransport(rpcUrl) });
+        return { address: walletClient.account.address, walletClient };
     }
     return null;
 }
@@ -238,13 +253,13 @@ async function main() {
     if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);
     const chain = { id: chainId, name: `chain ${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
 
-    const signer = await signerFromEnv({ chain, rpcUrl });
-    if (signer && walletArg && !same(signer.account.address, walletArg)) {
-        throw new Error(`--wallet ${walletArg} is not the signer's address ${signer.account.address}`);
+    const actor = await actorFromEnv({ chain, rpcUrl, publicClient });
+    if (actor && walletArg && !same(actor.address, walletArg)) {
+        throw new Error(`--wallet ${walletArg} is not the acting wallet ${actor.address}`);
     }
-    const wallet = signer?.account.address ?? walletArg;
-    if (!wallet || !isAddress(wallet)) throw new Error("no wallet: set RECLAIM_LEDGER_HD_PATH or RECLAIM_PRIVATE_KEY, or pass --wallet <address> for the plan alone");
-    if (send && !signer) throw new Error("--send needs a signer: RECLAIM_LEDGER_HD_PATH or RECLAIM_PRIVATE_KEY");
+    const wallet = actor?.address ?? walletArg;
+    if (!wallet || !isAddress(wallet)) throw new Error("no wallet: set RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT, or pass --wallet <address> for the plan alone");
+    if (send && !actor) throw new Error("--send needs a signer: RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT");
 
     const { fetchLogsChunked } = await import("../sdk/dist/index.js");
     const fromBlock = BigInt(record.deploymentBlock ?? 0);
@@ -264,17 +279,21 @@ async function main() {
         console.log(`\nDry run: ${due.length} transaction(s) the contracts allow now; nothing sent. Pass --send to send them.`);
         return;
     }
+    const { sendCall } = await import("../frontend/scripts/populate-clauses.mjs");
     for (const step of due) {
         console.log(`\nsending ${step.registry}.${step.label}`);
-        const hash = await signer.writeContract({ address: step.address, abi: step.abi, functionName: step.functionName, args: step.args });
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status !== "success") throw new Error(`${hash} reverted; the steps after it were not sent`);
-        console.log(`  ✓ ${hash}`);
+        // A step that reverts throws, and the steps after it are not sent.
+        await sendCall({
+            ...actor, publicClient, address: step.address, abi: step.abi, functionName: step.functionName, args: step.args,
+            // The mock multisig's nonce: the entry's key, or the registry for a step that names none.
+            nonce: BigInt(step.args.at(-1) ?? step.address), what: step.label,
+        });
+        console.log("  ✓ done");
     }
     console.log(`\n${due.length} sent. Run again for a members withdrawal whose wait has not ended.`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+if (isProgram(import.meta.url)) {
     main().catch((err) => {
         // An RPC error quotes the endpoint, whose path or query can carry a key.
         console.error(`reclaim-stakes: ${withUrlHosts(err instanceof Error ? err.message : String(err))}`);

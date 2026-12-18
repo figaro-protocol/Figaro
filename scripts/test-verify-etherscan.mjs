@@ -158,6 +158,19 @@ test("--dry-run needs no key and runs no forge", () => {
     assert.match(r.stdout, /9 planned, 0 did not/);
 });
 
+test("--only verifies the one contract named, and refuses a key the record does not name", () => {
+    const w = world();
+    const only = (key) => spawnSync("node", [path.join(here, "verify-etherscan.mjs"), w.recordPath, "--broadcast", w.broadcast, "--artifacts", w.out, "--only", key, "--dry-run"],
+        { encoding: "utf8", env: { ...process.env, FORGE_BIN: "/nonexistent", ETHERSCAN_API_KEY: "" } });
+    const one = only("usageCounter");
+    assert.equal(one.status, 0, one.stdout + one.stderr);
+    assert.match(one.stdout, /1 planned, 0 did not/);
+    assert.ok(one.stdout.includes(w.record.usageCounter));
+    const none = only("daoTreasury");
+    assert.equal(none.status, 2);
+    assert.match(none.stderr, /names no such contract/);
+});
+
 test("the key is cut from forge's text, in a query string or bare", () => {
     assert.equal(redactKey('url: "https://api.etherscan.io/v2/api?apikey=K3Y&chainid=1"', "K3Y"), 'url: "https://api.etherscan.io/v2/api?apikey=<redacted>&chainid=1"');
     assert.equal(redactKey("the key K3Y was refused", "K3Y"), "the key <redacted> was refused");

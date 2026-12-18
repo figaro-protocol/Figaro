@@ -53,13 +53,13 @@
 // (SafeProxyFactory.createProxyWithNonce and deployProxy, v1.4.1).
 
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
     concatHex, createPublicClient, createWalletClient, encodeFunctionData, getAddress, getContractAddress,
     http, isAddress, keccak256, pad, parseAbi, toHex, zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { withUrlHosts } from "./url-host.mjs";
+import { isProgram } from "./run-as-program.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
  *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
@@ -286,7 +286,7 @@ async function main() {
     console.log(result.address);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     main().catch((error) => {
         // An RPC error quotes the endpoint, whose path or query can carry a key.
         console.error(`❌ ${withUrlHosts(error.shortMessage ?? error.message)}`);

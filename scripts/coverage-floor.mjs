@@ -27,6 +27,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProgram } from "./run-as-program.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const FLOORS_FILE = path.join(root, "coverage-floors.json");
@@ -152,6 +153,6 @@ function main(argv) {
     return results.some((r) => r.failed) ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isProgram(import.meta.url)) {
     process.exitCode = main(process.argv.slice(2));
 }

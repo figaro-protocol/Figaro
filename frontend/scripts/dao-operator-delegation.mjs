@@ -45,6 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { mined } from '../../scripts/mined.mjs';
 import { resolveChain } from './populate-clauses.mjs';
 
 const RPC_URL = process.env.RPC_URL;
@@ -81,7 +82,7 @@ async function main() {
         const hash = await relayerClient.sendTransaction({
             to: operator.address, value: 0n, authorizationList: [authorization],
         });
-        await publicClient.waitForTransactionReceipt({ hash });
+        await mined(publicClient, hash, 'the authorization');
         const code = await publicClient.getCode({ address: operator.address });
         const expected = concat(['0xef0100', DELEGATOR_IMPL.toLowerCase()]);
         if ((code ?? '').toLowerCase() !== expected.toLowerCase()) {
