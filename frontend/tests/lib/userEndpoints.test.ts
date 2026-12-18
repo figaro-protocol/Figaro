@@ -3,7 +3,7 @@
  * this browser only, and only a header-safe token survives the round trip.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { readUserEndpoints, writeUserEndpoints } from "@/lib/shared/userEndpoints";
+import { hostOf, readUserEndpoints, writeUserEndpoints } from "@/lib/shared/userEndpoints";
 
 describe("userEndpoints — the analyst token", () => {
     beforeEach(() => window.localStorage.clear());
@@ -67,5 +67,17 @@ describe("userEndpoints — the RPC endpoint is one per chain", () => {
     it("the other endpoints are the reader's on every chain", () => {
         writeUserEndpoints({ ipfsGatewayUrl: "https://gateway.example.com", rpcUrl: "https://sepolia.example.com" }, 11155111);
         expect(readUserEndpoints(1).ipfsGatewayUrl).toBe("https://gateway.example.com");
+    });
+});
+
+describe("hostOf — an endpoint named by its host alone", () => {
+    it("keeps the host and drops a key carried in the path or the query", () => {
+        expect(hostOf("https://rpc.example.com:8443/v2/SECRET?key=K")).toBe("rpc.example.com:8443");
+    });
+
+    it("names nothing for no URL or one that does not parse", () => {
+        expect(hostOf(undefined)).toBeNull();
+        expect(hostOf("")).toBeNull();
+        expect(hostOf("not a url")).toBeNull();
     });
 });

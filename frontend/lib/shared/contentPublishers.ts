@@ -34,6 +34,7 @@
  */
 
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
+import { sleep } from "@/lib/shared/sleep";
 
 /** One node's or one upload service's answer to an add: the address it
  *  reports, or its refusal.
@@ -88,8 +89,6 @@ const REQUEST_TIMEOUT_MS = 8000;
  *  a minute for the service to fetch the content from the visitor's node. */
 export const PIN_STATUS_READS = 30;
 export const PIN_STATUS_INTERVAL_MS = 2000;
-
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function fetchWithin(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
     return fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
@@ -245,7 +244,7 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                             `The pinning service has not fetched ${cid} yet: its pin still reads "${status}"${requestid ? ` after ${read} reads over about ${Math.round((read * PIN_STATUS_INTERVAL_MS) / 1000)} seconds` : ", and it named no request to read again"}. Nothing is published until it reads "pinned". Keep your IPFS node online, since the service fetches the content from it, and publish again.`,
                         );
                     }
-                    if (read > 0) await wait(PIN_STATUS_INTERVAL_MS);
+                    if (read > 0) await sleep(PIN_STATUS_INTERVAL_MS);
                     const next = await fetchWithin(`${api}/pins/${encodeURIComponent(requestid)}`, { method: "GET", headers: auth }, REQUEST_TIMEOUT_MS);
                     if (!next.ok) {
                         const text = await answerText(next);

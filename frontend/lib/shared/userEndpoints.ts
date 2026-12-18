@@ -71,6 +71,18 @@ export interface UserEndpointOverrides {
     analystToken?: string;
 }
 
+/** The host of an endpoint's URL, for a page to name it: never the whole
+ *  address, which may carry a key in its path or query. Null when there is no
+ *  URL or it does not parse. */
+export function hostOf(url: string | null | undefined): string | null {
+    if (!url) return null;
+    try {
+        return new URL(url).host;
+    } catch {
+        return null;
+    }
+}
+
 /** An endpoint is an http(s) base URL — anything else is refused outright
  *  rather than handed to `fetch`. The one sanitizer every endpoint resolver
  *  shares (relay, analyst, and the overrides below). */

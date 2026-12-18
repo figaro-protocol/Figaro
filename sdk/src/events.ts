@@ -26,6 +26,7 @@ import type {
     AttestationEvent,
     FigaroAddresses,
 } from "./types.js";
+import { sleep } from "./sleep.js";
 
 // ── Log decoders ────────────────────────────────────────────────────────────
 
@@ -319,7 +320,7 @@ export async function fetchLogsChunked(
             retryAttempts.set(retry.kind, attempt);
             if (attempt >= retry.attempts) throw err;
             const delayMs = (params.retryDelayMs ?? retry.delayMs)(attempt);
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            await sleep(delayMs);
             continue;
         }
         retryAttempts.clear();

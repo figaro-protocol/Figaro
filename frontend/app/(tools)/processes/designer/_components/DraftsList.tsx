@@ -10,6 +10,7 @@ import {
     type DraftIndexEntry,
 } from "@/lib/designer/syntheticDesignStore";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
+import { designerEditHref } from "@/lib/designer/forkAssembly";
 
 export function DraftsList() {
     const [drafts, setDrafts] = useState<DraftIndexEntry[] | null>(null);
@@ -66,7 +67,7 @@ export function DraftsList() {
                     </div>
                     <div className="flex flex-col gap-2 shrink-0">
                         <Link
-                            href={`/processes/designer/edit?slug=${encodeURIComponent(d.slug)}`}
+                            href={designerEditHref(d.slug)}
                             className="text-xs px-3 py-1.5 rounded border border-ink-heading bg-paper hover:bg-subtle text-ink-primary text-center"
                         >
                             Edit

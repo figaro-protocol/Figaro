@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
-import { readDeviceGeohash } from "@/lib/shared/deviceLocation";
+import { readDeviceGeohash, readDeviceLocation } from "@/lib/shared/deviceLocation";
 
 function stubGeolocation(answer: { lat: number; lon: number } | null) {
     vi.stubGlobal("navigator", {
@@ -36,5 +36,24 @@ describe("readDeviceGeohash", () => {
     it("yields null when the device refuses", async () => {
         stubGeolocation(null);
         expect(await readDeviceGeohash(6)).toBeNull();
+    });
+});
+
+describe("readDeviceLocation", () => {
+    it("tells a refusal apart from another failure, with the browser's message", async () => {
+        const answer = (code: number, message: string) => vi.stubGlobal("navigator", {
+            geolocation: {
+                getCurrentPosition: (_ok: unknown, fail: (err: unknown) => void) => fail({ code, PERMISSION_DENIED: 1, message }),
+            },
+        });
+        answer(1, "User denied Geolocation");
+        expect(await readDeviceLocation()).toEqual({ ok: false, reason: "denied", message: "User denied Geolocation" });
+        answer(3, "Timeout expired");
+        expect(await readDeviceLocation()).toEqual({ ok: false, reason: "error", message: "Timeout expired" });
+    });
+
+    it("says so when the browser has no Geolocation API", async () => {
+        vi.stubGlobal("navigator", {});
+        expect(await readDeviceLocation()).toMatchObject({ ok: false, reason: "unsupported" });
     });
 });

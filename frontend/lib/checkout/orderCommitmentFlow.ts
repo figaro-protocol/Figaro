@@ -62,7 +62,7 @@ import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
     requestCommitConfirmation,
@@ -730,7 +730,7 @@ export function useOrderCommitmentFlow() {
             ownPresentations?: readonly PresentationAttachment[] | null;
         },
     ): Promise<Hex | RelayReceipt> => runStep("Accept failed", async () => {
-        const role: PartyRole = hexEqual(address, incoming.commitment.buyer) ? "buyer" : "seller";
+        const role = partyRoleOf(address, incoming.commitment);
 
         // Verify the COUNTERPARTY's existing signature before we sign and
         // broadcast (acceptOrder): a relayed payload
@@ -741,7 +741,7 @@ export function useOrderCommitmentFlow() {
         // signature follows it.
         assertSigningDomain(CONTRACTS.core, chainId);
         const counterSig = role === "seller" ? incoming.buyerSig : incoming.sellerSig;
-        const counterparty = role === "seller" ? incoming.commitment.buyer : incoming.commitment.seller;
+        const counterparty = counterpartyOf(role, incoming.commitment);
         const path = counterSig ? await signedPath(incoming.commitment, counterSig as Hex, counterparty as Hex, chainId) : null;
         if (!counterSig || !path) {
             throw new Error("The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.");

@@ -4,6 +4,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import type { ReactNode } from "react";
 import Link from "@/components/shared/Link";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { REPOSITORY, REPOSITORY_URL } from "@/lib/shared/repository";
 
 export const metadata: Metadata = withOg({
     title: "The Core's contracts — Figaro",
@@ -90,7 +91,7 @@ export default function CoreDoor() {
                     <h2 className="text-heading-h3 text-ink-heading mb-2">The contract catalog.</h2>
                     <p className="text-base text-ink-body leading-relaxed">
                         Every contract is a permissionless primitive, and no contract belongs to a dapp. Solidity 0.8.39. MIT, at{" "}
-                        <a href="https://github.com/figaro-protocol/Figaro" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">figaro-protocol/Figaro</a>
+                        <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">{REPOSITORY}</a>
                         . Every contract with its ABI and install, the clause and agreement model, the per-chain deployment records, and every named revert an integrator can hit are in the{" "}
                         <a href="/docs/protocol/contracts/" className="text-ink-heading font-medium hover:underline">builder documentation</a>.
                     </p>

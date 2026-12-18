@@ -27,9 +27,22 @@ import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { FAILED, PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { hexEqual } from "@/lib/shared/evm";
 
 /** The two roles in a Figaro order commitment. */
 export type PartyRole = "buyer" | "seller";
+
+/** The role of `address` on a commitment it is a party to: the buyer when it
+ *  is the buyer, else the seller. A wallet on both sides reads as the buyer. */
+export function partyRoleOf(address: string | undefined, parties: { buyer: string; seller: string }): PartyRole {
+    return hexEqual(address, parties.buyer) ? "buyer" : "seller";
+}
+
+/** The other party to `role` on a commitment: the party an incoming order came
+ *  from, or the party an outbound order goes to. */
+export function counterpartyOf<A extends string>(role: PartyRole, parties: { buyer: A; seller: A }): A {
+    return role === "seller" ? parties.buyer : parties.seller;
+}
 
 /** One order's id + state inside a wallet-scoped process summary. */
 interface OrderStub {

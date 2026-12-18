@@ -80,7 +80,7 @@ import { calculateBonds } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { parseToken, tokenFigure } from "@/lib/shared/utils";
+import { parseSendableToken, parseToken, tokenFigure } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
@@ -89,6 +89,7 @@ import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutB
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { resolveInputFormat } from "@figaro-protocol/sdk/clauses";
+import { sleep } from "@/lib/shared/sleep";
 
 interface Props {
     sellerAddress: string;
@@ -585,13 +586,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // the venue quote; null while neither stands (the order is held).
     const editedAmount = (key: string): bigint | null => {
         const typed = translationEdits[key];
-        if (typed === undefined || tokenDecimals === undefined) return null;
-        try {
-            const amount = parseToken(typed.trim(), tokenDecimals);
-            return amount > 0n ? amount : null;
-        } catch {
-            return null;
-        }
+        return typed === undefined ? null : parseSendableToken(typed, tokenDecimals);
     };
     const translatedAmount = (key: string): bigint | null =>
         translationEdits[key] !== undefined ? editedAmount(key) : currentTranslations?.[key]?.result?.amount ?? null;
@@ -1038,7 +1033,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 // Stated before the wallet asks.
                                 beforeReplyKeySignature: async () => {
                                     setAgentDelivery({ kind: "asking", line: AGENT_DELIVERY_SIGNATURE_LINE });
-                                    await new Promise((r) => setTimeout(r, 0));
+                                    await sleep(0);
                                 },
                             }).then(
                                 () => setAgentDelivery(null),

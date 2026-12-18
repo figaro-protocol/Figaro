@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { REPOSITORY_URL, repositoryBlob } from "@/lib/shared/repository";
 
 export const metadata: Metadata = withOg({
     title: "Security — Figaro",
@@ -29,7 +30,7 @@ export default function Security() {
 
             <MarketingSection title="How the code is secured" sectionId="audit">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The code is secured in these ways: the equilibrium&apos;s best replies are proof-checked in Lean 4; the contracts are verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test them; the Rust is fuzzed against the Solidity; and agents attack the code in recurring security audits. The bug bounty described in <a href="https://github.com/figaro-protocol/Figaro/blob/main/SECURITY.md#bug-bounty" className="text-ink-heading font-medium hover:underline">SECURITY.md</a> is not active.
+                    The code is secured in these ways: the equilibrium&apos;s best replies are proof-checked in Lean 4; the contracts are verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test them; the Rust is fuzzed against the Solidity; and agents attack the code in recurring security audits. The bug bounty described in <a href={repositoryBlob("SECURITY.md#bug-bounty")} className="text-ink-heading font-medium hover:underline">SECURITY.md</a> is not active.
                 </p>
             </MarketingSection>
 
@@ -43,7 +44,7 @@ export default function Security() {
                     What is in place today is a verification stack of independent benches, each from a different angle: most on the protocol&apos;s contracts, and one on the equilibrium algebra those contracts enforce. Several, and not one, because each catches a class of defect the others structurally cannot. Each bench, and every count derived from the tree, is set out in the <a href="/docs/verification/security/" className="text-ink-heading font-medium hover:underline">builder documentation</a>. What each class of check reaches, and what it structurally cannot, is the subject of the paper <Link href="/papers/verified-resolution-kernel" className="text-ink-heading font-medium hover:underline">What Formal Verification Transfers to a Bonded Contract</Link>. Verification is what the posture rests on.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Found a vulnerability? Report it privately &mdash; <a href="https://github.com/figaro-protocol/Figaro/security/advisories/new" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub private vulnerability reporting</a>, or the alternate channel in <a href="https://github.com/figaro-protocol/Figaro/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">SECURITY.md</a> &mdash; never a public issue.
+                    Found a vulnerability? Report it privately &mdash; <a href={`${REPOSITORY_URL}/security/advisories/new`} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub private vulnerability reporting</a>, or the alternate channel in <a href={repositoryBlob("SECURITY.md")} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">SECURITY.md</a> &mdash; never a public issue.
                 </p>
             </MarketingSection>
 

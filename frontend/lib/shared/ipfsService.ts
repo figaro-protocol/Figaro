@@ -18,6 +18,7 @@ import {
     type ContentPublisher,
 } from "@/lib/shared/contentPublishers";
 import { readCappedBytes } from "@figaro-protocol/sdk";
+import { sleep } from "@/lib/shared/sleep";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
 // at call time via the accessors below.
@@ -182,7 +183,7 @@ async function warmPublicGateway(cid: string, gatewayUrl: string): Promise<void>
         } catch {
             // timeout / network — retry below
         }
-        await new Promise((r) => setTimeout(r, 10_000));
+        await sleep(10_000);
     }
 }
 
@@ -340,17 +341,9 @@ async function fetchCappedContentOnce(
     url: string,
     options: CappedFetchOptions,
 ): Promise<CappedContentResponse> {
-    const cap = options.cap ?? MAX_IPFS_DOCUMENT_BYTES;
-    const doFetch = options.fetch ?? ((u: string, init?: RequestInit) => fetch(u, init));
-    const controller = new AbortController();
-    const res = await doFetch(url, { signal: controller.signal });
-
-    if (!res.ok) {
-        return { ok: false, status: res.status, statusText: res.statusText, text: async () => "" };
-    }
-
-    const body = new TextDecoder().decode(await readBodyBytesCapped(res, cap, controller));
-    return { ok: true, status: res.status, statusText: res.statusText, text: async () => body };
+    const res = await fetchCappedBinaryOnce(url, options);
+    const body = res.bytes === null ? "" : new TextDecoder().decode(res.bytes);
+    return { ok: res.ok, status: res.status, statusText: res.statusText, text: async () => body };
 }
 
 /** A fetched, size-capped BINARY body — the byte-exact sibling of

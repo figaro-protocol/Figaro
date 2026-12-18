@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useBusyAction } from "@/lib/shared/useBusyAction";
+import { useBusyAction, useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 
 describe("useBusyAction", () => {
     it("raises busy while the action runs and returns its value", async () => {
@@ -39,6 +39,28 @@ describe("useBusyAction", () => {
         expect(result.current.error).toContain("the channel closed");
         await act(async () => {
             await result.current.run("Request failed.", async () => "ok");
+        });
+        expect(result.current.error).toBeNull();
+    });
+});
+
+describe("useKeyedBusyAction", () => {
+    it("holds the acting row's key while it runs, and one failure line for the list", async () => {
+        const { result } = renderHook(() => useKeyedBusyAction<number>());
+        let fail!: (cause: Error) => void;
+        let pending!: Promise<unknown>;
+        act(() => {
+            pending = result.current.run(2, "Signing failed", () => new Promise((_, reject) => { fail = reject; }));
+        });
+        expect(result.current.busyKey).toBe(2);
+        await act(async () => {
+            fail(new Error("the wallet refused"));
+            expect(await pending).toBeUndefined();
+        });
+        expect(result.current.busyKey).toBeNull();
+        expect(result.current.error).toContain("the wallet refused");
+        await act(async () => {
+            await result.current.run(0, "Signing failed", async () => "ok");
         });
         expect(result.current.error).toBeNull();
     });

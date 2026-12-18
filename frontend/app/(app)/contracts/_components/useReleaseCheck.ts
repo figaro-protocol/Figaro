@@ -29,10 +29,10 @@ import {
 import {
     readDeployedCode, readEip712Domain, readGatewayRoute, readGetterWord, type CodeReader, type ProxyLocations,
 } from "@/lib/shared/readDeployedCode";
+import { REPOSITORY } from "@/lib/shared/repository";
+import { hostOf } from "@/lib/shared/userEndpoints";
 import { pageDeploymentInput } from "./pageDeployment";
 
-/** The repository the release files are committed in. */
-export const REPOSITORY = "figaro-protocol/Figaro";
 const raw = (ref: string, path: string) => `https://raw.githubusercontent.com/${REPOSITORY}/${ref}/${path}`;
 const RELEASE_FILE = /^[0-9a-f]{40}\.json$/;
 
@@ -183,15 +183,6 @@ async function checkContract(args: {
     const constants = constantLines({ key, address, chainId: args.chainId, words, deployment, expected, reads });
     return { verdict, proxy, constants, entry };
 }
-
-const hostOf = (url: string | undefined): string | null => {
-    if (!url) return null;
-    try {
-        return new URL(url).host;
-    } catch {
-        return null;
-    }
-};
 
 export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck {
     const pageDeployment = useMemo(() => pageDeploymentInput(), []);

@@ -26,6 +26,7 @@ import { createPublicClient, http, type Address, type Hex } from "viem";
 import { BATCH_VERIFIER_ABI } from "../abis.js";
 import { SequencerClient, type SequencerStatus } from "../agent/sequencer.js";
 import type { Commitment } from "../types.js";
+import { sleep } from "../sleep.js";
 
 /** Where the relay runs and what it proves with. */
 export interface ProveAndSettleConfig {
@@ -103,8 +104,6 @@ function droppedMessage(status: SequencerStatus, id: number): string {
         : `the relay's list of dropped operations does not hold operation ${id}`;
     return `the relay dropped an operation, and ${why}, so it cannot say if the resolve is the one; the relay's last reason, which can be another party's: ${last}`;
 }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Prove and land the buyer's resolve with a relay of the caller's own, started on the

@@ -18,21 +18,47 @@ export interface DeviceLocation {
     accuracyM: number;
 }
 
+/** One read of the device's position: the position, or why there is none. A
+ *  refusal is told apart from any other failure, so a caller that shows the
+ *  party a status can say which. */
+export type DeviceLocationRead =
+    | { ok: true; location: DeviceLocation }
+    | { ok: false; reason: "unsupported" | "denied" | "error"; message: string };
+
+/**
+ * Read the device's current position via the Geolocation API, once. Never
+ * rejects: no support, a refusal and any other failure each come back as a
+ * reason with the browser's message.
+ */
+export function readDeviceLocation(): Promise<DeviceLocationRead> {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        return Promise.resolve({ ok: false, reason: "unsupported", message: "Geolocation is not available in this browser." });
+    }
+    return new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+            (pos) =>
+                resolve({
+                    ok: true,
+                    location: { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracyM: pos.coords.accuracy },
+                }),
+            (err) =>
+                resolve({
+                    ok: false,
+                    reason: err && err.code === err.PERMISSION_DENIED ? "denied" : "error",
+                    message: err?.message ?? "",
+                }),
+            { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
+        );
+    });
+}
+
 /**
  * Resolve the device's current position via the Geolocation API.
  * Returns null on permission denial, no support, or any error.
  */
-export function getDeviceLocation(): Promise<DeviceLocation | null> {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-        return Promise.resolve(null);
-    }
-    return new Promise((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, accuracyM: pos.coords.accuracy }),
-            () => resolve(null),
-            { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
-        );
-    });
+export async function getDeviceLocation(): Promise<DeviceLocation | null> {
+    const read = await readDeviceLocation();
+    return read.ok ? read.location : null;
 }
 
 /** What a geohash assist tells the party when the device gave no position. */

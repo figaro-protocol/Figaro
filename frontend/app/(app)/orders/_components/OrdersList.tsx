@@ -47,7 +47,7 @@ import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
-import { useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
 import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import {
@@ -71,6 +71,7 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import { copyToClipboard } from "@/lib/shared/clipboard";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import {
@@ -185,7 +186,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
     // The bond is the acting party's own: a buyer counter-signing a
     // seller-initiated order locks 2 × payment, a seller 2 × cumulative value.
-    const role = hexEqual(address, commitment.buyer) ? "buyer" : "seller";
+    const role = partyRoleOf(address, commitment);
     const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     const myBond = role === "buyer" ? bonds.buyerBond : bonds.sellerBond;
     const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
@@ -216,7 +217,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                 <div className="min-w-0">
                     <p className="text-xs font-semibold text-ink-muted mb-1">{words.heading}</p>
                     <p className="text-sm font-mono text-ink-body">
-                        From {displayNameForAddress(listings, counterpartyOf(commitment, address))}
+                        From {displayNameForAddress(listings, counterpartyOf(role, commitment))}
                     </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -275,14 +276,6 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     );
 }
 
-// The other party to the connected wallet on a commitment: the party an
-// incoming order came from, or the party an outbound order goes to. A seller
-// may originate and relay an order for its buyer to counter-sign, so the
-// wallet that signed first is either party.
-function counterpartyOf(commitment: CommitmentPayload["commitment"], address: string | undefined): string {
-    return hexEqual(address, commitment.seller) ? commitment.buyer : commitment.seller;
-}
-
 /** Why a signed order did not leave: the counterparty publishes no sealing
  *  key (nothing leaves until it publishes one), or its profile could not be
  *  read (nothing leaves until it is). */
@@ -315,7 +308,9 @@ export function SignedUnsentRow({
     const { commitment } = entry.payload;
     const chainId = useChainId();
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
-    const counterparty = counterpartyOf(commitment, address);
+    // A seller may originate and relay an order for its buyer to counter-sign,
+    // so the wallet that signed first is either party.
+    const counterparty = counterpartyOf(partyRoleOf(address, commitment), commitment);
     const counterpartyName = displayNameForAddress(listings, counterparty);
     // The signed order as the counterparty's /sign page reads it: the way to
     // hand it over when no push channel carries it. It is the sealed message;
@@ -513,7 +508,7 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
 export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, signedByBoth = false, send }: { payload: CommitmentPayload; address: string | undefined; listings: ReadonlyArray<Listing>; onDismiss: () => void; signedByBoth?: boolean; send?: SignedByBothSendState }) {
     const { commitment } = payload;
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
-    const counterpartyName = displayNameForAddress(listings, counterpartyOf(commitment, address));
+    const counterpartyName = displayNameForAddress(listings, counterpartyOf(partyRoleOf(address, commitment), commitment));
     return (
         <Card className="block rounded-lg p-4" data-testid={signedByBoth ? "order-signed-both-row" : "order-pending-row"}>
             <div className="flex items-start justify-between gap-4">
@@ -634,51 +629,37 @@ export function OrdersList() {
     // YOUR TURN — relayed commitments awaiting my counter-signature (accept).
     const { pending: incoming, dismiss: dismissIncoming } = usePendingSellerSignature(awaitsMyCounterSign);
     const { acceptOrder, commitOrder, error: flowError, reset, step: flowStep, broadcastCall } = useOrderCommitmentFlow();
-    const [acceptingIndex, setAcceptingIndex] = useState<number | null>(null);
-    const [acceptError, setAcceptError] = useState<string | null>(null);
+    const { busyKey: acceptingIndex, error: acceptError, run: runAccept } = useKeyedBusyAction<number>();
 
     const handleAccept = useCallback(async (index: number, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
         const payload = incoming[index];
         if (!payload) return;
         // Off-chain validation (checkout-hash recompute) is enforced inside the flow's sign
-        // step — acceptOrder throws on mismatch and the catch below surfaces it.
+        // step — acceptOrder throws on mismatch and runAccept surfaces it.
         // The seller-bond approval runs after the terms confirm (beforeBroadcast).
-        setAcceptingIndex(index);
-        setAcceptError(null);
-        try {
+        await runAccept(index, "Signing failed", async () => {
             await acceptOrder(payload, undefined, { beforeBroadcast, relay });
             dismissIncoming(index);
             reset();
-        } catch (cause: unknown) {
-            setAcceptError(extractErrorMessage(cause, "Signing failed"));
-        } finally {
-            setAcceptingIndex(null);
-        }
-    }, [incoming, acceptOrder, reset, dismissIncoming]);
+        });
+    }, [incoming, acceptOrder, reset, dismissIncoming, runAccept]);
 
     // READY TO SUBMIT — fully-signed payloads relayed to me as seller (the
     // race's last mile): my countersigned draft came back with the buyer's
     // signature; broadcasting is mine.
     const { pending: readyToSubmit, dismiss: dismissReady } = usePendingSellerSignature(awaitsMyBroadcast);
-    const [submittingIndex, setSubmittingIndex] = useState<number | null>(null);
-    const [submitError, setSubmitError] = useState<string | null>(null);
+    const { busyKey: submittingIndex, error: submitError, run: runSubmit } = useKeyedBusyAction<number>();
 
     const handleSubmitReady = useCallback(async (index: number, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
         const payload = readyToSubmit[index];
         if (!payload) return;
         // The seller-bond approval runs after the commit confirm (beforeBroadcast).
-        setSubmittingIndex(index);
-        setSubmitError(null);
-        try {
+        await runSubmit(index, "Submit failed", async () => {
             await commitOrder(payload, { beforeBroadcast, relay });
             dismissReady(index);
             reset();
-        } catch (cause: unknown) {
-            setSubmitError(extractErrorMessage(cause, "Submit failed"));
-        } finally {
-            setSubmittingIndex(null);
-        }
-    }, [readyToSubmit, commitOrder, dismissReady, reset]);
+        });
+    }, [readyToSubmit, commitOrder, dismissReady, reset, runSubmit]);
 
     // AWAITING ACCEPTANCE — commitments I relayed, waiting on the counterparty,
     // as the channel hands them back; the tab's own copies join them below.

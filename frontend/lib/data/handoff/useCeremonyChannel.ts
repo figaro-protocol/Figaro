@@ -56,7 +56,7 @@ import {
 import { hexEqual } from "@/lib/shared/evm";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
-import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import type { HandoffMessageSigner } from "@/lib/data/handoff/sealedOrders";
 
 /**
@@ -357,7 +357,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
         address && hexEqual(address, seller) ? "seller"
         : address && hexEqual(address, buyer) ? "buyer"
         : null;
-    const counterparty = role === "seller" ? buyer : seller;
+    const counterparty = role ? counterpartyOf(role, { buyer, seller }) : seller;
     const { busy, error, run } = useBusyAction();
 
     const decrypt = useCallback(

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/shared/Link";
+import { REPOSITORY_URL, repositoryBlob } from "@/lib/shared/repository";
 
 /**
  * The footer is the LEGAL/IDENTITY strip only:
@@ -21,7 +22,7 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
             <div className="container mx-auto px-6 py-8 flex flex-col gap-4 text-xs text-ink-muted sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex flex-wrap gap-x-5 gap-y-1">
                     <a
-                        href="https://github.com/figaro-protocol/Figaro"
+                        href={REPOSITORY_URL}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
@@ -29,7 +30,7 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                         GitHub
                     </a>
                     <a
-                        href="https://github.com/figaro-protocol/Figaro/blob/main/LICENSE"
+                        href={repositoryBlob("LICENSE")}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"

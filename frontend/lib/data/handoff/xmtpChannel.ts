@@ -11,6 +11,7 @@ import { MAX_SEALED_ORDER_MESSAGE_BYTES } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
+import { sleep } from "@/lib/shared/sleep";
 
 /** Domain-separated message the wallet signs to DERIVE the OPFS database
  *  encryption key. A wallet's ECDSA signature over a fixed message is
@@ -112,7 +113,7 @@ async function withRetry<T>(
             if (attempt < maxAttempts - 1) {
                 const delay = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
                 const jitter = delay * (0.5 + Math.random() * 0.5);
-                await new Promise((r) => setTimeout(r, jitter));
+                await sleep(jitter);
                 console.warn(`[xmtp] Client.create attempt ${attempt + 1} failed, retrying in ${Math.round(jitter)}ms...`, err);
             }
         }
@@ -327,7 +328,7 @@ export async function createXmtpChannel(
                 } catch (err) {
                     console.warn("[xmtp] message stream died — rebuilding:", err);
                 }
-                if (!destroyed) await new Promise((r) => setTimeout(r, 2_000));
+                if (!destroyed) await sleep(2_000);
             }
         })();
         // Loop B — the periodic catch-up sweep (welcomes + missed windows).
@@ -338,7 +339,7 @@ export async function createXmtpChannel(
                 } catch (err) {
                     console.warn("[xmtp] catch-up sweep failed (next sweep retries):", err);
                 }
-                if (!destroyed) await new Promise((r) => setTimeout(r, CATCH_UP_INTERVAL_MS));
+                if (!destroyed) await sleep(CATCH_UP_INTERVAL_MS);
             }
         })();
     }

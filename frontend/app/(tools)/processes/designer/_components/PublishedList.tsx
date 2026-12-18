@@ -17,8 +17,7 @@
  * local draft, signed by no one, so it is offered whoever's list it is.
  */
 
-import { useCallback, useState } from "react";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useCallback } from "react";
 import Link from "@/components/shared/Link";
 import { Button } from "@/components/ui/Button";
 import { useRouter } from "next/navigation";
@@ -42,26 +41,15 @@ export function PublishedList() {
 function PublishedOf({ subject, signer }: ListedAddress) {
     const router = useRouter();
     const { read } = useAssemblyChoices(subject);
-    const [forking, setForking] = useState<string | null>(null);
-
     const handleFork = useCallback(
-        async (choice: AssemblyChoice) => {
+        (choice: AssemblyChoice) => {
             if (choice.state !== "loaded" || !choice.hydratedAssembly) {
                 window.alert(
                     `Content for "${choice.slug}" is not yet available. Wait for it to load (or check the IPFS gateway) before forking.`,
                 );
                 return;
             }
-            setForking(choice.slug);
-            try {
-                const outcome = forkPublishedAssembly(choice.slug, choice.hydratedAssembly);
-                router.push(`/processes/designer/edit?slug=${encodeURIComponent(outcome.finalSlug)}`);
-            } catch (err) {
-                const message = extractErrorMessage(err, "Loading the published process designs failed.");
-                window.alert(`Fork failed: ${message}`);
-            } finally {
-                setForking(null);
-            }
+            forkPublishedAssembly(choice.slug, choice.hydratedAssembly, router);
         },
         [router],
     );
@@ -109,11 +97,11 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                             variant="outline"
                             size="compact"
                             onClick={() => handleFork(choice)}
-                            disabled={forking !== null || choice.state !== "loaded"}
+                            disabled={choice.state !== "loaded"}
                             className="py-1.5 rounded border-ink-heading disabled:opacity-40 disabled:cursor-not-allowed"
                             data-testid={`published-fork-${choice.slug}`}
                         >
-                            {forking === choice.slug ? "Forking…" : "Fork"}
+                            Fork
                         </Button>
                         <Link
                             href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`}

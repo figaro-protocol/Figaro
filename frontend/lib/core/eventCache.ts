@@ -63,6 +63,7 @@ import { checkEndpointLogAgreement, fetchLogsChunked, logReadRetry, type Endpoin
 import { getAbiItem, keccak256, stringToHex, type Abi, type Hex, type PublicClient } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
+import { hostOf } from "@/lib/shared/userEndpoints";
 import { publicClient } from "@/lib/shared/publicClient";
 
 /** The page's standalone client on the page's endpoints, never a wallet's: the
@@ -485,13 +486,7 @@ export function scannedThrough(chainId: number, view: HistoryView, contract: str
  *  never the whole address, which may carry a key in its path or query. Null
  *  for a transport that names no single http endpoint (`scanService`). */
 export function scanServiceHost(client: unknown): string | null {
-    const url = httpTransportUrl(client);
-    if (url === null) return null;
-    try {
-        return new URL(url).host;
-    } catch {
-        return null;
-    }
+    return hostOf(httpTransportUrl(client));
 }
 
 /** The ABI item named `eventName`; throws, naming `reader`, when the ABI has none. */

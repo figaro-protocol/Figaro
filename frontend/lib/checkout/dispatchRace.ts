@@ -107,6 +107,7 @@ import { hexEqual } from "@/lib/shared/evm";
 import { getE2EModeSession } from "@/lib/shared/e2e";
 import { bindsAssembly } from "@/lib/registries/memberListing";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { sleep } from "@/lib/shared/sleep";
 
 type Hex = `0x${string}`;
 
@@ -672,7 +673,7 @@ export function useDispatchRace() {
                 setReplySignatures(count);
                 setStep("signing");
                 // Let the line render before the wallet asks.
-                await new Promise((r) => setTimeout(r, 0));
+                await sleep(0);
                 for (const d of channelKeyed) {
                     replies.set(d.address.toLowerCase(), await signReplyKey({ payload: d.draft, holder, recipientAddress: d.address, signer: handoffSigner }));
                 }
