@@ -302,6 +302,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `checkAgreementPresentations` | root | Check each presentation shown against the request its agreement's clause declares and against the order's challenge; one outcome for each request, `unchecked` where no verifier is registered for the standard. |
 | `makePresentationAttachments` | root | Make, through the holder's own maker, one presentation for each request an agreement declares, bound to the order's challenge. |
 | `registerPresentationVerifier` | root | Register a verifier under the name of a presentation standard. |
+| `verifySdJwtVcPresentation` | root | The verifier of SD-JWT VC presentations, as `registerPresentationVerifier` takes one. |
 | `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
@@ -375,6 +376,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
 | `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget and its gas cap for one transaction. |
+| `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
@@ -421,6 +423,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `provenanceLeafAttestation` | root | The provenance leaf's attestation inputs — reserved key, fingerprint, proof, content ref — for `attestAsBuyer`. |
 | `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): `recordUse` for the first order with its provenance, then each other seller; a seller not yet seasoned is `deferred`, a call that reverts lands in `failures`, never thrown. |
 | `registerRateQuantitySource` | root | Register a resolver for a catalog's rate-quantity source (a composition tenant, no core edit). |
+| `registerCheckoutDerivation` | root | Register the rule a clause names for a value checkout derives; the SDK ships `dimensional-weight`. |
 | `requestCounterSignatures` | `/agent` | Fan out race drafts, verify each reply by exact struct match, rank cheapest first. A draft holding a private clause goes out in its public form and only the winner receives it whole. |
 | `requestQuotes` | `/agent` | Fan out RFQ requests, verify each reply by reconstruction, rank cheapest first. A request holding a private clause goes out in its public form and only the winner receives it whole. |
 | `resolveDidWeb` | `/agent` | Resolve a `did:web` identifier — https-only, no redirects, size-capped (SSRF-hardened). |

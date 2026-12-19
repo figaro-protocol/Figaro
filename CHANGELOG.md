@@ -2,7 +2,7 @@
 
 All notable changes to Figaro are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/); versioning intent is
-described in `sdk/README.md` § "Versioning & stability" (the SDK is pre-1.0 —
+described in `sdk/README.md` § "Versioning" (the SDK is pre-1.0 —
 minor bumps may break).
 
 The repository carries one `v<version>` tag per release of the relay
@@ -10,7 +10,8 @@ The repository carries one `v<version>` tag per release of the relay
 one `sdk-v<version>` tag per npm publish of `@figaro-protocol/sdk` (the commit
 that version was built and published from). Each tag has a section below, and
 the relay's release notes link this file at the tag. Everything since the
-latest release lives under **Unreleased**.
+latest release lives under **Unreleased**. An entry there states its change as it was made; a later
+entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 

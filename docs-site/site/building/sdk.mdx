@@ -23,7 +23,7 @@ This page is an orientation to the SDK. Which export does what, and how to call 
 
 ## The eight subpath exports
 
-Nothing is re-exported: every symbol lives in exactly one entry point. `package.json`'s `exports` field publishes eight subpaths, and each owns a distinct seam.
+Nothing is re-exported: every symbol lives in exactly one entry point, except three types (`ProcessDesign`, `ProcessDesignAgreement` and `HydratedProcessDesign`) that root and `/agent` both export. `package.json`'s `exports` field publishes eight subpaths, and each owns a distinct seam.
 
 | Subpath | What it owns | Representative exports |
 |---|---|---|

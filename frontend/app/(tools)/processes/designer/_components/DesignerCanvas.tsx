@@ -156,6 +156,32 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
  * `loaded`. Latched: a clause registered mid-session flips `loaded` false on
  * the registry append, which must never unmount a live canvas.
  */
+type DraftFields = Required<Pick<DesignSnapshot,
+    "name" | "summary" | "description" | "imageURI" | "imageAlt" | "orders" | "clausesByOrderId" | "registeredByOrderId" | "processClauses">>;
+
+/** The draft as it is stored, by the autosave and by the save. An empty
+ *  optional field is left out. */
+function draftSnapshot(slug: string, fields: DraftFields, session: SyntheticProcessSession): DesignSnapshot {
+    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses } = fields;
+    return {
+        slug,
+        name,
+        summary: summary || undefined,
+        description: description || undefined,
+        ...(imageURI ? { imageURI } : {}),
+        ...(imageURI && imageAlt ? { imageAlt } : {}),
+        processId: session.processId,
+        nextOrderIndex: session.nextOrderIndex,
+        nextSellerIndex: session.nextSellerIndex,
+        orders,
+        clausesByOrderId,
+        ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
+        ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+    };
+}
+
 export function DesignerCanvas({ seed }: { seed: DesignerSeed }) {
     const { loaded, failed, readFailed } = useClauseSpecs();
     // The latch is state, set during render the first time `loaded` is true.
@@ -322,31 +348,21 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // What the designer has set, read by the autosave and by the save alike.
+    const draftFields = useMemo<DraftFields>(
+        () => ({ name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses }),
+        [name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses],
+    );
+
     // Autosave after hydration.
     useEffect(() => {
         if (!hydrated) return;
         if (seedError) return;
-        const snap: DesignSnapshot = {
-            slug: slug ?? "",
-            name,
-            summary: summary || undefined,
-            description: description || undefined,
-            ...(imageURI ? { imageURI } : {}),
-            ...(imageURI && imageAlt ? { imageAlt } : {}),
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders,
-            clausesByOrderId,
-            ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
-            ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-        };
+        const snap = draftSnapshot(slug ?? "", draftFields, session);
         if (matchesSaved(snap, savedDraftRef.current)) clearAutosave(autosaveOwnerRef.current);
         else saveAutosave(autosaveOwnerRef.current, snap);
         setSavedAt(Date.now());
-    }, [hydrated, seedError, orders, clausesByOrderId, registeredByOrderId, processClauses, name, summary, description, imageURI, imageAlt, slug, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
+    }, [hydrated, seedError, draftFields, slug, session, session.processId, session.nextOrderIndex, session.nextSellerIndex]);
 
     // Read both chain gas ceilings (each depends on the live block gas limit, so
     // it's a runtime read; recompute when the chain changes).
@@ -574,25 +590,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         const handle = slug ?? `asm-draft-${crypto.randomUUID().slice(0, 8)}`;
         return {
             ok: true,
-            snapshot: {
-                slug: handle,
-                name,
-                summary: summary || undefined,
-                description: description || undefined,
-                ...(imageURI ? { imageURI } : {}),
-                ...(imageURI && imageAlt ? { imageAlt } : {}),
-                processId: session.processId,
-                nextOrderIndex: session.nextOrderIndex,
-                nextSellerIndex: session.nextSellerIndex,
-                orders,
-                clausesByOrderId,
-                ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
-                ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-            },
+            snapshot: draftSnapshot(handle, draftFields, session),
         };
-    }, [slug, name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses, session]);
+    }, [slug, draftFields, orders, session]);
 
     function explainSnapshotReason(_reason: "empty-composition"): string {
         return "Add at least one order before publishing.";
