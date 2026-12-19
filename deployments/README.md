@@ -115,11 +115,12 @@ reads a chain against it — and against the contracts as compiled, with
 every value that differs. A value not yet decided is written `null`, and the
 check fails on it until it is decided. The comparison is byte for byte, and
 the compiler's metadata hash covers the source text, comments included: a
-tree whose NatSpec differs from the deployed build reports that contract as
-differing, with no change in what it executes. Against Sepolia this holds for
-the list of keys' clause entries, `AttestationCoordinator`, `FigaroBatchVerifier`,
-the list of keys' agreement entries, the list of keys' process design entries and `UsageCounter`, and for every clause key, which is
-derived as above, until the redeploy.
+tree whose NatSpec alone differs from the deployed build reports that contract as
+differing, with no change in what it executes. That is not Sepolia's case today.
+The contracts `11155111.json` names are of an earlier version, and execute
+differently: their Core signs an older order format, and they hold clauses,
+agreements and process designs in three registries, not one list of keys. The
+check differs against Sepolia until the redeploy.
 
 The treasury is stated, never handed over. `treasurySafe` gives the Safe's
 owners (each a wallet the file names, or an address), its threshold and a

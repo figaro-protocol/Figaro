@@ -151,7 +151,7 @@ its own manual.
 ## Safety — what holds before any transaction
 
 - **The contracts are not yet externally audited.** Six verification benches stand behind
-  them and the audit's scope, Solidity and Rust, is frozen for the audit — the full posture, and how to
+  them, and the scope of an audit, Solidity and Rust, is written down — the full posture, and how to
   verify any trade yourself, is on [/security/](https://figaroprotocol.com/security/).
   Bound what you commit accordingly.
 - **Never accept, request, or hold a raw private key, keystore, or passphrase.** The policy signer

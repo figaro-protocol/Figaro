@@ -47,9 +47,9 @@ cargo test           # all four crates, one suite; each crate's tests/ is its in
 ```
 
 `cargo test -p figaro-sequencer` (etc.) scopes to a single crate.
-`script/` (`figaro-prove-test`) additionally supports `SP1_REAL_PROOF=1
-cargo test -p figaro-prove-test` to generate and verify a real local SP1 Core
-proof rather than the mock executor.
+The tests of `script/` (`figaro-prove-test`) run the mock executor. To generate
+and verify a real local SP1 Core proof, run its binary:
+`SP1_REAL_PROOF=1 cargo run -p figaro-prove-test --release`.
 
 ## Reproducibility
 

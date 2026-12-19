@@ -35,4 +35,5 @@ labels: clause-proposal
      registering wallet (see src/registries/KeyRegistry.sol and
      script/DeployBase.s.sol for current sizing) — confirm you understand
      registration is permissionless, first-write-wins, and immutable, and
-     that usage/reward accrual requires the stake to stay live. -->
+     that a key whose stake is withdrawn can never be registered again. A clause
+     earns no reward: rewards go to designers of process designs, by counted use. -->
