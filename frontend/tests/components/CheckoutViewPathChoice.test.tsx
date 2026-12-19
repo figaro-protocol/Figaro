@@ -191,6 +191,8 @@ describe("CheckoutView — the buyer picks the path among those the seller accep
         expect(screen.getByTestId("checkout-path-direct").textContent).toMatch(/signed for FigaroCore at 0x1111/);
         expect(screen.getByTestId("checkout-relay-in-use").textContent).toContain("http://relay.test");
         expect(screen.getByTestId("checkout-relay-setting-input")).toBeTruthy();
+        // The buyer reads what the batch path rests on before picking it.
+        expect(screen.getByTestId("checkout-batch-risk").textContent).toMatch(/BN254.*insecure.*The direct path does not use this curve/);
         expect(m.useCheckoutSpender.at(-1)).toBe(m.CORE);
         fireEvent.click(screen.getByTestId("checkout-path-option-batch"));
         expect((await screen.findByTestId("checkout-path-batch")).textContent).toContain(m.VERIFIER);

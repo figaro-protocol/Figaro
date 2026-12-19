@@ -24,6 +24,18 @@ import type { NetworkRead } from "@/lib/shared/networkRead";
 const COMPARED =
     "Its reported chain id, verifier address and program key equal the connected chain's id, this deployment's FigaroBatchVerifier and the key that verifier returns from programVKey(), and its operator lets this page submit from a browser.";
 
+/** What the batch path rests on and the direct path does not, said wherever an
+ *  act can go to a relay: before the buyer's bond is approved at checkout and
+ *  before the seller's is (`docs/DESIGN_DECISIONS.md` § 51). */
+function BatchPathRisk({ testId }: { testId: string }) {
+    return (
+        <p className="rounded border border-warning/30 bg-warning/10 p-3 text-warning-fg" role="note" data-testid={testId}>
+            The batch path checks its proofs over BN254, a curve the Ethereum Foundation advises be treated as insecure. Someone who can forge a proof could take the bonds the batch verifier holds and any token you have approved to it. The direct path does not use this curve.{" "}
+            <a href="/docs/protocol/scaling/#the-batch-path-rests-on-a-curve-now-advised-insecure" className="underline">What is at risk, and what you can do</a>
+        </p>
+    );
+}
+
 /** The line a party reads when no relay that passes the check is known. */
 const NO_RELAY_LINE =
     "No relay whose report matches this deployment's batch verifier is known, so this page sends nothing on the batch path. Name a relay below, or ask a party to list one in its profile.";
@@ -77,6 +89,7 @@ export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testId
     const failed = checks.filter((c) => c.verdict === "fails");
     return (
         <section className="space-y-2 text-sm text-ink-body" data-testid={`${testIdPrefix}-relay-panel`}>
+            {passing.length > 0 && <BatchPathRisk testId={`${testIdPrefix}-batch-risk`} />}
             {relay && (
                 <p data-testid={`${testIdPrefix}-relay-in-use`}>
                     Acts on the batch path are signed for the batch verifier and sent to the relay{" "}

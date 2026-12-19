@@ -77,7 +77,12 @@ Most failures above end with a move to something new. Three do not:
 - **Published advisories on packages**: CI reads them on every pull request and
   every week (`.github/workflows/supply-chain.yml`,
   `scripts/check-sp1-advisories.mjs`).
-- **Everything else**: nothing automated. The BN254 warning was a blog post, and
-  no check here would have found it. Before each release the maintainer reads
-  the Ethereum Foundation's blog, https://pq.ethereum.org, and the releases and
-  open pull requests of SP1, noble and OpenZeppelin, and corrects this page.
+- **What the maintaining teams publish**: once a day a watcher reads the Ethereum
+  Foundation's blog, and the releases and security advisories of SP1,
+  OpenZeppelin and noble (`.github/workflows/cryptography-watch.yml`,
+  `scripts/watch-cryptography.mjs`). What is new becomes one issue labeled
+  `cryptography`. It only lists: someone reads each item against this page and
+  corrects the page.
+- **Not watched**: https://pq.ethereum.org, which has no feed, and the papers
+  researchers publish. Before each release the maintainer reads the first, and
+  the open pull requests of SP1.

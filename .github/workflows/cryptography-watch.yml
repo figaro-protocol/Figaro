@@ -1,0 +1,62 @@
+name: Cryptography Watch
+
+# What the teams whose cryptography Figaro uses publish (docs/CRYPTOGRAPHY.md):
+# scripts/watch-cryptography.mjs reads the Ethereum Foundation's blog, and the
+# releases and security advisories of SP1, OpenZeppelin and noble, once a day.
+# What no earlier issue listed becomes one issue labeled `cryptography`,
+# assigned to the maintainer, so GitHub's e-mail is the alert. A run that
+# cannot read a source fails, and that failure is the heartbeat.
+#
+# Advisories on the packages the project pins are read by supply-chain.yml.
+
+on:
+    schedule:
+        - cron: "47 2 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: cryptography-watch
+    cancel-in-progress: false
+
+jobs:
+    watch:
+        name: Read what was published
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            issues: write
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Self-test
+              run: node --test scripts/test-watch-cryptography.mjs
+
+            - name: Read the sources
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: |
+                  gh issue list -R "$GITHUB_REPOSITORY" --label cryptography --state all --limit 200 --json body > "$RUNNER_TEMP/seen.json"
+                  node scripts/watch-cryptography.mjs --seen "$RUNNER_TEMP/seen.json" --out "$RUNNER_TEMP/alerts.json"
+
+            - name: Raise one issue
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  ASSIGNEE: adaliana
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: >-
+                  node scripts/raise-issues.mjs --file "$RUNNER_TEMP/alerts.json" --label cryptography
+                  --about "published by a team whose cryptography Figaro uses (docs/CRYPTOGRAPHY.md)"
