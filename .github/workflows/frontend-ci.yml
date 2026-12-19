@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, develop]
-    paths:
+    paths: &paths
       - "frontend/**"
       # The unit tests read these beside the frontend: the clause specs, the
       # contracts' ABIs, the SDK's source, the deployment records, the
@@ -30,29 +30,7 @@ on:
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches: [main, develop]
-    paths:
-      - "frontend/**"
-      # The unit tests read these beside the frontend: the clause specs, the
-      # contracts' ABIs, the SDK's source, the deployment records, the
-      # reference agreements and assemblies, the builder docs, and the devnet
-      # swap venue's source (tests/support/mockSwapVenueAbi.ts).
-      - "clauses/**"
-      - "abi/**"
-      - "sdk/src/**"
-      - "deployments/**"
-      - "agreements/**"
-      - "process-designs/**"
-      - "docs-site/**"
-      - "src/mocks/MockSwapVenue.sol"
-      - ".nvmrc"
-      # The coverage job holds its figure to this floor with this script.
-      - "coverage-floors.json"
-      - "scripts/coverage-floor.mjs"
-      # The scripts of frontend/scripts/ import these.
-      - "scripts/run-as-program.mjs"
-      - "scripts/mined.mjs"
-      - ".github/actions/frontend-install/**"
-      - ".github/actions/tectonic/**"
+    paths: *paths
 
 permissions:
   contents: read

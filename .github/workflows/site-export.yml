@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, develop]
-    paths:
+    paths: &paths
       - "frontend/**"
       - "docs-site/**"
       - "sdk/**"
@@ -42,24 +42,7 @@ on:
       - ".github/workflows/site-export.yml"
   pull_request:
     branches: [main, develop]
-    paths:
-      - "frontend/**"
-      - "docs-site/**"
-      - "sdk/**"
-      - "clauses/**"
-      - "abi/**"
-      - "agreements/**"
-      - "process-designs/**"
-      - "members/**"
-      - "deployments/**"
-      - "scripts/check-export-no-personal-info.mjs"
-      - "scripts/pdf-text.mjs"
-      - "scripts/site-export-digest.mjs"
-      - "package.json"
-      - "package-lock.json"
-      - ".nvmrc"
-      - ".github/actions/tectonic/**"
-      - ".github/workflows/site-export.yml"
+    paths: *paths
 
 permissions:
   contents: read

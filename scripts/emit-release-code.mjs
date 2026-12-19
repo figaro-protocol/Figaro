@@ -42,6 +42,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
+import { takeFlag } from "./cli-args.mjs";
 import { CONTRACTS, masked, splitMetadata } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 
@@ -301,16 +302,9 @@ function selfTest() {
 function main() {
     const args = process.argv.slice(2);
     if (args.includes("--self-test")) process.exit(selfTest());
-    const flag = (name) => {
-        const i = args.indexOf(`--${name}`);
-        if (i < 0) return undefined;
-        const v = args[i + 1];
-        args.splice(i, 2);
-        return v;
-    };
-    const artifactsDir = flag("artifacts");
-    const guestKey = flag("guest-key") ?? null;
-    const outDir = flag("out-dir");
+    const artifactsDir = takeFlag(args, "artifacts");
+    const guestKey = takeFlag(args, "guest-key") ?? null;
+    const outDir = takeFlag(args, "out-dir");
     const [release] = args;
     if (!release || !artifactsDir) {
         console.error("usage: emit-release-code.mjs <release sha> --artifacts <dir> [--guest-key 0x…] [--out-dir <dir>] | --self-test");

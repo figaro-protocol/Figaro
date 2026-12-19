@@ -89,6 +89,7 @@ import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
+import { takeFlag } from "./cli-args.mjs";
 import { CONTRACTS, LINKS, masked } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
@@ -97,14 +98,7 @@ import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const flag = (name) => {
-    const i = args.indexOf(`--${name}`);
-    if (i < 0) return undefined;
-    const v = args[i + 1];
-    args.splice(i, 2);
-    return v;
-};
-const artifactsDir = flag("artifacts");
+const artifactsDir = takeFlag(args, "artifacts");
 const [recordPath, expectedPath] = args;
 if (!recordPath || !expectedPath) {
     console.error("usage: check-deployment.mjs <record.json> <expected.json> [--artifacts <dir>]");

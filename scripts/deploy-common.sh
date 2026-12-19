@@ -741,3 +741,69 @@ write_signer_policy() { # <record path>
     exit 1
   fi
 }
+
+# ── After the wiring is read back ───────────────────────────────────────────
+# The record, the signer policy, the verification and the summary, the same on
+# every public chain.
+finish_deployment() { # <treasury address>
+  select_record_dir
+  local record="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
+  echo ""
+  echo "✍️  Writing $record ..."
+  mkdir -p "$DEPLOY_DIR"
+  # The record names what this deploy deployed, and nothing else: no contract
+  # Figaro did not deploy (the swap coordinator states its router and Permit2
+  # on the chain) and no endpoint (a reader brings its own; the site's build
+  # names the site's).
+  # A chain with no router has a record without the swap coordinator the
+  # script did not deploy, never an empty field: the expectations file names
+  # it under fingerprintAbsent (scripts/check-deployment-fingerprint.mjs).
+  jq 'del(.witnessSwapAndCommitCoordinator | select(. == ""))' > "$record.tmp" <<EOF
+{
+  "chainId": $ACTUAL_CHAIN_ID,
+  "figaroCore": "$CORE_ADDR",
+  "attestationCoordinator": "$ATTESTATION_ADDR",
+  "keyRegistry": "$KEY_ADDR",
+  "membersRegistry": "$MEMBERS_ADDR",
+  "florinToken": "$FLORIN_TOKEN_ADDR",
+  "usageCounter": "$USAGE_COUNTER_ADDR",
+  "rpgfMinter": "$RPGF_MINTER_ADDR",
+  "batchVerifier": "$BATCH_VERIFIER_ADDR",
+  "programVKey": "$PROGRAM_VKEY_ONCHAIN",
+  "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
+  "daoTreasury": "$1",
+  "deploymentBlock": $DEPLOYMENT_BLOCK,
+  "releaseCommit": "$RELEASE_COMMIT"
+}
+EOF
+  mv "$record.tmp" "$record"
+  echo "   record written: $record"
+  write_signer_policy "$record"
+
+  # The record stands before any verification: a failure below leaves it, and
+  # VERIFY_ONLY=1 resumes the verification alone.
+  [ "${SKIP_VERIFY:-}" = "1" ] || verify_record "$record"
+
+  echo ""
+  echo "✅ Deployment complete!"
+  echo ""
+  echo "   FigaroCore              = $CORE_ADDR"
+  echo "   AttestationCoordinator  = $ATTESTATION_ADDR"
+  echo "   KeyRegistry             = $KEY_ADDR"
+  echo "   MembersRegistry         = $MEMBERS_ADDR"
+  echo "   FlorinToken             = $FLORIN_TOKEN_ADDR"
+  echo "   UsageCounter            = $USAGE_COUNTER_ADDR"
+  echo "   RpgfMinter              = $RPGF_MINTER_ADDR"
+  echo "   FigaroBatchVerifier     = $BATCH_VERIFIER_ADDR"
+  if [ -n "$SWAP_COORD_ADDR" ]; then
+    echo "   WitnessSwapAndCommitCoordinator = $SWAP_COORD_ADDR (router $SWAP_ROUTER, permit2 $PERMIT2)"
+  fi
+  echo "   DAO treasury (DAO_WALLET) = $1"
+  echo "   Record: $record"
+  echo ""
+  echo "⚠️  Clauses are NOT registered by this script (Solidity cannot pin to"
+  echo "   IPFS — see DeployMainnet.s.sol's comment). Run"
+  echo "   frontend/scripts/populate-clauses.mjs against the new"
+  echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR with production IPFS"
+  echo "   pinning credentials before the deployment is usable."
+}

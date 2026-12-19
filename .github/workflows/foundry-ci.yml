@@ -4,7 +4,7 @@ on:
     workflow_dispatch:
     push:
         branches: [main, develop]
-        paths:
+        paths: &paths
             - "src/**"
             - "test/**"
             - "script/**"
@@ -22,21 +22,7 @@ on:
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]
-        paths:
-            - "src/**"
-            - "test/**"
-            - "script/**"
-            - "lib/**"
-            - ".gitmodules"
-            - "foundry.toml"
-            - "abi/**"
-            - "scripts/emit-abi-bundle.sh"
-            - "formal/FigaroCore.tla"
-            - "formal/MC.tla"
-            - "formal/MC.cfg"
-            - "scripts/export-tlc-traces.sh"
-            - "coverage-floors.json"
-            - "scripts/coverage-floor.mjs"
+        paths: *paths
 
 permissions:
     contents: read

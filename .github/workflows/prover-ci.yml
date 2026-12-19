@@ -34,7 +34,7 @@ name: Prover CI
 # proves and submits, the Solidity verifier lands the batch on a live Anvil),
 # the SDK's round-trip on that Anvil, and the direct path's events read back
 # through the SDK's readers. A missing chain or binary fails each file.
-# The pull-request trigger names the same paths as the push trigger: a change
+# The pull-request trigger reads the push trigger's path list: a change
 # to the relay, to what it proves, or to anything the chain step reads (the
 # SDK's source and tests among them) is tested on the chain before it merges.
 # A pull request that touches only a document does not pay the toolchain's
@@ -44,7 +44,7 @@ on:
     workflow_dispatch:
     push:
         branches: [main]
-        paths:
+        paths: &paths
             - "prover/**"
             - "src/core/kernel/**"
             - "src/core/attestation/**"
@@ -83,43 +83,7 @@ on:
             - "foundry.toml"
     pull_request:
         branches: [main]
-        paths:
-            - "prover/**"
-            - "src/core/kernel/**"
-            - "src/core/attestation/**"
-            - "src/core/verifier/**"
-            - "test/core/kernel/KernelDifferentialFuzzTest.t.sol"
-            - "test/core/attestation/MerkleParityTest.t.sol"
-            - "clauses/**"
-            - "test/fixtures/clause-keys.json"
-            - "scripts/test-cross-impl-fuzz.sh"
-            - "fuzz/prover/**"
-            - "test/fixtures/operation-stream-vectors.json"
-            - "test/fixtures/public-values-vectors.json"
-            - ".github/workflows/prover-ci.yml"
-            # What the `sp1` job's chain step reads: its test files and the
-            # harness they share (every file under sdk/tests, since a chain
-            # file imports helpers beside it), the config that selects them;
-            # the SDK it builds and imports; the contracts the harness and the
-            # chain files deploy from out/ (the Core's above, the two
-            # registries, the designer rewards and three mocks), the TLA+
-            # traces one of them replays and the script that exports them, and
-            # the build settings behind out/; the dependencies `npm ci`
-            # installs.
-            - "sdk/tests/**"
-            - "sdk/vitest.chain.config.ts"
-            - "sdk/src/**"
-            - "sdk/package.json"
-            - "sdk/tsconfig.json"
-            - "package-lock.json"
-            - "src/registries/**"
-            - "src/rewards/**"
-            - "src/mocks/MockERC20.sol"
-            - "src/mocks/MockSP1Verifier.sol"
-            - "src/mocks/MockERC1271Wallet.sol"
-            - "test/fixtures/tlc-traces.json"
-            - "scripts/export-tlc-traces.sh"
-            - "foundry.toml"
+        paths: *paths
 
 permissions:
     contents: read
