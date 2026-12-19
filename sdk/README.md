@@ -197,7 +197,7 @@ matters is the last one: what the entry point actually needs from its host.
 
 | Entry point | Browser | Node | What it needs from the host |
 |---|---|---|---|
-| root | yes | yes | `fetch` + `AbortSignal` (chain reads through `viem`, IPFS reads); no filesystem, no sockets. Bundles into a UI as-is. |
+| root | yes | yes | `fetch` for chain reads through `viem`, and Web Crypto for a salt (`generateSalt`); no filesystem, no sockets, no IPFS reads of its own. Bundles into a UI as-is. |
 | `/agent` | yes | yes | Same as root, plus an outbound HTTP request per coordination hop (`HttpChannel`, `A2aChannel`, `SequencerClient`, `did:web` resolution); `BitchatChannel` makes none, since its frames go through the transport you pass it. In a browser those are cross-origin — the counterparty's endpoint must send CORS headers, which is why most agent loops run server-side. |
 | `/derive` | yes | yes | Nothing. Pure functions over values you already hold — no chain client, no network. |
 | `/clauses` | yes | yes | Nothing but `viem`'s encoders. Parse, validate and encode clause content with no chain and no network at all. |
@@ -208,7 +208,8 @@ matters is the last one: what the entry point actually needs from its host.
 
 ### Synopsis — which entry point is each export from?
 
-Nothing is re-exported: **every name below lives in exactly one entry point**,
+Nothing is re-exported: **every name below lives in exactly one entry point** (three types, `ProcessDesign`,
+`ProcessDesignAgreement` and `HydratedProcessDesign`, are exported from root and `/agent` both),
 so this table answers the question you hit while reading a recipe ("was
 `attestAsSeller` root or `/agent`?") without scrolling back to an `import`
 line. It is a SYNOPSIS, not a reference — one line per export, no signatures.
@@ -238,7 +239,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |
 | `anchorRegisteredAgreement` | root | A fetched registered agreement as `Anchored<RegisteredAgreement>` when `agreementHashOf` of it is the key; null (absence) otherwise. |
 | `anchorProcessDesign` | root | A fetched process design as `Anchored<ProcessDesign>` when its merkle root over the agreements and terms is the list of keys' `processDesignHash`; null otherwise. |
-| `assertAgreementSignable` | root | The ONE pre-signature thrower: every clause conforms to its spec, the terms equal the struct, every clause of the design is carried and none beyond it, and the designer's values equal the design's; it refuses what it cannot read — a clause whose spec is not in the `SpecSource`, and a content-withheld clause. |
+| `assertAgreementSignable` | root | The ONE pre-signature thrower: every clause conforms to its spec, the agreement's root equals the struct's `checkoutHash`, the struct's token equals the design's denomination where it pins one, every clause of the design is carried and none beyond it, and the designer's values equal the design's; it refuses what it cannot read — a clause whose spec is not in the `SpecSource`, and a content-withheld clause. |
 | `assertApprovalCoversBond` | root | Throws when an approval is short of the full per-order bond `FigaroCore` will pull. |
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
 | `attestAsSeller` | `/agent` | Submit a seller attestation for one clause of a committed order. |
@@ -339,7 +340,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
 | `fetchRunningTotal` | root | A process's landed running total, whichever path made it (`readProcessState`); pass `batchVerifier` and `fromBlock` to read a batched process, which the Core's getter answers as zero. |
 | `fetchSkippedBatchUses` | root | Each batch whose call to the counter reverted whole (`BatchAccrualSkipped`), with the period, the usage claims and the uses read from the `BatchOperations` log of the same transaction, on every call route. `fromBlock` is required (the deployment's `deploymentBlock`); a failed read throws. Each claim can be sent again with `SequencerClient.submitUsageClaim`, without the agreement, and a later batch may prove it while a period is open. |
-| `fetchUsageRecords` | root | `UsageRecorded` events — the direct-path half of the rewards mirror. |
+| `fetchUsageRecords` | root | `UsageRecorded` events — one for each use counted, from either path. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
 | `fillBuyerFields` | root | Fill the buyer's checkout fields of every order of a process by the field each fetched spec declares (`buyerFieldNames`), never by a clause's id or name. Takes the planned orders (`planProcessOrders`), the spec source and the buyer's values (`BuyerFieldValues`: `all` for every order, `byOrder` by node id, which wins; each a `BuyerFieldSet` of `fields` by bare field name and `byClause` by clause key, which wins within its scope). A field name is defined only within one clause's spec: a bare name fills the one clause of an order that makes it the buyer's. Returns, per node id, clause key → the buyer's values, to merge into that order's overrides. Throws `BuyerFieldsError` for a required buyer field with no value (a value the order carries, or a spec `default`, counts), a value for a field no composed clause makes the buyer's, a bare name that more than one clause of an order makes the buyer's unless each is addressed by key, and a clause whose spec was not fetched. |
 | `fillCatalogueMeasures` | root | Fold the measures each composed spec declares in `block.checkout.catalogueMeasures` from the lines' catalog items; a missing measure stays missing. |
@@ -373,7 +374,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `makeSellerQuoteHandler` | `/agent` | Mountable seller responder for the RFQ quote leg. |
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
 | `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
-| `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget. |
+| `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget and its gas cap for one transaction. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
@@ -475,7 +476,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `verifyInclusionProof` | root | Does this leaf sit under this root? The off-chain mirror of the on-chain `MerkleProof.verify`. |
 | `verifyRaceReply` | `/agent` | Buyer side: the reply's struct must EXACTLY equal the draft, and recover to the drafted candidate. |
 | `walletRecord` | `/derive` | One wallet's public trading history; resolved-empty is the answer for a wallet with no history. |
-| `warnProcessLogFillsTrap` | root | Warn when a spec pins design/checkout fills on a process-log clause — content that commits unchecked. |
+| `warnProcessLogFillsTrap` | root | Warn when a spec pins design/checkout fills on a process-log clause — content the sign gate refuses. |
 | `withholdClauseContent` | root | Swap a clause's plaintext for its fingerprint — same leaf, same root, the content never travels. |
 | `witnessContentCid` | `/derive` | The content address a `contentRef` fingerprint resolves to, multibase base16. |
 | `witnessContentCidBase32` | `/derive` | The same CID in multibase base32 — what a Kubo node prints, for verbatim pin checks. |
@@ -1444,7 +1445,14 @@ can land. The message that carries this is the offer envelope
                         WitnessSwapAndCommitCoordinator.swapAndCommit, not FigaroCore's
                         commit. Absent when the buyer self-funds. */ },
   "quoteRequest":  { /* OPTIONAL — present ONLY on an RFQ quote-request draft, naming the
-                        pricedFields the candidate may re-price. Absent on every offer. */ }
+                        pricedFields the candidate may re-price. Absent on every offer. */ },
+  "followed":      [ /* OPTIONAL — the agreements of the orders this one follows, in their
+                        public form; each is taken only when its root equals the
+                        checkoutHash the chain records. */ ],
+  "available":     true, // OPTIONAL — only on a candidate's UNSIGNED answer to a draft sent in
+                        // its public form: available at that price; binds nobody
+  "presentations": [ /* OPTIONAL — credential presentations, each bound to this orderHash.
+                        Private: they travel sealed, never pinned in public. */ ]
 }
 ```
 
@@ -1502,8 +1510,8 @@ refuses. A page that submits from a browser also needs its own origin in
 (`BROWSER_SUBMIT_ORIGINS`); without it the browser refuses the POST.
 
 `/submit` is idempotent on **on-chain identity** (order hash / process id /
-attestation identity): a retry, even a re-signed one, returns the original `id`
-and enqueues nothing. `/submit-usage` is idempotent on claim **bytes** only —
+attestation identity): while the operation is pending, a retry, even a re-signed
+one, returns the original `id` and enqueues nothing. `/submit-usage` is idempotent on claim **bytes** only —
 weaker, so do not lean on it for identity dedup.
 
 Every failure is `{ "error": "<reason>" }` with one of these codes, and the
@@ -1513,11 +1521,12 @@ client raises it as a `SequencerError` carrying `.statusCode`:
 |---|---|---|
 | `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer; a usage claim with no checkout hash, or whose provenance names a zero process design or sits on an order that is not its process's first), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
 | `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission) | the reason names the party and the shortfall; fund the bond and resubmit |
+| `408` | the relay's request timeout passed | retry |
 | `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
 | `415` | wrong content type | send `application/json` |
 | `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field, or a field the format does not name |
 | `429` | more submissions from one address than the relay's per-minute limit | retry after the window; the relay's operator sets the limit, and zero disables it |
-| `503` | mempool at capacity, or the relay could not read a commit's bonds or a wallet-code resolve's buyer code from the chain | never rejection — retry (after the next batch resolves, for capacity) |
+| `503` | mempool at capacity, or the relay could not read a commit's bonds or the account code behind a wallet-code resolve or attestation from the chain | never rejection — retry (after the next batch resolves, for capacity) |
 
 
 Full wire shapes, the environment
@@ -1664,7 +1673,7 @@ const rec   = walletRecord(process, "0x…");        // empty arrays = no histor
 ```
 
 The graphs above are one presentation grouping; **the class is open**.
-Process and Resolution fall out of the must-have clauses by construction, overlays are spec-derived one per attestable
+Process and Resolution read the Core's own events and need no clause, overlays are spec-derived one per attestable
 clause family in use, and composition graphs come from whatever on-network
 venues the processes of a deployment touch — so `extractOverlays` groups by the attestation's
 opaque on-chain clause key and decodes through the spec you loaded, and a family
@@ -2211,9 +2220,8 @@ clause.
 
 A spec that is not (yet) loaded returns `undefined` from `get`, and the
 projection degrades exactly as the registry-reading frontend does (no defaults
-injected, validation skipped for that clause, field lookups fall back to
-data-key presence). Consumers that need strictness gate on their cache being
-warm before projecting.
+injected, field lookups fall back to data-key presence). The sign gate does
+not degrade: it refuses a clause whose spec is not loaded.
 
 **One order.** `buildOrderAgreement` takes the complete clause map
 (`{ [clauseKey]: fieldValues }`), injects each spec's own declared-field defaults
@@ -2235,9 +2243,9 @@ the manual's clauses page, https://figaroprotocol.com/docs/protocol/clauses/#one
 public clause's entry carries no format and is hashed as its canonical JSON,
 as is a private entry signed before the field tree. The gate refuses a
 private clause's entry hashed as one set, and a format on a public one.
-`assertAgreementSignable` is the single off-chain gate every
-signature routes through — buyer sign, seller counter-sign, and the checkout's
-pre-wallet check all call it, so no path signs an agreement whose clauses
+`assertAgreementSignable` is the single off-chain gate. The SDK's offer
+builders and counter-signing handlers and the site's checkout all call it; code that
+signs an order's `typedData` itself calls it first. It refuses an agreement whose clauses
 violate their specs, whose denomination differs between the signed TERM
 and the signed STRUCT, which drops a clause of the design the agreement's
 provenance leaf names, whose designer values (`block.design.fills`) differ
@@ -2425,7 +2433,7 @@ const planned = planProcessOrders(assembly);
 
 // 2. The full realization. `specs` present ⇒ checkout semantics (spec-default
 //    projection via buildOrderAgreement, process-log clauses stay empty
-//    anchors); omit it for the raw override-merge (agent-origination semantics).
+//    anchors); omit it for the raw override-merge, which fills no default.
 //    Commits MUST be submitted in the returned order — root first — so the
 //    FigaroCore sees a consistent running cumulative total.
 const orders = await reconstructOrdersFromProcessDesign(assembly, {

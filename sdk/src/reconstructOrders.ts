@@ -143,7 +143,7 @@ export interface ReconstructParams {
      * (`buildOrderAgreement` — checkout semantics: registry-declared defaults
      * fill omitted fields, process-log clauses stay empty anchors).
      * Without `specs`, the raw override-merge (`agreementFromClauses`)
-     * applies — the agent-origination semantics. Either way the token and
+     * applies, which fills no default. Either way the token and
      * the payment go into the commitment only, never into a clause. Only a
      * spec says which committed sets are private, so without `specs` no
      * entry is marked as a field tree (`withPrivateFieldTree`): an order

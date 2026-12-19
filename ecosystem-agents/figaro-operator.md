@@ -621,8 +621,8 @@ way). It holds no key of yours, and its own signer pays the gas. Its admission r
 *earlier* than the proof would and never accepts *more*; a `400` from it carries
 `FigaroCore`'s own reason string. Its admission of a commit is idempotent on the order
 hash, so a `submitCommit` retry, even one you re-signed, returns the original `{ id }` and enqueues nothing; never treat a repeat
-as a double-spend. `503` means its mempool is at capacity, not that your submission was
-rejected: retry after the next batch. `413` is its body cap (1 MiB default) and `422` a
+as a double-spend. `503` means its mempool is at capacity or it could not read the chain, not that your submission
+was rejected: retry after the next batch. `413` is its body cap (1 MiB default) and `422` a
 body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
 on the chain, and verify there what the owner acts on — the verifier's own `OrderCommitted`

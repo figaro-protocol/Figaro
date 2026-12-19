@@ -15,7 +15,7 @@ behind the root") and never to forge: the SP1 proof binds
 resolution to the EIP-712 structs both parties signed, and every admission
 pre-check here (signature recovery, the mirror's witness gates) is the same
 code the proof enforces — the mempool can only reject earlier, never accept
-more. The endpoint holds one key — the account that signs `settleBatch` and pays its gas (`SEQUENCER_PRIVATE_KEY`) — and grants no privilege. A new process can
+more. The endpoint holds the key of the account that signs `settleBatch` and pays its gas (`SEQUENCER_PRIVATE_KEY`), and under `SP1_PROVER=network` the key that pays the prover network (`NETWORK_PRIVATE_KEY`). Neither grants a privilege. A new process can
 always go to `FigaroCore` directly; a process opened on the batch path
 resolves on the batch path, through any relay that holds the state behind the
 verifier's root, and any relay can rebuild that state from the chain
@@ -195,7 +195,7 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
 
 - `POST /submit` — body `{ "operation": <KernelOp> }` where `KernelOp` is the
   serde externally-tagged enum (`{"Commit":{…}}`, `{"Resolve":{…}}`,
-  `{"ResolveByWalletCode":{…}}`, `{"AttestAsSeller":{…}}`, `{"AttestAsBuyer":{…}}`); the SDK's
+  `{"ResolveByWalletCode":{…}}`, `{"AttestAsSeller":{…}}`, `{"AttestAsBuyer":{…}}`, `{"AttestByWalletCode":{…}}`); the SDK's
   `SequencerClient` (`@figaro-protocol/sdk/agent`) emits exactly this wire format.
   An attestation's `proof` is `{"clause_data_hash","inclusion_proof"}`, the
   coordinator's arguments; no operation carries a party's content. A body
@@ -218,8 +218,10 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   batch on any answer but the magic value, so the relay asks the same code
   first (see Before proving); `/submit` answers `400` with the reason when
   the buyer's account has no code or its code does not validate the bytes.
-  `200 {"id": n}` on admission — idempotent: re-submitting the same semantic
-  operation (same order hash / process id / attestation identity) returns the
+  An attestation authorized by a party's wallet code, `AttestByWalletCode`, is
+  checked the same way, against that party's account.
+  `200 {"id": n}` on admission — idempotent while the operation is pending:
+  re-submitting the same semantic operation (same order hash / process id / attestation identity) returns the
   original id and enqueues nothing. The identity covers every input the proof
   or the verifier judges — a resolve's signer (admission checks it against
   the root buyer of a held or queued process, and it stays in the key), its
@@ -234,8 +236,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   (balance and allowance to the verifier, read at the door — see Funding
   below), `408` past `REQUEST_TIMEOUT_SECS`, `413` over `MAX_BODY_BYTES`,
   `415` on a wrong content type, `429` past `SUBMITS_PER_MINUTE_PER_IP`,
-  `503` when the mempool is full, or when a commit's bonds or a wallet-code
-  resolve's buyer code could not be read from the chain (retry).
+  `503` when the mempool is full, or when a commit's bonds or the account
+  code behind a wallet-code resolve or attestation could not be read from the chain (retry).
 - `POST /submit-usage` — body `{ "claim": <UsageClaim> }`, where a claim is
   `{ "order": <Commitment>, "provenance": null }` for an order counted under
   its process's stored attribution, or, for a process's first order (signed
@@ -336,8 +338,8 @@ the host — the reproducible build is the prover box's docker recipe.
 
 ## The state behind the root
 
-The verifier holds a state ROOT. The state itself — every open process and
-order, and the usage already counted — is held off chain, and a bond
+The verifier holds a state ROOT. The state itself — every process of the
+batch path and the status of each order — is held off chain, and a bond
 committed on the batch path is refunded only by a batch built on that state.
 Every landed batch logs its whole operation stream (`BatchOperations`, its
 hash checked against the proof's public value 8), so anyone can rebuild the

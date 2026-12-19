@@ -301,7 +301,7 @@ have refused.
 3. Reward and stake economics: inflation or Sybil accrual through `UsageCounter` and `RpgfMinter`, an attribution a stranger can steer or race, seasoning read against another time than the count's, a finalization out of order or twice, a release that passes the reserve left; the registries' withdrawal accounting.
 4. The token boundary: the Permit2 witness digest and the SwapRouter02 call in `WitnessSwapAndCommitCoordinator`; non-standard ERC-20s beyond the fee-on-transfer rejection.
 5. The attestation gate: inclusion and attest-after-resolve, in the signed form and the wallet-code form, agreeing with `AttestationCoordinator` and the Core.
-6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its one key (`SEQUENCER_PRIVATE_KEY`, which pays gas and grants no protocol privilege), and what it serves.
+6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its keys (`SEQUENCER_PRIVATE_KEY` pays gas, `NETWORK_PRIVATE_KEY` the prover network; neither grants a protocol privilege), and what it serves.
 
 **Questions for the auditor.**
 
@@ -347,7 +347,7 @@ neither covers:
 | 9 | The batch path's resolve authorization carries no nonce and no deadline | `DESIGN_DECISIONS.md` #21 |
 | 10 | A state-neutral batch's proof can land again at any time until the root moves; a repeat moves no token and counts no use a fresh proof could not | `DESIGN_DECISIONS.md` #27 |
 | 11 | No proof shows that the Rust implements the Core: six Kani harnesses prove the bond and payout arithmetic alone, and the mirror is held to the Core by vectors and the differential fuzz, not by a proof of equivalence; the batch state tree (`prover/lib/src/state_tree.rs`), new, is held by hand-computed vectors, a refusal test per check and two property tests (random histories, and honest witnesses mutated at random), not by a proof | `docs/VERIFICATION_MAP.md` § 14 |
-| 12 | The relay is mutation-tested in part, by a sample over `rebuild.rs` and `state.rs`; mutation testing covers the whole of the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
+| 12 | The relay is mutation-tested in part, 58 of 878 mutants; mutation testing covers the whole of the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
 | 13 | The Sepolia verifier pins an earlier guest's key; this tree's guest is not deployed | `docs/VERIFICATION_MAP.md` § 14 |
 | 14 | A verifier deployed after the florin's deploy earns no florins for its uses: the counter names one batch verifier, the minter one counter, and the florin's minter list is closed, each for good. A change to the guest therefore ends the batch path's rewards on that deployment; the direct path keeps counting | `DESIGN_DECISIONS.md` #15 |
 | 15 | A first order built outside the SDK with two provenance leaves attributes its process to whichever is presented first, once | `DESIGN_DECISIONS.md` #47 |

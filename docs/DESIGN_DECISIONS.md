@@ -771,7 +771,7 @@ across the period the usage accrued in. That reads like a gate a wallet can rent
 for one block.
 
 **Is correct because:** the stake is a stake, not a history. What the one-block
-rental costs is the registration stake locked for the cooldown, per claim
+rental costs is the registration stake locked for the cooldown, once for all the closed periods it claims
 (0.05 ether for 28 days in `script/DeployBase.s.sol`; the local devnet's script sets a stake of 0.001 ether and no wait, `_deployRegistries` `script/Deploy.s.sol:125`),
 which is the same price the seller-side gate puts on an identity (§ 14), and a
 withdrawal request withholds every later claim until the wallet registers again,
@@ -812,8 +812,8 @@ Signed over the value the process holds, a later commit moves the value past
 it and the authorization is refused for good; the buyer signs again over the
 new value if it still accepts. Signed over a value the process has not yet
 reached, it pre-authorizes exactly the orders that bring the process there:
-the relay holds it, and it applies once the buyer's own commits reach the
-value. Only the buyer signs it, so this is buyer dominance. The binding is to
+the relay holds it for its deferral window (`DEFER_WINDOW_SECS`), and it applies once the buyer's own commits reach the
+value; after the window the buyer submits it again. Only the buyer signs it, so this is buyer dominance. The binding is to
 the state, so no nonce, counter or clock is needed and none
 enters the Core. A replay needs a second state in which the same message
 authorizes something again, and that state cannot exist: after a process
@@ -1608,8 +1608,9 @@ resolved format is one of the four standards whose grain the validator reads
 (`sdk/src/clauses/grain.ts`): `geohash` (6
 characters for a public value, 12 for a private one), `h3` (resolution 8 and
 15), `s2` (level 13 and 30) and `olc`, the Open Location Code (length 6 and
-15). Under one of the four, a value that is no code of the standard is
-refused too, because no grain can be read from it. When the sibling carries
+15). Under `h3`, `s2` and `olc`, a value that is no code of the standard is
+refused too, because no grain can be read from it. A geohash's grain is its
+length alone, so its characters are not checked. When the sibling carries
 any other standard's name, the cap is lifted and the field's `maxLength`
 bounds the value. The reference clause
 `figaro-geolocation` declares its `geocodeStandard` sibling as an `enum` of
@@ -2468,10 +2469,10 @@ in `test/core/kernel/FigaroCoreRevertBranchTest.t.sol`.
 first commit. `FigaroCore.commit` pulls each bond by `transferFrom` from the
 party the commitment names, `c.buyer` for twice the payment and `c.seller` for
 twice the running total (`_pullExact` `src/core/kernel/FigaroCore.sol:143`, its
-`safeTransferFrom` at line 125, called at lines 200 and 201). The allowance it
+`safeTransferFrom` inside it, called once for each party). The allowance it
 spends is the one that party gave `FigaroCore`. `commit` never reads
 `msg.sender`: it recovers both parties' ECDSA signatures over the commitment
-itself (lines 154 and 157), so any wallet or contract may send it. No contract
+itself, so any wallet or contract may send it. No contract
 of the project calls a token's `permit`.
 
 **Why it looks wrong**: a token that implements EIP-2612 lets its holder set
@@ -2862,10 +2863,11 @@ from the caller looks like a leak of someone else's tokens.
 **Why it is correct**: the coordinator holds no token between calls. Every
 call pulls a leg's input, swaps it, forwards the whole output and returns the
 rest within one transaction, or reverts whole. So the only balance it can
-hold is one a wallet sent it outside any call. No contract can return such a
+hold is one a wallet sent it outside any call: a leg's input token goes out with the
+next leg that uses it, and any other token stays. No contract can return such a
 token to its sender, since the coordinator does not know who sent it and has
-no admin (§ 3). Sending the whole balance keeps the coordinator empty after
-each call, which § 55 and § 57 rely on. A wallet that sends a token to the
+no admin (§ 3). Sending the whole balance leaves none of the leg's input token
+after each call, which § 55 and § 57 rely on. A wallet that sends a token to the
 coordinator by mistake has lost it, as it would to any contract with no
 withdrawal.
 
