@@ -239,7 +239,8 @@ Every state-changing external function in scope, and who may call it:
 | The process's ERC-20 token | fixed by the first commitment; `FigaroCore.commit` pulls it and `resolveProcess` pays it, and `FigaroBatchVerifier` does the same on the batch path | moving exact amounts; an issuer that freezes, pauses, upgrades or rebases it holds every process in it (known issue 4) |
 | A party's wallet code | `FigaroBatchVerifier` calls the account's `isValidSignature` (ERC-1271) for a resolve or an attestation the wallet's code authorizes | answering in the transaction as it answered the relay's simulation (known issue 3) |
 
-No oracle, no bridge, no upgrade proxy, no pause.
+No oracle, no bridge, no upgrade proxy, no pause. What each cryptographic
+dependency breaks if it fails, and the remedy: `docs/CRYPTOGRAPHY.md`.
 
 The mainnet deploy (`script/DeployMainnet.s.sol`, which runs `DeployPublicStack` in `script/DeployBase.s.sol`) fixes these, each immutable
 once deployed: a registration stake of 0.05 ETH in the list of keys, one

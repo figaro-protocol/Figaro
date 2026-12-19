@@ -144,6 +144,7 @@ Each is one argument for a scholar or a professional of its discipline, at `/pap
 | `docs/LOCAL_DEV.md` | A contributor | How do I run and test it? |
 | `docs/RELEASE_READINESS.md` | The maintainer and a contributor | Is the stack ready to go public, by which conditions? |
 | `docs/RELEASE_CHECKLISTS.md` | An auditor | Which published standards does the project hold itself to, and what does each row score? |
+| `docs/CRYPTOGRAPHY.md` | An auditor and the maintainer | Which cryptography does Figaro rest on, who maintains it, and what is done when one fails? |
 | `docs/AUDITOR_HANDOVER.md` | An outside auditor | What do I audit, and how do I build it? |
 | `docs/SITE_RELEASE_CHECK.md` | A reader of the site | How do I rebuild the site's export, and check who built the one the project attests? |
 
@@ -195,6 +196,7 @@ swept; the content is never forked.
 | The handover to an outside auditor | `AUDITOR_HANDOVER.md` |
 | How a reader rebuilds and checks the site's export, and its attestation | `SITE_RELEASE_CHECK.md` |
 | Each threat, the assumption it rests on and the expected outcome, across the contracts, the SDK, the site, the relay and the chain | `THREAT_MODEL.md` |
+| Each cryptographic dependency: its maintainer, what its failure breaks, its standing against a quantum computer, and the remedy | `CRYPTOGRAPHY.md` |
 | The firm, the platform, the court and the bond compared | the paper "Coordination Substrates", `/papers/coordination-substrates` |
 
 ## What a wallet can do
