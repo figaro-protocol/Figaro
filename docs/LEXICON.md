@@ -10,7 +10,7 @@ Nouns and their definitions. One name per thing.
 
 **clause** — A term in an agreement. Its spec is saved on IPFS and registered in the list of keys under the clause kind, with its key and its CID, for designers to reuse in agreements.
 
-**commitment** — The object a buyer and a seller both sign, one per seller in a process: the parties, the token, the payment, the process's running total, the `checkoutHash`, a salt and a commit deadline, past which it can no longer be committed. `FigaroCore` accepts it with both signatures and locks both bonds.
+**commitment** — The object a buyer and a seller both sign, one for each order of a process: the parties, the token, the payment, the process's running total, the `checkoutHash`, a salt and a commit deadline, past which it can no longer be committed. `FigaroCore` accepts it with both signatures and locks both bonds.
 
 **composition** — How anything here is built, on both sides of the Core. Internal: clauses composed into agreements and agreements into process designs — the designer's act, over the Core without touching it — and a process design instantiated as a process at checkout. External, on-chain: plugging a process into another contract on the chain — a swap, a payment splitter, a dispute resolution forum. External, off-chain: meeting a legal or regulatory norm with the data a process leaves — an EU electronic invoice, ESG reporting, GDPR, taxation. Composition is what makes the protocol a network instead of a silo.
 

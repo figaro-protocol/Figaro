@@ -136,11 +136,9 @@ key built from the release guest, a gas figure read on that chain) are left to i
      alerts and security updates, protection of `main`) — check: each reads on in the repository
      settings. Secret scanning, push protection and the Dependabot security updates switch read
      enabled in `gh api repos/figaro-protocol/Figaro` (`security_and_analysis`). Dependabot alerts
-     are off: `gh api repos/figaro-protocol/Figaro/vulnerability-alerts` answers 404. A security
-     update opens only from an alert, so none opens while alerts are off. The protection of `main`
-     requires one check, "devnet-e2e gate"
-     (`gh api repos/figaro-protocol/Figaro/branches/main/protection`), so a pull request can merge
-     while another check is red;
+     are on: `gh api repos/figaro-protocol/Figaro/vulnerability-alerts` answers 204. The protection
+     of `main` requires 17 checks
+     (`gh api repos/figaro-protocol/Figaro/branches/main/protection`), read on 2026-12-19;
    - [agent] the frontend's high security gaps — check: `node scripts/audit-frontend.mjs` reports
      zero highs. It does, in Dependency Audit CI run 48800840668: `npm audit --omit=dev` in
      `frontend/` reports no advisory. The six highs of the full `npm audit` (`brace-expansion`, `browserslist`,
@@ -186,10 +184,9 @@ The program's checklist, from the survey of audit firms' open-source tooling and
 programs (sources in the commit that added it; an item marked *unverified* was
 read from a search summary, never the firm's own page):
 
-- **Repository controls, free.** Secret scanning with push protection, the
-  Dependabot security updates switch and the protection of `main` are on (read
-  from the repository settings). Dependabot alerts are off, so no security update
-  opens. The protection of `main` requires the one check "devnet-e2e gate", so other checks can be red at a merge.
+- **Repository controls, free.** Secret scanning with push protection, Dependabot
+  alerts and security updates, and the protection of `main` are on (read from the
+  repository settings). The protection of `main` requires 17 checks.
   CodeQL runs in advanced setup
   (`.github/workflows/codeql.yml`) over the workflows, TypeScript and Rust. `zizmor`
   audits the workflows (`.github/workflows/supply-chain.yml`) and the OpenSSF Scorecard
@@ -278,7 +275,7 @@ Sepolia is live and rehearsed. Remaining:
 
 - Polygon: the testnet is **Amoy** — confirm at
   execution time, then pin chain id + RPC in the network config. After each deploy,
-  /spec's per-network deployments table and the SDK's published addresses fill from
+  the manual's contracts page (`/docs/protocol/contracts`) and the SDK's published addresses fill from
   the real deployment records — the record is the source, never hand-typed
   constants.
 - Flip the device-only deployment-context statements across the repo docs (a

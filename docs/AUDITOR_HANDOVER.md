@@ -14,8 +14,8 @@ the patterns that look like vulnerabilities and are intended: read it first.
 | Repository | https://github.com/figaro-protocol/Figaro |
 | Baseline commit | none: no audit is engaged (§ "The baseline commit") |
 | Languages in scope | Solidity (`src/`, four deploy scripts) and Rust (`prover/`, three crates) |
-| Solidity in scope | 13 contract files, 1,490 lines of code (3,284 physical); 4 deploy scripts, 310 lines of code (746 physical) |
-| Rust in scope | 3 crates, 20 files under `src/`, 6,611 lines of code (9,575 physical) net of their inline test modules |
+| Solidity in scope | 13 contract files, 1,492 lines of code (3,561 physical); 4 deploy scripts, 353 lines of code (837 physical) |
+| Rust in scope | 3 crates, 20 files under `src/`, 6,893 lines of code (10,004 physical) net of their inline test modules |
 | Configuration in scope | `foundry.toml`, the `Cargo.toml` files and `Cargo.lock`, the Rust toolchain pin (§ "In scope — configuration") |
 | Trusted, not reviewed | SP1 (the zkVM, its crates, the routed on-chain verifier), OpenZeppelin Contracts, Permit2, Uniswap SwapRouter02 |
 | Out of scope | mocks, fuzz harnesses, tests and formal specs, the proving harness crate, the testnet scripts, `frontend/`, `sdk/` |
@@ -25,7 +25,7 @@ the patterns that look like vulnerabilities and are intended: read it first.
 Lines of code are counted with comments, NatSpec and blank lines removed;
 physical lines count every line of the file. The Rust files carry
 `#[cfg(test)]` modules, out of scope like every test, and the Rust figures
-leave them out. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method.
+leave them out, with `prover/sequencer/src/rpc_double.rs`, a test double. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method.
 
 ### The baseline commit
 
@@ -36,9 +36,10 @@ stands at the revision its row names, and for that revision alone. Whether a
 change from one revision to another moves the scope's code is decided by one
 rule: the full gate runs again when a scope file's code, comments stripped, or
 a build configuration moved; only the quick layers run again otherwise. NatSpec enters the compiler's metadata (`foundry.toml` sets no
-`bytecode_hash`), so a review builds at the commit it reviews. The benches
-last ran at `927013e75`, the revision most rows of § "Verification evidence"
-name; it is neither a baseline nor a tag.
+`bytecode_hash`), so a review builds at the commit it reviews. Most rows
+of § "Verification evidence" name `927013e75`; it is neither a baseline nor a tag.
+The benches have run since at `78b87a85d`, the release commit, and
+`docs/VERIFICATION_MAP.md` § 14 holds those results.
 
 ## Scope
 
@@ -57,27 +58,27 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (293), 36 (67) |
-| `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (198) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,015), 7 (23) |
-| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (180), 60 (229) |
-| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 239 (569), 154 (325), 50 (84), 4 (9), 2 (11) |
-| `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (281) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 169 (394) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (312), 36 (67) |
+| `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (220) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,091), 7 (24) |
+| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (189), 60 (256) |
+| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 239 (596), 154 (369), 52 (100), 4 (11), 2 (11) |
+| `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 208 (476) |
 | `script/Deploy.s.sol` | The devnet deploy | 118 (289) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (18) |
-| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 20 (45) |
+| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 24 (54) |
 
 ### In scope — Rust
 
-`prover/` is one Cargo workspace of four crates (`prover/README.md`); three are
+`prover/` is one Cargo workspace of five crates (`prover/README.md`); three are
 in scope.
 
 | Crate | Package | Files, lines of code (physical) | What it is | What a defect costs |
 |---|---|---|---|---|
 | `prover/program/` | `figaro-prover` | 1, 9 (13) | The guest's entry point: reads the batch and the witness of the entries it touches, runs the mirror, commits the public values | A batch the chain resolves wrongly |
-| `prover/lib/` | `figaro-kernel` | 8, 1,933 (2,876) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
-| `prover/sequencer/` | `figaro-sequencer` | 11, 4,669 (6,686) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
+| `prover/lib/` | `figaro-kernel` | 8, 1,930 (2,877) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
+| `prover/sequencer/` | `figaro-sequencer` | 11, 4,954 (7,114) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
 
 The figures count the files under each crate's `src/`, net of their inline
 test modules.
@@ -93,7 +94,7 @@ test modules.
 | `prover/Cargo.lock` | Every Rust dependency's exact version, SP1's among them; the verification key is a function of it |
 | `prover/rust-toolchain.toml` | The Rust release (1.93.0) the guest and the relay are built with |
 | `prover/lib/Cargo.toml` | The guest's dependencies |
-| `prover/program/Cargo.toml`, `prover/sequencer/Cargo.toml`, `prover/sequencer/build.rs` | The guest's and the relay's dependencies; the build step that compiles the guest the relay embeds |
+| `prover/program/Cargo.toml`, `prover/sequencer/Cargo.toml`, `prover/script/build.rs` | The guest's and the relay's dependencies; the build step that compiles the guest the relay embeds |
 
 ### Trusted, not reviewed
 
@@ -119,7 +120,7 @@ differs.
 
 - `src/mocks/`, `src/echidna/`: test doubles and fuzzing harnesses, never deployed to mainnet
 - `test/`, `certora/`, `formal/`: the verification harnesses, evidence for the audit, not its subject
-- `prover/script/`: the host-side proving harness, the fourth crate
+- `prover/script/`: the host-side proving harness, except its `build.rs`, which the relay's build runs; `prover/test-support/`: what the Rust tests share
 - `script/DeploySepolia.s.sol`, `script/DeploySepoliaPair.s.sol`, `script/MintTokens.s.sol`: testnet and devnet scripts
 - `frontend/`, `sdk/`: the client. `@figaro-protocol/sdk/clauses` validates a clause's content before a party signs; no contract and no proof in this scope validates content.
 
@@ -170,7 +171,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | `cd prover && cargo test --locked` | 0 failed, none ignored. The differential fuzz's Rust half (`prover/lib/tests/fuzz_stream.rs`) needs the `cross-impl-fuzz` feature and runs in the next row. Without SP1, `cargo test --locked -p figaro-kernel` runs the guest's crate |
 | `./scripts/test-cross-impl-fuzz.sh [seed]` | `✅ The implementations agree on every operation and agreement`, with the rounds and the seed; the same seed reproduces a run |
 | `scripts/prover-box/build-guest.sh` on a host prepared by `scripts/prover-box/provision.sh` | the ELF's SHA-256 and the verification key |
-| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the six chain files (`CHAIN_TEST_FILES`, `sdk/vitest.chain.config.ts`); `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
+| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the seven chain files (`CHAIN_TEST_FILES`, `sdk/vitest.chain.config.ts`); `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
 
 ## The system on one page
 
@@ -300,7 +301,7 @@ have refused.
 3. Reward and stake economics: inflation or Sybil accrual through `UsageCounter` and `RpgfMinter`, an attribution a stranger can steer or race, seasoning read against another time than the count's, a finalization out of order or twice, a release that passes the reserve left; the registries' withdrawal accounting.
 4. The token boundary: the Permit2 witness digest and the SwapRouter02 call in `WitnessSwapAndCommitCoordinator`; non-standard ERC-20s beyond the fee-on-transfer rejection.
 5. The attestation gate: inclusion and attest-after-resolve, in the signed form and the wallet-code form, agreeing with `AttestationCoordinator` and the Core.
-6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its one key (`SEQUENCER_PRIVATE_KEY`, which pays gas and grants no protocol privilege), and what it serves.
+6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its keys (`SEQUENCER_PRIVATE_KEY` pays gas, `NETWORK_PRIVATE_KEY` the prover network; neither grants a protocol privilege), and what it serves.
 
 **Questions for the auditor.**
 
@@ -328,7 +329,7 @@ neither covers:
 - `resolveProcess`'s `RunningTotalOverflow` guard is unreachable while the token keeps the Core's balance: the process's bonds already held total at least four times the value.
 - `FlorinToken.renounceDeployerMint` emits `DeployerRenounced` and sets `deployerMintRenounced`, the state a contract reads.
 - `FlorinToken` reads a cap of zero as "not a minter": a minter registered with a zero cap is indistinguishable from an unregistered one, and can be registered again.
-- The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:532-534`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
+- The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:559-561`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
 - No crate in scope has an `unsafe` block. The mirror returns every refusal as a `KernelError`; the guest's entry point ends on it, so a batch the mirror refuses has no proof.
 
 ## Accepted risks and known limitations
@@ -345,19 +346,19 @@ neither covers:
 | 8 | No contract and no proof validates an attestation's content: a batched attestation binds what the coordinator binds, and a reader checks a disclosed content against the spec its clause key names | `DESIGN_DECISIONS.md` #26 |
 | 9 | The batch path's resolve authorization carries no nonce and no deadline | `DESIGN_DECISIONS.md` #21 |
 | 10 | A state-neutral batch's proof can land again at any time until the root moves; a repeat moves no token and counts no use a fresh proof could not | `DESIGN_DECISIONS.md` #27 |
-| 11 | The Rust carries no formal proof: the mirror is held to the Core by vectors and the differential fuzz, not by a proof of equivalence; the batch state tree (`prover/lib/src/state_tree.rs`), new, is held by hand-computed vectors, a refusal test per check and two property tests (random histories, and honest witnesses mutated at random), not by a proof | `docs/VERIFICATION_MAP.md` § 14 |
-| 12 | The relay is not mutation-tested; mutation testing covers the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
+| 11 | No proof shows that the Rust implements the Core: six Kani harnesses prove the bond and payout arithmetic alone, and the mirror is held to the Core by vectors and the differential fuzz, not by a proof of equivalence; the batch state tree (`prover/lib/src/state_tree.rs`), new, is held by hand-computed vectors, a refusal test per check and two property tests (random histories, and honest witnesses mutated at random), not by a proof | `docs/VERIFICATION_MAP.md` § 14 |
+| 12 | The relay is mutation-tested in part, 58 of 878 mutants; mutation testing covers the whole of the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
 | 13 | The Sepolia verifier pins an earlier guest's key; this tree's guest is not deployed | `docs/VERIFICATION_MAP.md` § 14 |
 | 14 | A verifier deployed after the florin's deploy earns no florins for its uses: the counter names one batch verifier, the minter one counter, and the florin's minter list is closed, each for good. A change to the guest therefore ends the batch path's rewards on that deployment; the direct path keeps counting | `DESIGN_DECISIONS.md` #15 |
 | 15 | A first order built outside the SDK with two provenance leaves attributes its process to whichever is presented first, once | `DESIGN_DECISIONS.md` #47 |
 
 ## Verification evidence
 
-Each result stands at the revision its row names; most name `927013e75`, where
-the benches last ran (§ "The baseline commit"). The designer-rewards change is
-in this tree at no commit: for `UsageCounter`, `RpgfMinter`, `MembersRegistry`,
+Each result stands at the revision its row names; most name `927013e75`
+(§ "The baseline commit"). The designer-rewards change came after it: for `UsageCounter`, `RpgfMinter`, `MembersRegistry`,
 `FigaroBatchVerifier`, the guest and the relay, a row naming `927013e75` is of
-other code, and `docs/VERIFICATION_MAP.md` § 14 says what ran on this tree. Which invariant each bench
+other code, and `docs/VERIFICATION_MAP.md` § 14 has the runs at the release
+commit, `78b87a85d`, which holds that change. Which invariant each bench
 carries is `docs/VERIFICATION_MAP.md`; its § 14 is the per-component matrix
 these rows summarize, with every run's id and job.
 
@@ -377,7 +378,7 @@ these rows summarize, with every run's id and job.
 | Coverage, `scripts/coverage.sh` (legacy pipeline) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list) | lines 697 of 698 (99.86%), statements 934 of 937 (99.68%), branches 186 of 189 (98.41%), functions 90 of 90; what is left uncovered is in `FigaroCore` (one line, two statements, two branches) and `FlorinToken` (one statement, one branch) | `927013e75` |
 | Mutation, `mewt` (`.github/workflows/mewt-dispatch.yml`) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list), every mutation type | 1,176 mutants, 1,166 caught, 10 uncaught, none timed out; the ten are the `DuplicateCommitment` guard (2) and the `RunningTotalOverflow` guard in `FigaroCore`, the genesis root's write and return in `FigaroBatchVerifier` (2), `UsageCounter`'s seller-seen write, `RpgfMinter`'s `score == 0` return (2) and `FlorinToken.mint`'s `MAX_SUPPLY` check (2), each read as unreachable or equivalent in § 14 | `927013e75` |
 | Mutation, `cargo-mutants` (`.github/workflows/mutation-dispatch.yml`) | `figaro-kernel` | 309 mutants: 270 caught, 30 unviable, 9 missed, none timed out; the nine, a buffer's capacity (7), `2 * 2` for `2 + 2` (1) and an error's text (1), each read as equivalent in § 14 | `927013e75` |
-| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside at `927013e75` (the tree now sets six aside, below) | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
+| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside at `927013e75` (the tree now sets three aside, below) | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
 | Real proof | two Groth16 proofs through Succinct's gateway, resolved by a `FigaroBatchVerifier` deployed with the guest's key | both accepted; bonds, payouts, re-emitted attestation and state root read from the chain | `cf6ba4ab`, on a Sepolia fork |
 | Batch gas anchors against live receipts | the relay's plan (`prover/sequencer/src/gas.rs` `settle_gas_estimate`, from each transaction's own calldata) against the receipts of the seven `settleBatch` transactions on `FigaroBatchVerifier` `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`, Sepolia blocks 12106569 to 12107150 | under `1ce96ade`'s anchors the first `settleBatch` (690,760) exceeded its plan (594,600) and the use's 270,000 sat under its live cost of about 366,000, both from EIP-8037's state-creation price; with a position at 120,000 and a use at 500,000 (`BatchGasCeilingTest`) every plan covers its receipt, the thinnest by 23,840 | `1ce96ade`, blocks 12106569–12107150 |
 | Guest build, `scripts/prover-box/build-guest.sh` | the ELF and key the Sepolia verifier pins | ELF `36de7f99f3c06cb807316ad0c295e21e0e46fe2e84aa4cc55dd97885e4846de4`, key `0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9` | `2fd6a376` |
@@ -416,7 +417,7 @@ nightly compiler the host does not use).
 | `docs-site/site/protocol/clauses.mdx` | The clause spec format, its hashes and its registration; the normative definition is `sdk/src/clauses/clause-spec.schema.json` |
 | `docs/CLAUSES.md` | How a clause is added to this repository, and why the format has its limits |
 | `docs/SCALING_STRATEGY.md` | The batch path's architecture and its trust analysis |
-| `prover/README.md` | The four crates, the toolchain, how the tests run |
+| `prover/README.md` | The five crates, the toolchain, how the tests run |
 | `prover/sequencer/README.md` | The relay's trust model, routes, bounds and behaviour |
 | `scripts/prover-box/README.md` | The host that builds the guest and makes real proofs |
 | `SECURITY.md` | Reporting, the bug bounty, monitoring and incident response |

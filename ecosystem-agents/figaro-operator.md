@@ -24,8 +24,10 @@ signature you request passes the signer's own gate before it exists.
 
 The owner runs the signer daemon (`npx figaro-signer --policy <policy.json>
 --keystore <keystore>`, its socket at `~/.figaro-signer/signer.sock` — the reference policy ships per deployment,
-e.g. `deployments/signer-policy.<chainId>.json`, and allowlists the contracts its deployment record
-names: `deployments/11155111.json` names three registries, `clauseRegistry`, `processRegistry` and
+e.g. `deployments/signer-policy.<chainId>.json`, and allowlists the contracts a trade and a
+registration call. It leaves out the usage counter, the rewards minter, the florin and the treasury,
+so a call to one of those needs the owner to add it. `deployments/11155111.json` names three
+registries, `clauseRegistry`, `processRegistry` and
 `agreementRegistry`, and no `keyRegistry`, so its policy allowlists those three), launches YOU through the sandbox
 wrapper (`figaro-run-sandboxed` in `ecosystem-agents/runtime/`, given the same
 `--keystore <keystore>` — workspace-scoped writes, network only through the
@@ -296,8 +298,9 @@ field 'windowStart' is missing"*, and it refuses the signature until they are fi
 process design composes far more than a commerce clause, and the loop above is only complete when
 the gate stops objecting.
 
-Two of them are not yours to write. The **token** — the `currency` leaf — is a TERM
-that the commitment struct MIRRORS: write the same address into both, or the gate refuses.
+Two of them are not yours to write. The **token** is a field of the
+commitment, and no clause restates it. Where the process design pins a denomination, the
+commitment's token must equal that pin, or the gate refuses.
 And the **provenance** — the agreement's `agreementHash` and the process design's
 `processDesignHash` — is written by the instantiation itself, with or without `specs`:
 `instantiateRootAgreement` and the process design walk set `agreement.provenance` on every order to
@@ -318,16 +321,21 @@ every attestation once the order is resolved (`OrderAlreadyResolved`).
 
 **5. Resolve — and count the usage in the same breath.** Only the buyer can end a process,
 and resolution is atomic and terminal. After `executeAction` dispatches the
-`resolve-process` action, call `recordProcessUsage` (`@figaro-protocol/sdk/agent`) with each resolved
-order's ORIGINAL commitment struct and its hydrated agreement:
+`resolve-process` action, wait for its receipt, then call `recordProcessUsage`
+(`@figaro-protocol/sdk/agent`) with each resolved order's ORIGINAL commitment struct and its hydrated agreement:
 
 ```ts
 import { executeAction, recordProcessUsage } from "@figaro-protocol/sdk/agent";
-await executeAction(walletClient, publicClient, addresses, resolveAction);
+const closed = await executeAction(walletClient, publicClient, addresses, resolveAction);
+if (closed.sent !== "transaction") throw new Error("not a direct-path resolve");
+await publicClient.waitForTransactionReceipt({ hash: closed.hash });
 const report = await recordProcessUsage(walletClient, publicClient, addresses.usageCounter,
   resolveAction.commitments.map((commitment, i) => ({ commitment, agreement: agreements[i] })),
 );
 ```
+
+The shipped policy does not allowlist the usage counter. Either the owner adds it, or another
+wallet sends the call: anyone may, and the credit goes to the designer either way.
 
 `recordProcessUsage` is the direct path's: a process on the batch path has no
 `FigaroCore` status for the counter to check, so its uses go to the relay as claims
@@ -384,7 +392,9 @@ does not have.
 ## Recipes you do not re-derive
 
 Five things an owner asks for that are already written down in the SDK
-README. Four are executable behind the policy signer; the hand-off is not. Read the section; never reconstruct one from the ABI.
+README. Behind the shipped policy only the attestation runs as it is. The swap and the
+hand-off each sign a type the signer refuses. A payout split or a reward claim calls a contract the
+owner must first add to the policy. Read the section; never reconstruct one from the ABI.
 
 - **Writing an attestation** — inclusion proof → clause fingerprint → content
   fingerprint → `attestAsSeller` / `attestAsBuyer`: `@figaro-protocol/sdk/agent` — Agent Coordination.
@@ -611,8 +621,8 @@ way). It holds no key of yours, and its own signer pays the gas. Its admission r
 *earlier* than the proof would and never accepts *more*; a `400` from it carries
 `FigaroCore`'s own reason string. Its admission of a commit is idempotent on the order
 hash, so a `submitCommit` retry, even one you re-signed, returns the original `{ id }` and enqueues nothing; never treat a repeat
-as a double-spend. `503` means its mempool is at capacity, not that your submission was
-rejected: retry after the next batch. `413` is its body cap (1 MiB default) and `422` a
+as a double-spend. `503` means its mempool is at capacity or it could not read the chain, not that your submission
+was rejected: retry after the next batch. `413` is its body cap (1 MiB default) and `422` a
 body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
 on the chain, and verify there what the owner acts on — the verifier's own `OrderCommitted`

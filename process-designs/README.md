@@ -15,8 +15,8 @@ names resolved to keys, the key derived — and
 `composeAuthoredProcessDesign` builds each assembly over the agreements its agreements
 name (each binds the agreement's hash and carries its written `follows`), then the seeding pins and registers each DISTINCT agreement once on
 the list of keys' agreement entries (one stake each; a key already registered is skipped) and
-registers the assembly on the list of keys under the process design kind. Identity is content-derived on
-both registries (the `agreementHash`, a merkle root over the composed clauses;
+registers the assembly on the list of keys under the process design kind. Identity is content-derived
+for both kinds (the `agreementHash`, a merkle root over the composed clauses;
 the `processDesignHash`, a merkle root over the agreements), first-write-wins,
 so re-anchoring is a no-op and independently composing the same design
 collapses onto the same on-chain bindings. This directory and `agreements/`
@@ -24,8 +24,8 @@ are `clauses/`' siblings: clauses are the vocabulary, agreements the terms of on
 order, these the worked sentences.
 
 **This is a user-onboarding surface, distinct from the e2e scenario machinery**
-(which exists to prove the frontend generic). Every reference scenario is also
-e2e-tested, and those tests are part of the onboarding story — read them to see
+(which exists to prove the frontend generic). Each scenario below is
+tested as its row says, and those tests are part of the onboarding story — read them to see
 the scenario driven end to end, down to the ERC-20 balance changes
 asserted from chain:
 
@@ -40,7 +40,7 @@ asserted from chain:
 | `aerial-survey-open-data.json` | 1 order | The SAME flight with the disclosure regime `open` — one changed design fill, a different processDesignHash: regime variants are sibling assemblies, and whether a market flies open or closed is decided by adoption, never by the protocol | sibling of the above (`data-market.devnet.spec.ts` asserts both siblings anchored under distinct processDesignHashes) |
 | `data-stream-subscription.json` | 1 order | A window of licensed access to another member's live data — credential over the encrypted hand-off, every entry a leaf provable against the resolved agreement that produced it; gas is paid once per window, never per data point | `data-market.devnet.spec.ts` (full cycle: license anchored to the resolved flight process, encrypted hand-off evidence, self-authenticating license leaf) |
 | `equipment-hire.json` | 1 order | A renter hires equipment straight from its owner — the same shape as the point-of-sale reference, plus the designer's own denomination pinned once for the whole composition, so no token picker ever appears at checkout | `equipment-hire.devnet.spec.ts` (full cycle: no picker, the pin drives the commitment and every value leg, the commerce/pin provenance pair asserted from the committed agreement) |
-| `tradelens-florin.json`, `local-commerce-florin.json`, `courier-delivery-florin.json`, `drayage-delivery-florin.json`, `reefer-carriage-florin.json` | 6, 2, 1, 1, 1 orders | The florin-gated twins: each composes its original's agreements unchanged (the single-order ones bind one transport agreement each), plus `figaro-utility-token` pinned to the deployment's `FlorinToken` — a designer's own token as the door to its process, beside the original, which stays open to any token | `florin-gated-courier.devnet.spec.ts` (full cycle on the courier twin: no picker, the florin drives the commitment and every value leg, read from chain); `sdk/tests/florinTwins.test.ts` (the sign gate refuses a twin's order in any other token) |
+| `tradelens-florin.json`, `local-commerce-florin.json`, `courier-delivery-florin.json`, `drayage-delivery-florin.json`, `reefer-carriage-florin.json` | 6, 2, 1, 1, 1 orders | The florin-gated twins: each composes its original's agreements unchanged (the single-order ones bind one transport agreement each), plus `figaro-utility-token` pinned to the deployment's `FlorinToken` — a designer's own token as the door to its process, beside the original design or agreement, which stays open to any token | `florin-gated-courier.devnet.spec.ts` (full cycle on the courier twin: no picker, the florin drives the commitment and every value leg, read from chain); `sdk/tests/florinTwins.test.ts` (the sign gate refuses a twin's order in any other token) |
 
 `documents/` ships the raw bytes of every document an assembly affixes (consent
 anchors commit the document's keccak256 and `ipfs://` locator INSIDE the

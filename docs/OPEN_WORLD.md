@@ -214,7 +214,7 @@ NEVER a signature.**
 - **Placement 1 constraint — the output must be fully known at signing.** The accumulator is
   exact-match, so a composition whose result is not fixed when both parties sign cannot resolve;
   counterparty-deferring compositions are dead as a class (the auction abandonment).
-- **Placement 2 constraint — exactly one call qualifies.** `FigaroCore.commit` is the only place
+- **Placement 2 constraint — exactly one call qualifies.** On the direct path, `FigaroCore.commit` is the only place
   Figaro itself pulls a named party's ERC-20 (`_pullExact`, `src/core/kernel/FigaroCore.sol`), and it
   never checks `msg.sender` — so a coordinator supplies the party's tokens **in place** instead of
   substituting itself, and the commitment stays bilaterally signed
@@ -305,8 +305,8 @@ the address that signed its commitment by ECDSA.
 
 So the triage before scoping any integration is one question — **who signs the seller half?**
 
-- **A wallet-holding entity** (human, DAO multisig, agent holding a private key) → can be a
-  seller. Bonded sub-order (**Path B**) or a separate bonded process (**Path C**); that party must
+- **An account with its own private key** (a person's, an agent's, a DAO's operator account,
+  `docs/DAO.md`) → can be a seller. Bonded sub-order (**Path B**) or a separate bonded process (**Path C**); that party must
   be online to countersign.
 - **A contract** (aggregator, oracle, bridge, router) → cannot sign EIP-712 → not a seller →
   **Path A**, placement 3 above: the buyer transacts with it directly, then attests the receipt

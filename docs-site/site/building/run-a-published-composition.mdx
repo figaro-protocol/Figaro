@@ -5,12 +5,12 @@ description: A worked run of the containerized import chain — six registered a
 
 A composition is clauses composed into agreements, agreements into a process design, and the process design instantiated as a process at checkout; this tutorial runs one that is already published. The containerized import chain is six registered agreements — shipper, pre-shipment inspection, freight forwarding, reefer carriage, customs filing, destination drayage — composed into one process design with three terms for the whole design (applicable law, a Kleros forum, property transfer). You bring up a devnet, find the process design on the chain, register six seller wallets as members that bind it, open the process as the importer (six orders, the importer bonding twice each payment and each seller twice the value through its order), file each leg's attestations while the process is open, and resolve all six with one call, reading the token deltas from the chain after every step. The model it instantiates is on [Composition](/protocol/composition/); the sector reading behind the design is the paper [After TradeLens](https://figaroprotocol.com/papers/after-tradelens); the next tutorial, [Design a composition](/building/design-a-composition/), publishes one of your own.
 
-Every command below runs against a devnet you own. Nothing is hosted by anyone else: your Anvil, your IPFS node, contracts you deployed, the standard public Anvil test keys. Against a public chain only the deployment file, the RPC URL and the signers change.
+Every command below runs against a devnet you own. Nothing is hosted by anyone else: your Anvil, your IPFS node, contracts you deployed, the standard public Anvil test keys. Against a public chain the deployment file, the RPC URL, the signers and the token change: there is no mock token to mint, so each wallet must already hold the token it bonds.
 
 ## 0. What you need
 
 - A checkout of the [public repository](https://github.com/figaro-protocol/Figaro), with `npm install` run once at its root.
-- Foundry (`anvil`, `cast`), Node 18 or later, and a running Kubo daemon (API on `127.0.0.1:5001`, gateway on `127.0.0.1:8080`).
+- Foundry (`anvil`, `cast`), Node 22, and a running Kubo daemon (API on `127.0.0.1:5001`, gateway on `127.0.0.1:8080`).
 
 ## 1. Bring up the devnet
 

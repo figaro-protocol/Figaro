@@ -15,7 +15,7 @@ guards is counted: it catches the guard dropped.
 | 1 | `FigaroCore.tla` + `MC.tla`/`MC.cfg` | `FigaroCore`'s economic mechanism (detailed below) | 7, and 2 type corollaries | 7–19 min |
 | 2 | `FlorinToken.tla` + `.cfg` | The florin's supply cap and its minter registry | 8, and 1 corollary | not measured |
 | 3 | `WitnessSwapAndCommitCoordinator.tla` + `.cfg` | The swap-funded commit, step by step through the EVM | 10 | 3–4 min |
-| 4 | `ResolutionUniverses.tla` + `.cfg` | Both paths and the usage counter together, interleaved | 19, and 3 type corollaries; 3 action properties | not measured: a smaller configuration of an earlier form took 12 min 17 s, and the shipped one is larger |
+| 4 | `ResolutionUniverses.tla` + `.cfg` | Both paths and the usage counter together, interleaved | 19, and 3 type corollaries; 3 action properties | 5 h 38 min with 16 workers |
 | 5 | `RelayState.tla` + `.cfg` | Off chain: whether the state behind the verifier's root survives the relay | 8 + 2 action properties | under 4 min |
 | 6 | `RelayState.tla` + `RelayStateDeferral.cfg` (`DeferSpec`) | Off chain: how the relay defers an operation dropped at batch formation | 10 | about 21 min |
 | 7 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 | under 1 min |
@@ -76,14 +76,16 @@ TLC exit code:     0 (no errors)
 
 `lean/FigaroEquilibrium.lean` closes the one step no model checker expresses, a party choosing:
 the two-party comparisons behind the two Nash equilibria (`docs/THEORY.md`) as best-response inequalities over the payoff
-table the TLA⁺ invariants pin (`DeterrentEscrowMagnitudes`, `SettledNetPositions`). Four theorems,
-each over one order at a position of a chain: `buyer_resolves` (after performance, resolving
+table the TLA⁺ invariants pin (`DeterrentEscrowMagnitudes`, `SettledNetPositions`). Four theorems
+are each over one order at a position of a chain: `buyer_resolves` (after performance, resolving
 strictly beats withholding, assuming nothing of the seller), `seller_performs` (given the buyer's
 plan, performing strictly beats holding out at every feasible retention), `deterrent_gap` (the
 margin by which performing beats holding out at maximal retention is `Pᵢ + Gᵢ`, at least `2Pᵢ`),
 and `holdout_when_dead` (where the process will not close, holding out beats performing, so the
-conclusion stays conditional). The hypotheses are two, carried by every order as fields of the
-`Order` structure and nowhere else, and they are the mechanism's own facts: `payment_floor`,
+conclusion stays conditional). Two more carry the first two along a chain of any length, with the
+running total derived rather than assumed: `no_seller_deviation` and `no_buyer_deviation`, joined in
+`cooperation_is_equilibrium`. The hypotheses are two, carried by every order as fields of the
+`Order` structure (a `Chain` carries the payment floor for each of its orders), and they are the mechanism's own facts: `payment_floor`,
 `1 ≤ payment` (`FigaroCore.commit` reverts `ZeroPayment` on a payment of zero), and `cumulative_inclusive`,
 `payment ≤ cumulative` (the accumulator includes the order's own payment). Subgame perfection, the
 failed outcomes and how co-sellers settle on performing are argued in `/papers/asymmetric-bonding` and

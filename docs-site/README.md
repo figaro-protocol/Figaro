@@ -11,6 +11,10 @@ The manual is written here, for a builder: every page under `site/` is the manua
 ## Build
 
 ```bash
+# from the repository root: the API reference the assembly copies in
+npm ci --workspace sdk
+npm run docs --workspace sdk
+
 cd docs-site
 npm install
 npm run build      # runs the assembly first, then `next build`; the site lands in out/

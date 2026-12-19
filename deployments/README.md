@@ -78,8 +78,9 @@ Etherscan-verified, the site and the e2e suites read from it, and both
 resolution universes have resolved on the public chain (the direct-path specs
 and real Groth16 batches through `FigaroBatchVerifier`). The site serves this
 deployment from this record (§ "Who reads the records"), and the builders'
-manual names the record (`/docs/protocol/contracts`). Ethereum mainnet remains
-"Pending external audit" — no mainnet record exists yet.
+manual names the record (`/docs/protocol/contracts`). Nothing is
+deployed on Ethereum mainnet, so no mainnet record exists; what stands before
+that deploy is in `docs/RELEASE_READINESS.md`.
 
 ## Verifying the record independently
 
@@ -108,18 +109,19 @@ each clause (the genesis registration plan). The plan names clauses by the
 derives each clause's key from `clauses/<name>.json` with the SDK's
 `computeClauseKey`, the hash of the canonical spec without its top-level
 `block` (from `sdk/dist`, so `npm run build` in
-`sdk/` first when it is stale) and reads `registered(key)` and `depositOf(key)`
-on the list of keys under the clause kind. `scripts/check-deployment.mjs`
+`sdk/` first when it is stale) and reads `bindings(kind, key)`
+on the list of keys, under the clause kind. `scripts/check-deployment.mjs`
 reads a chain against it — and against the contracts as compiled, with
 `--artifacts` from a `forge build --via-ir` at the audit tag — and fails on
 every value that differs. A value not yet decided is written `null`, and the
 check fails on it until it is decided. The comparison is byte for byte, and
 the compiler's metadata hash covers the source text, comments included: a
-tree whose NatSpec differs from the deployed build reports that contract as
-differing, with no change in what it executes. Against Sepolia this holds for
-the list of keys' clause entries, `AttestationCoordinator`, `FigaroBatchVerifier`,
-the list of keys' agreement entries, the list of keys' process design entries and `UsageCounter`, and for every clause key, which is
-derived as above, until the redeploy.
+tree whose NatSpec alone differs from the deployed build reports that contract as
+differing, with no change in what it executes. That is not Sepolia's case today.
+The contracts `11155111.json` names are of an earlier version, and execute
+differently: their Core signs an older order format, and they hold clauses,
+agreements and process designs in three registries, not one list of keys. The
+check differs against Sepolia until the redeploy.
 
 The treasury is stated, never handed over. `treasurySafe` gives the Safe's
 owners (each a wallet the file names, or an address), its threshold and a
@@ -151,8 +153,8 @@ refuse a `SWAP_ROUTER` or a `PERMIT2` that differs from those two values, and
 a file that leaves either `null` where a coordinator is to be deployed
 (`guard_swap_venue`, `scripts/deploy-common.sh`).
 
-- `1.expected.json` — mainnet. The deposits, the cooldown, the wallets,
-  `treasurySafe` and the coordinator's router are `null` today.
+- `1.expected.json` — mainnet. The wallets, `treasurySafe`, the coordinator's
+  router, the guest key and `processDesignToken` are `null` today.
 - `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`
   with `DEPLOY_CHAIN_ID=560048`. The wallets, `treasurySafe`, the guest key and
   `processDesignToken` are `null` today. No Uniswap SwapRouter02 stands on Hoodi,
@@ -179,8 +181,7 @@ mapping — `addressesFromDeploymentRecord`).
 The tracked `abi/` bundle at the repo root carries the bare ABI array for
 every contract in the record shape above — the surface a non-TS integrator
 needs (the TS SDK exports the same ABIs as constants). Emitted from the
-forge build artifacts by `scripts/emit-abi-bundle.sh`; pre-commit's
-`lint-abi-bundle.sh` fails any commit where the tracked bundle drifts from
-the build, so `abi/` is always the ABI of the code in this tree. A
+forge build artifacts by `scripts/emit-abi-bundle.sh`; Foundry CI
+fails when the tracked bundle differs from the build, so `abi/` is always the ABI of the code in this tree. A
 deployment carries the ABI of the code it was deployed from: where a chain's
 contracts predate the tree, read their ABI at the commit that deployed them.

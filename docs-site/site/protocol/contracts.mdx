@@ -31,7 +31,7 @@ You do not need it — every call below is reachable with raw `cast` — but it 
 
 ## FigaroCore
 
-`FigaroCore` holds every deposit and resolves a process on its buyer's signature. It reads no contract above it and has no third entry point (`FigaroCore` `src/core/kernel/FigaroCore.sol:26`).
+`FigaroCore` holds every deposit and resolves a process when its buyer calls. It reads no contract above it and has no third entry point (`FigaroCore` `src/core/kernel/FigaroCore.sol:26`).
 
 **Two state-changing functions:**
 

@@ -229,7 +229,8 @@ const rec   = walletRecord(process, wallet);
   you pass a `processId → process design key` function, and a process you cannot key is counted
   as unattributed rather than binned under a guess. On a walletless read that number is
   usually the whole corpus — agreement bodies are party-private, so which process design produced
-  a process is not public until somebody discloses or sells it. One disclosure is the
+  a process is not public until somebody discloses or sells it, or the usage counter counts it
+  (its `ProcessAttributed` event names the design). One disclosure is the
   agreement format's own: a buyer may attest the agreement's provenance leaf while the
   process is open, and those attestations form the overlay whose `provenanceLeaf` is
   `true` — no spec; each entry's `processId` is attributable to the registered agreement
@@ -312,10 +313,12 @@ Launch shape (the whole thing inside the sandbox wrapper; no signer, because not
 
 ```sh
 cd ecosystem-agents/runtime && npm install       # once
+mkdir -p ~/analyst-workspace ~/.figaro-signer       # the wrapper needs both folders, though nothing signs
 RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json \
 IPFS_GATEWAY_URL=… FIGARO_ANALYST_PORT=8620 \
 npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
-  --workspace ~/analyst-workspace -- npx figaro-analyst
+  --workspace ~/analyst-workspace --allow-read …/deployments \
+  -- node "$PWD/figaro-analyst.mjs"
 ```
 
 The deployment record decides which list of keys the analyst reads clause specs, agreements and

@@ -2,7 +2,7 @@
 name: Assembly proposal
 about: Propose a new assembly composing clauses into a reusable institution
 title: ""
-labels: assembly-proposal
+labels: enhancement
 ---
 
 <!--

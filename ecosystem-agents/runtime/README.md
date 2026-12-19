@@ -91,11 +91,15 @@ only when `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` are both set (absent
 either, an honest `404` naming the reason, never a stub).
 
 ```sh
+mkdir -p ~/analyst-workspace ~/.figaro-signer       # the wrapper needs both folders, though nothing signs
 RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json IPFS_GATEWAY_URL=… \
 npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
   --workspace ~/analyst-workspace --allow-read …/deployments \
-  -- npx figaro-analyst
+  -- node "$PWD/figaro-analyst.mjs"
 ```
+
+Run it from this directory. Inside the wrapper the command starts in the workspace, where
+`npx figaro-analyst` finds no package and asks the npm registry, which the proxy refuses.
 
 Reads inside the wrapper are denied by default, so the deployment record is
 readable through its `--allow-read` grant (or a copy in the workspace).

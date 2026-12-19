@@ -157,9 +157,9 @@ lifecycle, a `commit` transaction for each order and a share of one `resolveProc
 `settleBatch` whose cost is the proof's verification once and a hash check and a transfer for each
 net position.
 
-**Netting.** The prover sums every movement of one token for one wallet into one net position. A
-hundred buyers paying one seller in one token are a hundred commit transactions on the direct path
-and one position on the batch path.
+**Netting.** The prover sums every movement of one token for one wallet into one net position. One
+seller paid by a hundred buyers in one token receives one transfer, not a hundred. Each buyer has a
+position of its own, so the batch moves at most a hundred and one.
 
 **Not half of the Core.** The batch verifier's ceiling, in orders of one resolution, is lower than
 `resolveProcess`'s under the same cap. The comparison misleads: `resolveProcess` is the cheapest step
@@ -269,8 +269,9 @@ The relay collects signed operations, assembles a batch, proves it and sends `se
 modules, routes and run-your-own recipe are `prover/sequencer/README.md`; this section owns its trust
 model.
 
-The relay is a convenience, not a trust assumption. It cannot fabricate an operation: every one
-carries signatures the guest checks. It cannot keep a new process out: any process can open on
+The relay is a convenience, not a trust assumption. It cannot fabricate an operation: the guest
+checks each signature, and the verifier asks the account's own code for each operation that code
+authorizes. It cannot keep a new process out: any process can open on
 `FigaroCore`. It cannot collect anything: `FigaroCore` takes no cut, and the relay's order chooses
 only among what the parties authorized. A process already open on the batch path resolves only
 through a batch built on the state behind the verifier's root, which any relay rebuilds from the
@@ -291,11 +292,12 @@ verifier's logs.
   after its process's resolve (`OrderAlreadyResolved`). Every operation it orders is one a party
   authorized, and a block builder holds the same choice on the direct path. A buyer that will not leave
   the choice to a relay signs no resolve while a commit of its process is pending
-  (`docs/DESIGN_DECISIONS.md` § 6).
+  (`docs/DESIGN_DECISIONS.md` § 21).
 
-**What the relay cannot do:**
+**What the relay cannot do**, as long as the proof system holds (`docs/DESIGN_DECISIONS.md` § 51):
 
-- **Fabricate operations:** the guest checks every signature.
+- **Fabricate operations:** the guest checks every signature, and the verifier every authorization by
+  a wallet's code.
 - **Steal tokens:** the verifier moves only what the proof commits to.
 - **Break a rule:** a batch that breaks one of the properties above has no valid proof.
 - **Forge state:** the on-chain root chain refuses a proof against a fabricated prior state, and a

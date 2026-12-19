@@ -15,7 +15,7 @@ behind the root") and never to forge: the SP1 proof binds
 resolution to the EIP-712 structs both parties signed, and every admission
 pre-check here (signature recovery, the mirror's witness gates) is the same
 code the proof enforces — the mempool can only reject earlier, never accept
-more. The endpoint holds one key — the account that signs `settleBatch` and pays its gas (`SEQUENCER_PRIVATE_KEY`) — and grants no privilege. A new process can
+more. The endpoint holds the key of the account that signs `settleBatch` and pays its gas (`SEQUENCER_PRIVATE_KEY`), and under `SP1_PROVER=network` the key that pays the prover network (`NETWORK_PRIVATE_KEY`). Neither grants a privilege. A new process can
 always go to `FigaroCore` directly; a process opened on the batch path
 resolves on the batch path, through any relay that holds the state behind the
 verifier's root, and any relay can rebuild that state from the chain
@@ -52,13 +52,24 @@ checks the archive against the Sigstore attestation of the run that built it),
 extract, run. This removes a toolchain install; it grants nothing and implies
 no hosted service.
 
-**From source.** Needs the host Rust toolchain plus SP1 — `cargo prove`
-cross-compiles the guest program that the sequencer embeds:
+**From source.** Needs the host Rust toolchain, Docker and SP1 at the version
+`prover/Cargo.lock` names. The guest program is built first, in SP1's image: a
+guest built on the host can have another verification key, and a relay whose key
+differs from the verifier's refuses to start.
 
 ```sh
-curl -L https://sp1up.succinct.xyz | bash && sp1up
-cd prover && cargo build --release --locked -p figaro-sequencer --bin sequencer
+cd prover
+SP1_VERSION=v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)
+curl -L https://sp1up.succinct.xyz | bash && sp1up --version "$SP1_VERSION"
+(cd program && cargo prove build --docker --tag "$SP1_VERSION")
+mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
+cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
+   target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
+SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
 ```
+
+`scripts/prover-box/build-guest.sh` builds the same guest at a named release
+commit, with the image pinned by its digest.
 
 Each release body names the commit, both toolchain versions, the exact build
 invocation, and the guest program's verification key (the value
@@ -71,8 +82,9 @@ proof and the chain — never the provenance of a download.
 
 Proving is a **batch-operator** cost, not a per-trade cost paid by any buyer
 or seller — whoever runs the sequencer absorbs it once per batch, never once
-per order, and nothing in the protocol passes it through to participants. No
-benchmark numbers are published here: proof time, memory, and proof size
+per order, and nothing in the protocol passes it through to participants. The
+guest's cost in cycles is in `docs/VERIFICATION_MAP.md` § 14. No proof times
+are published here: proof time, memory, and proof size
 depend on your hardware, the batch size, and whether the k256 precompile
 patch is active (pinned in `prover/Cargo.toml`). Measure your own setup with
 the `figaro-prove-test` crate — from `prover/`:
@@ -96,14 +108,14 @@ Rough order of magnitude, so you can budget hardware before running the
 benchmark above: local SP1 Groth16 proving is commonly reported, in general
 (not as a figure this repo benchmarks or publishes), as tens-of-GB-RAM class
 and wall-clock minutes-to-hours per proof on CPU. What this repo *does* say:
-`prove_groth16` (`prover/sequencer/src/prover.rs`) logs Groth16 generation as
+`prove_wrapped` (`prover/sequencer/src/prover.rs`) logs the proof's generation as
 "this can take minutes", the manual exerciser (`prover/script/src/main.rs`)
 calls its own real-proof stage "Slow (~minutes)", and before the pinned k256
 secp256k1-precompile patch (`prover/Cargo.toml`), the ~7 EIP-712 ECDSA
 signatures in the canonical batch alone cost ~19.8M SP1 cycles — the patch
 exists to route that off the general-purpose RISC-V execution and onto the
-SP1 secp256k1 precompile; no patched-cycle or patched-proof-time figure is
-published in-repo yet, so measure your own setup rather than assume one. The
+SP1 secp256k1 precompile. With it the whole canonical batch executes in under a
+million cycles (`docs/VERIFICATION_MAP.md` § 14). The
 paid alternative to self-hosting is the **Succinct Prover Network** — a
 decentralized proof marketplace: submit program + inputs, receive a proof —
 covered in `docs/SCALING_STRATEGY.md` § "Proving Infrastructure — Succinct
@@ -183,7 +195,7 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
 
 - `POST /submit` — body `{ "operation": <KernelOp> }` where `KernelOp` is the
   serde externally-tagged enum (`{"Commit":{…}}`, `{"Resolve":{…}}`,
-  `{"ResolveByWalletCode":{…}}`, `{"AttestAsSeller":{…}}`, `{"AttestAsBuyer":{…}}`); the SDK's
+  `{"ResolveByWalletCode":{…}}`, `{"AttestAsSeller":{…}}`, `{"AttestAsBuyer":{…}}`, `{"AttestByWalletCode":{…}}`); the SDK's
   `SequencerClient` (`@figaro-protocol/sdk/agent`) emits exactly this wire format.
   An attestation's `proof` is `{"clause_data_hash","inclusion_proof"}`, the
   coordinator's arguments; no operation carries a party's content. A body
@@ -206,8 +218,10 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   batch on any answer but the magic value, so the relay asks the same code
   first (see Before proving); `/submit` answers `400` with the reason when
   the buyer's account has no code or its code does not validate the bytes.
-  `200 {"id": n}` on admission — idempotent: re-submitting the same semantic
-  operation (same order hash / process id / attestation identity) returns the
+  An attestation authorized by a party's wallet code, `AttestByWalletCode`, is
+  checked the same way, against that party's account.
+  `200 {"id": n}` on admission — idempotent while the operation is pending:
+  re-submitting the same semantic operation (same order hash / process id / attestation identity) returns the
   original id and enqueues nothing. The identity covers every input the proof
   or the verifier judges — a resolve's signer (admission checks it against
   the root buyer of a held or queued process, and it stays in the key), its
@@ -222,8 +236,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   (balance and allowance to the verifier, read at the door — see Funding
   below), `408` past `REQUEST_TIMEOUT_SECS`, `413` over `MAX_BODY_BYTES`,
   `415` on a wrong content type, `429` past `SUBMITS_PER_MINUTE_PER_IP`,
-  `503` when the mempool is full, or when a commit's bonds or a wallet-code
-  resolve's buyer code could not be read from the chain (retry).
+  `503` when the mempool is full, or when a commit's bonds or the account
+  code behind a wallet-code resolve or attestation could not be read from the chain (retry).
 - `POST /submit-usage` — body `{ "claim": <UsageClaim> }`, where a claim is
   `{ "order": <Commitment>, "provenance": null }` for an order counted under
   its process's stored attribution, or, for a process's first order (signed
@@ -324,8 +338,8 @@ the host — the reproducible build is the prover box's docker recipe.
 
 ## The state behind the root
 
-The verifier holds a state ROOT. The state itself — every open process and
-order, and the usage already counted — is held off chain, and a bond
+The verifier holds a state ROOT. The state itself — every process of the
+batch path and the status of each order — is held off chain, and a bond
 committed on the batch path is refunded only by a batch built on that state.
 Every landed batch logs its whole operation stream (`BatchOperations`, its
 hash checked against the proof's public value 8), so anyone can rebuild the

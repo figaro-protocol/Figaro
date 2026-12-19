@@ -645,7 +645,8 @@ give the detail of each change.
   `--wait_for_results all` — recorded as post-stamp record #3 in
   `docs/AUDITOR_HANDOVER.md`, with the run URLs recorded there too.
 
-Summary of the current state of the protocol and its verification surface:
+Summary of the protocol and its verification surface as of that run, 2026-08-27. The rewards, the
+registries and the figures have changed since:
 
 ### Protocol
 
