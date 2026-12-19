@@ -7,6 +7,7 @@ import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./CommitmentTypes.sol";
+import "./ExactPull.sol";
 
 /// @title FigaroCore — Self-enforcing agreements between strangers
 /// @custom:security-contact figarosecurity@gmail.com
@@ -23,7 +24,7 @@ import "./CommitmentTypes.sol";
 ///         - Single-token invariant per process
 ///         - Atomic resolution with direct transfer (no internal ledger)
 ///         - Fee-on-transfer token rejection (_pullExact balance check)
-contract FigaroCore is EIP712, ReentrancyGuard {
+contract FigaroCore is EIP712, ReentrancyGuard, ExactPull {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -90,7 +91,6 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     error NoActiveOrders();
     error IncompleteOrderList(uint256 required, uint256 provided);
     error DuplicateCommitment();
-    error FeeOnTransferDetected();
     error InvalidRootRunningTotal();
     error ProcessAlreadyResolved();
 
@@ -127,25 +127,6 @@ contract FigaroCore is EIP712, ReentrancyGuard {
     /// @return The domain separator: name "FigaroCore", version "3", this chain and this address.
     function DOMAIN_SEPARATOR() external view returns (bytes32) {
         return _domainSeparatorV4();
-    }
-
-    // ── Internal ──────────────────────────────────────────────────
-
-    /// @dev Pull exactly `amount` from `from`. Reverts unless the Core's
-    ///      balance grows by exactly `amount`. A fee-on-transfer token is refused
-    ///      at commit, and so is a share-based rebasing token whose transfer rounds
-    ///      down (a stETH transfer can deliver a unit or two less). A rebase after the
-    ///      commit happens outside this transfer and is not seen. A
-    ///      downward rebase leaves the Core's pooled balance in that token
-    ///      short, and the resolve that runs it dry reverts on the transfer
-    ///      out; an upward rebase strands the surplus, since nothing sweeps it.
-    ///      The token is the parties' choice; a non-rebasing wrapper keeps the bond.
-    function _pullExact(IERC20 token, address from, uint256 amount) internal {
-        uint256 before = token.balanceOf(address(this));
-        token.safeTransferFrom(from, address(this), amount);
-        if (token.balanceOf(address(this)) - before != amount) {
-            revert FeeOnTransferDetected();
-        }
     }
 
     // ── Unified commitment ────────────────────────────────────────
@@ -212,7 +193,7 @@ contract FigaroCore is EIP712, ReentrancyGuard {
             ps.activeOrderCount += 1;
         }
 
-        orderHash = keccak256(abi.encodePacked(processId, structHash));
+        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
 
         if (orderStatus[orderHash] != 0) revert DuplicateCommitment();
         orderStatus[orderHash] = 1;
@@ -284,7 +265,7 @@ contract FigaroCore is EIP712, ReentrancyGuard {
             CommitmentTypes.Commitment calldata c = commitments[i];
 
             bytes32 structHash = c.hashStruct();
-            bytes32 orderHash = keccak256(abi.encodePacked(processId, structHash));
+            bytes32 orderHash = CommitmentTypes.orderHashOf(processId, structHash);
 
             if (orderStatus[orderHash] != 1) {
                 revert OrderNotCommitted(orderHash);

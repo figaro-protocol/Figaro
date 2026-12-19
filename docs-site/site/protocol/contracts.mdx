@@ -31,7 +31,7 @@ You do not need it — every call below is reachable with raw `cast` — but it 
 
 ## FigaroCore
 
-`FigaroCore` holds every deposit and resolves a process when its buyer calls. It reads no contract above it and has no third entry point (`FigaroCore` `src/core/kernel/FigaroCore.sol:26`).
+`FigaroCore` holds every deposit and resolves a process when its buyer calls. It reads no contract above it and has no third entry point (`FigaroCore` `src/core/kernel/FigaroCore.sol:27`).
 
 **Two state-changing functions:**
 
@@ -49,9 +49,9 @@ Both are `nonReentrant`. `commit` verifies both EIP-712 signatures over `c`, the
 
 **The EIP-712 domain is `{ name: "FigaroCore", version: "3", chainId, verifyingContract }`** (`EIP712` `src/core/kernel/FigaroCore.sol:119`). The version counts changes to the commitment struct's layout, not deploys.
 
-**Custom errors** (`DeadlineExpired` `src/core/kernel/FigaroCore.sol:80` to `ProcessAlreadyResolved` `src/core/kernel/FigaroCore.sol:95`): `DeadlineExpired`, `InvalidBuyerSignature`, `InvalidSellerSignature`, `ZeroPayment`, `ProcessAlreadyExists`, `UnknownProcess`, `RunningTotalMismatch(expected, actual)`, `NotProcessBuyer`, `TokenMismatch`, `OrderNotCommitted(orderHash)`, `NoActiveOrders`, `IncompleteOrderList(required, provided)`, `DuplicateCommitment`, `FeeOnTransferDetected`, `InvalidRootRunningTotal`, `ProcessAlreadyResolved`. Decode them by name with `CORE_ABI` from `@figaro-protocol/sdk`, which also carries the standard ERC-20 error fragments (`ERC20InsufficientAllowance` shows up when a sub-order approval falls short — `FigaroCore` pulls the full per-order bond every time and nets nothing against bonds it already holds).
+**Custom errors** (`DeadlineExpired` `src/core/kernel/FigaroCore.sol:81` to `ProcessAlreadyResolved` `src/core/kernel/FigaroCore.sol:95`): `DeadlineExpired`, `InvalidBuyerSignature`, `InvalidSellerSignature`, `ZeroPayment`, `ProcessAlreadyExists`, `UnknownProcess`, `RunningTotalMismatch(expected, actual)`, `NotProcessBuyer`, `TokenMismatch`, `OrderNotCommitted(orderHash)`, `NoActiveOrders`, `IncompleteOrderList(required, provided)`, `DuplicateCommitment`, `InvalidRootRunningTotal`, `ProcessAlreadyResolved`; and `FeeOnTransferDetected`, declared in `ExactPull` (`FeeOnTransferDetected` `src/core/kernel/ExactPull.sol:16`), which holds the pull `FigaroCore` and `FigaroBatchVerifier` share. Decode them by name with `CORE_ABI` from `@figaro-protocol/sdk`, which also carries the standard ERC-20 error fragments (`ERC20InsufficientAllowance` shows up when a sub-order approval falls short — `FigaroCore` pulls the full per-order bond every time and nets nothing against bonds it already holds).
 
-**Events:** `OrderCommitted` (carries every struct field but no signatures — the signature bytes live in the commit transaction's calldata), `OrderSeller`, `OrderResolved`, `ProcessResolved` (`OrderCommitted` `src/core/kernel/FigaroCore.sol:45` to `ProcessResolved` `src/core/kernel/FigaroCore.sol:76`).
+**Events:** `OrderCommitted` (carries every struct field but no signatures — the signature bytes live in the commit transaction's calldata), `OrderSeller`, `OrderResolved`, `ProcessResolved` (`OrderCommitted` `src/core/kernel/FigaroCore.sol:46` to `ProcessResolved` `src/core/kernel/FigaroCore.sol:77`).
 
 ### Calling it from the chain
 
@@ -86,7 +86,7 @@ To resolve, rebuild the full active-order set from `OrderCommitted` events (noth
 
 ## CommitmentTypes — the signed struct
 
-`CommitmentTypes` is the shared struct-and-hashing library both `FigaroCore` and its coordinators import (`CommitmentTypes` `src/core/kernel/CommitmentTypes.sol:8`, the struct at `Commitment` `src/core/kernel/CommitmentTypes.sol:20`). One `Commitment` covers root and sub-orders:
+`CommitmentTypes` is the shared struct-and-hashing library both `FigaroCore` and its coordinators import (`CommitmentTypes` `src/core/kernel/CommitmentTypes.sol:11`, the struct at `Commitment` `src/core/kernel/CommitmentTypes.sol:23`). One `Commitment` covers root and sub-orders:
 
 ```solidity
 struct Commitment {

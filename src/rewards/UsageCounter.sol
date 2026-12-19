@@ -583,11 +583,11 @@ contract UsageCounter {
     ///      `AttestationCoordinator._requireKnownCommitment` inverted: that
     ///      gate wants an open process, this one a resolved one.
     function _requireResolvedOrder(CommitmentTypes.Commitment calldata c) internal view returns (bytes32 processId) {
+        bytes32 structHash = CommitmentTypes.hashStruct(c);
         processId = c.processId == bytes32(0)
-            ? keccak256(abi.encodePacked("\x19\x01", core.DOMAIN_SEPARATOR(), CommitmentTypes.hashStruct(c)))
+            ? CommitmentTypes.rootProcessId(core.DOMAIN_SEPARATOR(), structHash)
             : c.processId;
-
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, CommitmentTypes.hashStruct(c)));
+        bytes32 orderHash = CommitmentTypes.orderHashOf(processId, structHash);
 
         uint8 status = core.orderStatus(orderHash);
         if (status == 0) revert UnknownOrder();

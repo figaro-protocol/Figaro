@@ -167,7 +167,7 @@ contract WeirdTokenTest is Test {
         });
         bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
         bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY);
-        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         core.commit(c, buyerSig, sellerSig);
     }
 

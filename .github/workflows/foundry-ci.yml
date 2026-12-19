@@ -265,11 +265,11 @@ jobs:
     # here are the handover's numbers.
     #
     # fail-on is `none` with an explicit gate, not a level: every --fail-<level>
-    # flag fails on that level OR GREATER, and the tree carries two designed
-    # High results (arbitrary-send-erc20 in `_pullExact`, FigaroCore and verifier —
+    # flag fails on that level OR GREATER, and the tree carries one designed
+    # High result (arbitrary-send-erc20 in `ExactPull._pullExact`, the Core's and the verifier's —
     # docs/AUDITOR_HANDOVER.md § "Static analysis"), so no level passes today.
     # The gate holds the effective level at Medium: the High and Medium results
-    # must be exactly the eight the handover triages, each by its identity (the
+    # must be exactly those the handover triages, each by its identity (the
     # detector, the function it names and the source text of the statements it
     # points at, never a line number, so moving a line keeps the identity) — a
     # new one at either level fails, even when it replaces a fixed one of the
@@ -324,8 +324,7 @@ jobs:
 
                   found = collections.Counter(identity(r) for r in results if r["impact"] in ("High", "Medium"))
                   triaged = collections.Counter([
-                      "High arbitrary-send-erc20 src/core/kernel/FigaroCore.sol:FigaroCore._pullExact :: token.safeTransferFrom(from,address(this),amount)",
-                      "High arbitrary-send-erc20 src/core/verifier/FigaroBatchVerifier.sol:FigaroBatchVerifier._pullExact :: token.safeTransferFrom(from,address(this),amount)",
+                      "High arbitrary-send-erc20 src/core/kernel/ExactPull.sol:ExactPull._pullExact :: token.safeTransferFrom(from,address(this),amount)",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.withdraw :: unlockAt == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0",

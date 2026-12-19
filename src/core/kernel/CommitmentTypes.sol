@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
+
 /// @title CommitmentTypes — Enforcement-only commitment struct
 /// @notice Defines the typed-data structure that both parties sign off-chain,
-///         and the agreement format's one merkle leaf (`clauseLeaf`).
+///         the ids an order and its process are known by (`rootProcessId`,
+///         `orderHashOf`), and the agreement format's one merkle leaf (`clauseLeaf`).
 ///         Fixed-size struct with 9 fields. No dynamic arrays.
 library CommitmentTypes {
     /// @notice Parameters both parties agree to off-chain.
@@ -63,5 +66,24 @@ library CommitmentTypes {
                 c.commitDeadline
             )
         );
+    }
+
+    /// @notice The process id a root order opens: the EIP-712 digest both parties
+    ///         signed, so the chain and the settling contract are part of it.
+    ///         A sub-order names its process in `processId` instead.
+    /// @param domainSeparator The EIP-712 domain of the contract that settles the order.
+    /// @param structHash      The root commitment's `hashStruct`.
+    function rootProcessId(bytes32 domainSeparator, bytes32 structHash) internal pure returns (bytes32) {
+        return MessageHashUtils.toTypedDataHash(domainSeparator, structHash);
+    }
+
+    /// @notice An order's identity: `keccak256(processId ‖ structHash)`. Each contract
+    ///         that is handed a commitment derives it again, because the Core stores a
+    ///         status under this hash and none of the order's fields: a commitment whose
+    ///         fields differ from the signed ones derives a hash the Core never stored.
+    /// @param processId  The process the order belongs to, never zero.
+    /// @param structHash The commitment's `hashStruct`.
+    function orderHashOf(bytes32 processId, bytes32 structHash) internal pure returns (bytes32) {
+        return keccak256(abi.encodePacked(processId, structHash));
     }
 }

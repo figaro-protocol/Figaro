@@ -58,11 +58,11 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (312), 36 (67) |
-| `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (220) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,091), 7 (24) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol` | 153 (293), 43 (89), 14 (34) |
+| `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 508 (1,083), 7 (24) |
 | `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (189), 60 (256) |
-| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 239 (596), 154 (369), 52 (100), 4 (11), 2 (11) |
+| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 240 (596), 154 (369), 52 (100), 4 (11), 2 (11) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
 | `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 208 (476) |
 | `script/Deploy.s.sol` | The devnet deploy | 118 (289) |
@@ -395,7 +395,7 @@ and the statement text, never a line number), in either direction:
 
 | Severity | Detector | Where | Verdict |
 |---|---|---|---|
-| High | arbitrary-send-erc20 (2) | `_pullExact` in `FigaroCore` and `FigaroBatchVerifier` | Designed: `from` is a recovered EIP-712 signer (Core) or a net position bound by the proof's public values (verifier), never a caller-supplied address |
+| High | arbitrary-send-erc20 (1) | `ExactPull._pullExact`, which `FigaroCore` and `FigaroBatchVerifier` inherit | Designed: `from` is a recovered EIP-712 signer (Core) or a net position bound by the proof's public values (verifier), never a caller-supplied address |
 | Medium | incorrect-equality (3) | `MembersRegistry.withdraw` (`unlockAt == 0`); `requestWithdrawal` and `updateProfile` (`liveSince[msg.sender] == 0`) | Each compares a sentinel: zero is "nothing pending" (`DESIGN_DECISIONS.md` #14), and zero is "no live stake", since `register` writes the block's time, never zero, and `requestWithdrawal` deletes it |
 | Medium | reentrancy-no-eth (1) | `settleBatch` writes `stateRoot` after calling `UsageCounter` | `nonReentrant`; the callee is fixed at construction, accepts only this caller and calls nothing back; the try/catch keeps its revert from unwinding the token legs |
 | Medium | unused-return (1) | the `standing` tuple read in `RpgfMinter._isDesigner`, which leaves the registration time unread | Reads the fields it needs |

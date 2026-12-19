@@ -215,7 +215,7 @@ NEVER a signature.**
   exact-match, so a composition whose result is not fixed when both parties sign cannot resolve;
   counterparty-deferring compositions are dead as a class (the auction abandonment).
 - **Placement 2 constraint — exactly one call qualifies.** On the direct path, `FigaroCore.commit` is the only place
-  Figaro itself pulls a named party's ERC-20 (`_pullExact`, `src/core/kernel/FigaroCore.sol`), and it
+  Figaro itself pulls a named party's ERC-20 (`_pullExact`, `src/core/kernel/ExactPull.sol`), and it
   never checks `msg.sender` — so a coordinator supplies the party's tokens **in place** instead of
   substituting itself, and the commitment stays bilaterally signed
   (`WitnessSwapAndCommitCoordinator` demonstrates the shape). Swap-and-commit is therefore the

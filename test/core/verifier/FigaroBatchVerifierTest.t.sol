@@ -1872,7 +1872,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
             keccak256(hex"")
         );
 
-        vm.expectRevert(FigaroBatchVerifier.FeeOnTransferDetected.selector);
+        vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         verifier.settleBatch(hex"", pv, positions, events, _emptyUsage(), hex"");
     }
 
