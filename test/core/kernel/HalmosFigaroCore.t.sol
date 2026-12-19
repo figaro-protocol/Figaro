@@ -135,23 +135,18 @@ contract HalmosFigaroCore is Test {
         });
     }
 
-    function _commitRoot(uint256 payment) internal returns (bytes32 processId) {
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
+    /// @dev Commit `c` with both parties' signatures, as `vm.sign` gives them.
+    function _commitSigned(CommitmentTypes.Commitment memory c)
+        internal
+        returns (bytes32 processId, bytes32 orderHash)
+    {
         bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
         bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
+        return core.commit(c, buyerSig, sellerSig);
+    }
 
-        (processId,) = core.commit(c, buyerSig, sellerSig);
+    function _commitRoot(uint256 payment) internal returns (bytes32 processId) {
+        (processId,) = _commitSigned(_rootOf(payment));
     }
 
     // ── INVARIANT 1: Token Conservation ──────────────────────────
@@ -311,22 +306,9 @@ contract HalmosFigaroCore is Test {
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 sellerBefore = token.balanceOf(seller);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
 
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-
-        (bytes32 processId,) = core.commit(c, buyerSig, sellerSig);
+        (bytes32 processId,) = _commitSigned(c);
 
         // Resolve
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
@@ -354,22 +336,9 @@ contract HalmosFigaroCore is Test {
         vm.assume(payment > 0 && payment <= type(uint128).max / 4);
         vm.assume(payment * 2 <= INITIAL_BALANCE);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
 
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-
-        (bytes32 processId, bytes32 orderHash) = core.commit(c, buyerSig, sellerSig);
+        (bytes32 processId, bytes32 orderHash) = _commitSigned(c);
 
         // After commit: status = 1 (committed)
         assert(core.orderStatus(orderHash) == 1);
@@ -394,22 +363,9 @@ contract HalmosFigaroCore is Test {
         vm.assume(caller != buyer);
         vm.assume(payment * 2 <= INITIAL_BALANCE);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootOf(payment);
 
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER_KEY);
-
-        (bytes32 processId,) = core.commit(c, buyerSig, sellerSig);
+        (bytes32 processId,) = _commitSigned(c);
 
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
         commitments[0] = c;

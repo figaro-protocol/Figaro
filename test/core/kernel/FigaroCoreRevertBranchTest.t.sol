@@ -69,16 +69,37 @@ contract FigaroCore_RevertBranch is Test {
         });
     }
 
+    /// @dev A second order of `processId`, by `seller2`. A test changes the one field it is about.
+    function _subCommitment(bytes32 processId, uint256 payment, uint256 runningTotal)
+        internal
+        view
+        returns (CommitmentTypes.Commitment memory c)
+    {
+        c = _rootCommitment(payment, 2);
+        c.processId = processId;
+        c.seller = seller2;
+        c.runningTotal = runningTotal;
+        c.checkoutHash = keccak256("sub");
+    }
+
+    /// @dev Commit `c` signed by the buyer and by the seller holding `sellerKey`.
+    function _commitSigned(CommitmentTypes.Commitment memory c, uint256 sellerKey)
+        internal
+        returns (bytes32 processId, bytes32 orderHash)
+    {
+        return core.commit(
+            c,
+            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, c, sellerKey)
+        );
+    }
+
     function _commitRoot(uint256 payment, uint256 salt)
         internal
         returns (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c)
     {
         c = _rootCommitment(payment, salt);
-        (processId, orderHash) = core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        (processId, orderHash) = _commitSigned(c, SELLER1_KEY);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -90,11 +111,7 @@ contract FigaroCore_RevertBranch is Test {
         c.commitDeadline = block.timestamp - 1;
 
         vm.expectRevert(FigaroCore.DeadlineExpired.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_zeroPayment_reverts() public {
@@ -102,11 +119,7 @@ contract FigaroCore_RevertBranch is Test {
         c.runningTotal = 0;
 
         vm.expectRevert(FigaroCore.ZeroPayment.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_invalidBuyerSig_reverts() public {
@@ -136,11 +149,7 @@ contract FigaroCore_RevertBranch is Test {
 
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         vm.expectRevert(FigaroCore.ProcessAlreadyExists.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_invalidRootRunningTotal_reverts() public {
@@ -148,11 +157,7 @@ contract FigaroCore_RevertBranch is Test {
         c.runningTotal = 99 ether;
 
         vm.expectRevert(FigaroCore.InvalidRootRunningTotal.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_sub_unknownProcess_reverts() public {
@@ -169,27 +174,14 @@ contract FigaroCore_RevertBranch is Test {
         });
 
         vm.expectRevert(FigaroCore.UnknownProcess.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_sub_notProcessBuyer_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: outsider,
-            seller: seller2,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 60 ether,
-            checkoutHash: keccak256("test"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        c.buyer = outsider;
 
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
         core.commit(
@@ -203,47 +195,20 @@ contract FigaroCore_RevertBranch is Test {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
         MockPermitToken otherToken = new MockPermitToken();
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(otherToken),
-            payment: 10 ether,
-            runningTotal: 60 ether,
-            checkoutHash: keccak256("test"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        c.token = address(otherToken);
 
         vm.expectRevert(FigaroCore.TokenMismatch.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY)
-        );
+        _commitSigned(c, SELLER2_KEY);
     }
 
     function test_commit_sub_runningTotalMismatch_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 999 ether,
-            checkoutHash: keccak256("test"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 999 ether);
 
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.RunningTotalMismatch.selector, 999 ether, 60 ether));
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY)
-        );
+        _commitSigned(c, SELLER2_KEY);
     }
 
     /// A sub-order whose payment would carry the running total past the
@@ -255,17 +220,7 @@ contract FigaroCore_RevertBranch is Test {
     function test_commit_sub_aPaymentThatOverflowsTheRunningTotalIsRefused() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: type(uint256).max - 49 ether,
-            runningTotal: type(uint256).max,
-            checkoutHash: keccak256("test"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, type(uint256).max - 49 ether, type(uint256).max);
         bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
         bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY);
         uint256 coreBalance = token.balanceOf(address(core));
@@ -282,24 +237,11 @@ contract FigaroCore_RevertBranch is Test {
     function test_commit_sub_deadlineExpired_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 60 ether,
-            checkoutHash: keccak256("test"),
-            salt: 2,
-            commitDeadline: block.timestamp - 1
-        });
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        c.commitDeadline = block.timestamp - 1;
 
         vm.expectRevert(FigaroCore.DeadlineExpired.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY)
-        );
+        _commitSigned(c, SELLER2_KEY);
     }
 
     // ── Fee-on-transfer rejection ─────────────────────────────────
@@ -337,11 +279,7 @@ contract FigaroCore_RevertBranch is Test {
         c.token = address(donating);
 
         vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     /// The seller's pull holds the same check as the buyer's: with a token that
@@ -420,11 +358,7 @@ contract FigaroCore_RevertBranch is Test {
         });
 
         vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -468,11 +402,7 @@ contract FigaroCore_RevertBranch is Test {
         vm.expectRevert(
             abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, buyer, 2 * payment - 1, 2 * payment)
         );
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
         _assertRootCommitLeftNothing(c, before);
     }
 
@@ -489,11 +419,7 @@ contract FigaroCore_RevertBranch is Test {
                 IERC20Errors.ERC20InsufficientAllowance.selector, address(core), 2 * payment - 1, 2 * payment
             )
         );
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
         _assertRootCommitLeftNothing(c, before);
     }
 
@@ -511,11 +437,7 @@ contract FigaroCore_RevertBranch is Test {
                 IERC20Errors.ERC20InsufficientBalance.selector, seller1, 2 * payment - 1, 2 * payment
             )
         );
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
         _assertRootCommitLeftNothing(c, before);
     }
 
@@ -526,17 +448,7 @@ contract FigaroCore_RevertBranch is Test {
         (bytes32 processId,,) = _commitRoot(10 ether, 1);
         vm.prank(seller2);
         token.approve(address(core), 2 * 30 ether - 1);
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 20 ether,
-            runningTotal: 30 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
         uint256[3] memory before = _balances(buyer, seller2);
 
         vm.expectRevert(
@@ -544,11 +456,7 @@ contract FigaroCore_RevertBranch is Test {
                 IERC20Errors.ERC20InsufficientAllowance.selector, address(core), 2 * 30 ether - 1, 2 * 30 ether
             )
         );
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        _commitSigned(subC, SELLER2_KEY);
 
         uint256[3] memory afterBal = _balances(buyer, seller2);
         assertEq(afterBal[0], before[0], "the buyer's balance did not move");
@@ -570,22 +478,8 @@ contract FigaroCore_RevertBranch is Test {
         uint256 other = 1 + uint256(q) % 1000 ether;
 
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(pay1, 1);
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: pay2,
-            runningTotal: pay1 + pay2,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, pay2, pay1 + pay2);
+        _commitSigned(subC, SELLER2_KEY);
 
         // The other process: outsider buys from seller2.
         CommitmentTypes.Commitment memory otherC = _rootCommitment(other, 3);
@@ -657,22 +551,8 @@ contract FigaroCore_RevertBranch is Test {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
         // Add sub so activeOrderCount = 2
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 20 ether,
-            runningTotal: 30 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        _commitSigned(subC, SELLER2_KEY);
 
         // Only provide 1 of 2
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
@@ -709,22 +589,8 @@ contract FigaroCore_RevertBranch is Test {
     function test_resolve_alreadyResolvedOrder_reverts() public {
         (bytes32 processId, bytes32 rootHash, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 20 ether,
-            runningTotal: 30 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        (, bytes32 subHash) = core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        (, bytes32 subHash) = _commitSigned(subC, SELLER2_KEY);
         uint256 held = token.balanceOf(address(core));
 
         CommitmentTypes.Commitment[] memory twice = new CommitmentTypes.Commitment[](2);
@@ -745,22 +611,8 @@ contract FigaroCore_RevertBranch is Test {
     function test_resolve_aResolvedProcessOfTwoOrders_revertsNoActiveOrders() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 20 ether,
-            runningTotal: 30 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        _commitSigned(subC, SELLER2_KEY);
 
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
         commitments[0] = rootC;
@@ -784,40 +636,18 @@ contract FigaroCore_RevertBranch is Test {
         (,, CommitmentTypes.Commitment memory c) = _commitRoot(10 ether, 1);
 
         vm.expectRevert(FigaroCore.ProcessAlreadyExists.selector);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
     }
 
     function test_commit_subReplay_preemptedByRunningTotalMismatch() public {
         (bytes32 processId,,) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment memory subC = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(token),
-            payment: 20 ether,
-            runningTotal: 30 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        _commitSigned(subC, SELLER2_KEY);
 
         // Identical struct: the accumulator has moved to 30, so the replay's
         // runningTotal (30) no longer matches 30 + 20 = 50.
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.RunningTotalMismatch.selector, 30 ether, 50 ether));
-        core.commit(
-            subC,
-            SigningTestHelper.signCommitment(coreDomain, subC, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, subC, SELLER2_KEY)
-        );
+        _commitSigned(subC, SELLER2_KEY);
     }
 }

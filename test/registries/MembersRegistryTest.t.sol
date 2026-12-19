@@ -424,6 +424,8 @@ contract MembersRegistryTest is Test {
     function test_zeroDeposit_contractThatRejectsEtherStillWithdraws() public {
         MembersRegistry freeReg = new MembersRegistry(0, COOLDOWN);
         EtherRejectingMember member = new EtherRejectingMember(freeReg);
+        (bool accepted,) = address(member).call("");
+        assertFalse(accepted, "the member refuses even a zero transfer");
 
         member.register("ipfs://rejects-ether");
         member.requestWithdrawal();

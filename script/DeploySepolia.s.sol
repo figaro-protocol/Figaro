@@ -22,12 +22,12 @@ contract DeploySepolia is DeployPublicStack {
 
     /// @dev Sepolia prints the treasury it read: its wrapper records the
     ///      printed value (the mainnet wrapper records DAO_WALLET directly).
-    function _logTreasury() internal override {
+    function _logTreasury() internal virtual override {
         _daoTreasury = vm.envAddress("DAO_WALLET");
         console.log("DAO_WALLET (treasury):  ", _daoTreasury);
     }
 
-    function _logTreasurySummary() internal view override {
+    function _logTreasurySummary() internal view virtual override {
         console.log("  NEXT_PUBLIC_DAO_TREASURY=             ", _daoTreasury);
     }
 }

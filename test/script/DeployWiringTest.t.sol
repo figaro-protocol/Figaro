@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import {Deploy} from "script/Deploy.s.sol";
+import {DeployPublicStack} from "script/DeployBase.s.sol";
 import {DeployMainnet} from "script/DeployMainnet.s.sol";
 import {DeploySepolia} from "script/DeploySepolia.s.sol";
 import {DeploySepoliaPair} from "script/DeploySepoliaPair.s.sol";
@@ -71,49 +72,9 @@ contract DevnetDeployHarness is Deploy {
     }
 }
 
-/// @dev The same for the mainnet script.
-contract MainnetDeployHarness is DeployMainnet {
-    /// @dev The script's deployment with its swap venue named here, since
-    ///      vm.setEnv is process-global and the tests run in parallel: a test
-    ///      cannot unset SWAP_ROUTER for itself alone. `run` reads the same
-    ///      two values from the environment and calls the same function.
-    function runWithVenue(address permit2, address router) external {
-        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
-    }
-
-    /// @dev `run` itself, for a sender and a key named here: `run` passes
-    ///      forge's sender and the key in the environment.
-    function runFrom(address sender, uint256 key) external {
-        _run(sender, key);
-    }
-
-    /// @dev Who signs, for a key and a sender (`DeployBase._signer`).
-    function signer(uint256 key, address sender) external pure returns (uint256, address) {
-        return _signer(key, sender);
-    }
-
-    /// @dev A key from its text (`DeployBase._keyFrom`).
-    function keyFrom(string memory raw) external pure returns (uint256) {
-        return _keyFrom(raw);
-    }
-
-    function stack() external view returns (Stack memory s) {
-        s.core = address(_core);
-        s.attestation = address(_attestation);
-        s.swapCoordinator = address(_swapCoordinator);
-        s.keys = address(_keys);
-        s.members = address(_members);
-        s.usageCounter = address(_usageCounter);
-        s.batchVerifier = address(_batchVerifier);
-        s.florin = address(_florin);
-        s.rpgfMinter = address(_rpgfMinter);
-    }
-}
-
-/// @dev The same for the full Sepolia script, with the treasury address the
-///      script read from DAO_WALLET.
-contract SepoliaDeployHarness is DeploySepolia {
-    /// @dev `run` for a sender and a key named here: forge's default sender
+/// @dev The same for the script both public networks share.
+abstract contract PublicDeployHarness is DeployPublicStack {
+    /// @dev `run` itself, for a sender and a key named here: forge's default sender
     ///      and the key a wrapper's environment holds, as the wrapper runs it
     ///      on a fork. A test cannot be forge's default sender and broadcast
     ///      (a prank and a broadcast do not mix).
@@ -131,6 +92,39 @@ contract SepoliaDeployHarness is DeploySepolia {
         s.batchVerifier = address(_batchVerifier);
         s.florin = address(_florin);
         s.rpgfMinter = address(_rpgfMinter);
+    }
+}
+
+/// @dev The same for the mainnet script.
+contract MainnetDeployHarness is DeployMainnet, PublicDeployHarness {
+    /// @dev The script's deployment with its swap venue named here, since
+    ///      vm.setEnv is process-global and the tests run in parallel: a test
+    ///      cannot unset SWAP_ROUTER for itself alone. `run` reads the same
+    ///      two values from the environment and calls the same function.
+    function runWithVenue(address permit2, address router) external {
+        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
+    }
+
+    /// @dev Who signs, for a key and a sender (`DeployBase._signer`).
+    function signer(uint256 key, address sender) external pure returns (uint256, address) {
+        return _signer(key, sender);
+    }
+
+    /// @dev A key from its text (`DeployBase._keyFrom`).
+    function keyFrom(string memory raw) external pure returns (uint256) {
+        return _keyFrom(raw);
+    }
+}
+
+/// @dev The same for the full Sepolia script, with the treasury address the
+///      script read from DAO_WALLET.
+contract SepoliaDeployHarness is DeploySepolia, PublicDeployHarness {
+    function _logTreasury() internal override(DeployPublicStack, DeploySepolia) {
+        DeploySepolia._logTreasury();
+    }
+
+    function _logTreasurySummary() internal view override(DeployPublicStack, DeploySepolia) {
+        DeploySepolia._logTreasurySummary();
     }
 
     function daoTreasury() external view returns (address) {
@@ -401,6 +395,18 @@ contract DeployWiringTest is Test {
         assertEq(MockERC20(d.token()).balanceOf(0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199), 100_000 ether, "anvil[19]");
     }
 
+    /// @dev A public script's stack: its deployment order, every parameter and
+    ///      every contract's code, for the Permit2 and the router it was given.
+    function _assertPublicStack(PublicDeployHarness d, PublicInputs memory in_) internal returns (Stack memory s) {
+        s = d.stack();
+        s.permit2 = in_.permit2;
+        s.router = in_.router;
+        _assertPublicSequence(s);
+        Expected memory e = _publicExpected(in_);
+        _assertStack(s, e);
+        _assertStackCode(s, e);
+    }
+
     // ── Mainnet ──────────────────────────────────────────────────
 
     function test_mainnetDeploy_wiresEveryImmutable() public {
@@ -408,13 +414,7 @@ contract DeployWiringTest is Test {
         MainnetDeployHarness d = new MainnetDeployHarness();
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
 
-        Stack memory s = d.stack();
-        s.permit2 = in_.permit2;
-        s.router = in_.router;
-        _assertPublicSequence(s);
-        Expected memory e = _publicExpected(in_);
-        _assertStack(s, e);
-        _assertStackCode(s, e);
+        _assertPublicStack(d, in_);
     }
 
     /// @dev On a chain with no swap router the script deploys no swap
@@ -452,13 +452,7 @@ contract DeployWiringTest is Test {
         MainnetDeployHarness d = new MainnetDeployHarness();
         d.runWithVenue(in_.permit2, in_.router);
 
-        Stack memory s = d.stack();
-        s.permit2 = in_.permit2;
-        s.router = in_.router;
-        _assertPublicSequence(s);
-        Expected memory e = _publicExpected(in_);
-        _assertStack(s, e);
-        _assertStackCode(s, e);
+        _assertPublicStack(d, in_);
     }
 
     /// @dev The mainnet script's stack, used as a stranger would: a designer
@@ -577,13 +571,7 @@ contract DeployWiringTest is Test {
         MainnetDeployHarness d = new MainnetDeployHarness();
         d.runFrom(DEPLOYER, 0);
 
-        Stack memory s = d.stack();
-        s.permit2 = in_.permit2;
-        s.router = in_.router;
-        _assertPublicSequence(s);
-        Expected memory e = _publicExpected(in_);
-        _assertStack(s, e);
-        _assertStackCode(s, e);
+        Stack memory s = _assertPublicStack(d, in_);
         assertTrue(FlorinToken(s.florin).deployerMintRenounced(), "the deploy ended with the renounce");
     }
 
@@ -644,13 +632,7 @@ contract DeployWiringTest is Test {
         SepoliaDeployHarness d = new SepoliaDeployHarness();
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY);
 
-        Stack memory s = d.stack();
-        s.permit2 = in_.permit2;
-        s.router = in_.router;
-        _assertPublicSequence(s);
-        Expected memory e = _publicExpected(in_);
-        _assertStack(s, e);
-        _assertStackCode(s, e);
+        Stack memory s = _assertPublicStack(d, in_);
 
         assertEq(d.daoTreasury(), in_.dao, "the treasury is the address DAO_WALLET names");
         assertEq(in_.dao.code.length, 0, "the script deploys nothing at the treasury's address");
