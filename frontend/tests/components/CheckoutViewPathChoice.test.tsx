@@ -16,9 +16,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-
-const SELLER = "0x00000000000000000000000000000000000000aa";
-const DENOM = "0x00000000000000000000000000000000000000d2";
+import { DENOM, SELLER } from "../support/checkoutPageMock";
 
 const m = vi.hoisted(() => ({
     paths: undefined as ("direct" | "batch")[] | undefined,
@@ -105,21 +103,16 @@ vi.mock("@/lib/checkout", () => ({
         };
     },
 }));
-const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
-vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
+vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
+import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 let statusReads = 0;

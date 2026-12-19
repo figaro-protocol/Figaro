@@ -14,8 +14,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { SELLER, subOrderPlan } from "../support/checkoutPageMock";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 
 /** The race as the page sees it, and every walk's inputs the page built. */
@@ -28,46 +28,20 @@ const RACE = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-const CATALOG_LIST = vi.hoisted(() => [
-    {
-        address: "0x00000000000000000000000000000000000000aa",
-        name: "Kitchen",
-        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-        acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-        items: [],
-    },
-]);
-const CATALOGS = { read: { status: "present", value: CATALOG_LIST } };
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
-const BOUND_LIST = vi.hoisted(() => [{
-    slug: "two",
-    name: "Two",
-    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], processClauses: {} } },
-    coSellerBindings: [],
-}]);
-const BOUND = { status: "present", value: BOUND_LIST };
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => BOUND,
-    withBoundCoSellers: (a: unknown) => a,
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { catalogsMock, kitchen } = await import("../support/checkoutPageMock");
+    return catalogsMock(kitchen());
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
     agreementClauses: () => ({ [PRIVATE_KEY.key]: {} }),
     processDesignHashOf: () => `0x${"ab".repeat(32)}`,
     // The sub-order is unbound: the buyer fills it by a pick or a race.
-    planSubOrderSellers: () => [{ node: { nodeId: "agreement-1", clauses: {} }, seller: undefined, itemId: undefined }],
+    planSubOrderSellers: () => subOrderPlan(),
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: "0x00000000000000000000000000000000000000b1" }),
-    useCheckout: () => ({
-        decimals: 18, decimalsReady: true, balance: 10n ** 30n, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
-const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ balance: 10n ** 30n })));
 vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
     checkoutMeasureRefusals: () => [],
@@ -78,7 +52,7 @@ vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
         throw new Error("the relay refused");
     },
 }));
-vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
+vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/checkout/dispatchRace", () => ({
     useDispatchRace: () => ({
         result: RACE.result,
@@ -90,10 +64,7 @@ vi.mock("@/lib/checkout/dispatchRace", () => ({
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: (_amount: unknown, act: () => void) => act() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 // The panel's two acts, as buttons: start a race, and reset it.
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({
     DispatchRacePanel: ({ race, onStart }: { race: { reset: () => void }; onStart: (p: { windowMs: number }) => void }) => (
@@ -103,10 +74,9 @@ vi.mock("@/components/runtime/DispatchRacePanel", () => ({
         </div>
     ),
 }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
+import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const PRIVATE = pinSpec({
