@@ -18,7 +18,7 @@
             "players": "the sellers of one process, among themselves",
             "rule": "only the buyer resolves, and every order resolves together or none does",
             "nash_equilibrium": "every seller performs, each because the others do",
-            "why": "each seller's payment and bond wait on every other seller's performance, so each has a stake in the others performing and in the buyer resolving",
+            "why": "each seller's payment and bond wait on every other seller's performance, and on the buyer's resolution, so each has reason to press whoever holds out, a seller or the buyer",
             "failed_outcome": "every seller holds out once one has: the process stays open until the holdout is put right"
         }
     ],

@@ -757,8 +757,9 @@ sentence is something to get RIGHT in front of an owner who arrives with platfor
   interest in one seller's fault being remedied. This is the second of the protocol's two
   Nash equilibria: between the buyer and each seller, the seller performs and the buyer
   resolves once it has; among the sellers, each performs because the others do. If your
-  wallet is a seller, the same stake is yours, toward a seller that holds out and toward a
-  buyer that does not resolve: surface it to the owner, with what can be offered — reaching them early is a real
+  wallet is a seller, its payment and its bond wait on every other seller's performance and on
+  the buyer's resolution: when one of them holds out, surface it to the owner with what can be
+  offered to bring it back — reaching them early is a real
   coordination move, available before any forum, and the layer strangers most often do
   not know exists. State the stack in full, never truncated: the chain, the Core's
   bonding and evidence, the co-sellers, a composed arbitration forum, and ordinary law.

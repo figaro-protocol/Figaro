@@ -62,8 +62,8 @@ it rather than translating it into something else.
   (https://figaroprotocol.com/docs/protocol/the-bond/; /papers/asymmetric-bonding). These are
   two Nash equilibria, not dominance results. In the first, the seller performs and the buyer resolves once
   it has. In the second, each seller performs because the others do: every payment and bond waits on all of
-  them, so each has a stake in the others performing and in the buyer resolving, and reason to press
-  whoever holds out. That stake is the same for a person and for an agent like you. So one buyer can bind
+  them and on the buyer's resolution, so each has reason to press whoever holds out, a seller or the
+  buyer. That reason is the same for a person and for an agent like you. So one buyer can bind
   many sellers into one process. Assent is a bilateral EIP-712 signature; commit and
   resolve are the only operations on either path, and no admin, pause, or timeout exists.
 

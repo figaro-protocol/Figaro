@@ -91,7 +91,7 @@ export default function Home() {
                 <div className="border-t border-default pt-10">
                     <h2 className="text-heading-h2 text-ink-heading mb-5">What changes for you</h2>
                     <p className="text-base text-ink-body leading-relaxed">
-                        Figaro removes the reason for the middle. Three things do the work someone in the middle does today, and none does it alone: the terms, signed before the work by the buyer and each seller; one closing that pays every seller at once, so nobody is paid until everybody is; and a bond each side locks before the work. Together they make keeping your word the better move, and give everyone in the trade a stake in the others keeping theirs. So you keep three things others hold for you today.
+                        Figaro removes the reason for the middle. Three things do the work someone in the middle does today, and none does it alone: the terms, signed before the work by the buyer and each seller; one closing that pays every seller at once, so nobody is paid until everybody is; and a bond each side locks before the work. Together they make keeping your word the better move, and give everyone in the trade a reason to see that the others keep theirs. So you keep three things others hold for you today.
                     </p>
                     <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-6">
                         {KEEPS.map((k) => (

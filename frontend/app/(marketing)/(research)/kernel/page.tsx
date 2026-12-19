@@ -27,7 +27,7 @@ export default function Kernel() {
                 How strangers keep their word.
             </h1>
             <p className="text-body-lead text-ink-muted mb-4">
-                Why keeping its word is each party&apos;s better move, and why each has a stake in the others keeping theirs. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
+                Why keeping its word is each party&apos;s better move, and why each needs the others to keep theirs. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
             </p>
             <p className="text-body-lead text-ink-muted mb-8">
                 This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>.
@@ -89,7 +89,7 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
                     <strong className="text-ink-heading">Between the buyer and each seller.</strong> Both lock a bond larger than what they could gain by breaking their word. The seller&apos;s best move is to perform, and the buyer&apos;s is to close once it has.
                 </li>
                 <li>
-                    <strong className="text-ink-heading">Among the sellers.</strong> Every order closes together, or none does. Each seller&apos;s best move is to perform when the others do, and everyone has a stake in everyone else performing. A seller who holds out answers to the other sellers, and so does a buyer who won&apos;t close.
+                    <strong className="text-ink-heading">Among the sellers.</strong> Every order closes together, or none does. Each seller&apos;s best move is to perform when the others do, and everyone gains when everyone else performs. A seller who holds out answers to the other sellers, and so does a buyer who won&apos;t close.
                 </li>
             </ul>
             <p className="text-base text-ink-body leading-relaxed mb-5">
@@ -103,7 +103,7 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
                 More than two pairs of hands.
             </h2>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-                Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing closing holds the whole chain together &mdash; every bond is refunded, or none is. No coordinator arrives as the chain lengthens. The bonds are the same two-party arithmetic run once per link, and the one closing gives every seller a stake in all the others. The chains published as reusable shapes are listed on{" "}
+                Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing closing holds the whole chain together &mdash; every bond is refunded, or none is. No coordinator arrives as the chain lengthens. The bonds are the same two-party arithmetic run once per link, and the one closing makes every seller depend on all the others. The chains published as reusable shapes are listed on{" "}
                 <Link href="/processes" className="text-ink-heading font-medium hover:underline">
                     Processes
                 </Link>

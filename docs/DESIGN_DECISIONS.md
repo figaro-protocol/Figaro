@@ -113,7 +113,7 @@ stuck funds.
 **Why it is correct**: A timeout path is an escape hatch. An escape hatch
 breaks buyer dominance. Breaking buyer dominance breaks both Nash equilibria
 (if a seller knows the buyer can be timed out, holding out becomes a viable
-strategy, and its co-sellers lose their stake in its performing).
+strategy, and its co-sellers no longer depend on its performing).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
 both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:161`), so a contract

@@ -31,15 +31,15 @@ equilibrium: a set of plans in which every party's plan is its best reply to the
 | **Why it holds** | a party that breaks its word is worse off, even credited with all it keeps | each seller's payment and bond wait on every other seller's performance |
 
 The first makes one party's promise good to another. The second makes a group out of sellers
-who signed nothing with each other. Each has a stake in the others performing and in the
-buyer resolving, so a seller that holds out answers to its co-sellers, and so does a buyer
+who signed nothing with each other. None is paid, and no bond is refunded, until all have
+performed and the buyer resolves, so a seller that holds out answers to its co-sellers, and so does a buyer
 that does not resolve. Joint-liability lending groups such as Grameen Bank's get the same
 pressure from neighbors who know each other; here it holds between strangers, for one
 process. The parties are wallets: a person's, or an agent's operating one for a person, a
-machine or software. The stake is the same for each, and each acts on it in its own way.
+machine or software. The reason to cooperate is the same for each, and each acts on it in its own way.
 
 Neither mechanism stands without the other. Bonding alone secures each order and gives the
-sellers no stake in one another. Resolution alone closes orders that nothing secures.
+sellers no reason to care about one another. Resolution alone closes orders that nothing secures.
 
 Each game can also fail. In the first, a buyer resolves whatever the seller does, and the
 seller does nothing. In the second, one seller holds out, and the others then do better to
