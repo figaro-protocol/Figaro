@@ -192,6 +192,10 @@ give the detail of each change.
   `HandoffMessage`), and the recipient answers only to one the order's other party signed for that
   order and that recipient. Also `isCanonicalPublicKey`, `SEALING_KEY_SCHEME` and the types
   `HandoffMessageKind` and `SealedReplyKeyFields`.
+- In `/handoff`, the key agreement is X-Wing (X25519 with ML-KEM-768), made to hold against a quantum
+  computer, for sealed messages and for the two-message exchange. `generateOrderKeypair` makes such a
+  key. `answerExchange` and `openExchange` replace `deriveSharedSecretAsSender` and
+  `deriveSharedSecretAsReceiver`. Adds the dependency `@noble/post-quantum`; the lowest Node version is 20.19.
 - At the package root, the member profile's sealing key: the field `handoffSealingKey`
   (`MemberSealingKey`), parsed strictly, and its reader `profileSealingKey`, which takes the key for a
   member and a chain only under that member wallet's signature. In `/handoff`, that signature:

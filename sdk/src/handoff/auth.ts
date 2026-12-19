@@ -192,7 +192,7 @@ export interface SealedReplyKeyFields {
     recipient: Address;
     /** Unix milliseconds. */
     ts: number;
-    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    /** In its one spelling (`isCanonicalPublicKey`); any other throws. */
     replyPublicKeyHex: string;
 }
 
@@ -201,7 +201,7 @@ export interface SealedReplyKeyFields {
  *  domain, with the order hash as ceremony and the reply key as body. */
 export function sealedReplyKeyTypedData(fields: SealedReplyKeyFields, deployment: HandoffDeployment) {
     if (!isCanonicalPublicKey(fields.replyPublicKeyHex)) {
-        throw new Error("The reply key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+        throw new Error("The reply key is not a public key in its one spelling.");
     }
     return handoffMessageTypedData({
         kind: "SEALED_REPLY_KEY",
@@ -250,7 +250,7 @@ export interface SealingKeyFields {
     /** The member: the wallet whose profile publishes the key. */
     member: Address;
     chainId: number;
-    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    /** In its one spelling (`isCanonicalPublicKey`); any other throws. */
     publicKeyHex: string;
 }
 
@@ -264,7 +264,7 @@ export interface SealingKeyFields {
  */
 export function sealingKeyTypedData(fields: SealingKeyFields) {
     if (!isCanonicalPublicKey(fields.publicKeyHex)) {
-        throw new Error("The sealing key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+        throw new Error("The sealing key is not a public key in its one spelling.");
     }
     const member = fields.member.toLowerCase() as Address;
     return {
@@ -324,8 +324,8 @@ export async function signedSealingKey(params: SealingKeyFields & {
 export type UnboundSealingKeyReason = "unsigned" | "bad-signature";
 
 /** What a sender may seal to: the key (`present`); nothing published
- *  (`absent`: no key, a key under another scheme, or one in a spelling not the
- *  canonical one); or a key its member's wallet did not sign (`unbound`). */
+ *  (`absent`: no key, a key under another scheme, or one not in its one
+ *  spelling); or a key its member's wallet did not sign (`unbound`). */
 export type PublishedSealingKey =
     | { status: "present"; publicKeyHex: string }
     | { status: "absent" }

@@ -267,7 +267,6 @@ export async function sendContentDelivery(
 export async function decryptContentDelivery(params: {
     myAddress: string;
     orderId: string;
-    senderPubKeyHex: string;
     blobB64: string;
 }): Promise<DeliveredContent | null> {
     const envelope = await openCeremonyBlob(params, contentCeremonyId(params.orderId), tryDecodeContentEnvelope);

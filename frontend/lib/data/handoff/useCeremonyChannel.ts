@@ -23,7 +23,7 @@
  * counterparty nor end the ceremony. (The counterparty check also drops
  * our own messages.)
  *
- * Anchor verification: once both halves arrived, decrypt, then poll each
+ * Anchor verification: once the blob arrived, decrypt, then poll each
  * of the decrypted payload's expectations (a fingerprint, or a whole
  * attestation place) against the order's on-chain attestations — the
  * anchor tx can confirm AFTER the channel messages arrive, so the check
@@ -119,7 +119,6 @@ export interface UseCeremonyChannelOptions<T> {
     /** Decrypt the counterparty's blob; null = undecryptable. Memoize. */
     decrypt: (args: {
         myAddress: `0x${string}`;
-        senderPubKeyHex: string;
         blobB64: string;
     }) => Promise<T | null>;
     /**
@@ -148,7 +147,7 @@ export interface UseCeremonyChannelResult<T> {
     requestedHere: boolean;
     /** Mark the request sent from this page. */
     markRequested: () => void;
-    /** The counterparty's decrypted payload, once both halves arrived. */
+    /** The counterparty's decrypted payload, once it arrived. */
     received: T | null;
     /** The on-chain anchor verdict for `received`: verified once every
      *  expectation holds. */
@@ -252,16 +251,16 @@ export function useCeremonyChannel<T>(
         };
     }, [address, enabled, ceremonyId, counterparty, ceremonyKey, hasSigner, chainId, contract]);
 
-    // Decrypt once both halves arrived, then poll the expected fingerprint
+    // Decrypt once the blob arrived, then poll the expected fingerprint
     // against the on-chain anchor until it lands.
     useEffect(() => {
-        if (!enabled || !address || !peerPubKey || !blob) return;
+        if (!enabled || !address || !blob) return;
         const key = ceremonyKey;
         let canceled = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         void (async () => {
             const decrypted = await decrypt({
-                myAddress: address, senderPubKeyHex: peerPubKey, blobB64: blob,
+                myAddress: address, blobB64: blob,
             });
             if (canceled) return;
             setReceived({ key, value: decrypted });
@@ -285,7 +284,7 @@ export function useCeremonyChannel<T>(
             canceled = true;
             if (timer) clearTimeout(timer);
         };
-    }, [enabled, address, peerPubKey, blob, orderHash, counterparty, chainId, decrypt, expectedAnchor, ceremonyKey]);
+    }, [enabled, address, blob, orderHash, counterparty, chainId, decrypt, expectedAnchor, ceremonyKey]);
 
     return { channel, peerPubKey, requested, requestedHere, markRequested, received, anchored, anchoredEach };
 }
@@ -304,7 +303,6 @@ export interface UseCeremonyPanelOptions<T>
     decryptBlob: (args: {
         myAddress: `0x${string}`;
         orderId: string;
-        senderPubKeyHex: string;
         blobB64: string;
     }) => Promise<T | null>;
     orderHash: string;
@@ -359,7 +357,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     const { busy, error, run } = useBusyAction();
 
     const decrypt = useCallback(
-        (args: { myAddress: `0x${string}`; senderPubKeyHex: string; blobB64: string }) =>
+        (args: { myAddress: `0x${string}`; blobB64: string }) =>
             decryptBlob({ ...args, orderId: orderHash }),
         [decryptBlob, orderHash],
     );

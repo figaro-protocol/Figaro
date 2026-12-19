@@ -6,12 +6,12 @@
  *   1. The REQUESTING party generates a per-ceremony ephemeral keypair and
  *      sends its public key across the order edge (wallet-signed typed
  *      data naming the ceremony, both wallets, the time and the key).
- *   2. The ANSWERING party derives the ECDH shared secret, AES-GCM-encrypts
- *      its payload, and sends (own public key, encrypted blob) back — both
+ *   2. The ANSWERING party encrypts its payload to that key
+ *      (`answerExchange`), and sends (own public key, encrypted blob) back — both
  *      wallet-signed; the transport proves nothing (`@figaro-protocol/sdk/handoff`
  *      auth), so the receiver verifies each message's signature against the
  *      order's counterparty and skips failures.
- *   3. The receiver derives the same secret and decrypts.
+ *   3. The receiver decrypts with its keypair (`openExchange`).
  *
  * Each ceremony scopes its own CORRELATION ID (the channel's `orderId`
  * field): the address ceremony correlates on the bare order hash, the
@@ -23,12 +23,7 @@
  * What the blob MEANS — the codec —
  * belongs to each ceremony module, never here.
  */
-import {
-    deriveSharedSecretAsReceiver,
-    deriveSharedSecretAsSender,
-    unwrapWithSharedSecret,
-    wrapWithSharedSecret,
-} from "@figaro-protocol/sdk/handoff";
+import { answerExchange, openExchange } from "@figaro-protocol/sdk/handoff";
 import type { HandoffChannel, HandoffMessageFields } from "@figaro-protocol/sdk/handoff";
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair, removeCeremonyEcdhKeypair } from "./ecdh";
 
@@ -102,9 +97,9 @@ export async function sendCeremonyBlob(
     },
 ): Promise<{ blobB64: string }> {
     return withCeremonyKeypair(params.myAddress, params.ceremonyId, async (keypair) => {
-        // The answering party SENDS the encrypted payload → sender-side derivation.
-        const secret = deriveSharedSecretAsSender(keypair.privateKeyHex, params.recipientPubKeyHex);
-        const blobB64 = await wrapWithSharedSecret(params.plain, secret);
+        const blobB64 = await answerExchange(params.plain, params.recipientPubKeyHex);
+        // Our own key travels with the answer, so the counterparty can send
+        // content back.
         const sender = params.myAddress as `0x${string}`;
         const recipient = params.recipientAddress as `0x${string}`;
         const pubkeyTs = Date.now();
@@ -137,13 +132,12 @@ export async function sendCeremonyBlob(
     });
 }
 
-/** Step 3 — decrypt a received blob with the SENDER's public key. Returns
+/** Step 3 — decrypt a received blob with this ceremony's own key. Returns
  *  null when the blob doesn't decrypt — a wrong-key or corrupted payload is
  *  absence, not an exception. */
 export async function decryptCeremonyBlob(params: {
     myAddress: string;
     ceremonyId: string;
-    senderPubKeyHex: string;
     blobB64: string;
 }): Promise<string | null> {
     // Read, never create: a blob was sealed to a key this wallet already sent.
@@ -151,9 +145,7 @@ export async function decryptCeremonyBlob(params: {
     const keypair = getOrderEcdhKeypair(params.myAddress, params.ceremonyId);
     if (!keypair) return null;
     try {
-        // Receiver-side derivation against the sender's pubkey.
-        const secret = deriveSharedSecretAsReceiver(params.senderPubKeyHex, keypair.privateKeyHex);
-        return await unwrapWithSharedSecret(params.blobB64, secret);
+        return await openExchange(params.blobB64, keypair.privateKeyHex);
     } catch {
         return null;
     }
@@ -163,14 +155,13 @@ export async function decryptCeremonyBlob(params: {
  *  the plain text with `decode`. Null where the blob does not decrypt or
  *  `decode` refuses it. */
 export async function openCeremonyBlob<T>(
-    params: { myAddress: string; senderPubKeyHex: string; blobB64: string },
+    params: { myAddress: string; blobB64: string },
     ceremonyId: string,
     decode: (plain: string) => T | null,
 ): Promise<T | null> {
     const plain = await decryptCeremonyBlob({
         myAddress: params.myAddress,
         ceremonyId,
-        senderPubKeyHex: params.senderPubKeyHex,
         blobB64: params.blobB64,
     });
     return plain === null ? null : decode(plain);

@@ -398,9 +398,9 @@ owner must first add to the policy. Read the section; never reconstruct one from
 
 - **Writing an attestation** — inclusion proof → clause fingerprint → content
   fingerprint → `attestAsSeller` / `attestAsBuyer`: `@figaro-protocol/sdk/agent` — Agent Coordination.
-- **The encrypted hand-off ceremony** — a per-order ephemeral keypair and the
-  DIRECTIONAL ECDH derivation (the two sides call different halves; the reverse pairing
-  yields a different secret), then wrap/unwrap: `@figaro-protocol/sdk/handoff` — Runtime
+- **The encrypted hand-off ceremony** — a per-order keypair made by the
+  party that wants the content (`generateOrderKeypair`), the answer encrypted to it
+  (`answerExchange`) and opened (`openExchange`): `@figaro-protocol/sdk/handoff` — Runtime
   Handoff Wire Protocol. Each message carries an EIP-712 signature over
   `handoffMessageTypedData`, a typed-data type the policy signer does not name and so
   refuses; this recipe does not run behind it (see "The signer is your only pen").
@@ -685,9 +685,9 @@ handler, and answer CORS preflight (browsers send it).
 sealing key (`handoffSealingKey` in its member profile) before the carrier holds it, and
 the responders seal the answer back (`prepareOffer`, `answerOffer`). To be sealed to:
 
-- Publish a sealing key in your own profile: a secp256k1 keypair made for sealing only,
-  never your wallet key, its public half as `{ scheme: "figaro:sealed-message:v1",
-  publicKeyHex, signature }`, anchored with `updateProfile` (a transaction your owner's
+- Publish a sealing key in your own profile: a keypair made for sealing only
+  (`generateOrderKeypair`), never your wallet key, its public half as `{ scheme:
+  "figaro:sealed-message:v1", publicKeyHex, signature }`, anchored with `updateProfile` (a transaction your owner's
   policy allowlists). Keep the private half in your own process; it is not the signer's key.
 - The `signature` is your wallet's EIP-712 signature over the key, the chain id and your
   address (`signedSealingKey`, over `sealingKeyTypedData`). Every sender checks it, inside

@@ -3,8 +3,8 @@
  *
  * The sender seals the serialized `CommitmentPayload` with `sealToKey`
  * (`./ecdh.js`) and hands the carrier a `SealedCommitmentPayloadMessage`
- * (`./messages.js`): a random thread id, its temporary public key and the
- * sealed bytes. The thread id is also sealed inside, so the recipient refuses
+ * (`./messages.js`): a random thread id, what the recipient derives the
+ * secret from and the sealed bytes. The thread id is also sealed inside, so the recipient refuses
  * sealed bytes moved onto another thread (`wrong-thread`): an old answer
  * from the same sender cannot be replayed as the answer to a new order. The recipient checks the message's size before it parses or
  * decrypts anything, opens it, and reads the order inside.
@@ -29,6 +29,7 @@ import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, payloadOver
 import { computeOrderHash } from "../commitments.js";
 import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
+    isEncapsulatedKey,
     openSealed,
     SealedOpenError,
     sealToKey,
@@ -36,24 +37,25 @@ import {
 } from "./ecdh.js";
 import { verifySealedReplyKey, type HandoffDeployment, type HandoffRefusal } from "./auth.js";
 import type { SealedCommitmentPayloadMessage } from "./messages.js";
-import { isCanonicalPublicKey } from "./sealingKey.js";
 
 /** The longest padded plaintext a sealed order reaches: a serialized order of
  *  at most `MAX_COMMITMENT_PAYLOAD_BYTES` at most doubles when the sealed
  *  format escapes it as a JSON string, since it holds no raw control
- *  character; the format's other fields add under 1 KiB; padding rounds up to
- *  a power of two. 2 × 256 KiB + 1 KiB rounds to 1 MiB. */
+ *  character; the format's other fields add under 8 KiB, two X-Wing keys
+ *  among them; padding rounds up to a power of two. 2 × 256 KiB + 8 KiB rounds
+ *  to 1 MiB. */
 const MAX_SEALED_PLAINTEXT_BYTES = 1024 * 1024;
 
 /**
  * The most bytes a `SEALED_COMMITMENT_PAYLOAD` message takes as serialized
  * JSON: the base64url of a 12-byte IV, the longest padded plaintext and the
- * 16-byte tag, and 1 KiB for the envelope's other fields. A receiver refuses a
+ * 16-byte tag, and 4 KiB for the envelope's other fields, an X-Wing ciphertext
+ * among them. A receiver refuses a
  * longer message before it parses, decodes or decrypts it
  * (`parseSealedOrderMessage`); `sealOrder` refuses to produce one.
  */
 export const MAX_SEALED_ORDER_MESSAGE_BYTES =
-    Math.ceil(((12 + MAX_SEALED_PLAINTEXT_BYTES + 16) * 4) / 3) + 1024;
+    Math.ceil(((12 + MAX_SEALED_PLAINTEXT_BYTES + 16) * 4) / 3) + 4096;
 
 const THREAD_ID_RE = /^0x[0-9a-f]{64}$/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
@@ -74,11 +76,11 @@ function checkShape(value: unknown): SealedCommitmentPayloadMessage {
     if (m.sealedB64.length > MAX_SEALED_ORDER_MESSAGE_BYTES) throw new SealedOpenError("too-large");
     if (!BASE64URL_RE.test(m.sealedB64)) throw new SealedOpenError("malformed");
     if (typeof m.threadId !== "string" || !THREAD_ID_RE.test(m.threadId)) throw new SealedOpenError("malformed");
-    if (!isCanonicalPublicKey(m.ephemeralPublicKeyHex)) throw new SealedOpenError("malformed");
+    if (!isEncapsulatedKey(m.encapsulatedKeyHex)) throw new SealedOpenError("malformed");
     return {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId: m.threadId,
-        ephemeralPublicKeyHex: m.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: m.encapsulatedKeyHex,
         sealedB64: m.sealedB64,
     };
 }
@@ -153,7 +155,7 @@ export async function sealOrder(params: {
     const message: SealedCommitmentPayloadMessage = {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId,
-        ephemeralPublicKeyHex: sealed.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: sealed.encapsulatedKeyHex,
         sealedB64: sealed.sealedB64,
     };
     if (new TextEncoder().encode(serializeSealedOrderMessage(message)).byteLength > MAX_SEALED_ORDER_MESSAGE_BYTES) {
@@ -199,7 +201,7 @@ export async function openSealedOrder(params: {
     const message = checkShape(params.message);
     if (!isAddressHex(params.recipientAddress)) throw new Error(`Not an address: ${params.recipientAddress}`);
     const contents = await openSealed({
-        sealed: { ephemeralPublicKeyHex: message.ephemeralPublicKeyHex, sealedB64: message.sealedB64 },
+        sealed: { encapsulatedKeyHex: message.encapsulatedKeyHex, sealedB64: message.sealedB64 },
         recipientAddress: params.recipientAddress,
         recipientPrivateKeyHex: params.recipientPrivateKeyHex,
         threadId: message.threadId,

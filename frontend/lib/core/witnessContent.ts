@@ -623,7 +623,7 @@ const SEALING_KEY_CURRENT_PLACE = "sealing-key-current";
 /** A sealing keypair as the holder keeps it: the public half its profile
  *  may publish (`handoffSealingKey`) and the private half that opens what is
  *  sealed to it, including an answer sealed to the reply key it signs into an
- *  order it sends. Both are hex with no `0x`: the public half compressed. */
+ *  order it sends. Both are hex with no `0x`, in the SDK's one spelling. */
 export interface HeldSealingKey {
     publicKeyHex: string;
     privateKeyHex: string;

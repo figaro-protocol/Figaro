@@ -118,7 +118,7 @@ export function checkedSealedMessage(value: unknown): SealedCommitmentPayloadMes
         return parseSealedOrderMessage(JSON.stringify({
             type: m.type,
             threadId: m.threadId,
-            ephemeralPublicKeyHex: m.ephemeralPublicKeyHex,
+            encapsulatedKeyHex: m.encapsulatedKeyHex,
             sealedB64: m.sealedB64,
         }));
     } catch {
@@ -365,7 +365,7 @@ async function tryOpen(message: SealedCommitmentPayloadMessage, holder: WitnessH
  * again next time, since the holder may import its key meanwhile.
  */
 export function openInbound(message: SealedCommitmentPayloadMessage, holder: WitnessHolder): Promise<InboundOpening> {
-    const cacheKey = `${holder.chainId}:${holder.address.toLowerCase()}:${message.threadId}:${message.ephemeralPublicKeyHex}`;
+    const cacheKey = `${holder.chainId}:${holder.address.toLowerCase()}:${message.threadId}:${message.encapsulatedKeyHex}`;
     const cached = openings.get(cacheKey);
     if (cached) return cached;
     const opening = tryOpen(message, holder);
@@ -541,7 +541,7 @@ export async function prepareOrder(params: PrepareOrderParams): Promise<OrderFor
     const message: SealedCommitmentPayloadMessage = {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId,
-        ephemeralPublicKeyHex: form.sealed.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: form.sealed.encapsulatedKeyHex,
         sealedB64: form.sealed.sealedB64,
     };
     // The bound a receiver checks first; a message past it is never sent.

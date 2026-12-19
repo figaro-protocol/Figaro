@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { computeClauseKey } from "@figaro-protocol/sdk";
@@ -50,14 +50,13 @@ const ARTIFACT = {
     bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><title>the deliverable</title></svg>'),
 };
 
-
 beforeEach(() => {
     window.sessionStorage.clear();
 });
 
 describe("the content-delivery ceremony", () => {
     it("request → deliver → decrypt round-trips the artifact; the rehash IS the completion evidence", async () => {
-        const { channel, sent } = recordingChannel();
+        const { channel } = recordingChannel();
 
         const buyerPub = await requestContentDelivery(channel, {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
@@ -66,7 +65,6 @@ describe("the content-delivery ceremony", () => {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
         });
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
 
         // The sender's declared completion evidence is keccak of the bytes.
         expect(contentHash).toBe(keccak256(ARTIFACT.bytes));
@@ -74,7 +72,7 @@ describe("the content-delivery ceremony", () => {
         expect(blobB64).not.toContain("deliverable");
 
         const delivered = await decryptContentDelivery({
-            myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64,
+            myAddress: BUYER, orderId: ORDER, blobB64,
         });
         expect(delivered).not.toBeNull();
         expect(delivered!.name).toBe(ARTIFACT.name);
@@ -122,7 +120,7 @@ describe("the content-delivery ceremony", () => {
     });
 
     it("a wrong key or corrupted blob decrypts to absence, never an exception", async () => {
-        const { channel, sent } = recordingChannel();
+        const { channel } = recordingChannel();
         const buyerPub = await requestContentDelivery(channel, {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
         });
@@ -130,16 +128,15 @@ describe("the content-delivery ceremony", () => {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
         });
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
         // An eavesdropper (fresh keypair, different address) gets nothing.
         const eavesdropper = await decryptContentDelivery({
             myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
-            senderPubKeyHex: sellerPub, blobB64,
+            blobB64,
         });
         expect(eavesdropper).toBeNull();
         // A corrupted blob is absence too.
         const corrupted = await decryptContentDelivery({
-            myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub,
+            myAddress: BUYER, orderId: ORDER,
             blobB64: blobB64.slice(0, -4) + "AAAA",
         });
         expect(corrupted).toBeNull();
@@ -207,7 +204,7 @@ function publicStageSpec(): ClauseSpecWithBlock {
 /** One delivery end to end: the sender prepares the evidence, seals the
  *  envelope, and the receiver decrypts it. Returns the raw plaintext too. */
 async function deliverWith(spec: ClauseSpecWithBlock) {
-    const { channel, sent } = recordingChannel();
+    const { channel } = recordingChannel();
     const buyerPub = await requestContentDelivery(channel, {
         myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
     });
@@ -218,12 +215,11 @@ async function deliverWith(spec: ClauseSpecWithBlock) {
         recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
         blinding: evidence.blinding,
     });
-    const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
     const plain = await decryptCeremonyBlob({
-        myAddress: BUYER, ceremonyId: contentCeremonyId(ORDER), senderPubKeyHex: sellerPub, blobB64,
+        myAddress: BUYER, ceremonyId: contentCeremonyId(ORDER), blobB64,
     });
     const delivered = await decryptContentDelivery({
-        myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64,
+        myAddress: BUYER, orderId: ORDER, blobB64,
     });
     if (!delivered) throw new Error("the delivery did not decrypt");
     return { evidence, plain, delivered };
@@ -253,7 +249,7 @@ describe("the completion evidence the receiver checks", () => {
     });
 
     it("an envelope whose blinding value is not 32 bytes of hex decrypts to absence", async () => {
-        const { channel, sent } = recordingChannel();
+        const { channel } = recordingChannel();
         const buyerPub = await requestContentDelivery(channel, {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
         });
@@ -263,8 +259,7 @@ describe("the completion evidence the receiver checks", () => {
             plain: JSON.stringify({ name: "a", mediaType: "b", bytesHex: "0x01", blinding: "0x1234" }),
             signAuth: sellerSign,
         });
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
-        expect(await decryptContentDelivery({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64 })).toBeNull();
+        expect(await decryptContentDelivery({ myAddress: BUYER, orderId: ORDER, blobB64 })).toBeNull();
     });
 });
 
