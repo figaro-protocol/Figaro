@@ -43,14 +43,12 @@
  * and names the anchored content-derived slug, which the spec adopts
  * (`publishOrAdoptReviewed`), then binds and orders against that slug.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys } from './devnet-helpers';
+import { assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, waitForConnected, openFreshDesigner, witnessedAgreementLocator, publishSealingKeys, reviewDraft, onboardSeller } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
-import type { Page } from '@playwright/test';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -79,12 +77,6 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
     test('authored mass/volume/dimensions fold onto the committed cargo leaf and surface in the generic audit', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // ── COMPOSE: author a single-node assembly carrying figaro-cargo on the REAL
         //    canvas. The clause appears because the drawer read it from the live
@@ -104,106 +96,55 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
 
         // Stable editorial name: identity is the composition, not the name.
         const assemblyName = 'Cargo fold';
-        await page.getByTestId('designer-name-input').fill(assemblyName);
-        await page.getByTestId('designer-summary-input').fill('Catalog→leaf fold: authored physical data lands on the cargo leaf.');
-        await page.getByTestId('designer-description-input').fill('Single-node assembly carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-        const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-        expect(handle, 'review navigated to a draft handle').toBeTruthy();
+        const handle = await reviewDraft(page, {
+            name: assemblyName,
+            summary: 'Catalog→leaf fold: authored physical data lands on the cargo leaf.',
+            description: 'Single-node assembly carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.',
+        });
 
         // Publish or ADOPT: the binding, read from the chain, decides — unbound,
         // the receipt names the content slug; bound (first-write-wins), the
         // Review screen names the anchored slug. Either way the slug comes from
         // the network's answer.
-        const slug = await publishOrAdoptReviewed(page, handle!);
+        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── CATALOG: onboard anvil[15] and author an item carrying mass, volume,
         //    and packaged dimensions through the REAL catalog form (the P1 floor
         //    inputs), binding the cargo assembly. Storage is metric. ──
-        await gotoAsWallet(page, SELLER, '/members');
-        await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-        await page.locator('#profile-name').fill('Cargo Seller');
-        await page.locator('#profile-specialty').fill('shipped goods');
-        await page.locator('#profile-geohash').fill('9q8yyk8yu');
-        await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-        await page.locator('input[name="defaultTokenAddress"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/processes/);
-
-        const myRow = page.getByTestId(`seller-assembly-row-${slug}`);
-        await myRow.waitFor({ state: 'visible', timeout: 30000 });
-        await myRow.locator('input[type="checkbox"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/buyer/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/catalog/);
-
-        // The item + its physical facts. The dim/mass/volume inputs are the P1 floor
-        // fields (`item-<uid>-{name,price,mass,volume,length,width,height}`).
-        await page.locator('[id^="item-"][id$="-name"]').first().fill('Boxed good');
-        await page.locator('[id^="item-"][id$="-price"]').first().fill('1');
-        await page.locator('[id^="item-"][id$="-mass"]').first().fill(String(MASS_G));
-        await page.locator('[id^="item-"][id$="-volume"]').first().fill(String(VOLUME_ML));
-        await page.locator('[id^="item-"][id$="-length"]').first().fill(String(LENGTH_MM));
-        await page.locator('[id^="item-"][id$="-width"]').first().fill(String(WIDTH_MM));
-        await page.locator('[id^="item-"][id$="-height"]').first().fill(String(HEIGHT_MM));
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/agents/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/endpoints/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-        await page.getByTestId('review-confirm-publish').click();
-        await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+        await onboardSeller(page, {
+            wallet: SELLER,
+            name: 'Cargo Seller',
+            specialty: 'shipped goods',
+            geohash: '9q8yyk8yu',
+            slugs: [slug],
+            product: { name: 'Boxed good', price: '1' },
+            onCatalog: async () => {
+                for (const [field, value] of Object.entries({ mass: MASS_G, volume: VOLUME_ML, length: LENGTH_MM, width: WIDTH_MM, height: HEIGHT_MM })) {
+                    await page.locator(`[id^="item-"][id$="-${field}"]`).first().fill(String(value));
+                }
+            },
+        });
 
         // ── COMMIT: the buyer orders the boxed good; at checkout the FOLD sums
         //    mass/volume and writes the packaged dimensions onto the cargo leaf. ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
+        const committedBefore = (await committedOrders(BUYER)).length;
         // Bond-escrow baseline in the payment token — the value leg is asserted
         // as deltas after the commit (robust to persistent-devnet residue).
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
+        const balances = await tradeBalances(BUYER, SELLER);
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [SELLER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await openCheckout(page, BUYER, SELLER);
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
 
         // ── ACCEPT: the seller counter-signs → the order commits on-chain ──
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER, { only: true });
 
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'a new OrderCommitted lands on-chain',
         }).toBe(committedBefore + 1);
@@ -215,13 +156,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
 
         // ── Funds actually moved: buyer↓ buyerBond, seller↓ sellerBond, escrow↑
         //    both — read from the token contract, not the UI. ──
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
 
         // ── THE FOLD, PROVEN OUT-OF-BAND: fetch the committed agreement from IPFS (the
         //    network SSoT, not a local cache) and assert the cargo leaf carries the

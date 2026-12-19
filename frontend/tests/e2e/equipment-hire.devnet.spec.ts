@@ -36,7 +36,7 @@
  * sellers), run before Playwright by test:e2e:devnet.
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createWalletClient, http, parseAbi, parseEther, parseUnits, type Hex } from 'viem';
+import { parseAbi, parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
@@ -50,8 +50,6 @@ import {
     localPublicClient,
     latestMemberProfileURI,
     resolveIpfsURI,
-    LOCAL_ANVIL,
-    RPC_URL,
     keyOf,
     primeRegisteredClauseSpecs,
     anchoredProcessDesignHash,
@@ -63,7 +61,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import type { Page } from '@playwright/test';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -71,10 +69,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function decimals() view returns (uint8)',
-]);
 const VENUE_ABI = parseAbi([
     'function rateNumerator() view returns (uint256)',
     'function rateDenominator() view returns (uint256)',
@@ -159,19 +153,12 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const SELLER_ADDR = await ensureEquipmentHireSeller(mockToken, permitToken);
         const publicClient = localPublicClient();
         const balanceOf = (token: Hex, who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // The seller sits past Deploy.s.sol's mint range (anvil[0..19]) — mint
         // enough MOCK to lock its 2× bond (the pin's token; permissionless
         // MockERC20.mint). Without this the accept reverts on the bond pull.
-        {
-            const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-            const h = await minter.writeContract({
-                address: mockToken, abi: parseAbi(['function mint(address to, uint256 amount) external']),
-                functionName: 'mint', args: [SELLER_ADDR, parseEther('1000')],
-            });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
+        await mintTestTokens([SELLER_ADDR], parseEther('1000'), mockToken);
 
         const committedBefore = await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
@@ -227,29 +214,16 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).check();
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill('9q8yyk');
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill('9q8yyk');
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
 
         // ── Seller accepts on /orders ──
-        await gotoAsWallet(page, SELLER_ADDR, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER_ADDR, { only: true });
 
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'a new OrderCommitted lands on-chain',
         }).toBe(committedBefore.length + 1);
@@ -276,8 +250,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         expect(listedPrice, 'the catalog price stays in the seller\'s default on IPFS').toBe('1');
         const { router: venue } = await swapCoordinatorStated(publicClient);
         const [permitDecimals, mockDecimals, rateNum, rateDen] = await Promise.all([
-            publicClient.readContract({ address: permitToken, abi: ERC20_ABI, functionName: 'decimals' }),
-            publicClient.readContract({ address: mockToken, abi: ERC20_ABI, functionName: 'decimals' }),
+            publicClient.readContract({ address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
+            publicClient.readContract({ address: mockToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
             publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),
             publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateDenominator' }),
         ]);
@@ -323,19 +297,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
             .toBe(mockToken.toLowerCase());
 
         // ── Buyer resolves (BUYER DOMINANCE, atomic). ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── (d) FULL-CYCLE RESOLUTION: buyer NET −payment, seller NET
         //    +payment, escrow returns to baseline — ALL in the pinned token. ──

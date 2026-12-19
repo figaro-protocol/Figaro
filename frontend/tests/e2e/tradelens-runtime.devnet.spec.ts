@@ -38,8 +38,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { ATTESTATION_COORDINATOR_ABI, USAGE_COUNTER_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
-import type { Page } from '@playwright/test';
+import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
@@ -52,7 +51,6 @@ import {
     readLocalDeploymentConfig,
     usageGates,
     waitForConnected,
-    acceptOrderAs,
     holdWalletSend,
     publishSealingKeys,
 } from './devnet-helpers';
@@ -73,6 +71,7 @@ import {
     findTradelensAssembly,
 } from './tradelensScenario';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -80,10 +79,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function mint(address to, uint256 amount) external',
-]);
 
 test.describe('TRADELENS RUNTIME — six sellers bond, the container story attests, one resolve pays the chain (devnet)', () => {
     test.setTimeout(900_000);
@@ -102,8 +97,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── FUND every party (permissionless devnet mint): the buyer's
         //    payment+bond legs and each seller's 2G bond — the last seller
@@ -113,7 +107,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         });
         for (const who of [BUYER, ...COMMIT_ORDER.map((c) => c.who.address)]) {
             const h = await minter.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
             });
             await publicClient.waitForTransactionReceipt({ hash: h });
         }
@@ -133,29 +127,16 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: sign the six orders, relay to the shipper. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SHIPPER.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SHIPPER.address);
         await waitForConnected(page);
         await fillTradelensCheckout(page);
-        const place = page.getByTestId('btn-place-order');
-        await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 6);
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         // Sub-orders auto-relay at sign; the ROOT relays from the share panel.
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in commit order; exact bond deltas after each. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
         // order was committed against that seller, both read out of band.

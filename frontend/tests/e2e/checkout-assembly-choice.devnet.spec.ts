@@ -25,11 +25,12 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
-import { calculateBonds, MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
-import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
+import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
+import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances } from './devnet-steps';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
@@ -58,59 +59,18 @@ async function onboardViaWizard(page: Page, slugs: string[]) {
         null,
         { timeout: 60_000 },
     );
-    await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-
-    // Step 2 — Identity
-    await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30_000 });
-    await page.locator('#profile-name').fill(SELLER.name);
-    await page.locator('#profile-specialty').fill(SELLER.specialty);
-    await page.locator('#profile-geohash').fill(SELLER.geohash);
-    await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-    await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
-
-    // Step 2 — Assemblies: clear hydrated bindings, then bind BOTH target
-    // assemblies. The multi-order chain binds WITHOUT co-seller
-    // designation — undesignated sub-orders become buyer-assigned picks at
-    // checkout, and this spec's buyer picks the single-order assembly anyway.
-    const rows = page.locator('[data-testid^="seller-assembly-row-"]');
-    await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
-    const checkedBoxes = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
-    while (await checkedBoxes.count() > 0) {
-        await checkedBoxes.first().uncheck();
-    }
-    for (const slug of slugs) {
-        const row = page.getByTestId(`seller-assembly-row-${slug}`);
-        await row.waitFor({ state: 'visible', timeout: 30_000 });
-        await row.locator('input[type="checkbox"]').first().check();
-    }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
-
-    // Step 3 — Buy through: skip
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
-
-    // Step 4 — Catalog: one product (after both assembly steps: the bindings decide its clause fields)
-    await page.locator('[id^="item-"][id$="-name"]').first().fill(SELLER.product.name);
-    await page.locator('[id^="item-"][id$="-price"]').first().fill(SELLER.product.price);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-
-    // Step 5 — Agents: skip
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-
-    // Step 6 — Endpoints: skip
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30_000 });
-
-    // Step 6 — Review + publish (pin catalog + profile → register tx)
-    await expect(page.getByText(SELLER.name)).toBeVisible();
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
-        .toBeVisible({ timeout: 60_000 });
+    // The multi-order chain binds WITHOUT co-seller designation — undesignated
+    // sub-orders become buyer-assigned picks at checkout, and this spec's
+    // buyer picks the single-order assembly anyway.
+    await onboardSeller(page, {
+        wallet: SELLER.address,
+        name: SELLER.name,
+        specialty: SELLER.specialty,
+        geohash: SELLER.geohash,
+        slugs,
+        only: true,
+        product: SELLER.product,
+    });
     await page.getByRole('button', { name: /Continue to dashboard/ }).click();
     await page.waitForURL(/\/members\/manage\/?(\?|$)/, { timeout: 15_000 });
 }
@@ -122,11 +82,8 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
     test('the buyer picks among the seller\'s bound assemblies and the order commits', async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
         const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // The two bindings, adopted from the live registry by SHAPE: the
         // seeded single-order blank + the seeded multi-order chain.
@@ -175,9 +132,7 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
             args: { buyer: BUYER }, fromBlock: 0n,
         });
         const committedBefore = await queryCommitted();
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER.address), balanceOf(core),
-        ]);
+        const balances = await tradeBalances(BUYER, SELLER.address);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -189,14 +144,7 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         // buyer flow registers a later switch back to anvil[0] (attempt-1 of
         // this spec once placed the order as the seller wallet and the accept
         // then re-signed as "buyer", leaving sellerSig absent).
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20_000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await openCheckout(page, BUYER, SELLER.address);
         await waitForConnected(page);
 
         // ── THE SCENARIO: two bindings → the dropdown, never the static line ──
@@ -218,20 +166,11 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         await place.click();
 
         // ── Sign through the shared gate, relay to the seller ──
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60_000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30_000 });
+        await confirmPreview(page);
+        await sendSealed(page);
 
         // ── Seller (anvil[14]) → /orders "Your turn" → accept → commit ──
-        await gotoAsWallet(page, SELLER.address, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER.address);
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
         await expect.poll(async () => (await queryCommitted()).length, {
@@ -251,12 +190,6 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the
         //    payment-token deltas are the bonds only. ──
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER.address), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
     });
 });

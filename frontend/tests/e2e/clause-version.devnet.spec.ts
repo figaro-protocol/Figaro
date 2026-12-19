@@ -20,7 +20,7 @@ import { test, expect } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
+import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL, reviewDraft } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
@@ -84,14 +84,12 @@ test.describe('clause lookalike (devnet)', () => {
         // Compose the LOOKALIKE and publish through the real flow.
         await lookalikeBox.check();
         await expect(originalBox, 'composing the lookalike leaves the original unselected').not.toBeChecked();
-        await page.getByTestId('designer-name-input').fill(`Lookalike probe assembly ${nonce}`);
-        await page.getByTestId('designer-summary-input').fill('Lookalike coverage: composed on the lookalike registration.');
-        await page.getByTestId('designer-description-input').fill('Single-node assembly composing a lookalike of a per-run probe clause.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-        const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-        const slug = await publishOrAdoptReviewed(page, handle!);
+        const handle = await reviewDraft(page, {
+            name: `Lookalike probe assembly ${nonce}`,
+            summary: 'Lookalike coverage: composed on the lookalike registration.',
+            description: 'Single-node assembly composing a lookalike of a per-run probe clause.',
+        });
+        const slug = await publishOrAdoptReviewed(page, handle);
 
         // Out-of-band: the anchored assembly's agreement binds a registered
         // agreement keyed by the lookalike's key, and the assembly hash

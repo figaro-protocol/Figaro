@@ -41,20 +41,15 @@
  */
 import { createServer, type Server } from 'node:http';
 import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
     DELIVERY_DEVICE,
     ensureDeliveryAssembly,
     fillDeliveryCheckout,
-    pinJSONToIPFS,
     readLocalDeploymentConfig,
-    seedRegisteredMember,
-    memberProfileBindings,
     waitForConnected,
-    anchoredProcessDesignHash,
-    isBindingOf,
     chainProfileReader,
     publishSealingKeys,
     chainDesignReader,
@@ -66,8 +61,6 @@ import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { generateOrderKeypair, openSealedOrder, parseSealedOrderMessage, signedSealingKey } from '@figaro-protocol/sdk/handoff';
-import type { MemberSealingKey } from '@figaro-protocol/sdk';
-import type { Page } from '@playwright/test';
 import {
     makeHttpOfferResponder,
     makeSellerRaceHandler,
@@ -75,12 +68,8 @@ import {
     type CommitmentPayload,
     type OfferPolicy,
 } from '@figaro-protocol/sdk/agent';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, ensureDesignBound, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function mint(address to, uint256 amount)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-]);
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex;
@@ -110,8 +99,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const agentWallet = createWalletClient({ account: AGENT_ACCOUNT, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await page.context().grantPermissions(['geolocation']);
         await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
@@ -180,80 +168,23 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             //    the two couriers (human posted 2 / agent posted 1.5 +
             //    services.rest), funding. ──
             const deliverySlug = await ensureDeliveryAssembly(page);
-            const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
-            if (!(await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash))) {
-                await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-                const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
-                await row.waitFor({ state: 'visible', timeout: 30000 });
-                await row.locator('input[type="checkbox"]').first().check();
-                await page.getByRole('button', { name: 'Save changes' }).click();
-            }
-            await expect.poll(async () =>
-                (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
-                timeout: 60000, message: "the merchant's binding lands",
-            }).toBe(true);
-            const seedCourier = async (
-                walletKey: `0x${string}`, address: Hex, name: string, price: string,
-                services?: { rest: string },
-                handoffSealingKey?: MemberSealingKey,
-            ) => {
-                const { uri: catalogURI } = await pinJSONToIPFS({
-                    subjectAddress: address,
-                    version: '1.0.0',
-                    unitSystem: 'metric' as const,
-                    items: [{
-                        id: `race-delivery-${address.slice(2, 8).toLowerCase()}`,
-                        name: 'Raced delivery',
-                        description: `Posted delivery rate (${price} MOCK)`,
-                        price,
-                        category: 'delivery',
-                        image: '🚲',
-                        available: true,
-                    }],
-                });
-                await seedRegisteredMember({
-                    walletKey,
-                    profile: {
-                        name,
-                        description: 'Courier seeded for the market-formation specs',
-                        catalogURI,
-                        acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
-                        defaultTokenAddress: token,
-                        processBindings: [{
-                            bindingId: `race-binding-${address.slice(2, 8).toLowerCase()}`,
-                            subjectAddress: address,
-                            processDesignHash: deliveryHash,
-                            coSellerBindings: [],
-                        }],
-                        ...(services ? { services } : {}),
-                        ...(handoffSealingKey ? { handoffSealingKey } : {}),
-                    },
-                });
-            };
-            await seedCourier(ANVIL_KEYS[29], HUMAN_COURIER, 'Race Courier (cheap)', '2');
-            await seedCourier(ANVIL_KEYS[30], AGENT_COURIER, 'Race Courier (agent)', '1.5', { rest: AGENT_ENDPOINT },
-                await signedSealingKey({
+            const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
+            await seedCourier(ANVIL_KEYS[29], 'Race Courier (cheap)', '2', deliveryHash);
+            await seedCourier(ANVIL_KEYS[30], 'Race Courier (agent)', '1.5', deliveryHash, {
+                services: { rest: AGENT_ENDPOINT },
+                handoffSealingKey: await signedSealingKey({
                     member: AGENT_COURIER, chainId: 31337, publicKeyHex: AGENT_SEALING.publicKeyHex,
                     sign: (typedData) => AGENT_ACCOUNT.signTypedData(typedData),
-                }));
-            const minter = createWalletClient({
-                account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL),
+                }),
             });
-            for (const who of [BUYER, HUMAN_COURIER, AGENT_COURIER]) {
-                const hash = await minter.writeContract({
-                    address: token, abi: ERC20_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
-                });
-                await publicClient.waitForTransactionReceipt({ hash });
-            }
+            await mintTestTokens([BUYER, HUMAN_COURIER, AGENT_COURIER], parseUnits('1000', 18));
 
             // ── SEALING KEYS: the merchant and the human courier publish
             //    theirs from their own Agents page, in this browser context,
             //    which keeps the private halves their tabs open orders with. ──
             await publishSealingKeys(page, [MERCHANT, HUMAN_COURIER]);
 
-            const queryCommitted = () => publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-            });
+            const queryCommitted = () => committedOrders(BUYER);
             const committedBefore = (await queryCommitted()).length;
             const [buyer0, merchant0, agent0, human0, core0] = await Promise.all([
                 balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(AGENT_COURIER), balanceOf(HUMAN_COURIER), balanceOf(core),
@@ -261,14 +192,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
             // ── CHECKOUT + RACE: the agent's reply arrives over HTTP with no
             //    tab anywhere; the human counter-signs on /sign. ──
-            await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+            await openCheckout(page, BUYER, MERCHANT);
             const methodSelect = page.getByTestId('select-method');
             await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
             if (await methodSelect.isVisible().catch(() => false)) {
@@ -326,14 +250,11 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
             // ── PLACE; the commit-ready payload is delivered to the agent's
             //    endpoint (dual delivery — the channel relay also goes out). ──
-            const place = page.getByTestId('btn-place-order');
-            await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-            await place.click();
+            await placeOrder(page);
             await confirmAgreementPreviews(page, 2);
             // The merchant publishes a sealing key: the root order goes sealed over XMTP.
             await page.getByTestId('commitment-sealing-sealed').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+            await sendSealed(page);
             await expect.poll(() => commitReady !== null, {
                 timeout: 60000, message: "the agent's endpoint receives the commit-ready payload (both signatures)",
             }).toBe(true);
@@ -341,13 +262,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             expect(commitReady!.sellerSig, "…and the agent's own countersignature").toBeTruthy();
 
             // ── ROOT accept (merchant, human UI). ──
-            await gotoAsWallet(page, MERCHANT, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await acceptNextOrder(page, MERCHANT);
             await expect.poll(async () => (await queryCommitted()).length, {
                 timeout: 60000, message: 'the root commits',
             }).toBe(committedBefore + 1);
@@ -363,7 +278,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             // CUMULATIVE value at this depth, not 2× its own payment.
             const agentBond = calculateBonds(c.runningTotal, c.payment).sellerBond;
             await agentWallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, agentBond],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, agentBond],
             }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
             const commitReceipt = await agentWallet.writeContract({
                 address: core, abi: CORE_ABI, functionName: 'commit',
@@ -388,18 +303,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
             // ── RESOLVE + resolution: the agent nets its price; the human
             //    who counter-signed and lost nets exactly zero. ──
-            const resolvedBefore = (await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-            })).length;
-            await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-            await expect(resolveBtn).toBeEnabled({ timeout: 30000 });
-            await resolveBtn.click();
-            await expect.poll(async () => (await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-            })).length, { timeout: 60000, message: 'ProcessResolved lands' }).toBe(resolvedBefore + 1);
+            await resolveProcess(page, BUYER, processId);
             const [buyerF, merchantF, agentF, humanF, coreF] = await Promise.all([
                 balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(AGENT_COURIER), balanceOf(HUMAN_COURIER), balanceOf(core),
             ]);

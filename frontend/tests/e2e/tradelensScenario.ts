@@ -13,7 +13,7 @@
 import { expect } from '@playwright/test';
 import type { Page, Locator } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
-import { parseUnits, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import {
     discoverAnchoredAssemblies,
     designerPinnedToken,

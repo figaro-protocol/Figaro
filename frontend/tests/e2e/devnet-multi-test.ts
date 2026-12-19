@@ -15,13 +15,12 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { test as base, expect, Browser, BrowserContext, Page } from '@playwright/test';
+import { test as base, expect, BrowserContext, Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from './test-helpers';
 
 const multiInjectPath = path.resolve(__dirname, './fixtures/inject-ethereum-multi.js');
 
 export { ANVIL_ACCOUNTS };
-type AnvilAccount = typeof ANVIL_ACCOUNTS[number];
 
 // Re-export expect for convenience
 export { expect };

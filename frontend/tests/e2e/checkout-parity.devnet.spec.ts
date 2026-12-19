@@ -39,7 +39,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, formatUnits, http, keccak256, parseAbi, parseUnits, stringToHex, type Hex } from 'viem';
+import { createPublicClient, formatUnits, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -61,12 +61,8 @@ import {
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-]);
 
 const walletKey = (role: string) => keccak256(stringToHex(`checkout-parity.devnet.spec.ts:${role}`));
 const BUYER_KEY = walletKey('buyer');
@@ -92,10 +88,9 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
-        const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }));
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
+        const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
         const figure = (amount: bigint) => formatUnits(amount, decimals);
 
         const buyer = privateKeyToAccount(BUYER_KEY);
@@ -164,23 +159,14 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         for (const who of [buyer.address, core, ...SELLERS.map((s) => s.address)]) {
             base.set(who.toLowerCase(), await balanceOf(who));
         }
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(buyer.address);
         const committedBefore = (await queryCommitted()).length;
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [...SELLERS.map((s) => s.address)]);
         // ── CHECKOUT: the buyer orders the lead's item. ──
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${lead.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, buyer.address, lead.address);
         await waitForConnected(page);
 
         // The bound assembly: the lead binds one, so the method line names it.
@@ -235,9 +221,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
 
         // ── SIGN: each preview read before its confirm, in the order they open. ──
         await fillFreelancerChainCheckout(page);
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'the buyer connected and every term filled → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         const previews: Array<{ seller: string; payment: bigint; runningTotal: bigint; buyerBond: bigint; sellerBond: bigint }> = [];
         await confirmAgreementPreviews(page, SELLERS.length, async () => {
             previews.push({
@@ -267,8 +251,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         }
         expect(runningTotal, 'the last running total is the total').toBe(total);
         expect(previews.reduce((a, p) => a + p.buyerBond, 0n), 'the buyer bonds sum to the locked total').toBe(2n * total);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── CHAIN: each seller accepts in commit order; each commit
         //    carries the previewed figures and moves exactly the previewed bonds. ──
@@ -278,13 +261,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         for (const p of previews) {
             const s = SELLERS.find((x) => x.address.toLowerCase() === p.seller)!;
             const before = (await queryCommitted()).length;
-            await gotoAsWallet(page, s.address, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await acceptNextOrder(page, s.address);
             await expect.poll(async () => (await queryCommitted()).length, {
                 timeout: 60000, message: `${s.role}'s accept lands OrderCommitted`,
             }).toBe(before + 1);

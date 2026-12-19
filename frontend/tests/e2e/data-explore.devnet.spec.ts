@@ -92,7 +92,6 @@ import {
     formatUnits,
     http,
     keccak256,
-    parseAbi,
     parseEther,
     stringToHex,
     type Hex,
@@ -128,14 +127,8 @@ import { formatToken } from '@/lib/shared/utils';
 import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function approve(address, uint256) returns (bool)',
-    'function mint(address, uint256) returns ()',
-    'function symbol() view returns (string)',
-    'function decimals() view returns (uint8)',
-]);
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
 //    (the payout-routing earmark-derivation precedent) — deterministic across
@@ -234,7 +227,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const publicClient = localPublicClient();
         const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
         const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] });
         const surveyor = privateKeyToAccount(SURVEYOR_KEY);
         const client = privateKeyToAccount(CLIENT_KEY);
         const surveyorWallet = createWalletClient({ account: surveyor, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
@@ -253,7 +246,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         for (const [walletClient, account] of [[surveyorWallet, surveyor], [clientWallet, client]] as const) {
             if ((await balanceOf(account.address)) < parseEther('50')) {
                 await receipt(await walletClient.writeContract({
-                    address: token, abi: ERC20_ABI, functionName: 'mint', args: [account.address, parseEther('100')],
+                    address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [account.address, parseEther('100')],
                 }));
             }
         }
@@ -339,10 +332,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             balanceOf(client.address), balanceOf(surveyor.address), balanceOf(core),
         ]);
         await receipt(await clientWallet.writeContract({
-            address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond],
+            address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, buyerBond],
         }));
         await receipt(await surveyorWallet.writeContract({
-            address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond],
+            address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, sellerBond],
         }));
         const commitReceipt = await receipt(await clientWallet.writeContract({
             address: core, abi: CORE_ABI, functionName: 'commit', args: [order.commitment, buyerSig, sellerSig],
@@ -503,8 +496,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
         // The denomination's own metadata + event-folded node counts.
         const [symbol, decimals] = await Promise.all([
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }),
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }),
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
         ]);
         const tokenOrders = allCommitted.filter((e) => (e.args.token as string).toLowerCase() === token.toLowerCase());
         const tokenProcessCount = new Set(tokenOrders.map((e) => (e.args.processId as string).toLowerCase())).size;
@@ -678,10 +671,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const row = page.getByTestId(`value-flow-leg-${edge.tokenIn.toLowerCase()}-${edge.tokenOut.toLowerCase()}`);
             await expect(row, 'the leg is an edge between its two denominations').toBeVisible();
             const [inSymbol, inDecimals, outSymbol, outDecimals] = await Promise.all([
-                publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenIn, abi: ERC20_ABI, functionName: 'decimals' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: ERC20_ABI, functionName: 'decimals' }),
+                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
+                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
+                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
+                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
             ]);
             await expect(row).toContainText(`${inSymbol} → ${outSymbol}`);
             await expect(row).toContainText(plural(edge.legCount, 'leg', 'legs'));

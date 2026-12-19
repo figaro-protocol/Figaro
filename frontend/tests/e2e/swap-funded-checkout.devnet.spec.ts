@@ -35,7 +35,7 @@
  * seller accepting both devnet tokens).
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, parseAbi, parseUnits, type Hex, type TransactionReceipt } from 'viem';
+import { createWalletClient, http, parseUnits, type Hex, type TransactionReceipt } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     calculateBonds,
@@ -62,14 +62,8 @@ import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-    'function balanceOf(address) view returns (uint256)',
-    'function transfer(address, uint256) returns (bool)',
-    'function mint(address, uint256)',
-]);
 
 // anvil[3] — this scenario's dedicated buyer (anvil[0] stays the fixture
 // default for the plain specs).
@@ -95,7 +89,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         venue = (await swapCoordinatorStated(publicClient)).router;
     });
     const balanceOf = (token: Hex, who: Hex) =>
-        publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
     const walletFor = (key: Hex) => createWalletClient({
         account: privateKeyToAccount(key), chain: LOCAL_ANVIL, transport: http(RPC_URL),
     });
@@ -108,12 +102,12 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         const wallet = walletFor(BUYER_KEY);
         if (held > floor) {
             const hash = await wallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'transfer', args: [SINK, held - floor],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [SINK, held - floor],
             });
             await publicClient.waitForTransactionReceipt({ hash });
         } else if (held < floor) {
             const hash = await wallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'mint', args: [BUYER, floor - held],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [BUYER, floor - held],
             });
             await publicClient.waitForTransactionReceipt({ hash });
         }
@@ -138,7 +132,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         };
         const item = catalog.items?.find((i) => i.id === itemId);
         expect(item, `the pinned catalog lists ${itemId}`).toBeTruthy();
-        const decimals = await publicClient.readContract({ address: defaultToken, abi: ERC20_ABI, functionName: 'decimals' });
+        const decimals = await publicClient.readContract({ address: defaultToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' });
         return { price: item!.price, amount: parseUnits(item!.price, decimals) };
     }
 
@@ -194,21 +188,13 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         const salt = (await page.getByTestId('agreement-preview-modal').getByTestId('preview-salt').innerText()).trim();
         expect(salt, 'the confirm shows the salt of the order it signs').toMatch(/^\d+$/);
         await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
         return salt;
     }
 
     /** The seller accepts on /orders (its countersignature, no funding leg). */
     async function sellerAcceptsOnOrders(page: Page) {
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER);
     }
 
     /** The seller opens /sign; the channel delivers the buyer-signed payload.
@@ -298,19 +284,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     }
 
     async function resolveAsBuyer(page: Page, processId: Hex) {
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn).toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
     }
 
     test('the pick is the default — nothing is translated; the payment is the listed price and the bonds are 2× in it', async ({ page }) => {

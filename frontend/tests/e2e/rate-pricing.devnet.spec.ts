@@ -39,9 +39,11 @@ import {
     openFreshDesigner,
     onboardSeller,
     publishSealingKeys,
+    reviewDraft,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
+import { openCheckout, placeOrder } from './devnet-steps';
 
 
 // anvil[3] — the buyer. Other specs use it too (a buyer in swap-funded-checkout,
@@ -142,15 +144,12 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
             // clause is SELECTED here; the endpoints are the buyer's, at checkout.
             await page.getByTestId(`drawer-registry-clause-${GEO_CLAUSE}`).check();
 
-            await page.getByTestId('designer-name-input').fill('Rate-priced haul');
-            await page.getByTestId('designer-summary-input').fill('A lead order plus one hauled leg priced per started km of its committed endpoints.');
-            await page.getByTestId('designer-description-input').fill('Rate-pricing scenario: the hauler lists a per-km rate; checkout derives the payment from the geodistance between the committed origin and destination.');
-            await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-            await page.getByTestId('designer-review').click();
-            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-            const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-            expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            return await publishOrAdoptReviewed(page, handle!);
+            const handle = await reviewDraft(page, {
+                name: 'Rate-priced haul',
+                summary: 'A lead order plus one hauled leg priced per started km of its committed endpoints.',
+                description: 'Rate-pricing scenario: the hauler lists a per-km rate; checkout derives the payment from the geodistance between the committed origin and destination.',
+            });
+            return await publishOrAdoptReviewed(page, handle);
         };
         const published = slug ?? await authorRateAssembly();
         slug = await findRateAssembly();
@@ -175,7 +174,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
                 name: 'Rate Test Provisions',
                 specialty: 'test provisions',
                 geohash: ORIGIN_GEOHASH,
-                slug: slug!,
+                slugs: [slug!],
                 product: { name: 'Crate of provisions', price: '1' },
                 designate: { clauseKey: PROCESS_CLAUSE, coSeller: HAULER },
             });
@@ -189,7 +188,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
                 name: 'Rate Test Haulage',
                 specialty: 'test haulage',
                 geohash: ORIGIN_GEOHASH,
-                slug: slug!,
+                slugs: [slug!],
                 product: {
                     name: 'Haul',
                     price: RATE,
@@ -216,14 +215,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         // ── CHECKOUT: the buyer orders from the lead. The P&L derives the
         //    hauled leg LIVE: rate × ceil(km between the committed endpoints),
         //    shown before anything is signed. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, LEAD);
         await waitForConnected(page);
 
         await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
@@ -244,9 +236,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         // ── SIGN: the buyer signs both orders through the standard gate and
         //    relays — the signed sub-order carries EXACTLY the derived figure
         //    (the same resolveSubOrderPricing call priced display and commit). ──
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 2);
         await page.getByTestId('send-commitment-sealed').click();
         await expect(page.getByTestId('commitment-send-status'), 'the signed root is relayed to the lead')

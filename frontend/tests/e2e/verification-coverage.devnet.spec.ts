@@ -30,9 +30,8 @@ import { createPublicClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds, computeClauseLeaf, ERC20_ABI } from '@figaro-protocol/sdk';
-import type { Page } from '@playwright/test';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -63,38 +62,18 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
 
         // ── The producing trade: buyer orders from the wizard seller's seed
         //    assembly, places, relays; the seller accepts. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [SELLER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await openCheckout(page, BUYER, SELLER);
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
 
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER);
 
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'the trade lands OrderCommitted on-chain',

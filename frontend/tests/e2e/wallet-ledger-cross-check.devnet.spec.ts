@@ -27,7 +27,7 @@
  * several).
  */
 import { test, expect } from '@playwright/test';
-import { createPublicClient, getAddress, http, parseAbi, type Hex } from 'viem';
+import { createPublicClient, getAddress, http, type Hex } from 'viem';
 import {
     parseOrderCommittedLogs,
     parseOrderResolvedLogs,
@@ -38,11 +38,8 @@ import { LOCAL_ANVIL, localPublicClient, readLocalDeploymentConfig } from './dev
 import { CORE_ABI } from '@/lib/core/contracts';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 
-const TOKEN_ABI = parseAbi([
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-]);
 
 /** The other address form of a local node: `127.0.0.1` ⇄ `localhost`. */
 function otherLocalForm(host: string): string {
@@ -99,8 +96,8 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
         const amountText = async (token: Hex) => {
             try {
                 const [decimals, symbol] = await Promise.all([
-                    chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'decimals' }),
-                    chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'symbol' }),
+                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
+                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
                 ]);
                 return (v: bigint) => `${formatToken(v, Number(decimals))} ${symbol}`;
             } catch {

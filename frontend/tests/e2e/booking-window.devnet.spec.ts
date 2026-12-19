@@ -38,8 +38,10 @@ import {
     openFreshDesigner,
     onboardSeller,
     publishSealingKeys,
+    reviewDraft,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { openCheckout, placeOrder } from './devnet-steps';
 
 
 // Fresh wallets (anvil --accounts 22): a buyer no other spec uses (13), and two
@@ -123,15 +125,12 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
             await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).check();
             await page.getByTestId(`drawer-registry-clause-${SCHEDULE_CLAUSE}`).check();
 
-            await page.getByTestId('designer-name-input').fill('Booked hourly session');
-            await page.getByTestId('designer-summary-input').fill('A lead order plus one booked leg priced per started hour of its committed window.');
-            await page.getByTestId('designer-description-input').fill('Booking-window scenario: the provider lists a per-hour rate; checkout derives the payment from the hours between the committed window bounds.');
-            await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-            await page.getByTestId('designer-review').click();
-            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-            const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-            expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            return await publishOrAdoptReviewed(page, handle!);
+            const handle = await reviewDraft(page, {
+                name: 'Booked hourly session',
+                summary: 'A lead order plus one booked leg priced per started hour of its committed window.',
+                description: 'Booking-window scenario: the provider lists a per-hour rate; checkout derives the payment from the hours between the committed window bounds.',
+            });
+            return await publishOrAdoptReviewed(page, handle);
         };
         const published = slug ?? await authorBookingAssembly();
         slug = await findBookingAssembly();
@@ -155,7 +154,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
                 name: 'Booking Test Group',
                 specialty: 'test intake',
                 geohash: '9q8yyk',
-                slug: slug!,
+                slugs: [slug!],
                 product: { name: 'Intake', price: '1' },
                 designate: { clauseKey: PROCESS_CLAUSE, coSeller: PROVIDER },
             });
@@ -169,7 +168,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
                 name: 'Booking Test Consultancy',
                 specialty: 'test consultancy',
                 geohash: '9q8yyk',
-                slug: slug!,
+                slugs: [slug!],
                 product: {
                     name: 'Consultation',
                     price: RATE,
@@ -195,14 +194,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
 
         // ── CHECKOUT: the buyer orders from the lead. The booked leg derives
         //    LIVE: rate × ceil(hours between the committed window bounds). ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, LEAD);
         await waitForConnected(page);
 
         await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
@@ -223,9 +215,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
         // ── SIGN: the buyer signs both orders and relays — the signed sub-order
         //    carries EXACTLY the derived figure (one resolveSubOrderPricing call
         //    priced display and commit). ──
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 2);
         await page.getByTestId('send-commitment-sealed').click();
         await expect(page.getByTestId('commitment-send-status'), 'the signed root is relayed to the lead')

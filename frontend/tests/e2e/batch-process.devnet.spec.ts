@@ -35,7 +35,7 @@
  * relay binary is built. In the Playwright `devnet-relay` project.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, formatUnits, http, keccak256, parseAbi, stringToHex, type Hex } from 'viem';
+import { createWalletClient, formatUnits, http, keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -58,9 +58,9 @@ import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI, calculateBonds } from '@figaro-protocol/sdk';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance } from './devnet-steps';
 
 const RELAY_PORT = 3013;
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 
 // Keys derived from this spec's name and the role: no anvil index, and the
 // same wallets on every run.
@@ -97,7 +97,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
             accounts: [designer, lead, coSeller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
         });
 
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
         // Each seller's one catalog item is priced at 1 token: the root order
         // carries 1, the sub-order 1, and the running totals are 1 and 2.
@@ -107,7 +107,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
         const funder = createWalletClient({ account: relaySigner, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         for (const who of [buyer.address, lead.address, coSeller.address]) {
             await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: MINT_ABI, functionName: 'mint', args: [who, subBonds.sellerBond * 4n] }),
+                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, subBonds.sellerBond * 4n] }),
             });
         }
 
@@ -167,14 +167,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
             // this run sends an order to publishes one first, in this context.
             await publishSealingKeys(page, [lead.address, coSeller.address]);
             // ── CHECKOUT: the batch path, two orders signed. ──
-            await gotoAsWallet(page, buyer.address, `/s/view?seller=${lead.address}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+            await openCheckout(page, buyer.address, lead.address);
             const batchOption = page.getByTestId('checkout-path-option-batch');
             await expect(batchOption, 'the batch path is offered: both sellers accept it and the relay passes the check').toBeEnabled({ timeout: 60000 });
             await batchOption.check();
@@ -187,8 +180,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
             await expect(place).toBeEnabled({ timeout: 60000 });
             await place.click();
             await confirmAgreementPreviews(page, 2);
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+            await sendSealed(page);
 
             // ── ACCEPT: the root first, then the sub-order. ──
             const acceptOn = async (seller: Hex, expected: number) => {
@@ -199,8 +191,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI, co
                 const accept = page.getByTestId('btn-accept-order').first();
                 await expect(accept).toBeEnabled({ timeout: 60000 });
                 await accept.click();
-                await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-                await page.getByTestId('preview-confirm').click();
+                await confirmPreview(page);
                 await expect.poll(async () => (await committed()).length, {
                     timeout: 180_000, message: `the relay lands the batch that commits ${seller}'s order`,
                 }).toBe(committedBefore + expected);

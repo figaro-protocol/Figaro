@@ -101,7 +101,6 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     waitForConnected,
-    acceptOrderAs,
     RPC_URL,
     LOCAL_ANVIL,
     deployPayoutRoutingStandIn,
@@ -110,12 +109,11 @@ import {
     publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import type { Page } from '@playwright/test';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -189,8 +187,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // The transfer ladders' stage labels, derived from the REGISTERED specs
         // (chain → IPFS) — the walk follows the network's spec, never a roster.
@@ -251,9 +248,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         }).toBe(true);
 
         // ── BASELINES for every party, before any bond moves. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         const [buyer0, merchant0, courier0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
@@ -265,14 +260,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // ── CHECKOUT: the buyer orders the paperback with delivery. One bound
         //    assembly → the static method line names it; the breakdown prices
         //    the courier live from the courier's own catalog. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, MERCHANT);
 
         await expect(
             page.getByTestId('method-static'),
@@ -354,15 +342,12 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(page.getByTestId('checkout-missing-fills'), 'nothing required is left owed')
             .toHaveCount(0, { timeout: 15000 });
 
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         // The buyer signs BOTH orders through the same pre-sign gate every
         // order uses: the courier sub-order first (signed + auto-relayed to
         // the courier), the root last (relayed from the share panel).
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in walk order (root creates the process, the sub extends
         //    it), exact bond deltas after each. ──
@@ -689,18 +674,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         }).toBe(1);
 
         // ── RESOLVE: buyer dominance — one signature resolves both orders. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── RESOLUTION: the whole point — one signature pays the item AND the
         //    delivery; the bonds were the mechanism, the net is the trade. ──

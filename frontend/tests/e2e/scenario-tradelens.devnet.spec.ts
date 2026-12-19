@@ -29,10 +29,10 @@
  * (tradelens-runtime.devnet.spec.ts) consumes the anchored assembly and
  * carries the value legs.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
@@ -48,6 +48,7 @@ import {
     composeCommerceOn,
     openFreshDesigner,
     publishSealingKeys,
+    reviewDraft,
 } from './devnet-helpers';
 import {
     C,
@@ -66,6 +67,7 @@ import {
     seedTradelensSellers,
 } from './tradelensScenario';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { TEST_TOKEN_ABI, openCheckout, placeOrder, sendSealed } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -158,15 +160,12 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 }
             }
 
-            await page.getByTestId('designer-name-input').fill('Containerized import chain');
-            await page.getByTestId('designer-summary-input').fill('Six bonded value-adders move a reefer container from shipper to consignee.');
-            await page.getByTestId('designer-description-input').fill('The TradeLens perimeter as a permissionless bonded composition: shipper, pre-shipment inspection, freight forwarder, reefer ocean carrier, customs agent, and destination inland carrier — each independently bonded, resolved atomically by the importer-of-record.');
-            await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-            await page.getByTestId('designer-review').click();
-            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-            const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-            expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            return await publishOrAdoptReviewed(page, handle!);
+            const handle = await reviewDraft(page, {
+                name: 'Containerized import chain',
+                summary: 'Six bonded value-adders move a reefer container from shipper to consignee.',
+                description: 'The TradeLens perimeter as a permissionless bonded composition: shipper, pre-shipment inspection, freight forwarder, reefer ocean carrier, customs agent, and destination inland carrier — each independently bonded, resolved atomically by the importer-of-record.',
+            });
+            return await publishOrAdoptReviewed(page, handle);
         };
         const published = slug ?? await authorTradelensAssembly();
         slug = await findTradelensAssembly();
@@ -203,7 +202,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
         });
         const mintHash = await minter.writeContract({
-            address: token, abi: parseAbi(['function mint(address to, uint256 amount) external']),
+            address: token, abi: TEST_TOKEN_ABI,
             functionName: 'mint', args: [BUYER, parseUnits('1000', 18)],
         });
         await publicClient.waitForTransactionReceipt({ hash: mintHash });
@@ -212,14 +211,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: the importer-of-record signs the whole chain. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SHIPPER.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SHIPPER.address);
         await waitForConnected(page);
 
         // ── EVERY required term has a control, on EVERY order that composes it.
@@ -271,9 +263,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         await expect(page.getByTestId('cart-kit-total'), 'the total to all sellers is the six catalog prices summed')
             .toHaveText(/^8\.450*$/, { timeout: 20000 });
 
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         try {
             await confirmAgreementPreviews(page, 6);
         } catch (cause) {
@@ -284,11 +274,9 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             console.log(`[tradelens][stall] modalOpen=${modalOpen} alerts=${JSON.stringify(alerts)}`);
             throw cause;
         }
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         // Sub-orders auto-relay at sign; the ROOT relays from the share panel
         // — the leg's bar is sign + RELAY.
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
         // Out of band: each of the six orders the buyer signed and relayed
         // carries its seller's catalog price, under the buyer's signature.
         for (const { who, label } of COMMIT_ORDER) {

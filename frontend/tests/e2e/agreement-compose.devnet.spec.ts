@@ -36,7 +36,7 @@
  *   and the sub-order's seller (a fresh key staked after the jump) is refused
  *   `SellerNotSeasoned`.
  */
-import { createWalletClient, http, parseAbi, parseEther, type Hex } from 'viem';
+import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
     ERC20_ABI,
@@ -69,9 +69,11 @@ import {
     readRegisteredAgreementDocument,
     usageGates,
     waitForConnected,
+    reviewDraft,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
@@ -139,15 +141,13 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
         await page.getByTestId(`drawer-registry-clause-${probeKey}`).check();
 
-        await page.getByTestId('designer-name-input').fill(`Bound and composed ${nonce}`);
-        await page.getByTestId('designer-summary-input').fill('A registered agreement bound as is beside a newly composed one.');
-        await page.getByTestId('designer-description-input').fill('Root agreement: a registered agreement. Sub-order: a new agreement composed for it.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-        const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
+        const handle = await reviewDraft(page, {
+            name: `Bound and composed ${nonce}`,
+            summary: 'A registered agreement bound as is beside a newly composed one.',
+            description: 'Root agreement: a registered agreement. Sub-order: a new agreement composed for it.',
+        });
 
-        const slug = await publishOrAdoptReviewed(page, handle!, async () => {
+        const slug = await publishOrAdoptReviewed(page, handle, async () => {
             // The review states each agreement's agreement hash and the root.
             await expect(page.getByTestId('review-entry-0')).toHaveAttribute('data-agreement-hash', registeredKey);
             await expect(page.getByTestId('review-entry-0')).toContainText('registered agreement, bound as is');
@@ -186,7 +186,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         }
         for (const [wallet, who] of [[buyerWallet, buyer], [sellerWallet, seller]] as const) {
             await receipt(await wallet.writeContract({
-                address: token, abi: parseAbi(['function mint(address to, uint256 amount) external']), functionName: 'mint', args: [who.address, parseEther('100')],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who.address, parseEther('100')],
             }));
         }
         // The root seller's member stake is live before the clock moves.

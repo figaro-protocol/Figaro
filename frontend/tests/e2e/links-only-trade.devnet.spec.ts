@@ -25,10 +25,11 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { committedOrders, confirmPreview, placeOrder, tokenBalance } from './devnet-steps';
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
@@ -47,11 +48,8 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
-        const committedEvents = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const committedEvents = () => committedOrders(BUYER);
         const resolvedEvents = () => publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         });
@@ -72,11 +70,8 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await addBtn.click();
         await page.getByTestId('btn-review-order').click();
         await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await placeOrder(page);
+        await confirmPreview(page);
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
 
         // ── The send has no channel: it refuses and the panel says the order goes as a link ──
@@ -110,8 +105,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         }
         await counterSign.waitFor({ state: 'visible', timeout: 60000 });
         await counterSign.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await confirmPreview(page);
 
         // ── On-chain: one new OrderCommitted for this buyer and seller ──
         await expect.poll(async () => (await committedEvents()).length, {

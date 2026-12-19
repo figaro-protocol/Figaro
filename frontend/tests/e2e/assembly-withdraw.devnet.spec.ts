@@ -47,12 +47,13 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
-import { calculateBonds, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances } from './devnet-steps';
 
 
 
@@ -74,11 +75,8 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         // The registering wallet also bonds as the buyer, so it holds the token.
         await fundDevnetWallets([REGISTERED_BY]);
 
@@ -103,84 +101,38 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         // ── BIND: onboard the dedicated member through the real wizard — one
         //    catalog item, EXACTLY this run's assembly bound (a prior run's
         //    binding is unchecked; its assembly is withdrawn → de-surfaced). ──
-        await gotoAsWallet(page, SELLER, '/members');
-        await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-        await page.locator('#profile-name').fill('Withdraw Gate Seller');
-        await page.locator('#profile-specialty').fill('withdraw-gate coverage');
-        await page.locator('#profile-geohash').fill('9q8yyk8yu');
-        await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-        await page.locator('input[name="defaultTokenAddress"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/processes/);
-
-        const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
-        while ((await checkedRows.count()) > 0) await checkedRows.first().uncheck();
-        const myRow = page.getByTestId(`seller-assembly-row-${slug}`);
-        await myRow.waitFor({ state: 'visible', timeout: 30000 });
-        await myRow.locator('input[type="checkbox"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/buyer/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/catalog/);
-
-        await page.locator('[id^="item-"][id$="-name"]').first().fill('Gate item');
-        await page.locator('[id^="item-"][id$="-price"]').first().fill('1');
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/agents/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/endpoints/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-        await page.getByTestId('review-confirm-publish').click();
-        await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+        await onboardSeller(page, {
+            wallet: SELLER,
+            name: 'Withdraw Gate Seller',
+            specialty: 'withdraw-gate coverage',
+            geohash: '9q8yyk8yu',
+            slugs: [slug],
+            only: true,
+            product: { name: 'Gate item', price: '1' },
+        });
 
         // ── COMMIT (the trade that must block the reclaim): buyer orders from
         //    the bound seller, signs, relays; seller accepts on /orders. This
         //    context WITNESSES the agreement at checkout, so the registeredBy's gate
         //    can verify it. ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
+        const committedBefore = (await committedOrders(BUYER)).length;
+        const balances = await tradeBalances(BUYER, SELLER);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [SELLER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER);
         // The probe clause's one field names no filler, so the buyer fills it.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
 
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await page.getByTestId('order-your-turn-card').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER, { only: true });
 
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'a new OrderCommitted lands on-chain',
         }).toBe(committedBefore + 1);
@@ -191,13 +143,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         const payment = event.args.payment!;
 
         // Value leg (commit): the asymmetric bonds actually locked.
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, payment);
-        const [buyerMid, sellerMid, coreMid] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerMid, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerMid, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreMid - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
 
         // ── GATE, BLOCKED: the registeredBy opens their own published-assembly view.
         //    The reclaim affordance renders (registeredBy-only) but is DISABLED, its
@@ -222,27 +168,10 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
 
         // ── RESOLVE (buyer dominance, atomic): the buyer resolves the process
         //    through the UI; the trade leaves the in-flight set. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // Value leg (full cycle): net positions, escrow back to baseline.
-        const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerFinal, 'buyer net paid exactly the payment').toBe(payment);
-        expect(sellerFinal - sellerBefore, 'seller net earned exactly the payment').toBe(payment);
-        expect(coreFinal, 'FigaroCore escrow returned to its baseline').toBe(coreBefore);
+        await balances.expectSettled(payment);
 
         // ── GATE, OPEN: back on the registeredBy view, the reclaim is enabled. Any
         //    OTHER unresolved processes on the persisted devnet are foreign

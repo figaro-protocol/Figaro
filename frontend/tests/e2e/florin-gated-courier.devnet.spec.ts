@@ -59,6 +59,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -66,10 +67,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function transfer(address to, uint256 amount) returns (bool)',
-]);
 const TWIN = 'courier-delivery-florin.json';
 const ITEM_ID = 'parcel-delivery';
 // anvil[0] — the fixture's default buyer, the devnet deployer holding the
@@ -99,7 +96,7 @@ async function fundFlorinsFromTreasury(florin: Hex, to: Hex, amount: bigint): Pr
     expect(treasury, 'the devnet record names the treasury').toMatch(/^0x[0-9a-fA-F]{40}$/);
     const publicClient = localPublicClient();
     const owner = (i: number) => createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[i] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-    const data = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [to, amount] });
+    const data = encodeFunctionData({ abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [to, amount] });
     const nonce = await publicClient.readContract({ address: treasury!, abi: TREASURY_ABI, functionName: 'nonce' });
     const txHash = await publicClient.readContract({ address: treasury!, abi: TREASURY_ABI, functionName: 'transactionHash', args: [florin, 0n, data, nonce] });
     for (const send of [
@@ -178,7 +175,7 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
         await ensureTwinSeller(florin, mockToken);
         const publicClient = localPublicClient();
         const balanceOf = (token: Hex, who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // The florin has no open mint: each party's bond is funded from the
         // devnet treasury, whose 2-of-3 placeholder owners are anvil[0..2].
@@ -187,9 +184,7 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
             expect(await balanceOf(florin, party), `${party} holds florins for its bond`).toBeGreaterThanOrEqual(parseEther('10'));
         }
 
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         const [buyerBefore, sellerBefore, coreBefore, sellerMockBefore] = await Promise.all([
             balanceOf(florin, BUYER), balanceOf(florin, SELLER), balanceOf(florin, core), balanceOf(mockToken, SELLER),
@@ -200,14 +195,7 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
         await publishSealingKeys(page, [SELLER]);
 
         // ── Buyer — browse → cart → checkout ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER);
 
         // ── (a) NO TOKEN PICKER: the pin decides the token. ──
         await expect(page.getByTestId('payment-token-picker'), 'the florin pin suppresses the picker').toHaveCount(0);
@@ -222,23 +210,12 @@ test.describe('A FLORIN-GATED TWIN — courier delivery, priced in florins (devn
         await field('figaro-geolocation', 'origin').fill('9q8yyk');
         await field('figaro-geolocation', 'destination').fill('9q8yym');
         await expect(page.getByTestId('checkout-missing-fills'), 'nothing required is left owed').toHaveCount(0, { timeout: 15000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
 
         // ── Seller accepts on /orders ──
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'a new OrderCommitted lands on-chain',
         }).toBe(committedBefore + 1);

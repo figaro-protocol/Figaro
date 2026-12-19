@@ -58,13 +58,13 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, decodeFunctionData, http, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys, reviewDraft, onboardSeller } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { anchorAgreement, calculateBonds, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
 
 
 
@@ -480,11 +480,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
             const config = readLocalDeploymentConfig();
-            const core = config.figaroCore as Hex;
-            const token = config.tokenAddress as Hex;
             const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-            const balanceOf = (who: Hex) =>
-                publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
             // The rung's clause, by KEY — located by its spec's name over the
             // specs the chain registered.
             const rungKey = keyOf(rung.clauseId);
@@ -542,15 +538,11 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             await checkbox.check();
             if (rung.design) await rung.design(page);
 
-            await page.getByTestId('designer-name-input').fill(assemblyName);
-            await page.getByTestId('designer-summary-input').fill(`Per-clause coverage rung: ${rung.clauseId}.`);
-            await page.getByTestId('designer-description-input').fill(`Single-node assembly composing ${rung.clauseId} for the coverage suite.`);
-            await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-            await page.getByTestId('designer-review').click();
-
-            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-            const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-            expect(handle, 'review navigated to a draft handle').toBeTruthy();
+            const handle = await reviewDraft(page, {
+                name: assemblyName,
+                summary: `Per-clause coverage rung: ${rung.clauseId}.`,
+                description: `Single-node assembly composing ${rung.clauseId} for the coverage suite.`,
+            });
 
             // ── PUBLISH OR ADOPT: on a fresh deployment the publish anchors the
             //    assembly (receipt names the content slug); on a re-run the
@@ -560,100 +552,53 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    fact, read out-of-band, decides which branch to expect; either
             //    way the slug comes from the network's answer, never derived
             //    locally. ──
-            const slug = await publishOrAdoptReviewed(page, handle!);
+            const slug = await publishOrAdoptReviewed(page, handle);
 
             // ── BIND: onboard anvil[16] through the REAL wizard — one catalog
             //    item (plus the rung's catalog-authored clause values) and
             //    EXACTLY this rung's assembly bound (earlier rungs' bindings are
             //    unchecked so checkout is unambiguous). Rows are slug-keyed. ──
-            await gotoAsWallet(page, SELLER, '/members');
-            await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-            await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-            await page.locator('#profile-name').fill('Coverage Seller');
-            await page.locator('#profile-specialty').fill('per-clause coverage');
-            await page.locator('#profile-geohash').fill('9q8yyk8yu');
-            await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-            await page.locator('input[name="defaultTokenAddress"]').first().check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/processes/);
-
-            // Unbind everything a prior rung left checked, then bind MY assembly.
-            const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
-            while ((await checkedRows.count()) > 0) await checkedRows.first().uncheck();
-            const myRow = page.getByTestId(`seller-assembly-row-${slug}`);
-            await myRow.waitFor({ state: 'visible', timeout: 30000 });
-            await myRow.locator('input[type="checkbox"]').first().check();
-            // Profile-sourced clause values render on THIS step, scoped to the
-            // clauses the checked assemblies compose (never on Identity, where
-            // nothing is bound yet).
-            if (rung.profile) await rung.profile(page);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/buyer/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/catalog/);
-
-            await page.locator('[id^="item-"][id$="-name"]').first().fill('Coverage item');
-            await page.locator('[id^="item-"][id$="-price"]').first().fill('1');
-            if (rung.catalog) await rung.catalog(page);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/agents/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/endpoints/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-            await page.getByTestId('review-confirm-publish').click();
-            await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+            await onboardSeller(page, {
+                wallet: SELLER,
+                name: 'Coverage Seller',
+                specialty: 'per-clause coverage',
+                geohash: '9q8yyk8yu',
+                slugs: [slug],
+                only: true,
+                product: { name: 'Coverage item', price: '1' },
+                // Profile-sourced clause values render on the step that binds, scoped to
+                // the clauses the checked assemblies compose.
+                onProcesses: () => rung.profile?.(page),
+                onCatalog: () => rung.catalog?.(page),
+            });
 
             // ── COMMIT: buyer orders, signs (the off-chain validator validates the
             //    target clause's leaf here), relays; seller accepts. ──
-            const committedBefore = (await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-            })).length;
+            const committedBefore = (await committedOrders(BUYER)).length;
             // Bond-escrow baseline in the payment token, BEFORE the commit
             // pulls bonds. Deltas (not absolutes) are asserted, so this is
             // robust to whatever residue prior rungs left on the persistent
             // devnet. This is the value leg: the chain is the point.
-            const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-                balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-            ]);
+            const balances = await tradeBalances(BUYER, SELLER);
             // Every order goes sealed to its recipient's published key: each wallet
             // this run sends an order to publishes one first, in this context.
             await publishSealingKeys(page, [SELLER]);
-            await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+            await openCheckout(page, BUYER, SELLER);
             // GENERAL-clause transaction particulars are authored HERE, on the
             // checkout's spec-routed fill surface — the
             // assembly arrived value-free by construction.
             if (rung.checkout) await rung.checkout(page);
-            const place = page.getByTestId('btn-place-order');
-            await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-            await place.click();
+            await placeOrder(page);
             await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
             // The signing moment — a rung may assert what the preview tells
             // the party before the signature (e.g. the consent-terms notice).
             if (rung.preview) await rung.preview(page);
             await page.getByTestId('preview-confirm').click();
-            await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+            await sendSealed(page);
 
-            await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await acceptNextOrder(page, SELLER);
 
-            const queryCommitted = () => publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-            });
+            const queryCommitted = () => committedOrders(BUYER);
             await expect.poll(async () => (await queryCommitted()).length, {
                 timeout: 60000, message: 'a new OrderCommitted lands on-chain',
             }).toBe(committedBefore + 1);
@@ -669,13 +614,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    read from the token contract, not the UI. (Rungs don't
             //    resolve — full-cycle resolution is permissionless-clause's
             //    assertion; the lock IS the commit's on-chain effect.) ──
-            const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-            const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-                balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-            ]);
-            expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-            expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-            expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+            await balances.expectBonded(event.args);
 
             // ── WITNESS (derived, never enumerated): read the clause's
             //    REGISTERED spec from the network — Registered →
