@@ -495,3 +495,36 @@ export async function waitForBatchCount(
         `Sequencer did not reach ${minBatches} batches within ${timeoutMs}ms`,
     );
 }
+
+/** The token balance of each holder, read from the chain in one go. */
+export const tokenBalances = (publicClient: PublicClient, token: Address, ...holders: Address[]): Promise<bigint[]> =>
+    Promise.all(holders.map((holder) => publicClient.readContract({
+        address: token, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [holder],
+    }) as Promise<bigint>));
+
+/** Remove a relay's state file and the files it writes beside it. */
+export function removeRelayState(...statePaths: string[]): void {
+    for (const statePath of statePaths) {
+        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
+            fs.rmSync(statePath + suffix, { force: true });
+        }
+    }
+}
+
+/** Mint each wallet its bond from `minter`, and have it approve `spender` for that amount. */
+export async function fundBonds(
+    publicClient: PublicClient,
+    minter: WalletClient<Transport, Chain, Account>,
+    token: Address,
+    spender: Address,
+    bonds: ReadonlyArray<readonly [WalletClient<Transport, Chain, Account>, bigint]>,
+): Promise<void> {
+    for (const [wallet, amount] of bonds) {
+        await publicClient.waitForTransactionReceipt({ hash: await minter.writeContract({
+            address: token, abi: MOCK_ERC20_ABI, functionName: "mint", args: [wallet.account.address, amount],
+        }) });
+        await publicClient.waitForTransactionReceipt({ hash: await wallet.writeContract({
+            address: token, abi: MOCK_ERC20_ABI, functionName: "approve", args: [spender, amount],
+        }) });
+    }
+}

@@ -49,7 +49,6 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { spawn, type ChildProcess } from "node:child_process";
-import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
@@ -73,16 +72,18 @@ import { SequencerClient } from "../src/agent/sequencer.js";
 import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 
 import {
-    MOCK_ERC20_ABI,
     attachLogs,
     deployBatchStack,
+    fundBonds,
     loadSpecJson,
+    MOCK_ERC20_ABI,
+    removeRelayState,
     requireAnvilBinary,
-    waitForRpc,
     requireSequencerBinary,
     startSequencer,
     stopSequencer,
     waitForBatchCount,
+    waitForRpc,
     waitForSequencer,
 } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -165,17 +166,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
                 args: ["ipfs://accrual-skip-seller"],
             })
             .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-        for (const [account, wallet, amount] of [
-            [buyerAccount, buyerWallet, bonds.buyerBond],
-            [sellerAccount, sellerWallet, bonds.sellerBond],
-        ] as const) {
-            await deployerWallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [account.address, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-            await wallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [batchVerifierAddress, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-        }
+        await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
         relayProcess = startSequencer(
             {
@@ -210,17 +201,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
 
     /** Give the buyer and the seller the bonds of one more process of one order. */
     async function fundOneMoreProcess(): Promise<void> {
-        for (const [account, wallet, amount] of [
-            [buyerAccount, buyerWallet, bonds.buyerBond],
-            [sellerAccount, sellerWallet, bonds.sellerBond],
-        ] as const) {
-            await deployerWallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [account.address, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-            await wallet
-                .writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [batchVerifierAddress, amount] })
-                .then((hash) => publicClient.waitForTransactionReceipt({ hash }));
-        }
+        await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
     }
 
     /** Commit one process of one order through the relay and wait for its
@@ -262,9 +243,7 @@ describe("Batch E2E: a skipped accrual, then a later batch counts the use", () =
     afterAll(async () => {
         if (relayProcess) await stopSequencer(relayProcess);
         if (anvil && anvil.exitCode === null) anvil.kill("SIGTERM");
-        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-            fs.rmSync(STATE_PATH + suffix, { force: true });
-        }
+        removeRelayState(STATE_PATH);
     });
 
     it("a use left uncounted by a batch that crossed a period's end is counted by a later batch", async () => {

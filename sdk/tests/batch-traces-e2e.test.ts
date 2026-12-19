@@ -144,6 +144,7 @@ import {
     startSequencer,
     stopSequencer,
     waitForSequencer,
+    removeRelayState,
 } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -484,9 +485,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     afterAll(async () => {
         if (relayProcess) await stopSequencer(relayProcess);
         if (anvil && anvil.exitCode === null) anvil.kill("SIGTERM");
-        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-            fs.rmSync(STATE_PATH + suffix, { force: true });
-        }
+        removeRelayState(STATE_PATH);
     });
 
     /** Four fresh wallets for one trace, funded on both paths, the sellers staked, the buyers carrying wallet code. */

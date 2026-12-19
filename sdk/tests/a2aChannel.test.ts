@@ -16,13 +16,8 @@ import {
     sealAnswer,
     serializeSealedOrderMessage,
 } from "../src/handoff/index.js";
-import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { describe, it, expect } from "vitest";
-import type { MemberProfileReader } from "../src/memberProfile.js";
-import { createServer, type Server } from "node:http";
-import { privateKeyToAccount } from "viem/accounts";
-import { createWalletClient, http, verifyTypedData } from "viem";
-import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
+import { verifyTypedData } from "viem";
 import {
     A2aChannel,
     a2aMessageFromWire,
@@ -31,88 +26,11 @@ import {
 } from "../src/agent/a2aChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src/agent/coordination.js";
-import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
-
-const CHAIN_ID = 31337;
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
-const PAYMENT = 1000n;
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-
-/** Both wallets publish a sealing key in their member profiles: the offer
- *  goes sealed to the seller's key and the answer to the reply key the
- *  buyer signs. No offer and no answer ever goes unsealed. The exchange's
- *  refusals are tests/agentSealedOffer.test.ts. */
-const SELLER_KEY = generateOrderKeypair();
-const BUYER_KEY = generateOrderKeypair();
-const PUBLISHED: MemberProfileReader = async (member) => {
-    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
-        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
-        : null;
-    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
-};
-const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
-const SEALED_SEND = {
-    sealing: {
-        readProfile: PUBLISHED,
-        deployment: DEPLOYMENT,
-        signReplyKey: (td: Parameters<typeof BUYER.signTypedData>[0]) => BUYER.signTypedData(td),
-    },
-};
-const SEALED_ANSWER: OfferResponderOptions = {
-    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_KEY.privateKeyHex, deployment: DEPLOYMENT },
-    readProfile: PUBLISHED,
-};
-
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
-
-const assembly = hydrateAuthored({
-    agreements: [{
-        id: "root",
-        clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } },
-    }],
-});
-
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
-
-async function buildOffer(): Promise<CommitmentPayload> {
-    return buildBuyerOffer(buyerW, {
-        assembly: assembly, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
-        specs: SPECS,
-    });
-}
-
-const sellerHandler: OfferHandler = (offer) => counterSignOffer(
-    sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
-    assembly, profileBinding(assembly),
-);
-
-async function startSellerServer(
-    responder: (body: string) => Promise<{ status: number; body: string }>,
-): Promise<{ url: string; stop: () => Promise<void> }> {
-    const server: Server = createServer((req, res) => {
-        let body = "";
-        req.on("data", (c) => (body += c));
-        req.on("end", async () => {
-            const out = await responder(body);
-            res.writeHead(out.status, { "content-type": "application/json" });
-            res.end(out.body);
-        });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const addr = server.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    return {
-        url: `http://127.0.0.1:${port}/a2a`,
-        stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
-    };
-}
+import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
+import type { DIDDocument } from "../src/agent/did.js";
+import { CHAIN_ID, CORE, BUYER, SELLER, SELLER_KEY, DEPLOYMENT, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
 
 describe("the A2A envelope codec", () => {
     it("round-trips the carrier string through an A2A message's data part", async () => {
@@ -243,28 +161,12 @@ describe("A2aChannel over a real socket", () => {
 // counter-sign handshake rides the resolved endpoint. This is the A2A leg's
 // resolver coverage (channel-seam audit, finding 10).
 
-import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
-import type { DIDDocument } from "../src/agent/did.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-
 describe("A2aChannel + didWebEndpointResolver", () => {
     it("resolves the seller's declared A2AEndpoint and completes the handshake over it", async () => {
         const responder = makeA2aOfferResponder(sellerHandler, SEALED_ANSWER);
         const { url, stop } = await startSellerServer(responder);
         try {
-            const didDoc: DIDDocument = {
-                "@context": ["https://www.w3.org/ns/did/v1"],
-                id: "did:web:seller.example.com",
-                verificationMethod: [{
-                    id: "did:web:seller.example.com#controller",
-                    type: "EcdsaSecp256k1RecoveryMethod2020",
-                    controller: "did:web:seller.example.com",
-                    blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
-                }],
-                service: [{ id: "did:web:seller.example.com#a2a", type: "A2AEndpoint", serviceEndpoint: url }],
-            };
+            const didDoc = sellerDidDocument("a2a", "A2AEndpoint", url);
             // The DID document is served over the injected fetch; the OFFER
             // rides the real socket — only discovery is stubbed, the wire is not.
             const didFetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {

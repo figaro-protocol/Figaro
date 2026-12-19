@@ -47,7 +47,6 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import type { ChildProcess } from "node:child_process";
-import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
@@ -65,9 +64,11 @@ import {
 import { SequencerClient } from "../src/agent/sequencer.js";
 import {
     ANVIL_URL,
-    MOCK_ERC20_ABI,
     attachLogs,
     deployBatchStack,
+    fundBonds,
+    MOCK_ERC20_ABI,
+    removeRelayState,
     requireAnvil,
     requireSequencerBinary,
     startSequencer,
@@ -138,24 +139,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             [sellerAWallet, bonds.sellerBond],
             [sellerBWallet, bonds.sellerBond],
         ];
-        for (const [w, amount] of fund) {
-            await deployerWallet
-                .writeContract({
-                    address: tokenAddress,
-                    abi: MOCK_ERC20_ABI,
-                    functionName: "mint",
-                    args: [w.account.address, amount],
-                })
-                .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-            await w
-                .writeContract({
-                    address: tokenAddress,
-                    abi: MOCK_ERC20_ABI,
-                    functionName: "approve",
-                    args: [batchVerifierAddress, amount],
-                })
-                .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        }
+        await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, fund);
 
         relay = {
             batchVerifierAddress,
@@ -172,9 +156,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             await stopSequencer(sequencerProcess);
             sequencerProcess = null;
         }
-        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-            fs.rmSync(STATE_PATH + suffix, { force: true });
-        }
+        removeRelayState(STATE_PATH);
     });
 
     it("the revoker's commit dead-letters alone; the other lands in the next batch", async () => {

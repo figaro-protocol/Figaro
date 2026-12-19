@@ -17,8 +17,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { createWalletClient, http, verifyTypedData, type Address, type Hex } from "viem";
-import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
+import { verifyTypedData, type Address, type Hex } from "viem";
+import { counterSignOffer } from "../src/agent/originate.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { A2aChannel, makeA2aOfferResponder } from "../src/agent/a2aChannel.js";
 import {
@@ -57,41 +57,18 @@ import {
     signedSealingKey,
     UnboundSealingKeyError,
     verifyPublishedSealingKey,
-    type HandoffDeployment,
 } from "../src/handoff/index.js";
 import { signedKeyField, signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { parseMemberProfileDocument, profileSealingKey, type MemberProfileReader } from "../src/memberProfile.js";
 import { COMMITMENT_TYPES, buildDomain, computeOrderHash } from "../src/commitments.js";
 import { evaluateTypedData, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, CURRENCY, BUYER, SELLER, DEPLOYMENT, sellerW, assembly, SPECS, buildOffer } from "./offerHandshake.js";
 
 // ── Fixtures (no chain: signing is local, the carrier records) ───────────────
 
-const CHAIN_ID = 31337;
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3" as Address;
-const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512" as Address;
-const DEPLOYMENT: HandoffDeployment = { chainId: CHAIN_ID, contract: CORE };
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const ATTACKER = privateKeyToAccount(ANVIL_KEYS[2]);
-
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
-
-const design = hydrateAuthored({
-    agreements: [{ id: "root", clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } } }],
-});
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
-
-async function buildOffer(): Promise<CommitmentPayload> {
-    return buildBuyerOffer(buyerW, {
-        assembly: design, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: 1000n, chainId: CHAIN_ID, core: CORE, salt: 7n, deadline: 0n,
-        specs: SPECS,
-    });
-}
 
 /** The seller's handler, counting its runs: it counter-signs a clean offer. */
 function countingHandler(): { handler: OfferHandler; runs: () => number } {
@@ -102,7 +79,7 @@ function countingHandler(): { handler: OfferHandler; runs: () => number } {
             return counterSignOffer(
                 sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
                 { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
-                design, profileBinding(design),
+                assembly, profileBinding(assembly),
             );
         },
         runs: () => runs,

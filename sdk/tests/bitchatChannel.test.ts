@@ -10,13 +10,9 @@
  * own golden vectors (docs/wire-format-test-vectors.json in
  * https://github.com/permissionlesstech/bitchat), copied below.
  */
-import { generateOrderKeypair } from "../src/handoff/index.js";
-import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { describe, it, expect } from "vitest";
-import type { MemberProfileReader } from "../src/memberProfile.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { bytesToHex, createWalletClient, hexToBytes, http, verifyTypedData, type Hex } from "viem";
-import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
+import { bytesToHex,  hexToBytes,  verifyTypedData, type Hex } from "viem";
 import {
     BitchatChannel,
     BitchatFrameError,
@@ -31,70 +27,11 @@ import {
     type BitchatTransport,
 } from "../src/agent/bitchatChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
-import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, BUYER, SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND } from "./offerHandshake.js";
 
-const CHAIN_ID = 31337;
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
-const PAYMENT = 1000n;
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-
-/** Both wallets publish a sealing key in their member profiles: the offer
- *  goes sealed to the seller's key and the answer to the reply key the
- *  buyer signs. No offer and no answer ever goes unsealed. The exchange's
- *  refusals are tests/agentSealedOffer.test.ts. */
-const SELLER_KEY = generateOrderKeypair();
-const BUYER_KEY = generateOrderKeypair();
-const PUBLISHED: MemberProfileReader = async (member) => {
-    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
-        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
-        : null;
-    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
-};
-const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
-const SEALED_SEND = {
-    sealing: {
-        readProfile: PUBLISHED,
-        deployment: DEPLOYMENT,
-        signReplyKey: (td: Parameters<typeof BUYER.signTypedData>[0]) => BUYER.signTypedData(td),
-    },
-};
-const SEALED_ANSWER: OfferResponderOptions = {
-    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_KEY.privateKeyHex, deployment: DEPLOYMENT },
-    readProfile: PUBLISHED,
-};
 const STRANGER = privateKeyToAccount(ANVIL_KEYS[2]);
-
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
-
-const design = hydrateAuthored({
-    agreements: [{
-        id: "root",
-        clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } },
-    }],
-});
-
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
-
-async function buildOffer(): Promise<CommitmentPayload> {
-    return buildBuyerOffer(buyerW, {
-        assembly: design, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
-        specs: SPECS,
-    });
-}
-
-const sellerHandler: OfferHandler = (offer) => counterSignOffer(
-    sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
-    design, profileBinding(design),
-);
 
 // ── The in-memory mesh ───────────────────────────────────────────────────────
 
