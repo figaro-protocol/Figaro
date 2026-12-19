@@ -16,6 +16,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GITHUB_BLOB } from '../lib/shared.ts';
 import { substituteCounts, verificationCounts } from './verification-counts.mjs';
 
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +25,6 @@ const SITE_PAGES = join(SITE_ROOT, 'site');
 const CONTENT = join(SITE_ROOT, 'content');
 const API_SRC = join(REPO_ROOT, 'frontend', 'public', 'sdk-api');
 const API_DEST = join(SITE_ROOT, 'public', 'sdk-api');
-const GITHUB_BLOB = 'https://github.com/figaro-protocol/Figaro/blob/main/';
 
 // [source path in the repo, destination under content/, sidebar title].
 // The sidebar ORDER is the `meta.json` files under site/; this table only

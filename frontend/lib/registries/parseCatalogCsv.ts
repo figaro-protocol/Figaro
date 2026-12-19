@@ -49,7 +49,8 @@ export interface CatalogCsvParseResult {
     errors: string[];
 }
 
-function uid(): string {
+/** A new catalog row's id, for the import and the form. */
+export function uid(): string {
     return Math.random().toString(36).slice(2, 10);
 }
 

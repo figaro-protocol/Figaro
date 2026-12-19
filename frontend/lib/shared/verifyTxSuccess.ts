@@ -6,7 +6,7 @@
  * to WAIT (no revert consequence) uses the client directly.
  */
 
-interface ReceiptClient {
+export interface ReceiptClient {
     waitForTransactionReceipt(args: { hash: `0x${string}` }): Promise<{ status: string }>;
 }
 

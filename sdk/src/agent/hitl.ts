@@ -108,13 +108,17 @@ export class ActionQueue<TApprovalContext = unknown> {
         return this.items.find((i) => i.id === id);
     }
 
+    /** The item `id`, which must stand at `status`. */
+    private itemIn(id: number, status: "pending" | "approved"): QueueItem<TApprovalContext> {
+        const item = this.get(id);
+        if (!item) throw new Error(`Queue item ${id} not found`);
+        if (item.status !== status) throw new Error(`Queue item ${id} is ${item.status}, not ${status}`);
+        return item;
+    }
+
     /** Approve an item. Returns the item for execution. */
     approve(id: number): QueueItem<TApprovalContext> {
-        const item = this.items.find((i) => i.id === id);
-        if (!item) throw new Error(`Queue item ${id} not found`);
-        if (item.status !== "pending") {
-            throw new Error(`Queue item ${id} is ${item.status}, not pending`);
-        }
+        const item = this.itemIn(id, "pending");
         item.status = "approved";
         item.decidedAt = Date.now();
         return item;
@@ -122,11 +126,7 @@ export class ActionQueue<TApprovalContext = unknown> {
 
     /** Reject an item with an optional reason. */
     reject(id: number, reason?: string): QueueItem<TApprovalContext> {
-        const item = this.items.find((i) => i.id === id);
-        if (!item) throw new Error(`Queue item ${id} not found`);
-        if (item.status !== "pending") {
-            throw new Error(`Queue item ${id} is ${item.status}, not pending`);
-        }
+        const item = this.itemIn(id, "pending");
         item.status = "rejected";
         item.decidedAt = Date.now();
         item.rejectionReason = reason;
@@ -135,11 +135,7 @@ export class ActionQueue<TApprovalContext = unknown> {
 
     /** Mark an approved item as executed (with optional tx hash). */
     markExecuted(id: number, txHash?: string): void {
-        const item = this.items.find((i) => i.id === id);
-        if (!item) throw new Error(`Queue item ${id} not found`);
-        if (item.status !== "approved") {
-            throw new Error(`Queue item ${id} is ${item.status}, not approved`);
-        }
+        const item = this.itemIn(id, "approved");
         item.status = "executed";
         item.txHash = txHash;
     }

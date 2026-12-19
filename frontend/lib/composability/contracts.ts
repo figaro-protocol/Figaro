@@ -16,24 +16,19 @@
  * The address comes from the page's deployment record (`lib/shared/chains.ts`,
  * `pageRecord`) — an address is not prior knowledge the way an ABI is.
  */
-import { isValidAddress } from "@/lib/shared/evm";
+import { recordAddress, validAddressOrNull } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
 
 const record = pageRecord();
-const addressOf = (value: string | undefined) => (value || "") as `0x${string}`;
 
 const COMPOSITION_CONTRACTS = {
-    witnessSwapAndCommitCoordinator: addressOf(record?.witnessSwapAndCommitCoordinator),
+    witnessSwapAndCommitCoordinator: recordAddress(record?.witnessSwapAndCommitCoordinator),
 };
-
-function resolveAddress(addr: `0x${string}`): `0x${string}` | null {
-    return isValidAddress(addr) ? addr : null;
-}
 
 /** The swap-and-commit coordinator (WitnessSwapAndCommitCoordinator) the
  *  deployment record names. Returns null when unset or malformed, never a
  *  bad address handed to a call. */
 export function getWitnessSwapAndCommitCoordinator(): `0x${string}` | null {
-    return resolveAddress(COMPOSITION_CONTRACTS.witnessSwapAndCommitCoordinator);
+    return validAddressOrNull(COMPOSITION_CONTRACTS.witnessSwapAndCommitCoordinator);
 }
 

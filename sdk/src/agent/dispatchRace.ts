@@ -50,6 +50,15 @@ import { derivePricedFields } from "../checkoutPlan.js";
 import type { HydratedProcessDesign } from "../process.js";
 import type { MemberProfileReader } from "../memberProfile.js";
 
+/** Why a payload is not a race draft, or null when it is one: a draft carries
+ *  no signature and is not itself an answer. */
+function draftShapeRefusal(payload: CommitmentPayload): string | null {
+    if (payload.buyerSig) return "payload carries a buyer signature — an offer, not a race draft";
+    if (payload.sellerSig) return "payload already carries a seller signature";
+    if (payload.available) return "payload is a candidate's answer, not a draft";
+    return null;
+}
+
 /**
  * Structural validation a candidate MUST run before countersigning a race
  * draft — the draft-shaped sibling of `validateOffer`. A draft is UNSIGNED by
@@ -83,9 +92,8 @@ export async function validateDraft(
     design: HydratedProcessDesign | null = null,
     readProfile?: MemberProfileReader,
 ): Promise<OfferCheck> {
-    if (draft.buyerSig) return { ok: false, reason: "payload carries a buyer signature — an offer, not a race draft" };
-    if (draft.sellerSig) return { ok: false, reason: "payload already carries a seller signature" };
-    if (draft.available) return { ok: false, reason: "payload is a candidate's answer, not a draft" };
+    const notADraft = draftShapeRefusal(draft);
+    if (notADraft) return { ok: false, reason: notADraft };
     return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile);
 }
 
@@ -183,9 +191,8 @@ export async function validatePublicDraft(
     design: HydratedProcessDesign | null = null,
     readProfile?: MemberProfileReader,
 ): Promise<OfferCheck> {
-    if (draft.buyerSig) return { ok: false, reason: "payload carries a buyer signature — an offer, not a race draft" };
-    if (draft.sellerSig) return { ok: false, reason: "payload already carries a seller signature" };
-    if (draft.available) return { ok: false, reason: "payload is a candidate's answer, not a draft" };
+    const notADraft = draftShapeRefusal(draft);
+    if (notADraft) return { ok: false, reason: notADraft };
     if (!withholdsContent(draft.agreement)) {
         return { ok: false, reason: "the draft withholds no clause — a whole draft is countersigned (validateDraft)" };
     }
@@ -742,6 +749,40 @@ async function withChainNow(ctx: SellerSignCtx, chainClient: ChainClock): Promis
     return { ...ctx, chainNow: await readChainTimestamp(chainClient) };
 }
 
+/** What both mountable draft handlers take beside their own business gate. */
+export interface DraftHandlerOpts {
+    policy: OfferPolicy;
+    /** The clause-spec source for the merkle-leaf seam, required — see `counterSignDraft`. */
+    specs: SpecSource;
+    /** Reads the design a draft's agreement names — see `makeSellerOfferHandler`. */
+    readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
+    /** Reads the candidate's OWN member profile at acceptance time — see
+     *  `makeSellerOfferHandler`. OMIT it and every draft is refused. */
+    readProfile?: MemberProfileReader;
+    /** Reads the chain's clock at each draft, the now the policy's deadline
+     *  cap is measured from — see `withChainNow`. Required: a handler with
+     *  no clock would decline every draft. */
+    chainClient: ChainClock;
+}
+
+/** The one responder under both: a draft that withholds a clause is answered
+ *  unsigned (`answerPublicDraft`), a whole one is signed by `sign`. */
+function draftHandler(
+    wallet: WalletClient,
+    ctx: SellerSignCtx,
+    opts: DraftHandlerOpts,
+    gate: Parameters<typeof answerPublicDraft>[4],
+    sign: (offer: CommitmentPayload, signCtx: SellerSignCtx, design: HydratedProcessDesign | null) => Promise<CommitmentPayload | null>,
+): (offer: CommitmentPayload) => Promise<CommitmentPayload | null> {
+    return async (offer) => {
+        const signCtx = await withChainNow(ctx, opts.chainClient);
+        const design = await readOfferDesign(offer, opts.readDesign);
+        return withholdsContent(offer.agreement)
+            ? answerPublicDraft(wallet, offer, signCtx, opts.specs, gate, opts.policy, design, opts.readProfile)
+            : sign(offer, signCtx, design);
+    };
+}
+
 /**
  * A mountable candidate-side responder for the RACE leg — wraps
  * `counterSignDraft` with the two operator floors (economic policy +
@@ -757,29 +798,10 @@ async function withChainNow(ctx: SellerSignCtx, chainClient: ChainClock): Promis
 export function makeSellerRaceHandler(
     wallet: WalletClient,
     ctx: SellerSignCtx,
-    opts: {
-        accept: (draft: CommitmentPayload) => boolean;
-        policy: OfferPolicy;
-        /** The clause-spec source for the merkle-leaf seam, required — see `counterSignDraft`. */
-        specs: SpecSource;
-        /** Reads the design a draft's agreement names — see `makeSellerOfferHandler`. */
-        readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
-        /** Reads the candidate's OWN member profile at acceptance time — see
-         *  `makeSellerOfferHandler`. OMIT it and every draft is refused. */
-        readProfile?: MemberProfileReader;
-        /** Reads the chain's clock at each draft, the now the policy's deadline
-         *  cap is measured from — see `withChainNow`. Required: a handler with
-         *  no clock would decline every draft. */
-        chainClient: ChainClock;
-    },
+    opts: DraftHandlerOpts & { accept: (draft: CommitmentPayload) => boolean },
 ): (offer: CommitmentPayload) => Promise<CommitmentPayload | null> {
-    return async (offer) => {
-        const signCtx = await withChainNow(ctx, opts.chainClient);
-        const design = await readOfferDesign(offer, opts.readDesign);
-        return withholdsContent(offer.agreement)
-            ? answerPublicDraft(wallet, offer, signCtx, opts.specs, { accept: opts.accept }, opts.policy, design, opts.readProfile)
-            : counterSignDraft(wallet, offer, signCtx, opts.specs, opts.accept, opts.policy, design, opts.readProfile);
-    };
+    return draftHandler(wallet, ctx, opts, { accept: opts.accept }, (offer, signCtx, design) =>
+        counterSignDraft(wallet, offer, signCtx, opts.specs, opts.accept, opts.policy, design, opts.readProfile));
 }
 
 /**
@@ -793,25 +815,8 @@ export function makeSellerRaceHandler(
 export function makeSellerQuoteHandler(
     wallet: WalletClient,
     ctx: SellerSignCtx,
-    opts: {
-        quote: (draft: CommitmentPayload) => bigint | null;
-        policy: OfferPolicy;
-        /** The clause-spec source for the merkle-leaf seam, required — see `quoteDraft`. */
-        specs: SpecSource;
-        /** Reads the design a draft's agreement names — see `makeSellerOfferHandler`. */
-        readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
-        /** Reads the candidate's OWN member profile at acceptance time — see
-         *  `makeSellerOfferHandler`. OMIT it and every quote request is refused. */
-        readProfile?: MemberProfileReader;
-        /** Reads the chain's clock at each request, required — see `makeSellerRaceHandler`. */
-        chainClient: ChainClock;
-    },
+    opts: DraftHandlerOpts & { quote: (draft: CommitmentPayload) => bigint | null },
 ): (offer: CommitmentPayload) => Promise<CommitmentPayload | null> {
-    return async (offer) => {
-        const signCtx = await withChainNow(ctx, opts.chainClient);
-        const design = await readOfferDesign(offer, opts.readDesign);
-        return withholdsContent(offer.agreement)
-            ? answerPublicDraft(wallet, offer, signCtx, opts.specs, { quote: opts.quote }, opts.policy, design, opts.readProfile)
-            : quoteDraft(wallet, offer, signCtx, opts.specs, opts.quote, opts.policy, design, opts.readProfile);
-    };
+    return draftHandler(wallet, ctx, opts, { quote: opts.quote }, (offer, signCtx, design) =>
+        quoteDraft(wallet, offer, signCtx, opts.specs, opts.quote, opts.policy, design, opts.readProfile));
 }

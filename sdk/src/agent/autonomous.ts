@@ -278,6 +278,18 @@ export function prepareAttestationContent(
     return { content, contentRef: keccak256(content), values: filled };
 }
 
+/** What both attest entry points take, in order. */
+export type AttestationArgs = [
+    walletClient: WalletClient,
+    coordinatorAddress: Address,
+    target: Commitment,
+    clauseId: Hex,
+    stage: number,
+    clauseDataHash: Hex,
+    proof: readonly Hex[],
+    contentRef: Hex,
+];
+
 /**
  * Submit an attestation as a seller. Caller must equal `target.seller`: a
  * seller attests about a clause of its own order.
@@ -299,32 +311,16 @@ export function prepareAttestationContent(
  *                lives off-chain), or `clauseDataHash` to RE-ASSERT the committed
  *                clause. Never the content preimage.
  */
-export async function attestAsSeller(
-    walletClient: WalletClient,
-    coordinatorAddress: Address,
-    target: Commitment,
-    clauseId: Hex,
-    stage: number,
-    clauseDataHash: Hex,
-    proof: readonly Hex[],
-    contentRef: Hex,
-): Promise<TxResult> {
-    return submitAttestation(walletClient, coordinatorAddress, "attestAsSeller", target, clauseId, stage, clauseDataHash, proof, contentRef);
+export async function attestAsSeller(...args: AttestationArgs): Promise<TxResult> {
+    return submitAttestation("attestAsSeller", ...args);
 }
 
 /** The ONE coordinator submit both attest roles share: the two entry points
  *  take the same arguments — the attested order's commitment, whose seller
  *  or buyer the coordinator checks the caller against. */
 async function submitAttestation(
-    walletClient: WalletClient,
-    coordinatorAddress: Address,
     functionName: "attestAsSeller" | "attestAsBuyer",
-    target: Commitment,
-    clauseId: Hex,
-    stage: number,
-    clauseDataHash: Hex,
-    proof: readonly Hex[],
-    contentRef: Hex,
+    ...[walletClient, coordinatorAddress, target, clauseId, stage, clauseDataHash, proof, contentRef]: AttestationArgs
 ): Promise<TxResult> {
     const base = {
         chain: walletClient.chain ?? null,
@@ -351,17 +347,8 @@ async function submitAttestation(
  * @param clauseId The clause key (`clauseEntry.clause`) — the same
  *               bytes32 `buildSignedClauseInclusionProof` takes and the merkle leaf id.
  */
-export async function attestAsBuyer(
-    walletClient: WalletClient,
-    coordinatorAddress: Address,
-    target: Commitment,
-    clauseId: Hex,
-    stage: number,
-    clauseDataHash: Hex,
-    proof: readonly Hex[],
-    contentRef: Hex,
-): Promise<TxResult> {
-    return submitAttestation(walletClient, coordinatorAddress, "attestAsBuyer", target, clauseId, stage, clauseDataHash, proof, contentRef);
+export async function attestAsBuyer(...args: AttestationArgs): Promise<TxResult> {
+    return submitAttestation("attestAsBuyer", ...args);
 }
 
 // ── Action-based execution ──────────────────────────────────────────────────

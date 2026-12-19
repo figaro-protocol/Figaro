@@ -15,11 +15,9 @@ import type { BondBreakdown, ResolutionBreakdown } from "./types.js";
  *   buyerBond  = 2 × payment
  */
 export function calculateBonds(runningTotal: bigint, payment: bigint): BondBreakdown {
-    return {
-        sellerBond: runningTotal * 2n,
-        buyerBond: payment * 2n,
-        totalLocked: runningTotal * 2n + payment * 2n,
-    };
+    const sellerBond = runningTotal * 2n;
+    const buyerBond = payment * 2n;
+    return { sellerBond, buyerBond, totalLocked: sellerBond + buyerBond };
 }
 
 /**
@@ -61,10 +59,7 @@ export function calculateRootApproval(payment: bigint): {
     buyerApproval: bigint;
     sellerApproval: bigint;
 } {
-    return {
-        buyerApproval: payment * 2n,
-        sellerApproval: payment * 2n,
-    };
+    return calculateSubOrderApproval(payment, payment);
 }
 
 /**
@@ -90,10 +85,8 @@ export function calculateSubOrderApproval(
     buyerApproval: bigint;
     sellerApproval: bigint;
 } {
-    return {
-        buyerApproval: payment * 2n,
-        sellerApproval: newRunningTotal * 2n,
-    };
+    const { buyerBond, sellerBond } = calculateBonds(newRunningTotal, payment);
+    return { buyerApproval: buyerBond, sellerApproval: sellerBond };
 }
 
 /**

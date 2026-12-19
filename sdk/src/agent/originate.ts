@@ -30,6 +30,7 @@ import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coo
 import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
+import { calculateBonds, calculateRootApproval } from "../bonds.js";
 import { checkSellerBindsProcess, type MemberProfileReader } from "../memberProfile.js";
 import {
     checkAgreementPresentations,
@@ -640,7 +641,7 @@ export async function originateProcess(
     }
     const { commitment, buyerSig, sellerSig } = offerToExecutionInputs({ ...offer, sellerSig: signed.sellerSig });
     if (params.approveBond !== false) {
-        await approveBond(wallet, publicClient, addresses.core, params.currency, 2n * params.payment);
+        await approveBond(wallet, publicClient, addresses.core, params.currency, calculateRootApproval(params.payment).buyerApproval);
     }
     return commit(wallet, publicClient, addresses.core, commitment, buyerSig, sellerSig);
 }
@@ -746,7 +747,7 @@ export function makeSellerOfferHandler(
             }
             : countersigned;
         if (opts.approveBond !== false) {
-            await approveBond(wallet, publicClient, addresses.core, offer.commitment.token, 2n * offer.commitment.runningTotal);
+            await approveBond(wallet, publicClient, addresses.core, offer.commitment.token, calculateBonds(offer.commitment.runningTotal, offer.commitment.payment).sellerBond);
         }
         return signed;
     };
@@ -894,7 +895,7 @@ export async function originateChain(
 
     if (params.approveBond !== false) {
         const total = params.nodes.reduce((sum, n) => sum + n.payment, 0n);
-        await approveBond(wallet, publicClient, addresses.core, params.currency, 2n * total);
+        await approveBond(wallet, publicClient, addresses.core, params.currency, calculateRootApproval(total).buyerApproval);
     }
 
     // Ordered commit: root first, subs in cumulative order (== offers order).

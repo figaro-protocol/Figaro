@@ -680,6 +680,15 @@ export function sortLeaves(leaves: readonly Hex[]): Hex[] {
     return [...leaves].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
 }
 
+/** The layer above `layer`: each pair hashed, an odd last node carried up. */
+function layerAbove(layer: readonly Hex[]): Hex[] {
+    const next: Hex[] = [];
+    for (let i = 0; i < layer.length; i += 2) {
+        next.push(i + 1 < layer.length ? hashPair(layer[i], layer[i + 1]) : layer[i]);
+    }
+    return next;
+}
+
 /** The sorted-pair merkle root over leaves already in `sortLeaves` order —
  *  the one tree builder: an agreement's root (`computeCheckoutHash`) and an
  *  assembly's (`processDesignHashOf`) are both this function. A one-leaf
@@ -688,11 +697,7 @@ export function buildMerkleRoot(leaves: readonly Hex[]): Hex {
     if (leaves.length === 0) return ZERO_BYTES32;
     let layer: Hex[] = [...leaves];
     while (layer.length > 1) {
-        const next: Hex[] = [];
-        for (let i = 0; i < layer.length; i += 2) {
-            next.push(i + 1 < layer.length ? hashPair(layer[i], layer[i + 1]) : layer[i]);
-        }
-        layer = next;
+        layer = layerAbove(layer);
     }
     return layer[0];
 }
@@ -809,11 +814,7 @@ export function buildLeafInclusionProof(sortedLeaves: readonly Hex[], targetLeaf
         if (siblingIdx < layer.length) {
             proof.push(layer[siblingIdx]);
         }
-        const next: Hex[] = [];
-        for (let i = 0; i < layer.length; i += 2) {
-            next.push(i + 1 < layer.length ? hashPair(layer[i], layer[i + 1]) : layer[i]);
-        }
-        layer = next;
+        layer = layerAbove(layer);
         idx = Math.floor(idx / 2);
     }
     return { leaf: targetLeaf, proof };

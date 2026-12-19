@@ -115,20 +115,10 @@ const KLEROS_LIQUID_COURTS_ABI = [{
     ],
 }] as const;
 
+/** The later Kleros contract's `courts` answers one field more. */
 const KLEROS_CORE_COURTS_ABI = [{
-    type: "function",
-    name: "courts",
-    stateMutability: "view",
-    inputs: [{ name: "", type: "uint256" }],
-    outputs: [
-        { name: "parent", type: "uint96" },
-        { name: "hiddenVotes", type: "bool" },
-        { name: "minStake", type: "uint256" },
-        { name: "alpha", type: "uint256" },
-        { name: "feeForJuror", type: "uint256" },
-        { name: "jurorsForCourtJump", type: "uint256" },
-        { name: "disabled", type: "bool" },
-    ],
+    ...KLEROS_LIQUID_COURTS_ABI[0],
+    outputs: [...KLEROS_LIQUID_COURTS_ABI[0].outputs, { name: "disabled", type: "bool" }],
 }] as const;
 
 const POLICY_REGISTRY_ABI = [{

@@ -14,7 +14,7 @@
 
 import type { Hex, Address, Process, Commitment, ResolutionBreakdown, RegisteredProcessDesign } from "../types.js";
 import { OrderState } from "../types.js";
-import { calculateResolution } from "../bonds.js";
+import { calculateBonds, calculateResolution } from "../bonds.js";
 import { orderToCommitment, ZERO_PROCESS_ID } from "../commitments.js";
 import type { ResolutionUniverse } from "../events.js";
 
@@ -140,10 +140,8 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
 
     if (isBuyer && activeOrders.length > 0 && !process.resolved) {
         // 1. Resolve process (highest priority buyer action)
-        // Bonds are derived: buyerBond = 2 × payment, sellerBond = 2 × runningTotal
         const settlements = activeOrders.map((o) => {
-            const sellerBond = o.runningTotal * 2n;
-            const buyerBond = o.payment * 2n;
+            const { sellerBond, buyerBond } = calculateBonds(o.runningTotal, o.payment);
             const resolution = calculateResolution(o.payment, sellerBond, buyerBond);
             return { orderHash: o.orderHash, seller: o.seller, resolution };
         });
