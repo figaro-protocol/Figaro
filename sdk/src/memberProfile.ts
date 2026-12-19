@@ -44,7 +44,7 @@ import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 import type { Agreement } from "./agreement.js";
 import { deriveProcessDesignSlug } from "./process.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
+import { SEALING_KEY_SCHEME, sealingKeySchemeOf, SECP256K1_SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/auth.js";
 
 // ── Dependent identity types ──────────────────────────────────────────────────
@@ -108,9 +108,11 @@ export interface MemberAssetReferences {
  */
 // lint-allow-duplicate-symbol: the profile's field type; MemberSealingKeyPanel is the frontend panel that publishes one
 export interface MemberSealingKey {
-    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`. */
+    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`, or
+     *  `SECP256K1_SEALING_KEY_SCHEME` for a key published before it. */
     scheme: string;
-    /** Compressed secp256k1 point: 66 lowercase hex characters, no `0x`. */
+    /** Lowercase hex, no `0x`: an X-Wing key (2,432 characters), or a
+     *  compressed secp256k1 point (66). */
     publicKeyHex: string;
     /** The member's EIP-712 signature over `sealingKeyTypedData` for this key
      *  and chain: 65 bytes as `0x` hex. A key without one is parsed and never
@@ -438,24 +440,22 @@ function parseAgentServicesField(value: unknown, path: string): MemberAgentServi
 
 /** The published sealing key. A key under a scheme this reader does not know
  *  is left out, so a profile written for a later reader still parses. Under
- *  `SEALING_KEY_SCHEME`, a key in any spelling but the one canonical one
- *  (compressed, unprefixed lowercase hex, a point of secp256k1) is refused,
- *  never rewritten. */
+ *  a scheme it knows, a key in any spelling but the scheme's one
+ *  (`sealingKeySchemeOf`) is refused, never rewritten. */
 function parseSealingKeyField(value: unknown, path: string): MemberSealingKey | undefined {
     if (value === undefined) return undefined;
     const record = asRecord(value, path);
     const scheme = asString(record.scheme, `${path}.scheme`);
-    if (scheme !== SEALING_KEY_SCHEME) return undefined;
-    if (!isCanonicalPublicKey(record.publicKeyHex)) {
-        throw new Error(
-            `${path}.publicKeyHex must be a compressed secp256k1 public key: 66 lowercase hex characters, no 0x prefix, a point of the curve.`,
-        );
+    if (scheme !== SEALING_KEY_SCHEME && scheme !== SECP256K1_SEALING_KEY_SCHEME) return undefined;
+    const publicKeyHex = record.publicKeyHex;
+    if (typeof publicKeyHex !== "string" || sealingKeySchemeOf(publicKeyHex) !== scheme) {
+        throw new Error(`${path}.publicKeyHex must be a public key of ${scheme}, in lowercase hex with no 0x prefix.`);
     }
-    if (record.signature === undefined) return { scheme, publicKeyHex: record.publicKeyHex };
+    if (record.signature === undefined) return { scheme, publicKeyHex };
     if (!isSignature65Hex(record.signature)) {
         throw new Error(`${path}.signature must be a 65-byte signature as 0x hex.`);
     }
-    return { scheme, publicKeyHex: record.publicKeyHex, signature: record.signature };
+    return { scheme, publicKeyHex, signature: record.signature };
 }
 
 function parseBrandingField(value: unknown, path: string): MemberBrandingMetadata | undefined {

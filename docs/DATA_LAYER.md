@@ -300,6 +300,12 @@ What sealing does not do:
   served an older profile seals to an older key; only the member's latest
   registry event, with the profile's bytes checked against their content
   address, finds the latest key.
+- It does not reach back. A message sealed to a key of the first scheme
+  (`figaro:sealed-message:v1`, secp256k1 alone) and copied by a carrier opens to
+  a quantum computer, if one is built. Keys are now made under a second scheme
+  that is made to hold against one (`sdk/src/handoff/sealingKey.ts`); a sender
+  uses the scheme of the key the member published, so a member leaves the first
+  by publishing a new key.
 - A carrier still learns who wrote to whom, when, and the size to within a
   factor of two. It never learns the terms.
 

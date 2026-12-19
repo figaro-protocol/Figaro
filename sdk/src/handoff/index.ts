@@ -43,10 +43,12 @@ export {
 } from "./auth.js";
 
 export {
+    answerExchange,
     deriveSharedSecretAsReceiver,
     deriveSharedSecretAsSender,
     generateOrderKeypair,
     NoSealingKeyError,
+    openExchange,
     openSealed,
     prepareForCarrier,
     SEALED_MESSAGE_VERSION,
@@ -57,13 +59,21 @@ export {
     wrapWithSharedSecret,
     type CarrierForm,
     type EphemeralKeypair,
+    type ExchangeAnswer,
     type SealedContents,
     type SealedMessage,
     type SealedOpenRefusal,
     type SealedReplyKey,
 } from "./ecdh.js";
 
-export { isCanonicalPublicKey, isSealingKeyPair, SEALING_KEY_SCHEME } from "./sealingKey.js";
+export {
+    isCanonicalPublicKey,
+    isSealingKeyPair,
+    SEALING_KEY_SCHEME,
+    sealingKeySchemeOf,
+    SECP256K1_SEALING_KEY_SCHEME,
+    type SealingKeyScheme,
+} from "./sealingKey.js";
 
 export {
     MAX_SEALED_ORDER_MESSAGE_BYTES,

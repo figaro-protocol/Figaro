@@ -1,7 +1,13 @@
 /**
- * ECDH key agreement + AES-GCM wrapping for the handoff protocol.
+ * Key agreement + AES-GCM wrapping for the handoff protocol.
  *
- * The 32-byte shared secret is `HKDF-SHA256(senderPubUncompressed ||
+ * Two kinds of key stand side by side (`./sealingKey.js`). Every key made
+ * here is an X-Wing key (X25519 with ML-KEM-768), which a quantum computer
+ * does not open. A secp256k1 key, published or kept before, is still sealed
+ * to and still opens what was sealed to it, by the construction below. The
+ * recipient's key decides: a sender never chooses the weaker one.
+ *
+ * Under secp256k1, the 32-byte shared secret is `HKDF-SHA256(senderPubUncompressed ||
  * sharedPointUncompressed)` with no salt and no info — the exact
  * `encapsulate`/`decapsulate` construction of eciesjs@0.5, reproduced here
  * on `@noble/curves` + `@noble/hashes` so the bytes stay identical.
@@ -28,7 +34,15 @@ import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
 import { isAddressHex, isPlainRecord } from "../types.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
+import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
+import {
+    isCanonicalPublicKey,
+    SEALING_KEY_SCHEME,
+    sealingKeySchemeOf,
+    sealingPublicKey,
+    SECP256K1_SEALING_KEY_SCHEME,
+    type SealingKeyScheme,
+} from "./sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKeyField, type UnboundSealingKeyReason } from "./auth.js";
 
 function toBytes(hex: string): Uint8Array {
@@ -85,23 +99,82 @@ export function deriveSharedSecretAsReceiver(
     return agreeAsReceiver(senderPublicKeyHex, myPrivateKeyHex);
 }
 
-// ── Ephemeral keypairs ─────────────────────────────────────────
+// ── Keypairs ───────────────────────────────────────────────────
 
 export interface EphemeralKeypair {
     /** Hex-encoded 32-byte private key (unprefixed). */
     privateKeyHex: string;
-    /** Hex-encoded compressed (33-byte) public key (unprefixed). */
+    /** The public key in its one spelling (`isCanonicalPublicKey`). */
     publicKeyHex: string;
 }
 
-/** Generate a fresh ephemeral secp256k1 keypair for a single order. */
+/** A fresh keypair that others seal to: for a single order, or for a member
+ *  to publish. It is an X-Wing key, of `SEALING_KEY_SCHEME`. */
 export function generateOrderKeypair(): EphemeralKeypair {
-    const sk = secp256k1.utils.randomPrivateKey();
+    const { secretKey, publicKey } = xwing.keygen();
+    return { privateKeyHex: bytesToHex(secretKey), publicKeyHex: bytesToHex(publicKey) };
+}
+
+// ── One message to one public key ──────────────────────────────
+
+/** An X-Wing ciphertext: 1,120 bytes as unprefixed lowercase hex. */
+const XWING_CIPHERTEXT_BYTES = 1120;
+const XWING_CIPHERTEXT_RE = /^[0-9a-f]{2240}$/;
+
+/** The scheme of what a sealed message carries beside its sealed bytes, read
+ *  from its spelling: a secp256k1 temporary public key, an X-Wing ciphertext,
+ *  or null when it is neither. */
+export function sealedMessageSchemeOf(ephemeralPublicKeyHex: unknown): SealingKeyScheme | null {
+    if (typeof ephemeralPublicKeyHex === "string" && XWING_CIPHERTEXT_RE.test(ephemeralPublicKeyHex)) return SEALING_KEY_SCHEME;
+    return sealingKeySchemeOf(ephemeralPublicKeyHex) === SECP256K1_SEALING_KEY_SCHEME ? SECP256K1_SEALING_KEY_SCHEME : null;
+}
+
+/** `HKDF-SHA256(the X-Wing shared secret)` under `info`, 32 bytes out. */
+function xwingSecret(shared: Uint8Array, info: Uint8Array): string {
+    return bytesToHex(hkdf(sha256, shared, undefined, info, 32));
+}
+
+/** A fresh secret only the holder of `recipientKey` can derive again, and
+ *  what travels beside the message so that it can. */
+function secretFor(recipientKey: string, info: KdfInfo): { carriedHex: string; secretHex: string } {
+    if (sealingKeySchemeOf(recipientKey) === SEALING_KEY_SCHEME) {
+        const { cipherText, sharedSecret } = xwing.encapsulate(toBytes(recipientKey));
+        return { carriedHex: bytesToHex(cipherText), secretHex: xwingSecret(sharedSecret, info[SEALING_KEY_SCHEME]) };
+    }
+    const temporary = secp256k1.utils.randomPrivateKey();
     return {
-        privateKeyHex: bytesToHex(sk),
-        publicKeyHex: bytesToHex(secp256k1.getPublicKey(sk, true)),
+        carriedHex: bytesToHex(secp256k1.getPublicKey(temporary, true)),
+        secretHex: agreeAsSender(bytesToHex(temporary), recipientKey, info[SECP256K1_SEALING_KEY_SCHEME]),
     };
 }
+
+/** The recipient's half of `secretFor`. Under X-Wing a wrong key derives
+ *  another secret, and the AES-GCM tag then fails. */
+function secretFrom(carriedHex: string, privateKeyHex: string, scheme: SealingKeyScheme, info: KdfInfo): string {
+    return scheme === SEALING_KEY_SCHEME
+        ? xwingSecret(xwing.decapsulate(toBytes(carriedHex), toBytes(privateKeyHex)), info[SEALING_KEY_SCHEME])
+        : agreeAsReceiver(carriedHex, privateKeyHex, info[SECP256K1_SEALING_KEY_SCHEME]);
+}
+
+/** The HKDF `info` of each construction, by scheme. No two are the same, so a
+ *  secret of one is never a secret of another, even when one key serves both. */
+interface KdfInfo {
+    [SEALING_KEY_SCHEME]: Uint8Array;
+    [SECP256K1_SEALING_KEY_SCHEME]: Uint8Array | undefined;
+}
+
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+const SEALED_MESSAGE_KDF_INFO: KdfInfo = {
+    [SEALING_KEY_SCHEME]: utf8(SEALING_KEY_SCHEME),
+    [SECP256K1_SEALING_KEY_SCHEME]: utf8(SECP256K1_SEALING_KEY_SCHEME),
+};
+
+/** The two-message exchange: under secp256k1 it derives with no `info`. */
+const EXCHANGE_KDF_INFO: KdfInfo = {
+    [SEALING_KEY_SCHEME]: utf8("figaro:order-exchange:v2"),
+    [SECP256K1_SEALING_KEY_SCHEME]: undefined,
+};
 
 // ── AES-GCM wrapping under the shared secret ───────────────────
 
@@ -182,22 +255,77 @@ export async function unwrapWithSharedSecret(
     return new TextDecoder().decode(plain);
 }
 
+// ── The answer of the two-message exchange ─────────────────────
+
+/** What answers a request for content (`ECDH_PUBKEY`). */
+export interface ExchangeAnswer {
+    /** The text of the `ECDH_WRAPPED_KEY` message. */
+    wrappedKeyB64: string;
+    /** Set when the requester's key is of secp256k1: the temporary public key
+     *  the answer's own `ECDH_PUBKEY` message must name, since the requester
+     *  derives the secret from it. Absent under X-Wing, where the answer
+     *  carries all it needs. */
+    senderPublicKeyHex?: string;
+}
+
+/**
+ * Encrypt `plain` to the public key a requester sent. Under X-Wing the answer
+ * is base64url of the X-Wing ciphertext (1,120 bytes), the 12-byte IV and the
+ * AES-256-GCM ciphertext. Throws when the key is not in the one spelling of
+ * either scheme.
+ */
+export async function answerExchange(plain: string, requesterPublicKeyHex: string): Promise<ExchangeAnswer> {
+    const scheme = sealingKeySchemeOf(requesterPublicKeyHex);
+    if (scheme === null) throw new Error("The requester's key is not a public key this SDK can encrypt to.");
+    const { carriedHex, secretHex } = secretFor(requesterPublicKeyHex, EXCHANGE_KDF_INFO);
+    const wrapped = await wrapWithSharedSecret(plain, secretHex);
+    return scheme === SEALING_KEY_SCHEME
+        ? { wrappedKeyB64: b64UrlEncode(concatBytes(toBytes(carriedHex), b64UrlDecode(wrapped))) }
+        : { wrappedKeyB64: wrapped, senderPublicKeyHex: carriedHex };
+}
+
+/**
+ * Open the answer to a request with the keypair the request was made with.
+ * `senderPublicKeyHex` is the key the answering party's `ECDH_PUBKEY` named;
+ * only an answer to a secp256k1 request reads it. Rejects when the keypair
+ * does not open the answer.
+ */
+export async function openExchange(params: {
+    keypair: EphemeralKeypair;
+    wrappedKeyB64: string;
+    senderPublicKeyHex: string;
+}): Promise<string> {
+    const { keypair, wrappedKeyB64 } = params;
+    const scheme = sealingKeySchemeOf(keypair.publicKeyHex);
+    if (scheme === null) throw new Error("The keypair's public key is of no scheme this SDK opens.");
+    if (scheme === SECP256K1_SEALING_KEY_SCHEME) {
+        return unwrapWithSharedSecret(wrappedKeyB64, secretFrom(params.senderPublicKeyHex, keypair.privateKeyHex, scheme, EXCHANGE_KDF_INFO));
+    }
+    const bytes = b64UrlDecode(wrappedKeyB64);
+    const carriedHex = bytesToHex(bytes.slice(0, XWING_CIPHERTEXT_BYTES));
+    return unwrapWithSharedSecret(
+        b64UrlEncode(bytes.slice(XWING_CIPHERTEXT_BYTES)),
+        secretFrom(carriedHex, keypair.privateKeyHex, scheme, EXCHANGE_KDF_INFO),
+    );
+}
+
 // ── Sealing to a published key ─────────────────────────────────
 
 /**
  * A message sealed to a recipient's published public key, so a carrier that
  * holds it reads nothing of what it carries.
  *
- * The sender draws a fresh temporary keypair for each message
- * (`generateOrderKeypair`), derives the shared secret with its temporary
- * private key and the recipient's public key (the key agreement of
- * `deriveSharedSecretAsSender`, with the HKDF `info`
- * `figaro:sealed-message:v1`, so a sealing secret is never a secret of the
- * per-order exchange), and encrypts under that secret (`wrapWithSharedSecret`:
- * AES-256-GCM, a random 12-byte IV). The temporary private key is dropped once the message
- * is sealed; only its public half travels, beside the sealed bytes. The
- * HKDF input holds the temporary public key, so a carrier that swaps it
- * derives another secret and the message no longer opens.
+ * The recipient's key decides the scheme. To an X-Wing key
+ * (`figaro:sealed-message:v2`), the sender draws a fresh X-Wing shared secret
+ * for each message, and its ciphertext travels beside the sealed bytes. To a
+ * secp256k1 key (`figaro:sealed-message:v1`), the sender draws a fresh
+ * temporary keypair, derives the shared secret with its private half (the key
+ * agreement of `deriveSharedSecretAsSender`) and drops it; its public half
+ * travels. Either secret passes HKDF-SHA256 with the scheme's name as `info`,
+ * so a sealing secret is never a secret of the per-order exchange, and the
+ * message is encrypted under the result (`wrapWithSharedSecret`: AES-256-GCM,
+ * a random 12-byte IV). A carrier that swaps what travels beside the sealed
+ * bytes makes another secret, and the message no longer opens.
  *
  * Inside the sealed bytes: the format version, the recipient's address, the
  * recipient's public key as the sender read it, the payload, and, when the
@@ -215,7 +343,9 @@ export async function unwrapWithSharedSecret(
  * against the order's counterparty.
  */
 export interface SealedMessage {
-    /** The sender's temporary public key, compressed (66 hex chars, unprefixed). */
+    /** What the recipient derives the secret from, in unprefixed lowercase
+     *  hex: an X-Wing ciphertext (2,240 characters), or the sender's
+     *  temporary secp256k1 key, compressed (66 characters). */
     ephemeralPublicKeyHex: string;
     /** Base64url: 12-byte IV || AES-256-GCM ciphertext of the padded inner JSON. */
     sealedB64: string;
@@ -229,7 +359,7 @@ export interface SealedMessage {
  * hash and whose recipient is the wallet asked to answer).
  */
 export interface SealedReplyKey {
-    /** Compressed, unprefixed lowercase hex; no other spelling is accepted. */
+    /** In its one spelling (`isCanonicalPublicKey`); no other is accepted. */
     publicKeyHex: string;
     /** The wallet that signed the key. */
     senderAddress: string;
@@ -284,16 +414,12 @@ function normalizeAddress(address: string): string {
     return address.toLowerCase();
 }
 
-/** A public key as compressed, unprefixed lowercase hex; throws when the
- *  hex is not a point of secp256k1. */
+/** A public key in its one spelling. A secp256k1 key may come in any spelling
+ *  of its point; an X-Wing key has one. Throws when it is no key of either. */
 function normalizePublicKey(pubHex: string): string {
+    if (isCanonicalPublicKey(pubHex)) return pubHex;
     return bytesToHex(secp256k1.ProjectivePoint.fromHex(toBytes(pubHex)).toRawBytes(true));
 }
-
-/** The HKDF `info` of a sealed message. The per-order exchange above derives
- *  with no `info`, so a secret of one construction is never the secret of the
- *  other, even when one key serves both. */
-const SEALED_MESSAGE_KDF_INFO = new TextEncoder().encode(SEALING_KEY_SCHEME);
 
 const SIGNATURE_RE = /^0x[0-9a-fA-F]+$/;
 
@@ -344,16 +470,15 @@ export async function sealToKey(params: {
     const length = new TextEncoder().encode(json).byteLength;
     const padded = json + " ".repeat(paddedLength(length) - length);
 
-    const temporary = generateOrderKeypair();
-    const secret = agreeAsSender(temporary.privateKeyHex, recipientKey, SEALED_MESSAGE_KDF_INFO);
-    const sealedB64 = await wrapWithSharedSecret(padded, secret);
-    return { ephemeralPublicKeyHex: temporary.publicKeyHex, sealedB64 };
+    const { carriedHex, secretHex } = secretFor(recipientKey, SEALED_MESSAGE_KDF_INFO);
+    return { ephemeralPublicKeyHex: carriedHex, sealedB64: await wrapWithSharedSecret(padded, secretHex) };
 }
 
 /**
  * Open a message sealed by `sealToKey` with the recipient's private key.
- * Throws `SealedOpenError`: `malformed` when the temporary key is not
- * compressed, unprefixed lowercase hex, `cannot-open` when the key is not the
+ * Throws `SealedOpenError`: `malformed` when what travels beside the sealed
+ * bytes is neither an X-Wing ciphertext nor a secp256k1 key in its one
+ * spelling, `cannot-open` when the key is not the
  * one sealed to or a byte was changed (the AES-GCM tag fails), `malformed`
  * when the opened bytes are not the sealed format (a reply key included),
  * `wrong-version` for another version, `wrong-recipient` when the message
@@ -369,14 +494,15 @@ export async function openSealed(params: {
     threadId: string;
 }): Promise<SealedContents> {
     const me = normalizeAddress(params.recipientAddress);
-    const myKey = bytesToHex(secp256k1.getPublicKey(toBytes(params.recipientPrivateKeyHex), true));
-
-    if (!isCanonicalPublicKey(params.sealed.ephemeralPublicKeyHex)) throw new SealedOpenError("malformed");
+    const scheme = sealedMessageSchemeOf(params.sealed.ephemeralPublicKeyHex);
+    if (scheme === null) throw new SealedOpenError("malformed");
+    const myKey = sealingPublicKey(params.recipientPrivateKeyHex.replace(/^0x/, ""), scheme);
     let text: string;
     try {
-        const secret = agreeAsReceiver(
+        const secret = secretFrom(
             params.sealed.ephemeralPublicKeyHex,
             params.recipientPrivateKeyHex,
+            scheme,
             SEALED_MESSAGE_KDF_INFO,
         );
         text = await unwrapWithSharedSecret(params.sealed.sealedB64, secret);

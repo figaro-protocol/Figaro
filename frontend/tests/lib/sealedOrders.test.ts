@@ -10,7 +10,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { generateOrderKeypair, sealOrder, SEALING_KEY_SCHEME, sealingKeyTypedData } from "@figaro-protocol/sdk/handoff";
+import { generateOrderKeypair, sealOrder, SEALING_KEY_SCHEME, sealingKeySchemeOf, sealingKeyTypedData } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
 
@@ -36,6 +36,7 @@ import {
     agentOfferSending,
     answerDestination,
     checkedSealedMessage,
+    ensureSealingKey,
     NoSealingKeyError,
     openInbound,
     openOrderText,
@@ -54,8 +55,8 @@ import {
     type SealingKeyReader,
 } from "@/lib/data/handoff/sealedOrders";
 import { CONTRACTS } from "@/lib/core/contracts";
-import { ANVIL_ACCOUNTS, MEMBER_ACCOUNTS, signedKeyFor, signedKeyRead } from "../support/signedSealingKey";
-import { keepSealingKey } from "@/lib/core/witnessContent";
+import { ANVIL_ACCOUNTS, MEMBER_ACCOUNTS, SECP256K1_KEYPAIRS, signedKeyFor, signedKeyRead } from "../support/signedSealingKey";
+import { heldSealingKeys, keepSealingKey } from "@/lib/core/witnessContent";
 
 /** Anvil accounts: each signs the sealing key its profile publishes. */
 const BUYER = ANVIL_ACCOUNTS[0]!.toLowerCase();
@@ -214,6 +215,19 @@ describe("what leaves the page", () => {
         const carried = { ...sealed.message, ts: 1, extra: MARKER };
         expect(checkedSealedMessage(carried)).toEqual(sealed.message);
         expect(checkedSealedMessage({ type: "COMMITMENT_PAYLOAD" })).toBeNull();
+    });
+});
+
+describe("the key this browser signs into the orders it sends", () => {
+    beforeEach(() => { localStorage.clear(); });
+
+    it("is made anew when the current one is a secp256k1 key, which stays kept", () => {
+        const holder = { address: BUYER, chainId: 31337 };
+        keepSealingKey(holder, SECP256K1_KEYPAIRS[0]);
+        const made = ensureSealingKey(holder)!;
+        expect(sealingKeySchemeOf(made.publicKeyHex)).toBe(SEALING_KEY_SCHEME);
+        expect(ensureSealingKey(holder)).toEqual(made);
+        expect(heldSealingKeys(holder).keys.map((k) => k.publicKeyHex).sort()).toEqual([SECP256K1_KEYPAIRS[0].publicKeyHex, made.publicKeyHex].sort());
     });
 });
 

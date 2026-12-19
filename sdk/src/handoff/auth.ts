@@ -36,7 +36,7 @@ import { buildDomain } from "../commitments.js";
 import { isSignature65Hex, isAddressHex } from "../types.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
 import type { SealedReplyKey } from "./ecdh.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
+import { isCanonicalPublicKey, sealingKeySchemeOf } from "./sealingKey.js";
 
 /** The two ECDH ceremony messages carry wallet authentication. */
 export type AuthenticatedEcdhMessage = EcdhPubkeyMessage | EcdhWrappedKeyMessage;
@@ -192,7 +192,7 @@ export interface SealedReplyKeyFields {
     recipient: Address;
     /** Unix milliseconds. */
     ts: number;
-    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    /** In its one spelling (`isCanonicalPublicKey`); any other throws. */
     replyPublicKeyHex: string;
 }
 
@@ -201,7 +201,7 @@ export interface SealedReplyKeyFields {
  *  domain, with the order hash as ceremony and the reply key as body. */
 export function sealedReplyKeyTypedData(fields: SealedReplyKeyFields, deployment: HandoffDeployment) {
     if (!isCanonicalPublicKey(fields.replyPublicKeyHex)) {
-        throw new Error("The reply key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+        throw new Error("The reply key is not a public key of a known sealing scheme in its one spelling.");
     }
     return handoffMessageTypedData({
         kind: "SEALED_REPLY_KEY",
@@ -250,7 +250,7 @@ export interface SealingKeyFields {
     /** The member: the wallet whose profile publishes the key. */
     member: Address;
     chainId: number;
-    /** Compressed, unprefixed lowercase hex; any other spelling throws. */
+    /** In its one spelling (`isCanonicalPublicKey`); any other throws. */
     publicKeyHex: string;
 }
 
@@ -263,8 +263,9 @@ export interface SealingKeyFields {
  * token.
  */
 export function sealingKeyTypedData(fields: SealingKeyFields) {
-    if (!isCanonicalPublicKey(fields.publicKeyHex)) {
-        throw new Error("The sealing key must be compressed, unprefixed lowercase hex: a point of secp256k1.");
+    const scheme = sealingKeySchemeOf(fields.publicKeyHex);
+    if (scheme === null) {
+        throw new Error("The sealing key is not a public key of a known sealing scheme in its one spelling.");
     }
     const member = fields.member.toLowerCase() as Address;
     return {
@@ -273,7 +274,7 @@ export function sealingKeyTypedData(fields: SealingKeyFields) {
         primaryType: "HandoffMessage" as const,
         message: {
             kind: "SEALING_KEY",
-            ceremony: SEALING_KEY_SCHEME,
+            ceremony: scheme,
             sender: member,
             recipient: member,
             ts: 0n,
@@ -307,10 +308,11 @@ export interface PublishedSealingKeyField {
 export async function signedSealingKey(params: SealingKeyFields & {
     sign: (typedData: ReturnType<typeof sealingKeyTypedData>) => Promise<Hex>;
 }): Promise<PublishedSealingKeyField & { signature: string }> {
+    const typedData = sealingKeyTypedData(params);
     const field = {
-        scheme: SEALING_KEY_SCHEME,
+        scheme: typedData.message.ceremony,
         publicKeyHex: params.publicKeyHex,
-        signature: await params.sign(sealingKeyTypedData(params)),
+        signature: await params.sign(typedData),
     };
     const verdict = await verifyPublishedSealingKey(field, { member: params.member, chainId: params.chainId });
     if (verdict.status !== "present") {
@@ -324,8 +326,8 @@ export async function signedSealingKey(params: SealingKeyFields & {
 export type UnboundSealingKeyReason = "unsigned" | "bad-signature";
 
 /** What a sender may seal to: the key (`present`); nothing published
- *  (`absent`: no key, a key under another scheme, or one in a spelling not the
- *  canonical one); or a key its member's wallet did not sign (`unbound`). */
+ *  (`absent`: no key, or one that is not in the one spelling of the scheme it
+ *  names); or a key its member's wallet did not sign (`unbound`). */
 export type PublishedSealingKey =
     | { status: "present"; publicKeyHex: string }
     | { status: "absent" }
@@ -344,7 +346,8 @@ export async function verifyPublishedSealingKey(
     key: PublishedSealingKeyField | null | undefined,
     expect: { member: string; chainId: number },
 ): Promise<PublishedSealingKey> {
-    if (!key || key.scheme !== SEALING_KEY_SCHEME || !isCanonicalPublicKey(key.publicKeyHex)) return { status: "absent" };
+    const scheme = sealingKeySchemeOf(key?.publicKeyHex);
+    if (!key || scheme === null || key.scheme !== scheme) return { status: "absent" };
     if (key.signature === undefined) return { status: "unbound", reason: "unsigned" };
     if (!isSignature65Hex(key.signature) || !isAddressHex(expect.member)) {
         return { status: "unbound", reason: "bad-signature" };

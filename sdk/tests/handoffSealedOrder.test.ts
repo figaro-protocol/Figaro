@@ -391,8 +391,8 @@ describe("sealed order — the edges of each check", () => {
     };
     const malformed = expect.objectContaining({ refusal: "malformed" });
 
-    it("the message bound is 1,399,163 bytes", () => {
-        expect(MAX_SEALED_ORDER_MESSAGE_BYTES).toBe(1_399_163);
+    it("the message bound is 1,402,235 bytes", () => {
+        expect(MAX_SEALED_ORDER_MESSAGE_BYTES).toBe(1_402_235);
     });
 
     it("a text that is JSON and no object is malformed", () => {

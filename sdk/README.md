@@ -253,18 +253,20 @@ definition) and `RPGF_*` constant is a **root** export.
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
 | `handoffMessageTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs for one ECDH message, under the domain of the contract the order lives in: the kind, the ceremony, the sender, the recipient, the sender's time and the body's hash (`HANDOFF_MESSAGE_TYPES`). |
 | `verifyHandoffMessage` | `/handoff` | The receiver's checks on one ECDH message: this ceremony, the order's counterparty as sender, a signed time later than the last accepted of its kind, and a signature over typed data rebuilt with the receiver as recipient and its own view of the order's chain and contract. Returns `{ accepted: true }` or the refusal; never throws. |
-| `sealedReplyKeyTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs to ask for an answer sealed to a reply key: a `HandoffMessage` of kind `SEALED_REPLY_KEY` under the order's domain, its ceremony the order hash, its recipient the wallet asked to answer, its body the reply key; a key in any spelling but compressed, unprefixed lowercase hex throws. |
+| `sealedReplyKeyTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs to ask for an answer sealed to a reply key: a `HandoffMessage` of kind `SEALED_REPLY_KEY` under the order's domain, its ceremony the order hash, its recipient the wallet asked to answer, its body the reply key; a key in any spelling but its scheme's one throws. |
 | `verifySealedReplyKey` | `/handoff` | Is a sealed reply key signed by the order's other party, for this order hash, this recipient and this deployment? Returns `{ accepted: true }` or the refusal; never throws. |
-| `sealOrder` | `/handoff` | Seal a serialized order to the recipient's published key as a `SEALED_COMMITMENT_PAYLOAD` message: a new random thread id (or the one given, for an answer), the temporary public key, the sealed bytes, and inside them an optional signed reply key. Throws for an order over `MAX_COMMITMENT_PAYLOAD_BYTES` or a message over `MAX_SEALED_ORDER_MESSAGE_BYTES`. |
+| `sealOrder` | `/handoff` | Seal a serialized order to the recipient's published key as a `SEALED_COMMITMENT_PAYLOAD` message: a new random thread id (or the one given, for an answer), what the recipient derives the secret from, the sealed bytes, and inside them an optional signed reply key. Throws for an order over `MAX_COMMITMENT_PAYLOAD_BYTES` or a message over `MAX_SEALED_ORDER_MESSAGE_BYTES`. |
 | `openSealedOrder` | `/handoff` | Open a sealed order with the recipient's sealing key: the order, its other party, and `replyTo`, the reply key only when that party signed it for this order and recipient. Throws `SealedOpenError` with `openSealed`'s refusals and `too-large`, `not-an-order`, `not-a-party`. |
 | `sealAnswer` | `/handoff` | Seal the answer to an opened order on its thread id, to the reply key its other party signed; throws `ReplyKeyRefusedError` and seals nothing when there is none. |
 | `ReplyKeyRefusedError` | `/handoff` | What `sealAnswer` throws when an opened order carries no reply key its other party signed: `refusal` is `absent` or the signature's refusal. |
 | `parseSealedOrderMessage` | `/handoff` | Read a sealed order message as a transport hands it in, text or bytes: refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` as `too-large` before it decodes or parses it, and one not in its one spelling as `malformed`. |
 | `serializeSealedOrderMessage` | `/handoff` | A sealed order message as compact JSON, the form a carrier takes. |
-| `MAX_SEALED_ORDER_MESSAGE_BYTES` | `/handoff` | The most bytes a serialized sealed order message takes: the base64url of the IV, a padded plaintext of at most 1 MiB and the tag, and 1 KiB for the envelope. |
+| `MAX_SEALED_ORDER_MESSAGE_BYTES` | `/handoff` | The most bytes a serialized sealed order message takes: the base64url of the IV, a padded plaintext of at most 1 MiB and the tag, and 4 KiB for the envelope. |
 | `newThreadId` | `/handoff` | 32 random bytes as `0x` and 64 lowercase hex characters: a sealed order's thread id. |
-| `isCanonicalPublicKey` | `/handoff` | Is a value a secp256k1 public key in the one spelling sealed messages and profiles accept: compressed, unprefixed lowercase hex, a point of the curve? |
-| `SEALING_KEY_SCHEME` | `/handoff` | `figaro:sealed-message:v1`: the scheme of a profile's sealing key, and the HKDF `info` of a sealed message. |
+| `isCanonicalPublicKey` | `/handoff` | Is a value a public key in the one spelling sealed messages and profiles accept: unprefixed lowercase hex, an X-Wing key (2,432 characters) or a compressed secp256k1 point (66)? |
+| `sealingKeySchemeOf` | `/handoff` | The scheme a public key is of, read from its one spelling, or null. |
+| `SEALING_KEY_SCHEME` | `/handoff` | `figaro:sealed-message:v2`: the scheme sealing keys are made and published under (X-Wing: X25519 with ML-KEM-768), and the HKDF `info` of a message sealed to one. |
+| `SECP256K1_SEALING_KEY_SCHEME` | `/handoff` | `figaro:sealed-message:v1`: the scheme of a key made before, still sealed to and opened. A quantum computer would open what is sealed to it. |
 | `profileSealingKey` | root | The sealing key a member profile publishes (`handoffSealingKey`), checked for a member and a chain: `present` with the key only when the member's wallet signed it (`verifyPublishedSealingKey`); `absent` when the profile publishes none, one under another scheme, or one in any spelling but the canonical one; `unbound` with `unsigned` or `bad-signature` otherwise. Never rewritten. |
 | `signedSealingKey` | `/handoff` | The `handoffSealingKey` field a member publishes: the key under the member wallet's EIP-712 signature (`sealingKeyTypedData`), asked through the caller's `sign` and checked to recover to the member before it is returned. The policy signer's gate refuses it: a principal signs it once with the wallet's key held outside the agent. |
 | `sealingKeyTypedData` | `/handoff` | The typed data a member's wallet signs over its sealing key: one `HandoffMessage` of kind `SEALING_KEY`, sender and recipient the member, `ts` 0, `bodyHash` the keccak-256 hash of the key, under `sealingKeyDomain(chainId)`, `{ name: "Figaro sealing key", version: "1", chainId }`, which names no contract. |
@@ -354,7 +356,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `filterByOrder` | `/derive` | Narrow attestation events to one order hash. |
 | `filterByProcess` | `/derive` | Narrow attestation events to one process id. |
 | `filterByStage` | `/derive` | Narrow attestation events to one stage; the stage's meaning is in the clause spec. |
-| `generateOrderKeypair` | `/handoff` | A fresh ephemeral secp256k1 keypair for a single order's handoff. |
+| `generateOrderKeypair` | `/handoff` | A fresh X-Wing keypair that others seal to: for a single order's handoff, or for a member to publish. |
 | `geohashesMatch` | `/derive` | Do two geohashes agree at a given precision? Default 6 characters. |
 | `getRateQuantityResolver` | root | Look up a registered rate-quantity resolver by its source name. |
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
@@ -442,7 +444,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `verifyClauseFieldDisclosure` | root | Does a disclosed field open, at its name's place, to this data hash? Given the spec, also: the name is a declared field and not the blinding field, and the value fits it. |
 | `verifyClauseFieldInAgreement` | root | The same, through the clause leaf, to this `checkoutHash`. |
 | `selectRaceWinner` | `/agent` | Cheapest verified countersigner wins; ties break by arrival order. |
-| `sealToKey` | `/handoff` | Seal a payload to a recipient's public key with a fresh temporary key (secp256k1 ECDH, HKDF-SHA256 with the info `figaro:sealed-message:v1`, AES-256-GCM); the recipient's address and key, the thread id the message travels on, an optional reply key with its sender's signature, and the payload are sealed inside, padded to a power-of-two length of at least 1 KiB. |
+| `sealToKey` | `/handoff` | Seal a payload to a recipient's public key under the scheme of that key (X-Wing, or secp256k1 ECDH for an older key; then HKDF-SHA256 with the scheme's name as info, and AES-256-GCM); the recipient's address and key, the thread id the message travels on, an optional reply key with its sender's signature, and the payload are sealed inside, padded to a power-of-two length of at least 1 KiB. |
 | `SequencerClient` | `/agent` | HTTP client for a sequencer relay — submission (the batch path's entry point) and the relay's own status. |
 | `socketSignerAccount` | `/signer` | A viem account backed by the policy-signer daemon's socket. |
 | `signerHealth` | `/signer` | Ask a running policy-signer daemon which address it operates. |
@@ -1832,10 +1834,8 @@ reverse pairing yields a DIFFERENT secret:
 ```ts
 import {
   generateOrderKeypair,
-  deriveSharedSecretAsSender,
-  deriveSharedSecretAsReceiver,
-  wrapWithSharedSecret,
-  unwrapWithSharedSecret,
+  answerExchange,
+  openExchange,
   handoffMessageTypedData,
   verifyHandoffMessage,
 } from "@figaro-protocol/sdk/handoff";
@@ -1856,7 +1856,7 @@ const sign = async (kind: "ECDH_PUBKEY" | "ECDH_WRAPPED_KEY", recipient: `0x${st
 };
 
 // RECEIVER: mint a per-order ephemeral keypair, sign it, publish the public key.
-const kp = generateOrderKeypair(); // { privateKeyHex, publicKeyHex } — compressed 66-char pub
+const kp = generateOrderKeypair(); // { privateKeyHex, publicKeyHex } — an X-Wing key, 2,432 characters
 await channel.sendEcdhPubkey({
   recipientAddress: counterparty, orderId, pubKeyHex: kp.publicKeyHex, senderAddress: myAddr,
   ...(await sign("ECDH_PUBKEY", counterparty, kp.publicKeyHex)),
@@ -1865,32 +1865,30 @@ await channel.sendEcdhPubkey({
 // SENDER: keep only a message that passes the receiver's checks against the
 // order's counterparty (read from the chain); a refused message is skipped, and
 // the listener keeps listening. Keep the time of the last accepted message of
-// each kind, so an earlier one shown again is refused. Derive with OWN priv +
-// receiver's pub, wrap the AES handoff key (a base64url string), sign the blob
-// and send it publicly.
+// each kind, so an earlier one shown again is refused. Encrypt the content (any
+// string) to the receiver's key, sign the blob and send it publicly. An older
+// tool's secp256k1 key is answered with `senderPublicKeyHex` set: send that
+// first, as an ECDH_PUBKEY message of your own.
 const latest: Partial<Record<string, number>> = {};
 const expects = (kind: string) =>
   ({ deployment, ceremony: orderId, sender: counterparty, recipient: myAddr, after: latest[kind] });
 channel.onEcdhPubkey(orderId, async (msg) => {
   if (!(await verifyHandoffMessage(msg, expects(msg.type))).accepted) return;
   latest[msg.type] = msg.ts;
-  const secretS = deriveSharedSecretAsSender(myPrivHex, msg.pubKeyHex);
-  const wrappedKeyB64 = await wrapWithSharedSecret(keyB64, secretS); // base64url: 12-byte IV || AES-256-GCM
+  const { wrappedKeyB64 } = await answerExchange(content, msg.pubKeyHex);
   await channel.sendWrappedKey({
     recipientAddress: counterparty, orderId, wrappedKeyB64, senderAddress: myAddr,
     ...(await sign("ECDH_WRAPPED_KEY", counterparty, wrappedKeyB64)),
   });
 });
 
-// RECEIVER: the same checks on the wrapped key, then derive with the sender's
-// pub + OWN priv (the same 32 bytes) and unwrap. `senderPubHex` is the public key
-// of the private key the sender derived with.
+// RECEIVER: the same checks on the answer, then open it with the keypair the
+// request was made with. `senderPubHex` is the key the sender's own ECDH_PUBKEY
+// named; only a secp256k1 keypair reads it.
 channel.onWrappedKey(orderId, async (msg) => {
   if (!(await verifyHandoffMessage(msg, expects(msg.type))).accepted) return;
   latest[msg.type] = msg.ts;
-  const secretR = deriveSharedSecretAsReceiver(senderPubHex, kp.privateKeyHex);
-  const keyB64Back = await unwrapWithSharedSecret(msg.wrappedKeyB64, secretR);
-  // keyB64Back === keyB64 → the receiver holds the AES key and opens the sealed payload.
+  const content = await openExchange({ keypair: kp, wrappedKeyB64: msg.wrappedKeyB64, senderPublicKeyHex: senderPubHex });
 });
 ```
 
@@ -1911,7 +1909,7 @@ const handoffSealingKey = await signedSealingKey({
 // … then save the profile with { handoffSealingKey } and anchor it (updateProfile).
 ```
 On a carrier the order is a `SEALED_COMMITMENT_PAYLOAD` message: a random
-thread id, the sender's temporary public key and the sealed bytes. A receiver
+thread id, what the recipient derives the secret from and the sealed bytes. A receiver
 refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` before it decodes it.
 `prepareForCarrier` seals for a recipient and throws `NoSealingKeyError` or
 `UnboundSealingKeyError` where it cannot.
@@ -2683,7 +2681,7 @@ registration at all.
     order is sealed to (`@figaro-protocol/sdk/handoff`, § "Runtime Handoff
     Wire Protocol"), read and checked with `profileSealingKey`. The
     strict parser throws and the lenient one returns null on a malformed key
-    or signature of the scheme `figaro:sealed-message:v1`; a key of an
+    or signature of a scheme it knows; a key of an
     unknown scheme is dropped. The manual's data page
     (https://figaroprotocol.com/docs/protocol/data/#sealed-content-the-sdks-convention)
     states the key's format, the SDK's convention, and what ties it to its wallet: the

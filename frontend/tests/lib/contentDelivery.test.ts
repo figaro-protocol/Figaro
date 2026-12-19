@@ -33,6 +33,8 @@ import {
 } from "@/lib/data/handoff/contentDelivery";
 import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
 import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
+import { deriveSharedSecretAsReceiver, unwrapWithSharedSecret } from "@figaro-protocol/sdk/handoff";
+import { SECP256K1_KEYPAIRS } from "../support/signedSealingKey";
 import { channelSigner, recordingChannel } from "../support/recordingChannel";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
@@ -119,6 +121,18 @@ describe("the content-delivery ceremony", () => {
             artifact: { name: "empty.bin", mediaType: "application/octet-stream", bytes: new Uint8Array(0) },
             signAuth: sellerSign,
         })).rejects.toThrow(/empty/);
+    });
+
+    it("a request of an older tool, made with a secp256k1 key, is answered in the form that tool opens", async () => {
+        const { channel, sent } = recordingChannel();
+        const requester = SECP256K1_KEYPAIRS[0];
+        const { blobB64 } = await sendContentDelivery(channel, {
+            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
+            recipientPubKeyHex: requester.publicKeyHex, artifact: ARTIFACT, signAuth: sellerSign,
+        });
+        const named = sent.find((m) => m.kind === "pubkey")!.value;
+        const secret = deriveSharedSecretAsReceiver(named, requester.privateKeyHex);
+        expect(await unwrapWithSharedSecret(blobB64, secret)).toContain(ARTIFACT.name);
     });
 
     it("a wrong key or corrupted blob decrypts to absence, never an exception", async () => {

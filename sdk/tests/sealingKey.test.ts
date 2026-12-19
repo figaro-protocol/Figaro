@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { secp256k1 } from "@noble/curves/secp256k1";
-import { isCanonicalPublicKey, isSealingKeyPair } from "../src/handoff/sealingKey.js";
+import {
+    isCanonicalPublicKey,
+    isSealingKeyPair,
+    SEALING_KEY_SCHEME,
+    sealingKeySchemeOf,
+    sealingPublicKey,
+    SECP256K1_SEALING_KEY_SCHEME,
+} from "../src/handoff/sealingKey.js";
 
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -62,5 +69,39 @@ describe("sealing key — the pair a holder may keep", () => {
     it("is false for a private half that is no scalar of the curve", () => {
         expect(isSealingKeyPair(PUBLIC_ONE, "0".repeat(64))).toBe(false);
         expect(isSealingKeyPair(PUBLIC_ONE, "f".repeat(64))).toBe(false);
+    });
+});
+
+describe("sealing key — the X-Wing key", () => {
+    const XWING_ONE = sealingPublicKey(PRIVATE_ONE, SEALING_KEY_SCHEME);
+
+    it("is 1,216 bytes, and its spelling names its scheme", () => {
+        expect(XWING_ONE).toHaveLength(2432);
+        expect(sealingKeySchemeOf(XWING_ONE)).toBe(SEALING_KEY_SCHEME);
+        expect(sealingKeySchemeOf(PUBLIC_ONE)).toBe(SECP256K1_SEALING_KEY_SCHEME);
+    });
+
+    it("has one spelling", () => {
+        expect(sealingKeySchemeOf(XWING_ONE.toUpperCase())).toBeNull();
+        expect(sealingKeySchemeOf(`0x${XWING_ONE}`)).toBeNull();
+        expect(sealingKeySchemeOf(XWING_ONE.slice(2))).toBeNull();
+        expect(sealingKeySchemeOf(PUBLIC_ONE + XWING_ONE.slice(66))).not.toBe(SECP256K1_SEALING_KEY_SCHEME);
+    });
+
+    it("is refused when a coefficient of its ML-KEM half is not below 3329", () => {
+        const rest = XWING_ONE.slice(6);
+        // Three bytes hold two coefficients: 3328 is the largest, 3329 is refused in either place.
+        expect(sealingKeySchemeOf("000dd0" + rest)).toBe(SEALING_KEY_SCHEME);
+        expect(sealingKeySchemeOf("010dd0" + rest)).toBeNull();
+        expect(sealingKeySchemeOf("001dd0" + rest)).toBeNull();
+        // The last coefficient pair, before the 32-byte seed and the X25519 key.
+        expect(sealingKeySchemeOf(XWING_ONE.slice(0, 2298) + "ffffff" + XWING_ONE.slice(2304))).toBeNull();
+        expect(sealingKeySchemeOf(XWING_ONE.slice(0, 2304) + "ff".repeat(32) + XWING_ONE.slice(2368))).toBe(SEALING_KEY_SCHEME);
+    });
+
+    it("pairs with the private half that derives it, and no other", () => {
+        expect(isSealingKeyPair(XWING_ONE, PRIVATE_ONE)).toBe(true);
+        expect(isSealingKeyPair(XWING_ONE, PRIVATE_TEN)).toBe(false);
+        expect(isSealingKeyPair(XWING_ONE, PRIVATE_ONE.slice(2))).toBe(false);
     });
 });

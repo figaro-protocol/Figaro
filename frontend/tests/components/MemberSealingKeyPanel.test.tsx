@@ -15,7 +15,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { generateOrderKeypair, SEALING_KEY_SCHEME, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
+import { generateOrderKeypair, SEALING_KEY_SCHEME, sealingKeySchemeOf, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 
 /** The member's wallet client, as wagmi answers it: `undefined` before the
@@ -29,7 +29,7 @@ import { MemberSealingKeyPanel, sealingKeyStanding } from "@/components/members/
 import { heldSealingKey, heldSealingKeys, keepSealingKey } from "@/lib/core/witnessContent";
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import { MEMBER_ACCOUNTS, signedKeyFor } from "../support/signedSealingKey";
+import { MEMBER_ACCOUNTS, SECP256K1_KEYPAIRS, signedKeyFor } from "../support/signedSealingKey";
 
 const MEMBER_ACCOUNT = MEMBER_ACCOUNTS[1]!;
 const OTHER_ACCOUNT = MEMBER_ACCOUNTS[2]!;
@@ -116,6 +116,19 @@ describe("MemberSealingKeyPanel", () => {
         expect(keys.map((k) => k.publicKeyHex)).toContain(old.publicKeyHex);
         expect(current!.publicKeyHex).not.toBe(old.publicKeyHex);
         expect(await savedKey(save)).toBe(current!.publicKeyHex);
+    });
+
+    it("a published key of the older kind is told, and the key made in its place is of the new one", async () => {
+        const old = SECP256K1_KEYPAIRS[0];
+        keepSealingKey(holder, old);
+        const save = renderPanel(await profileWith(old.publicKeyHex));
+        expect(await settledStanding()).toBe("published-here");
+        expect(screen.getByTestId("member-sealing-key-older-kind").textContent).toContain("Make a new key and publish it");
+        await act(async () => { fireEvent.click(screen.getByTestId("member-sealing-key-make")); });
+        expect(sealingKeySchemeOf(await savedKey(save))).toBe(SEALING_KEY_SCHEME);
+        expect(screen.queryByTestId("member-sealing-key-older-kind")).toBeNull();
+        // The old key still opens what was sealed to it.
+        expect(heldSealingKeys(holder).keys.map((k) => k.publicKeyHex)).toContain(old.publicKeyHex);
     });
 
     it("a save whose update did not confirm keeps the key, says it is not published, and offers to publish it again", async () => {

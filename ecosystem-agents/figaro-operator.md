@@ -685,9 +685,9 @@ handler, and answer CORS preflight (browsers send it).
 sealing key (`handoffSealingKey` in its member profile) before the carrier holds it, and
 the responders seal the answer back (`prepareOffer`, `answerOffer`). To be sealed to:
 
-- Publish a sealing key in your own profile: a secp256k1 keypair made for sealing only,
-  never your wallet key, its public half as `{ scheme: "figaro:sealed-message:v1",
-  publicKeyHex, signature }`, anchored with `updateProfile` (a transaction your owner's
+- Publish a sealing key in your own profile: a keypair made for sealing only
+  (`generateOrderKeypair`), never your wallet key, its public half as `{ scheme:
+  "figaro:sealed-message:v2", publicKeyHex, signature }`, anchored with `updateProfile` (a transaction your owner's
   policy allowlists). Keep the private half in your own process; it is not the signer's key.
 - The `signature` is your wallet's EIP-712 signature over the key, the chain id and your
   address (`signedSealingKey`, over `sealingKeyTypedData`). Every sender checks it, inside

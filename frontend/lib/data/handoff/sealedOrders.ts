@@ -65,6 +65,8 @@ import {
     sealAnswer,
     SealedOpenError,
     sealedReplyKeyTypedData,
+    SEALING_KEY_SCHEME,
+    sealingKeySchemeOf,
     serializeSealedOrderMessage,
     UnboundSealingKeyError,
     verifyPublishedSealingKey,
@@ -218,13 +220,14 @@ export function sealingDeployment(chainId: number): HandoffDeployment {
 // ── The wallet's own sealing key ─────────────────────────────────────────────
 
 /** The current sealing key this browser keeps for `holder`, made, kept and
- *  marked current now when none is current. The keys kept before stay kept.
+ *  marked current now when none is current, or when the current one is of the
+ *  scheme a quantum computer opens (`SECP256K1_SEALING_KEY_SCHEME`). The keys kept before stay kept.
  *  A key made and kept whose current mark the browser refused is returned
  *  too: it is kept, so it opens the answer sealed to it. Null when no wallet
  *  is connected or the browser refuses to keep the key. */
 export function ensureSealingKey(holder: WitnessHolder): HeldSealingKey | null {
     const held = heldSealingKey(holder);
-    if (held) return held;
+    if (held && sealingKeySchemeOf(held.publicKeyHex) === SEALING_KEY_SCHEME) return held;
     const keypair = generateOrderKeypair();
     const made = { publicKeyHex: keypair.publicKeyHex, privateKeyHex: keypair.privateKeyHex };
     return keepSealingKey(holder, made) === "not-kept" ? null : made;

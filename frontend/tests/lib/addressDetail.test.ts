@@ -69,7 +69,7 @@ describe("the private-address ceremony", () => {
         const sellerPub = await requestAddressDetail(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
         });
-        expect(sellerPub).toMatch(/^[0-9a-f]{66}$/i);
+        expect(sellerPub).toMatch(/^[0-9a-f]{2432}$/);
 
         const { blobB64 } = await sendAddressDetail(channel, {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
