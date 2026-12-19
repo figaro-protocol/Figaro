@@ -31,7 +31,7 @@ function Proof({ children }: { children: React.ReactNode }) {
 
 export default function DesignerRewardsPaper() {
     return (
-        <PaperLayout slug="substrate-broadening-rpgf"
+        <PaperLayout slug="rewarding-public-designs"
             title="Rewarding Public Designs by Counted Use"
             subtitle="What a Rule Can Count, and What Only People Can Judge"
             author="Figaro"
@@ -85,7 +85,7 @@ export default function DesignerRewardsPaper() {
 
             <PaperSection title="2. What Is Counted">
                 <p>
-                    Two operations make a trade. At <em>commit</em>, the buyer and one seller sign an <em>order</em> and each locks a bond; a process holds one order for each commitment. At <em>resolve</em>, which only the buyer can call, every seller of the process is paid and every bond is refunded at once. Why keeping their word is then each party&rsquo;s best reply is proved elsewhere (Figaro 2026a), and nothing below depends on the proof. What matters here is what a resolution leaves behind: the chain&rsquo;s state records that the order is resolved, and the order&rsquo;s identity fixes the agreement both parties signed.
+                    Two operations make a trade. At <em>commit</em>, the buyer and one seller sign an <em>order</em> and each locks a bond; a process holds one order for each commitment. At <em>resolve</em>, which only the buyer can call, every seller of the process is paid and every bond is refunded at once. Keeping their word is then each party&rsquo;s best reply, by two Nash equilibria, one between the buyer and each seller and one among the sellers, for parties beyond each other&rsquo;s coercive reach. They are proved elsewhere (Figaro 2026a), and nothing below depends on the proof. What matters here is what a resolution leaves behind: the chain&rsquo;s state records that the order is resolved, and the order&rsquo;s identity fixes the agreement both parties signed.
                 </p>
                 <PaperRun title="One process, one process design.">
                     The agreement of a process&rsquo;s first order can carry one entry that is not a term: the name of the process design the process was run from. The buyer and the first seller sign it with the rest of the agreement. The first count of a process proves that entry against the signed agreement, and the process then belongs to that design for good. A first order with no such entry credits nobody.

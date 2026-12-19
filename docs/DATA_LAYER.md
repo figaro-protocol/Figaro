@@ -389,7 +389,7 @@ the reserve left and reads no amount of use, so fabricated counts take a share o
 a release and never enlarge it (`docs/DESIGN_DECISIONS.md` § 48). No formula tells
 real use from fabricated use; the answer to farming is that every count is public.
 The paper "Rewarding Public Designs by Counted Use"
-(`/papers/substrate-broadening-rpgf`) treats the reward.
+(`/papers/rewarding-public-designs`) treats the reward.
 
 ---
 

@@ -290,7 +290,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             },
             {
                 title: "Rewarding Public Designs by Counted Use",
-                href: "/papers/substrate-broadening-rpgf",
+                href: "/papers/rewarding-public-designs",
                 summary: "A fixed reserve of florins is shared among the designers of process designs by one count: each seller of each resolved process. No rule that reads only the chain can tell a real use from a fabricated one, and the paper proves it; what answers a fabricated count is the people who read the public counts.",
                 keywords: ["retroactive public goods funding", "mechanism design", "resource allocation", "permissionless counting", "Sybil attack", "wash trading", "Schelling point", "social layer"],
                 industries: ["Tokens and treasuries", "Builders"],

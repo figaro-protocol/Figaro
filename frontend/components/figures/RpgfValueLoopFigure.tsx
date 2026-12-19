@@ -13,7 +13,7 @@ export type RpgfValueLoopFigureProps = BaseFigureProps;
 // aligned upside for every registry staker. The
 // neighboring § "What the stake does and does not do" BOUNDS the wording here:
 // appreciation aligns, it is never promised — keep step/caption text at or
-// below that strength. Public derivation: /papers/substrate-broadening-rpgf.
+// below that strength. Public derivation: /papers/rewarding-public-designs.
 const STEPS = [
     { title: "Stake the chain's own token", detail: "a process design goes live" },
     { title: "Real trade runs it", detail: "resolved processes carry your design" },
@@ -60,7 +60,7 @@ export function RpgfValueLoopFigure({
                     The registration stake is a value loop, not a fee: the same real
                     trade that runs your design drives demand for the currency you staked.
                     The full derivation is in{" "}
-                    <Link href="/papers/substrate-broadening-rpgf" className="underline hover:no-underline">
+                    <Link href="/papers/rewarding-public-designs" className="underline hover:no-underline">
                         the paper Rewarding Public Designs by Counted Use
                     </Link>
                     .

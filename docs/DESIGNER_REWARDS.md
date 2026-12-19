@@ -17,7 +17,7 @@ Where the rest is held:
   `docs/DATA_LAYER.md` § "What the stake does and does not do".
 - The 600M's place in the supply: `docs/FLORIN_TOKEN.md` § "Allocation
   (canonical, 1B total)".
-- The argument in full: the paper at `/papers/substrate-broadening-rpgf`.
+- The argument in full: the paper at `/papers/rewarding-public-designs`.
 
 ---
 
