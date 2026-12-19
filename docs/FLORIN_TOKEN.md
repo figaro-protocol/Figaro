@@ -14,8 +14,8 @@ surfaces are the NatSpec of `src/rewards/`.
 
 ## Why a native token
 
-The Figaro protocol does not need a native token for security. The bonding
-mechanism's equilibrium holds regardless of which ERC-20 the parties use. The protocol stays token-agnostic for bonding, resolution, and
+The Figaro protocol does not need a native token for security. The two
+Nash equilibria hold regardless of which ERC-20 the parties use. The protocol stays token-agnostic for bonding, resolution, and
 every coordination primitive, and the florin changes none of that.
 
 The token serves a different purpose: **it is a coordination Schelling point,
@@ -32,8 +32,8 @@ A gate is no role in that code: it is a term the parties of a process sign
 
 ### What the token is not
 
-- **Not a security mechanism.** Cooperation comes from the bonding
-  equilibrium, not from token staking or slashing.
+- **Not a security mechanism.** Cooperation comes from the two Nash
+  equilibria, not from token staking or slashing.
 - **Not governance.** Minimizing governance is a security property. Every
   governance parameter is an attack surface. The protocol has no admin
   backdoor, no timeout, no arbiter. A governance token would reintroduce

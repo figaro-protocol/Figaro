@@ -95,7 +95,7 @@ Each is one argument for a scholar or a professional of its discipline, at `/pap
 
 | Slug | Title | The question it answers |
 |---|---|---|
-| `asymmetric-bonding` | Asymmetric Bonding and Buyer Dominance | Why do the bond and the buyer's one closing make keeping one's word the equilibrium among N strangers? |
+| `asymmetric-bonding` | Asymmetric Bonding and Buyer Dominance | Why do the bond and the buyer's one closing each make keeping one's word a Nash equilibrium, between the buyer and each seller and among the sellers? |
 | `figaro-as-a-cryptoeconomic-system` | Figaro as a Cryptoeconomic System | How does Figaro read as a cryptoeconomic system against the field's three definitions? |
 | `behavioral-game-theory` | Behavioral Game Theory of the Two-Mechanism Bonded Commitment | Will people play the move the theorem gives them? |
 | `verified-resolution-kernel` | What Formal Verification Transfers to a Bonded Contract | What does a formal check prove of a bonded contract, and what does no check reach? |
@@ -167,8 +167,8 @@ swept; the content is never forked.
 | Concept | Owner |
 |---|---|
 | The system: the whole and its parts | the paper "Figaro as a Cryptoeconomic System", `/papers/figaro-as-a-cryptoeconomic-system`, § 2 and Figure 1 |
-| The equilibrium theorem and its proof | the paper "Asymmetric Bonding and Buyer Dominance", `/papers/asymmetric-bonding`; its figures once in `sdk/src/equilibrium.json`, guarded |
-| The equilibrium bound to the Core's transfers | `THEORY.md` |
+| The two Nash equilibria, their theorems and proofs | the paper "Asymmetric Bonding and Buyer Dominance", `/papers/asymmetric-bonding`; its figures once in `sdk/src/equilibrium.json`, guarded |
+| The two mechanisms and their Nash equilibria in plain words, bound to the Core's transfers | `THEORY.md` |
 | Figaro's nouns and the outside words beside them | `LEXICON.md` |
 | The Core's invariants, K-1 to K-9, each with its code, its test and its formal layer | `VERIFICATION_MAP.md` § 2 to § 5 |
 | What each bench last returned | `VERIFICATION_MAP.md` § 14 |

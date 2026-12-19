@@ -78,7 +78,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "Asymmetric Bonding and Buyer Dominance: Two Composing Mechanisms for N-Party Coordination Among Strangers",
                 href: "/papers/asymmetric-bonding",
-                summary: "The two calls of the mechanism and why they compose: commit locks a bond on each side, resolve closes every order at once on the buyer's signature alone, and at every order a defector is left out of pocket even after crediting what it keeps.",
+                summary: "Two mechanisms, each with its own Nash equilibrium, and why they compose. Commit locks a bond on each side, so between the buyer and each seller a defector is left out of pocket even after crediting what it keeps. Resolve closes every order at once on the buyer's signature alone, so among the sellers each performs because the others do.",
                 keywords: ["mechanism design", "subgame-perfect equilibrium", "Nash equilibrium", "asymmetric bonding", "multi-party coordination", "N-party processes", "peer enforcement"],
                 industries: [],
             },

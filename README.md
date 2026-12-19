@@ -127,13 +127,15 @@ states what an e2e test is and what it asserts.
 
 `FigaroCore`'s safety properties — conservation, solvency, non-negativity,
 accumulator integrity, atomic resolution — are machine-checked across Foundry,
-Halmos, Certora, Echidna, and TLA+. The equilibrium itself is an analytic
-derivation (`docs/THEORY.md` § "The outcome table"). Its best replies are
+Halmos, Certora, Echidna, and TLA+. The protocol has
+two mechanisms, each with its own Nash equilibrium: one between the buyer and
+each seller, one among the sellers of a process (`docs/THEORY.md`). Both are
+derived in the paper. The main payoff comparisons behind them are
 machine-checked in Lean 4 (`formal/lean/FigaroEquilibrium.lean` —
 dependency-free, `sorry`-free, constructive) over the same payoff table the
 TLA+ invariants pin to `FigaroCore`: the model checkers establish that the
 payoffs the proof reasons over are exactly the payoffs the contract produces, and
-Lean checks those best replies. `docs/VERIFICATION_MAP.md` maps it; the external
+Lean checks those comparisons. `docs/VERIFICATION_MAP.md` maps it; the external
 audit's handover is `docs/AUDITOR_HANDOVER.md`.
 
 ## Documents

@@ -245,8 +245,8 @@ read from a search summary, never the firm's own page):
   Contest platforms price by quote: Sherlock's own market reference puts a
   mid-complexity audit at tens of thousands of dollars; Code4rena is winding
   down; Immunefi and Cantina quote per pool. Vanta and Testlio do not apply to
-  this stack; 20squares' open-game engine addresses the equilibrium the Lean
-  proof already covers.
+  this stack; 20squares' open-game engine addresses the payoff comparisons the
+  Lean proof already covers.
 
 ### Task 14: Hardening
 

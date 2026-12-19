@@ -82,9 +82,9 @@ The floors each measured suite must hold are in `coverage-floors.json`, checked 
 - `A-5` **Active count**: per-process $activeCount = count(committed\ orders)$
 - `A-6` **Resolution always possible**: contract can always pay out every active process
 - `A-7` **Fee-on-transfer rejection**: `_pullExact` reverts if received ≠ amount
-- `A-8` **Deterrent bond magnitudes**: held bonds = 2×payment (buyer) + 2×runningTotal (seller) for every committed order — the bond is the *deterrent* the equilibrium argument reasons over, not merely enough to pay out
+- `A-8` **Deterrent bond magnitudes**: held bonds = 2×payment (buyer) + 2×runningTotal (seller) for every committed order — the bond is the *deterrent* both Nash equilibria rest on, not merely enough to pay out
 - `A-9` **Net positions at resolution**: resolution moves exactly `payment` from buyer to seller per order and refunds both bonds whole
-- `A-8`/`A-9` are the PAYOFF TABLE the equilibrium proof reasons over; of the choosing itself, Theorem 1's steps (a) and (b) — the buyer closes once the work is done, the seller performs given the buyer's plan — and their instantiation along the chain are machine-checked in Lean 4 over that table; step (c), the buyer waiting before the work is done, is not stated in the Lean file and rests on the paper; subgame perfection, the second equilibrium, and co-seller selection are argued in the paper, not machine-checked (`formal/lean/FigaroEquilibrium.lean`; `formal/README.md`)
+- `A-8`/`A-9` are the PAYOFF TABLE the proofs of the two Nash equilibria reason over; of the choosing itself, Theorem 1's steps (a) and (b) — the buyer closes once the work is done, the seller performs given the buyer's plan — and their instantiation along the chain are machine-checked in Lean 4 over that table; step (c), the buyer waiting before the work is done, is not stated in the Lean file and rests on the paper; subgame perfection, the failed outcomes of the two games, and how co-sellers settle on performing (the second Nash equilibrium, `docs/THEORY.md`) are argued in the paper, not machine-checked (`formal/lean/FigaroEquilibrium.lean`; `formal/README.md`)
 
 ### Composition invariants
 

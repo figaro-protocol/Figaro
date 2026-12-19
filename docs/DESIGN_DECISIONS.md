@@ -93,7 +93,7 @@ response.
 **Why it is correct**: The protocol's core property is that a stranger's promise is made good before
 the trade, by the parties' own bonds. An admin escape hatch is a trusted third party by another name. The
 absence of admin controls is not an omission — it is the mechanism. Why any exit
-path weakens the equilibrium is `THEORY.md` § "No exit path".
+path weakens both Nash equilibria is `THEORY.md` § "No exit path".
 
 If a contract is deployed with a bug, a new version is deployed. Immutability
 is the safety guarantee, not a liability.
@@ -111,9 +111,9 @@ recovery path, no admin override.
 stuck funds.
 
 **Why it is correct**: A timeout path is an escape hatch. An escape hatch
-breaks buyer dominance. Breaking buyer dominance breaks the MAD equilibrium
-(if the seller knows the buyer can be timed out, withholding cooperation
-becomes a viable strategy).
+breaks buyer dominance. Breaking buyer dominance breaks both Nash equilibria
+(if a seller knows the buyer can be timed out, holding out becomes a viable
+strategy, and its co-sellers no longer depend on its performing).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
 both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:161`), so a contract
@@ -322,8 +322,8 @@ would let a blocked payee leave the others paid. It would also add a third
 operation, the withdrawal, and a balance the Core holds for a party after its
 process has closed. The Core has two operations and holds no withdrawable
 balance (§ 3; `docs/THEORY.md`), and each absent operation is a surface the
-equilibrium does not need. Paying a share pro rata when a token shrinks
-balances would break the exact refund the equilibrium rests on. So the closing
+two Nash equilibria do not need. Paying a share pro rata when a token shrinks
+balances would break the exact refund they rest on. So the closing
 pays every party in one transaction or reverts whole, and the token's issuer
 stays a term the parties accepted. A party's guard is to read what the token's
 contract can do, a blocklist, a pause, an upgrade or a fee-on-transfer, before
@@ -407,7 +407,7 @@ Adding transferability would require either (a) abandoning the
 single-buyer invariant, which invalidates the asymmetric-bonding
 derivation since cumulative-value math depends on a
 fixed root buyer, or (b) introducing a J ∉ {B, S} authorization path,
-which weakens the Nash equilibrium that makes the bonded commitment
+which weakens the two Nash equilibria that make the bonded commitment
 work. Neither is acceptable.
 
 Cargo does not carry rights in Figaro; the commitment does. When a right must
@@ -489,7 +489,7 @@ asserting.
 
 **Why it is correct**: the tier is the whole answer. **This is a protocol contract beside the Core, not the Core** — and the
 no-time-lock rule is a *Core* law about bonded commitments, where any timer would
-hand a party a unilateral exit and break the MAD equilibrium. Nothing here touches a
+hand a party a unilateral exit and break both Nash equilibria. Nothing here touches a
 bond, a commitment, or a resolution. Citing the Core rule at this contract is a tier error.
 
 What the cooldown does is give the stake a price in time. Without it,
@@ -2932,7 +2932,7 @@ Foundry test deploys these contracts with the values above.
 | 1 | Resolved processId is permanently closed | Core-critical | Closure-less extension "sounds protocol-aligned" | The closure IS the institution dissolving; follow-on rounds sign a fresh root; the gate derives from existing state |
 | 2 | buyer == seller allowed | Core-critical | Self-dealing vector | Bond math balances; bilateral signature required; on the batch path a self-trade that commits and resolves in one batch nets to zero and calls no token, so a token with no code passes there, moving nobody's tokens |
 | 3 | No admin/pause | Core-critical | No incident response | Admin = trusted third party = breaks mechanism |
-| 4 | Buyer key loss is terminal | Core-critical | No stuck-fund recovery | Timeout = escape hatch = breaks MAD equilibrium; code the party's wallet installed with its key resolves (the buyer) and attests (either party) on both paths (`msg.sender` on the Core, ERC-1271 asked by the verifier on the batch path: a refused resolve and a refused attestation each revert the batch) |
+| 4 | Buyer key loss is terminal | Core-critical | No stuck-fund recovery | Timeout = escape hatch = breaks both Nash equilibria; code the party's wallet installed with its key resolves (the buyer) and attests (either party) on both paths (`msg.sender` on the Core, ERC-1271 asked by the verifier on the batch path: a refused resolve and a refused attestation each revert the batch) |
 | 5 | No prevrandao salt | Core-critical | Missing on-chain entropy | Validators predict prevrandao; party-chosen salt sufficient |
 | 6 | Attestation reverts on resolved orders | evidence-layer | Rejecting legitimate late evidence | Evidence window closes with the institution; forums get the closed data |
 | 7 | Permissionless clause registry | registry/discovery | Namespace squatting | The key is the hash of the canonical spec without its `block`: there is nothing to squat but bytes, two specs with one name are two clauses; integrity routes through the key, never the registry; garbage pollutes discovery only, priced by the stake |

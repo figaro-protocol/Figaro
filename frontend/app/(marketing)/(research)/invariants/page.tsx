@@ -27,7 +27,7 @@ export default function Invariants() {
                 <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
                     <ol className="space-y-4 list-decimal pl-5">
                         <li>
-                            <strong className="text-ink-heading">Asymmetric bonding.</strong> The buyer locks twice the payment; each seller locks twice the running total. <em>What it means for you:</em> honoring the trade is each party&apos;s best strategy against the other&apos;s &mdash; a Nash equilibrium, not a promise. Once the work is delivered, resolving is strictly the buyer&apos;s best move whatever the seller is like; with that fixed, delivering is strictly each seller&apos;s best response.
+                            <strong className="text-ink-heading">Asymmetric bonding.</strong> The buyer locks twice the payment; each seller locks twice the running total. <em>What it means for you:</em> honoring the trade is each party&apos;s best strategy against the other&apos;s &mdash; the first of the protocol&apos;s two Nash equilibria, not a promise. Once the work is delivered, resolving is strictly the buyer&apos;s best move whatever the seller is like; with that fixed, delivering is strictly each seller&apos;s best response.
                         </li>
                         <li>
                             <strong className="text-ink-heading">Cumulative bonding.</strong> A seller&apos;s bond covers everything already added ahead of it, not just its own line. <em>What it means for you:</em> a trade with six hands in it is secured the same way a trade with one is &mdash; no coordinator, and nothing new to trust as the chain gets longer.
@@ -36,7 +36,7 @@ export default function Invariants() {
                             <strong className="text-ink-heading">Buyer dominance.</strong> Only the buyer can close a trade. Nobody can close it for them, and nothing closes it on its own. <em>What it means for you:</em> whatever was agreed gets met first, because nothing resolves until the one paying says it is finished.
                         </li>
                         <li>
-                            <strong className="text-ink-heading">Atomic resolution.</strong> When the buyer resolves, every order in the trade resolves in one transaction, or none of them does. <em>What it means for you:</em> nobody is paid while somebody else is left hanging &mdash; so everyone bonded in has their own reason to help put a fault right before the resolution.
+                            <strong className="text-ink-heading">Atomic resolution.</strong> When the buyer resolves, every order in the trade resolves in one transaction, or none of them does. <em>What it means for you:</em> nobody is paid while somebody else is left hanging &mdash; so everyone bonded in has their own reason to help put a fault right before the resolution. This is the second Nash equilibrium, among the sellers: each performs because the others do.
                         </li>
                         <li>
                             <strong className="text-ink-heading">No escape hatches.</strong> Committing and resolving are the only two moves the smart contract knows &mdash; no refund path, no timeout, no third party who can reach in. <em>What it means for you:</em> nothing can be pulled out of a trade by anyone outside it &mdash; and inside it, only the buyer&apos;s resolution moves anything &mdash; which is also why whatever is wrong gets put right before the resolution rather than argued about after it.

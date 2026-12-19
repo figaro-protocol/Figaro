@@ -1,12 +1,12 @@
 /-
-FigaroEquilibrium — the best-response inequalities of the mechanism's
-equilibrium argument, machine-checked: the two-party comparisons and their
-pointwise instantiation along a chain. Subgame perfection, the second
-equilibrium (a buyer that resolves regardless), and which equilibrium the
-co-sellers select are argued in `/papers/asymmetric-bonding` and are NOT
+FigaroEquilibrium — the best-response inequalities of the two Nash
+equilibria (docs/THEORY.md), machine-checked: the two-party comparisons and their
+pointwise instantiation along a chain. Subgame perfection, the failed
+outcome of a buyer that resolves regardless, and how the co-sellers settle
+on performing are argued in `/papers/asymmetric-bonding` and are NOT
 claimed here.
 
-The analytic proof lives in `docs/THEORY.md` § "Nash Equilibrium Analysis"
+The analytic proof lives in `docs/THEORY.md` § "The outcome table"
 and `/papers/asymmetric-bonding`; the TLA⁺ payoff-table invariants
 (`formal/FigaroCore.tla` § "The equilibrium proof's payoff table") tie the
 numbers below to the machine that ships: while an order is committed the

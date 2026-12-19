@@ -18,7 +18,10 @@ if [ "${1:-}" = "--self-test" ]; then
     cmp -s "$tmp/ok.tsx" "$tmp/drift.tsx" && { echo "❌ self-test: the fixture did not drift"; exit 1; }
     FIGARO_EQ_BEHAVIORAL="$tmp/ok.tsx" bash "$0" >/dev/null 2>&1 || { echo "❌ self-test: the untouched table was refused"; exit 1; }
     if FIGARO_EQ_BEHAVIORAL="$tmp/drift.tsx" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a drifted table passed"; exit 1; fi
-    echo "[equilibrium-owner] self-test ok — the behavioral paper's table is checked"
+    # A surface that tells the buyer's equilibrium and drops the sellers' must fail the guard.
+    grep -vi 'sellers' docs/THEORY.md > "$tmp/one.md"
+    if FIGARO_EQ_THEORY_NAMES="$tmp/one.md" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a page without the sellers' equilibrium passed"; exit 1; fi
+    echo "[equilibrium-owner] self-test ok — the behavioral paper's table and both Nash equilibria are checked"
     exit 0
 fi
 MODULE="sdk/src/equilibrium.json"
@@ -94,6 +97,26 @@ for f in "$KERNEL_PAGE" "$FAQ_PAGE"; do
     if grep -qE "payment: 6 \}|6\.00 to the first|12\.00, 18\.00|twenty in all|ten-token" "$f"; then
         echo "❌ equilibrium drift: $f retypes the chain example's numbers instead of rendering them from $MODULE"
         fail=1
+    fi
+done
+# The protocol has TWO mechanisms, each with its own Nash equilibrium: asymmetric bonding,
+# between the buyer and each seller, and buyer dominance with atomic resolution, among the
+# sellers. The second kept falling out of the prose, so each surface a reader or an agent
+# starts from must name both. The text is flattened first: the phrase may wrap a line.
+node -e '
+const m=require("./'"$MODULE"'").mechanisms; process.exit(Array.isArray(m)&&m.length===2&&m.every(x=>x.nash_equilibrium&&x.players)?0:1)' || {
+    echo "❌ equilibrium drift: $MODULE must hold the two mechanisms, each with its players and its Nash equilibrium"; fail=1; }
+for f in "${FIGARO_EQ_THEORY_NAMES:-$THEORY}" docs/LEXICON.md README.md "$KERNEL_PAGE" frontend/public/llms.txt \
+    "frontend/app/(marketing)/(research)/research/page.tsx" docs-site/site/protocol/the-bond.mdx \
+    ecosystem-agents/figaro-operator.md; do
+    flat="$(tr -s ' \n' ' ' < "$f")"
+    for want in "Nash equilibri" "the buyer and (each|the) seller" "among (the|all the) sellers|the sellers of one process"; do
+        grep -qiE -- "$want" <<<"$flat" || { echo "❌ equilibrium drift: $f does not name both Nash equilibria (no match for: $want)"; fail=1; }
+    done
+done
+for f in "$KERNEL_PAGE" "$PAPER" "frontend/app/(marketing)/(research)/research/page.tsx" docs/*.md docs-site/site/*/*.mdx; do
+    if tr -s ' \n' ' ' < "$f" | grep -qiE 'no second mechanism|cooperation is the equilibrium|MAD equilibrium|the second equilibrium'; then
+        echo "❌ equilibrium drift: $f reads as if the protocol had one equilibrium"; fail=1
     fi
 done
 if [ "$fail" -ne 0 ]; then exit 1; fi

@@ -14,6 +14,13 @@ latest release lives under **Unreleased**.
 
 ## [Unreleased]
 
+### The two Nash equilibria
+
+The documents, the manual, the site and the agent prompts name both of the protocol's mechanisms, each
+with its own Nash equilibrium: asymmetric bonding, between the buyer and each seller, and buyer dominance
+with atomic resolution, among the sellers. `docs/THEORY.md` states them in plain words, `KERNEL_EQUILIBRIUM`
+carries them as `mechanisms`, and `scripts/lint-equilibrium-owner.sh` fails when a page it reads drops one.
+
 ### SDK since `sdk-v0.1.2`
 
 `@figaro-protocol/sdk` stands at `0.2.0` in `sdk/package.json`. This list is the change in the

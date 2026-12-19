@@ -1,21 +1,49 @@
-# Theory — the equilibrium, bound to the Core
+# Theory — the two Nash equilibria, bound to the Core
 
-The theorem and its proof are the asymmetric-bonding paper's
+The theorems and their proofs are the asymmetric-bonding paper's
 (`frontend/app/(marketing)/papers/asymmetric-bonding/page.tsx`, served at
 `/papers/asymmetric-bonding`, "Two Composing Mechanisms for N-Party Coordination
-Among Strangers"); it is stated once, there, with the second equilibrium,
+Among Strangers"); they are stated once, there, with the failed outcomes,
 robustness, the escape-hatch result (Theorem 2, Corollary 1), the N-party
 extension (Lemma 1, Theorem 3), what the process's linearity fixes
 (Proposition 1), the co-seller game (Theorem 4, Proposition 3), and what the
 doubling achieves (the remark "The second half of the bond is the retained
 value"). Remedies before resolution and the forums are the external-events
-paper's (`/papers/external-events`). This file carries only what binds that
-theorem to the code: which transfers `FigaroCore` makes, which figures the
+paper's (`/papers/external-events`). This file names the two mechanisms in
+plain words, then carries only what binds the theorems to the code: which transfers `FigaroCore` makes, which figures the
 comparisons are made over, and which of `FigaroCore`'s rules each step of the
 argument rests on. The figures live once, in `sdk/src/equilibrium.json`.
 `scripts/lint-equilibrium-owner.sh` fails a commit on which the Lean payoff
 definitions (`formal/lean/FigaroEquilibrium.lean`), this file's outcome table
 and payout line, or the paper disagree with that module.
+
+## The two mechanisms and their Nash equilibria
+
+Figaro is a coordination protocol built from two mechanism designs. Each has its own Nash
+equilibrium: a set of plans in which every party's plan is its best reply to the others'.
+
+| | Asymmetric bonding | Buyer dominance with atomic resolution |
+|---|---|---|
+| **The call** | `commit` | `resolveProcess` |
+| **Between whom** | the buyer and the seller of each order | the sellers of one process, among themselves |
+| **The rule** | the buyer locks `2P`, the seller `2G` | only the buyer resolves, and every order resolves together or none does |
+| **The Nash equilibrium** | the seller performs, and the buyer resolves once it has and not before | every seller performs, each because the others do |
+| **Why it holds** | a party that breaks its word is worse off, even credited with all it keeps | each seller's payment and bond wait on every other seller's performance |
+
+The first makes one party's promise good to another. The second makes a group out of sellers
+who signed nothing with each other. None is paid, and no bond is refunded, until all have
+performed and the buyer resolves, so a seller that holds out answers to its co-sellers, and so does a buyer
+that does not resolve. Joint-liability lending groups such as Grameen Bank's get the same
+pressure from neighbors who know each other; here it holds between strangers, for one
+process. The parties are wallets: a person's, or an agent's operating one for a person, a
+machine or software. The reason to cooperate is the same for each, and each acts on it in its own way.
+
+Neither mechanism stands without the other. Bonding alone secures each order and gives the
+sellers no reason to care about one another. Resolution alone closes orders that nothing secures.
+
+Each game can also fail. In the first, a buyer resolves whatever the seller does, and the
+seller does nothing. In the second, one seller holds out, and the others then do better to
+hold out too. These are failed outcomes. Neither is the second Nash equilibrium.
 
 ## The boundary
 
@@ -150,7 +178,7 @@ the same balance bonds the next.
 `FigaroCore` carries no exit path: resolution pays one fixed amount per order,
 and any operation that refunds part of a bond on terms other than resolution
 (a `mutualExit` with a split ratio, a timeout, a cancellation) is permanently
-excluded. Why a third entry point weakens the equilibrium is the paper's
+excluded. Why a third entry point weakens both equilibria is the paper's
 Theorem 2 and Corollary 1. The absence is the Core's invariant K-4, and
 `docs/VERIFICATION_MAP.md` § 3 names the formal checks that prove it (no test
 can show an absence). The unwind the parties want is already expressible

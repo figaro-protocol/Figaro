@@ -23,13 +23,13 @@ export const metadata: Metadata = withOg({
 const SUBJECTS: Subject[] = [
     {
         line: "The papers are sorted into the eight disciplines of cryptoeconomics.",
-        body: "Three come first whatever the reader's discipline: the whole system, the equilibrium, and what the verification of the contracts covers. After them, the group nearest the reader's own field.",
+        body: "Three come first whatever the reader's discipline: the whole system, the two Nash equilibria, and what the verification of the contracts covers. After them, the group nearest the reader's own field.",
         cta: "Working Groups",
         href: "/working-groups",
     },
     {
-        line: "Cooperation is the equilibrium on every order.",
-        body: "Why keeping its word is each party's better move, and the theorem that proves it.",
+        line: "Two Nash equilibria hold a trade together.",
+        body: "One works between the buyer and each seller, the other among all the sellers of a process. The page says why keeping its word is each party's better move in both, and links the proof.",
         cta: "Mechanism",
         href: "/kernel",
     },

@@ -1,7 +1,28 @@
 {
     "mechanism": "figaro-kernel-equilibrium",
     "version": 1,
-    "description": "The mechanism's equilibrium, stated in ONE place: the bonds commit pulls, the payoffs the two parties compare, the outcome table, the deterrent gap, and the hypotheses every comparison carries. The asymmetric-bonding paper (/papers/asymmetric-bonding) OWNS the theorem and its proof; docs/THEORY.md binds these figures to FigaroCore's transfers; formal/lean/FigaroEquilibrium.lean proves the inequalities over the same table; every page that shows a number or a formula from this table renders it from here. scripts/lint-equilibrium-owner.sh fails the commit when any of those surfaces disagrees with this file.",
+    "description": "The protocol's two mechanisms and the Nash equilibrium of each, stated in ONE place: the bonds commit pulls, the payoffs the two parties compare, the outcome table, the deterrent gap, and the hypotheses every comparison carries. The asymmetric-bonding paper (/papers/asymmetric-bonding) OWNS the theorem and its proof; docs/THEORY.md binds these figures to FigaroCore's transfers; formal/lean/FigaroEquilibrium.lean proves the inequalities over the same table; every page that shows a number or a formula from this table renders it from here. scripts/lint-equilibrium-owner.sh fails the commit when any of those surfaces disagrees with this file.",
+    "mechanisms": [
+        {
+            "name": "asymmetric bonding",
+            "call": "commit",
+            "players": "the buyer and the seller of each order",
+            "rule": "the buyer locks 2P and the seller locks 2G",
+            "nash_equilibrium": "the seller performs, and the buyer resolves once it has and not before",
+            "why": "credited with everything it keeps, a party that breaks its word is still worse off than one that keeps it",
+            "failed_outcome": "the seller never performs and the buyer resolves regardless: the buyer has given up its instrument and is out by the payment"
+        },
+        {
+            "name": "buyer dominance with atomic resolution",
+            "call": "resolve",
+            "players": "the sellers of one process, among themselves",
+            "rule": "only the buyer resolves, and every order resolves together or none does",
+            "nash_equilibrium": "every seller performs, each because the others do",
+            "why": "each seller's payment and bond wait on every other seller's performance, and on the buyer's resolution, so each has reason to press whoever holds out, a seller or the buyer",
+            "failed_outcome": "every seller holds out once one has: the process stays open until the holdout is put right"
+        }
+    ],
+    "mechanisms_note": "The second Nash equilibrium is the sellers'. A failed_outcome is how one of the two games can fail; it is never the second equilibrium. The players are wallets: a person's, or an agent's operating one for a person, a machine or software.",
     "symbols": {
         "P": "the payment of one order",
         "G": "the cumulative value through the order: every payment the process has accumulated so far, this order's own included (G_i = sum of P_j for j <= i)",
@@ -43,7 +64,7 @@
         "b": { "party": "seller", "node": "any seller node", "prefers": "perform, +P", "over": "never perform, at most -G", "conditioning": "(a), and the buyer's plan: resolve once performance has occurred and not before" },
         "c": { "party": "buyer", "node": "before performance", "prefers": "keep the process open, continuation 0", "over": "resolve at once, terminal -P", "conditioning": "(b)" },
         "structure": "(b) and (c) are the two parties' best-response checks against one profile, jointly a fixed point; (a) is the one unconditional anchor",
-        "e": { "profile": "the seller never performs and the buyer resolves regardless", "outcome": "(-P, <= P + G)", "status": "a second equilibrium, sustained only by a buyer that has given up the instrument the mechanism reserves to it" }
+        "e": { "profile": "the seller never performs and the buyer resolves regardless", "outcome": "(-P, <= P + G)", "status": "the failed outcome of the first mechanism's game: mutually consistent, and sustained only by a buyer that has given up the instrument the mechanism reserves to it. The second mechanism's Nash equilibrium is under mechanisms" }
     },
     "example": {
         "payment": 10,

@@ -90,15 +90,17 @@ the registry.
 Name the invariant each would break:
 - **Multi-currency within one process** → breaks same-unit bond comparability. Compose N
   monotoken processes, or a wallet-side swap before commit.
-- **Centralized resolution** (any resolver but the root buyer) → breaks buyer dominance.
+- **Centralized resolution** (any resolver but the root buyer) → breaks buyer dominance, and with it the sellers' Nash
+  equilibrium: each performs because all are paid together.
 - **Cross-process atomicity** → atomic resolution is within one process only.
-- **Conditional bonds** (rebates, tiered fees, dynamic ratios) → breaks the Nash 2:1.
+- **Conditional bonds** (rebates, tiered fees, dynamic ratios) → breaks asymmetric bonding, and with it the
+  Nash equilibrium between the buyer and each seller.
 - **Escape hatches dressed as features** (force-majeure override, liability cap,
   satisfaction guarantee that overrides the bond) → compose a separate insurance /
   guarantee process instead.
 - **Stuck-fund recovery paths** → stuck funds ARE the deterrent.
 
-Do not soften — a softened anti-pattern still degrades the equilibrium.
+Do not soften — a softened anti-pattern still weakens the two Nash equilibria.
 
 ## Step 4 — Compose the process design (`ProcessDesign`)
 

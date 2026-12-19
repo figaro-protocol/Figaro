@@ -16,6 +16,10 @@ Nouns and their definitions. One name per thing.
 
 **Core** — The four contracts every trade runs on. `FigaroCore` holds each bond on the direct path and resolves a process when its buyer calls it. `CommitmentTypes` defines the commitment each party signs and how it is hashed for signing. `AttestationCoordinator` binds what a party attests to the agreement it signed. `FigaroBatchVerifier` accepts a validity proof of many processes, nets each party's deposits and payouts across them, and moves only the difference in one transaction.
 
+**mechanism** — One of the two designs a trade is held together by. Asymmetric bonding, at commit, works between the buyer and each seller: each locks a bond worth more than what it could gain by breaking its word. Buyer dominance with atomic resolution, at the close, works among the sellers of a process: only the buyer resolves, and every order resolves together or none does.
+
+**Nash equilibrium** — A set of plans in which each party's plan is its best reply to the others'. The protocol has two, one for each mechanism. Between the buyer and each seller, the seller performs and the buyer resolves once it has. Among the sellers, each performs because the others do, since every payment and every bond wait on all of them. Never "the equilibrium" alone: it hides that there are two. `THEORY.md`
+
 **process** — A merkle tree of agreements, designed once and run many times. Its design, the process design, has one leaf per agreement, each verifiable by a merkle proof; when the design carries terms that belong to the whole process, one further leaf holds them, and that leaf is not an agreement. The design is saved on IPFS and registered in the list of keys under the process design kind, keyed by its merkle root, the `processDesignHash`, with its CID, and every run of it reuses it. A run is opened by a buyer's first commitment, extended by each further commitment in the same token, and ended by the buyer's resolution. The Core identifies a run by the hash of its first commitment, the `processId`, and holds its buyer, its token, its running total and its open commitments.
 
 **refund** — The return of a bond to the party that locked it, at resolution: each seller's whole, the buyer's less the payments it carried. Only a bond is ever refunded; a payment transfers.
@@ -44,5 +48,5 @@ These words are not Figaro's nouns. A sentence uses one only when it tells the l
 | `fee`, `levy` | a charge or a tax | none: the Core takes nothing; designers are rewarded from the reserve, counted by use |
 | `breach` | walking away, at a price | a move that leaves the party worse off than keeping its word |
 | `remedy` | compensation after the fact | put right before the buyer resolves |
-| `enforcement` | the state compelling performance | the equilibrium: keeping one's word is each party's best reply |
+| `enforcement` | the state compelling performance | the two Nash equilibria: keeping one's word is each party's best reply, between the buyer and each seller and among the sellers |
 | `subordination` | another party deciding what an asset is used for, a person's labor included, and taking what that use returns; title is separate | none: the asset's own wallet decides its use trade by trade and keeps what it produces |
