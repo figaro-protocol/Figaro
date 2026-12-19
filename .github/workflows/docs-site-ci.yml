@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, develop]
-    paths:
+    paths: &paths
       - "docs-site/**"
       - "sdk/src/**"
       - "sdk/README.md"
@@ -22,14 +22,7 @@ on:
       - ".github/workflows/docs-site-ci.yml"
   pull_request:
     branches: [main, develop]
-    paths:
-      - "docs-site/**"
-      - "sdk/src/**"
-      - "sdk/README.md"
-      - "sdk/typedoc.json"
-      # docs-site/scripts/verification-counts.mjs imports it.
-      - "scripts/run-as-program.mjs"
-      - ".nvmrc"
+    paths: *paths
 
 permissions:
   contents: read
