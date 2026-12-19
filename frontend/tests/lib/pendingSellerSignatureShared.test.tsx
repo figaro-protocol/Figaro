@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import {
     usePendingSellerSignature,
     useCommitmentPayloadInbox,
     awaitsMyCounterSign,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
+import { callbacks, makeServices, wrapper } from "../support/orderInbox";
 
 const SELLER = "0x1111111111111111111111111111111111111111";
 const BUYER = "0x2222222222222222222222222222222222222222";
@@ -68,37 +67,8 @@ const PAYLOAD = {
 // so the callback receives the serialized body directly — no IPFS fetch.
 const inboundBody = JSON.stringify(PAYLOAD);
 
-// Captured subscription callbacks — one per opened subscription.
-let callbacks: Array<(payload: string, orderId: string) => Promise<void> | void>;
-
-function makeServices(): RuntimeServices {
-    return {
-        catalog: {} as RuntimeServices["catalog"],
-        evidenceTransport: {
-            resolveFetchUrl: (uri: string) => `https://gateway.test/${uri}`,
-        } as unknown as RuntimeServices["evidenceTransport"],
-        handoffMessaging: {
-            subscribeAnyCommitmentPayload: ({
-                callback,
-            }: {
-                callback: (cid: string, orderId: string) => Promise<void> | void;
-            }) => {
-                callbacks.push(callback);
-                return Promise.resolve(() => undefined);
-            },
-        } as unknown as RuntimeServices["handoffMessaging"],
-        handoffPersistence: {} as RuntimeServices["handoffPersistence"],
-    };
-}
-
-function wrapper(services: RuntimeServices) {
-    return function Wrapper({ children }: { children: ReactNode }) {
-        return <RuntimeServicesProvider services={services}>{children}</RuntimeServicesProvider>;
-    };
-}
-
 beforeEach(() => {
-    callbacks = [];
+    callbacks.length = 0;
     useAccountMock.mockReset();
     useWalletClientMock.mockReset();
     useAccountMock.mockReturnValue({ address: SELLER });

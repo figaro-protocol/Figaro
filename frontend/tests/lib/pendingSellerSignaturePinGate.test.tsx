@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { COMMITMENT_TYPES, buildDomain, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -9,8 +8,7 @@ import {
     awaitsMyCounterSign,
     isCommitmentParty,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
-import type { RuntimeServices } from "@/lib/data/runtimeServices";
+import { callbacks, makeServices, wrapper } from "../support/orderInbox";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
@@ -76,34 +74,6 @@ vi.mock("@/lib/data/agreementPublish", () => ({
     publishAgreement: vi.fn().mockResolvedValue(undefined),
 }));
 
-let callbacks: Array<(cid: string, orderId: string) => Promise<void> | void>;
-
-function makeServices(): RuntimeServices {
-    return {
-        catalog: {} as RuntimeServices["catalog"],
-        evidenceTransport: {
-            resolveFetchUrl: (uri: string) => `https://gateway.test/${uri}`,
-        } as unknown as RuntimeServices["evidenceTransport"],
-        handoffMessaging: {
-            subscribeAnyCommitmentPayload: ({
-                callback,
-            }: {
-                callback: (cid: string, orderId: string) => Promise<void> | void;
-            }) => {
-                callbacks.push(callback);
-                return Promise.resolve(() => undefined);
-            },
-        } as unknown as RuntimeServices["handoffMessaging"],
-        handoffPersistence: {} as RuntimeServices["handoffPersistence"],
-    };
-}
-
-function wrapper(services: RuntimeServices) {
-    return function Wrapper({ children }: { children: ReactNode }) {
-        return <RuntimeServicesProvider services={services}>{children}</RuntimeServicesProvider>;
-    };
-}
-
 /** A whole commitment between `buyer` and `seller`, as a relay delivers one. */
 const commitmentOf = (buyer: Hex, seller: Hex, over: Partial<Commitment> = {}): Commitment => ({
     processId: `0x${"00".repeat(32)}`,
@@ -142,7 +112,7 @@ describe("isCommitmentParty gate (finding 2)", () => {
 
 describe("usePendingSellerSignature does not pin a stranger's payload (finding 2)", () => {
     beforeEach(() => {
-        callbacks = [];
+        callbacks.length = 0;
         useAccountMock.mockReset();
         useWalletClientMock.mockReset();
         vi.mocked(publishAgreement).mockClear();
@@ -186,7 +156,7 @@ describe("usePendingSellerSignature does not pin a stranger's payload (finding 2
 
 describe("pin gate also requires a REAL counterparty signature", () => {
     beforeEach(() => {
-        callbacks = [];
+        callbacks.length = 0;
         useAccountMock.mockReset();
         useWalletClientMock.mockReset();
         vi.mocked(publishAgreement).mockClear();

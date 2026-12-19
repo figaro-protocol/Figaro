@@ -16,16 +16,13 @@
  * carries fields the catalog editor never touches.
  */
 import React from "react";
-import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { encodeAbiParameters, encodeEventTopics } from "viem";
-import { MEMBERS_REGISTRY_ABI, type Hex } from "@figaro-protocol/sdk";
+import type { Hex } from "@figaro-protocol/sdk";
 import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const MEMBERS_REGISTRY = "0x1111111111111111111111111111111111111111" as Hex;
 const DESIGN = `0x${"d5".repeat(32)}` as Hex;
 
 const OLD_ITEM: CatalogItemMetadata = { id: "bread", name: "Bread", description: "", price: "2", available: true };
@@ -34,28 +31,25 @@ const NEW_ITEMS: CatalogItemMetadata[] = [
     { id: "jam", name: "Jam", description: "", price: "4", available: true },
 ];
 
-const net = vi.hoisted(() => ({
-    /** The logs each contract emitted, by `<address>:<event name>`. */
-    logs: new Map<string, unknown[]>(),
-    /** The pinned documents, by CID. */
-    served: new Map<string, string>(),
+type Call = { address: string; functionName: string; args: readonly unknown[]; account: string };
+
+const page = vi.hoisted(() => ({
     /** The CIDs pinned and unpinned by the page, in order. */
     pinned: [] as string[],
     unpinned: [] as string[],
     /** The calls the wallet was asked to simulate and to send. */
-    simulated: [] as Array<{ address: string; functionName: string; args: readonly unknown[]; account: string }>,
-    written: [] as Array<{ address: string; functionName: string; args: readonly unknown[]; account: string }>,
-    cidOf: (_text: string): string => "",
+    simulated: [] as Call[],
+    written: [] as Call[],
     replaced: [] as string[],
 }));
 
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ replace: (to: string) => { net.replaced.push(to); }, push: () => undefined }),
+    useRouter: () => ({ replace: (to: string) => { page.replaced.push(to); }, push: () => undefined }),
 }));
 vi.mock("wagmi", () => {
     const client = {
         chain: { id: 31337 },
-        simulateContract: async (call: { address: string; functionName: string; args: readonly unknown[]; account: string }) => { net.simulated.push(call); },
+        simulateContract: async (call: Call) => { page.simulated.push(call); },
         waitForTransactionReceipt: async () => ({ status: "success" }),
     };
     return {
@@ -63,8 +57,8 @@ vi.mock("wagmi", () => {
         useChainId: () => 31337,
         usePublicClient: () => client,
         useWriteContract: () => ({
-            writeContractAsync: async (call: { address: string; functionName: string; args: readonly unknown[]; account: string }) => {
-                net.written.push(call);
+            writeContractAsync: async (call: Call) => {
+                page.written.push(call);
                 return `0x${"7a".repeat(32)}`;
             },
             data: undefined, isPending: false, error: null,
@@ -73,53 +67,30 @@ vi.mock("wagmi", () => {
     };
 });
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/core/eventCache", async (importOriginal) => {
-    const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string }) =>
-        net.logs.get(`${opts.address.toLowerCase()}:${opts.eventName}`) ?? [];
-    return {
-        ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
-        cachedGetLogs: logsOf,
-        cachedGetContractEvents: logsOf,
-    };
-});
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return {
-        ...actual,
-        REGISTRY_CONTRACTS: { keyRegistry: "0x00000000000000000000000000000000000a9e01", membersRegistry: "0x1111111111111111111111111111111111111111" },
-        getKeyRegistry: () => "0x00000000000000000000000000000000000a9e01",
-        getMembersRegistry: () => "0x1111111111111111111111111111111111111111",
-    };
-});
+vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/registryNet")).logReads(),
+}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    const fetchPinned = async (u: string) => {
-        for (const [cid, body] of net.served) {
-            if (u.includes(cid)) return new Response(body, { status: 200 });
-        }
-        return new Response("not found", { status: 404 });
-    };
+    const { cidOf, net, pinnedDocuments } = await import("../support/registryNet");
     // The pin transport: the node stores the bytes under their CID, and drops them on unpin.
     Object.assign(actual.DEFAULT_IPFS_SERVICE, {
         pinJSON: async (data: unknown) => {
             const text = JSON.stringify(data);
-            const cid = net.cidOf(text);
+            const cid = cidOf(text);
             net.served.set(cid, text);
-            net.pinned.push(cid);
+            page.pinned.push(cid);
             return cid;
         },
         unpin: async (cid: string) => {
-            net.unpinned.push(cid);
+            page.unpinned.push(cid);
             net.served.delete(cid);
         },
     });
-    return {
-        ...actual,
-        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
-            actual.fetchCappedBinary(url, { ...options, fetch: fetchPinned }),
-        fetchCappedContent: (url: string, options?: Parameters<typeof actual.fetchCappedContent>[1]) =>
-            actual.fetchCappedContent(url, { ...options, fetch: fetchPinned }),
-    };
+    return pinnedDocuments(actual);
 });
 // The form's own validation is its tests'; here it hands the items to onSave.
 vi.mock("@/components/members/OnboardingCatalogForm", () => ({
@@ -136,22 +107,12 @@ vi.mock("@/components/members/OnboardingCatalogForm", () => ({
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-
-net.cidOf = (text) => `f01551220${createHash("sha256").update(text).digest("hex")}`;
+import { MEMBERS_REGISTRY, clearNet, memberRegistered, net, pin } from "../support/registryNet";
 
 /** Pins `body` as a registrant did before the page opened. */
 function pinned(body: unknown): { cid: string; uri: string } {
-    const text = JSON.stringify(body);
-    const cid = net.cidOf(text);
-    net.served.set(cid, text);
-    return { cid, uri: `ipfs://${cid}` };
-}
-
-function memberRegistered(member: Hex, metadataURI: string, blockNumber: bigint) {
-    const topics = encodeEventTopics({ abi: MEMBERS_REGISTRY_ABI, eventName: "MemberRegistered", args: { member } } as Parameters<typeof encodeEventTopics>[0]);
-    net.logs.set(`${MEMBERS_REGISTRY.toLowerCase()}:MemberRegistered`, [
-        { blockNumber, logIndex: 0, topics, data: encodeAbiParameters([{ type: "string" }], [metadataURI]) },
-    ]);
+    const uri = pin(body);
+    return { cid: uri.slice("ipfs://".length), uri };
 }
 
 const servedJson = (cid: string) => JSON.parse(net.served.get(cid)!) as Record<string, unknown>;
@@ -164,13 +125,12 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
     beforeEach(() => {
         cleanup();
         window.localStorage.clear();
-        net.logs.clear();
-        net.served.clear();
-        net.pinned = [];
-        net.unpinned = [];
-        net.simulated = [];
-        net.written = [];
-        net.replaced = [];
+        clearNet();
+        page.pinned = [];
+        page.unpinned = [];
+        page.simulated = [];
+        page.written = [];
+        page.replaced = [];
         seq += 1;
 
         // Each case starts from documents of its own, so no cached read of another case answers.
@@ -190,11 +150,11 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
         render(<MemberEditCatalog />);
         const save = await screen.findByRole("button", { name: "save two items" }, { timeout: 5000 });
         await act(async () => { fireEvent.click(save); });
-        await waitFor(() => expect(net.unpinned.length).toBeGreaterThan(0), { timeout: 5000 });
+        await waitFor(() => expect(page.unpinned.length).toBeGreaterThan(0), { timeout: 5000 });
 
         // Two pins, in order: the catalog, then the profile that names it.
-        expect(net.pinned).toHaveLength(2);
-        const [catalogCid, profileCid] = net.pinned;
+        expect(page.pinned).toHaveLength(2);
+        const [catalogCid, profileCid] = page.pinned;
         expect(servedJson(catalogCid)).toEqual({ subjectAddress: SELLER, items: NEW_ITEMS, version: `1.${seq}.0`, unitSystem: "metric" });
         const profile = servedJson(profileCid);
         expect(profile.catalogURI).toBe(`ipfs://${catalogCid}`);
@@ -205,13 +165,13 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
 
         // One write, simulated first: the registry's updateProfile with the new profile's URI, from the member.
         const call = { address: MEMBERS_REGISTRY, functionName: "updateProfile", args: [`ipfs://${profileCid}`], account: SELLER };
-        expect(net.simulated).toHaveLength(1);
-        expect(net.simulated[0]).toMatchObject(call);
-        expect(net.written).toHaveLength(1);
-        expect(net.written[0]).toMatchObject(call);
+        expect(page.simulated).toHaveLength(1);
+        expect(page.simulated[0]).toMatchObject(call);
+        expect(page.written).toHaveLength(1);
+        expect(page.written[0]).toMatchObject(call);
 
         // The superseded profile and the catalog it named are unpinned; the new ones stay.
-        expect([...net.unpinned].sort()).toEqual([oldProfile.cid, oldCatalog.cid].sort());
+        expect([...page.unpinned].sort()).toEqual([oldProfile.cid, oldCatalog.cid].sort());
         expect(net.served.has(catalogCid)).toBe(true);
         expect(net.served.has(profileCid)).toBe(true);
     });
@@ -220,23 +180,23 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
         render(<MemberEditCatalog />);
         const save = await screen.findByRole("button", { name: "save no items" }, { timeout: 5000 });
         await act(async () => { fireEvent.click(save); });
-        await waitFor(() => expect(net.unpinned.length).toBeGreaterThan(0), { timeout: 5000 });
+        await waitFor(() => expect(page.unpinned.length).toBeGreaterThan(0), { timeout: 5000 });
 
-        expect(net.pinned).toHaveLength(1);
-        const profile = servedJson(net.pinned[0]);
+        expect(page.pinned).toHaveLength(1);
+        const profile = servedJson(page.pinned[0]);
         expect("catalogURI" in profile).toBe(false);
         expect(profile.name).toBe(`Bakery ${seq}`);
-        expect(net.written).toHaveLength(1);
-        expect(net.written[0]).toMatchObject({ address: MEMBERS_REGISTRY, functionName: "updateProfile", args: [`ipfs://${net.pinned[0]}`], account: SELLER });
-        expect([...net.unpinned].sort()).toEqual([oldProfile.cid, oldCatalog.cid].sort());
+        expect(page.written).toHaveLength(1);
+        expect(page.written[0]).toMatchObject({ address: MEMBERS_REGISTRY, functionName: "updateProfile", args: [`ipfs://${page.pinned[0]}`], account: SELLER });
+        expect([...page.unpinned].sort()).toEqual([oldProfile.cid, oldCatalog.cid].sort());
     });
 
     it("a wallet the registry does not hold is sent to the member's start page, and no form renders", async () => {
         net.logs.clear();
         render(<MemberEditCatalog />);
-        await waitFor(() => expect(net.replaced).toContain("/members/manage"), { timeout: 5000 });
+        await waitFor(() => expect(page.replaced).toContain("/members/manage"), { timeout: 5000 });
         expect(screen.queryByTestId("catalog-form")).toBeNull();
-        expect(net.pinned).toHaveLength(0);
-        expect(net.written).toHaveLength(0);
+        expect(page.pinned).toHaveLength(0);
+        expect(page.written).toHaveLength(0);
     });
 });

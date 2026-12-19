@@ -7,7 +7,6 @@
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { present } from "@/lib/shared/networkRead";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import type { ProcessModel } from "@/lib/semantic/models";
@@ -22,23 +21,12 @@ const m = vi.hoisted(() => ({ model: null as unknown }));
 // PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
 vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
-vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
-    useSemanticProcessWorkspace: () => ({
-        processModelRead: present(m.model),
-        processModel: m.model,
-        runtimeCapabilities: [],
-        executableCapabilityIds: new Set(),
-        executingCapabilityId: null,
-        executeCapability: async () => undefined,
-        actionError: null,
-    }),
-}));
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: present([]) }) }));
-vi.mock("@/components/runtime/OrderInteractionSurfaces", () => ({ OrderInteractionSurfaces: () => null }));
-vi.mock("@/components/runtime/CapabilityRail", () => ({ CapabilityRail: () => null }));
-vi.mock("@/components/runtime/StageAttestationComparison", () => ({ StageAttestationComparison: () => null }));
+vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
+    const { workspaceOf } = await import("../support/orderPage");
+    return { useSemanticProcessWorkspace: () => workspaceOf(m.model) };
+});
 
+import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
 beforeAll(loadModalitySpec);

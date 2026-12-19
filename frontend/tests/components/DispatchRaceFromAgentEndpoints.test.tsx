@@ -203,6 +203,10 @@ const FOUR = () => [
     catalog(SILENT.address, "4"),
 ];
 
+/** Two sellers, and the answers of both when each signs its own draft. */
+const TWO = () => [catalog(CHEAP.address, "2"), catalog(DEAR.address, "3")];
+const bothSign = () => ({ [endpointOf(CHEAP.address)]: { sign: CHEAP }, [endpointOf(DEAR.address)]: { sign: DEAR } });
+
 async function raceToTwoReplies() {
     answers = {
         // The cheapest seller's endpoint signs with another wallet's key.
@@ -263,7 +267,7 @@ describe("the race panel over the real useDispatchRace and the sellers' endpoint
             [endpointOf(CHEAP.address)]: "decline",
             [endpointOf(DEAR.address)]: "decline",
         };
-        render(<Harness catalogs={[catalog(CHEAP.address, "2"), catalog(DEAR.address, "3")]} />);
+        render(<Harness catalogs={TWO()} />);
         fireEvent.click(screen.getByTestId("race-start"));
         await waitFor(() => {
             expect(screen.getByTestId("race-panel").textContent).toContain("No candidate countersigned within the race window");
@@ -273,11 +277,8 @@ describe("the race panel over the real useDispatchRace and the sellers' endpoint
 
     it("with no seller key, no draft leaves the page, nothing offers another way, and the end says the seller must publish one", async () => {
         profileRead = "sellers-absent";
-        answers = {
-            [endpointOf(CHEAP.address)]: { sign: CHEAP },
-            [endpointOf(DEAR.address)]: { sign: DEAR },
-        };
-        render(<Harness catalogs={[catalog(CHEAP.address, "2"), catalog(DEAR.address, "3")]} />);
+        answers = bothSign();
+        render(<Harness catalogs={TWO()} />);
         expect(screen.queryByRole("checkbox")).toBeNull();
         fireEvent.click(screen.getByTestId("race-start"));
         await waitFor(() => {
@@ -291,11 +292,8 @@ describe("the race panel over the real useDispatchRace and the sellers' endpoint
 
     it("a failed read of the sellers' profiles is never read as no key: no draft leaves", async () => {
         profileRead = "failed";
-        answers = {
-            [endpointOf(CHEAP.address)]: { sign: CHEAP },
-            [endpointOf(DEAR.address)]: { sign: DEAR },
-        };
-        render(<Harness catalogs={[catalog(CHEAP.address, "2"), catalog(DEAR.address, "3")]} />);
+        answers = bothSign();
+        render(<Harness catalogs={TWO()} />);
         fireEvent.click(screen.getByTestId("race-start"));
         await waitFor(() => {
             expect(screen.getByTestId("race-error").textContent).toContain(

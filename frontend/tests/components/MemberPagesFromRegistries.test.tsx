@@ -17,15 +17,12 @@
  * other wallets.
  */
 import React from "react";
-import { createHash } from "node:crypto";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { encodeAbiParameters, encodeEventTopics } from "viem";
+import { encodeEventTopics } from "viem";
 import {
     AGREEMENT_KIND,
     EV_ORDER_SELLER,
-    KEY_REGISTRY_ABI,
-    MEMBERS_REGISTRY_ABI,
     PROCESS_DESIGN_KIND,
     canonicalize,
     processDesignHashOf,
@@ -33,101 +30,42 @@ import {
 } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
-import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
-const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
 const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const KEY_REGISTRY = "0x00000000000000000000000000000000000a9e01" as Hex;
-const MEMBERS_REGISTRY = "0x1111111111111111111111111111111111111111" as Hex;
 const CORE = "0x2222222222222222222222222222222222222222" as Hex;
 
-type EncodedLog = {
-    blockNumber: bigint; logIndex: number; data: Hex; topics: [Hex, ...Hex[]];
-    eventName?: string; args?: Record<string, unknown>;
-};
-
-const net = vi.hoisted(() => ({
+const node = vi.hoisted(() => ({
     client: {
         chain: { id: 31337 },
         getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ timestamp: 1_700_000_000n + blockNumber }),
     },
-    /** The logs each contract emitted, by `<address>:<event name>`. */
-    logs: new Map<string, unknown[]>(),
-    /** The list of keys' `bindings(kind, key)` rows, by `<kind>:<key>`. */
-    bindings: new Map<string, readonly [string, bigint, boolean, string]>(),
-    /** The pinned documents, by CID. */
-    served: new Map<string, string>(),
-    /** When set, every log read fails. */
-    logsFail: false,
 }));
 
 vi.mock("wagmi", () => ({
     useAccount: () => ({ address: undefined }),
     useChainId: () => 31337,
-    usePublicClient: () => net.client,
+    usePublicClient: () => node.client,
 }));
-vi.mock("@/lib/core/eventCache", async (importOriginal) => {
-    const { decodeEventLog: decode } = await import("viem");
-    const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string; event?: unknown }) => {
-        if (net.logsFail) throw new Error("the node refused the log read");
-        const rows = (net.logs.get(`${opts.address.toLowerCase()}:${opts.eventName}`) ?? []) as Array<Record<string, unknown>>;
-        // A node client decodes each log by the event it was asked for.
-        return rows.map((row) => (row.args || !opts.event ? row : {
-            ...row,
-            eventName: opts.eventName,
-            args: decode({ abi: [opts.event] as never, data: row.data as Hex, topics: row.topics as [Hex, ...Hex[]] }).args,
-        }));
-    };
-    return {
-        ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
-        cachedGetLogs: logsOf,
-        cachedGetContractEvents: logsOf,
-    };
-});
+vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/registryNet")).logReads(),
+}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return {
-        ...actual,
-        REGISTRY_CONTRACTS: { keyRegistry: "0x00000000000000000000000000000000000a9e01", membersRegistry: "0x1111111111111111111111111111111111111111" },
-        getKeyRegistry: () => "0x00000000000000000000000000000000000a9e01",
-        getMembersRegistry: () => "0x1111111111111111111111111111111111111111",
-    };
-});
-vi.mock("@/lib/shared/publicClient", () => ({
-    publicClient: {
-        chain: { id: 31337 },
-        readContract: async ({ args }: { args: [string, string] }) =>
-            net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`)
-            ?? [ZERO_ADDRESS, 0n, false, ""],
-    },
-}));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    const fetchPinned = async (u: string) => {
-        for (const [cid, body] of net.served) {
-            if (u.includes(cid)) return new Response(body, { status: 200 });
-        }
-        return new Response("not found", { status: 404 });
-    };
-    return {
-        ...actual,
-        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
-            actual.fetchCappedBinary(url, { ...options, fetch: fetchPinned }),
-        fetchCappedContent: (url: string, options?: Parameters<typeof actual.fetchCappedContent>[1]) =>
-            actual.fetchCappedContent(url, { ...options, fetch: fetchPinned }),
-    };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
+vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The pages' other reads, as their own tests stand them in.
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
@@ -147,35 +85,7 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-
-/** Pins `text` and returns the URI a registrant records for it: the CID of its own bytes. */
-function pinText(text: string): string {
-    const cid = `f01551220${createHash("sha256").update(text).digest("hex")}`;
-    net.served.set(cid, text);
-    return `ipfs://${cid}`;
-}
-const pin = (body: unknown) => pinText(JSON.stringify(body));
-
-function emit(address: Hex, eventName: string, log: unknown) {
-    const key = `${address.toLowerCase()}:${eventName}`;
-    net.logs.set(key, [...(net.logs.get(key) ?? []), log]);
-}
-
-function memberRegistered(member: Hex, metadataURI: string, blockNumber: bigint) {
-    const topics = encodeEventTopics({ abi: MEMBERS_REGISTRY_ABI, eventName: "MemberRegistered", args: { member } } as Parameters<typeof encodeEventTopics>[0]) as EncodedLog["topics"];
-    emit(MEMBERS_REGISTRY, "MemberRegistered", { blockNumber, logIndex: 0, topics, data: encodeAbiParameters([{ type: "string" }], [metadataURI]) });
-}
-
-/** One entry of the list of keys: its `Registered` log and its `bindings` row. */
-function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumber: bigint) {
-    const args = { kind, key, registeredBy: DESIGNER };
-    const topics = encodeEventTopics({ abi: KEY_REGISTRY_ABI, eventName: "Registered", args } as Parameters<typeof encodeEventTopics>[0]) as EncodedLog["topics"];
-    emit(KEY_REGISTRY, "Registered", {
-        blockNumber, logIndex: 0, topics, data: encodeAbiParameters([{ type: "string" }], [contentURI]),
-        eventName: "Registered", args: { ...args, contentURI },
-    });
-    net.bindings.set(`${kind.toLowerCase()}:${key.toLowerCase()}`, [DESIGNER, blockNumber, false, contentURI]);
-}
+import { clearNet, emit, keyRegistered, memberRegistered, net, pin, pinText } from "../support/registryNet";
 
 /** One order as the Core logs it at commit: `OrderCommitted` and its `OrderSeller`. */
 function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; payment: bigint; block: bigint }) {
@@ -199,10 +109,7 @@ describe("the member pages — the registries' members and the Core's history, r
 
     beforeEach(() => {
         cleanup();
-        net.logs.clear();
-        net.bindings.clear();
-        net.served.clear();
-        net.logsFail = false;
+        clearNet();
 
         // The designer's registrations: each agreement, then the process design over them.
         const { assembly, agreements } = referenceAssembly("pos.json");
