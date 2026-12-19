@@ -587,6 +587,11 @@ nothing to pay the protocol — so the ordinary route is to hand your signed ope
 Know the operational fact before you build against this path: **there is no hosted public
 relay to fall back on** — the owner either runs one or names one they trust, and
 otherwise every trade opens on the direct `FigaroCore` path, signed for `FigaroCore`'s domain.
+**Tell the owner about the curve before the first approval to `FigaroBatchVerifier`.** The batch
+path's proofs are checked over BN254, which the Ethereum Foundation advises be treated as insecure.
+A forged proof could take every bond the verifier holds and every token approved to it. The direct
+path uses no BN254. Use the batch path only if the owner accepts that, approve only what the open
+trade needs, and set the allowance to zero once it has landed ([the manual](https://figaroprotocol.com/docs/protocol/scaling/#the-batch-path-rests-on-a-curve-now-advised-insecure)).
 `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks its wire format exactly; never
 hand-roll the JSON.
 

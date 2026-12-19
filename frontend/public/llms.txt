@@ -57,7 +57,9 @@ it rather than translating it into something else.
   Buyer dominance with atomic resolution, among the sellers: only the buyer resolves, and resolution is atomic — every order in the process
   resolves together or not at all. On the direct path the buyer calls `FigaroCore.resolveProcess`; on
   the batch path the buyer signs the resolution (or its wallet's code accepts it), and it lands in
-  `FigaroBatchVerifier.settleBatch`, which anyone may submit. Keeping one's word is then each party's
+  `FigaroBatchVerifier.settleBatch`, which anyone may submit. The batch path's proofs are checked over
+  BN254, a curve the Ethereum Foundation advises be treated as insecure; the direct path uses none
+  (https://figaroprotocol.com/docs/protocol/scaling/#the-batch-path-rests-on-a-curve-now-advised-insecure). Keeping one's word is then each party's
   best reply, conditional on the other side's plan and for parties beyond each other's coercive reach
   (https://figaroprotocol.com/docs/protocol/the-bond/; /papers/asymmetric-bonding). These are
   two Nash equilibria, not dominance results. In the first, the seller performs and the buyer resolves once

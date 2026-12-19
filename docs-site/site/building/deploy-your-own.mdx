@@ -41,7 +41,7 @@ That is enough to trade on the direct path ([Trade on a deployment](/building/tr
 
 Steps 6 and 7 must be the deployer's next two transactions, in that order, or the prediction fails and the script stops.
 
-**What the script reads from the environment** (`script/DeployBase.s.sol`): `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`; `RPGF_GENESIS`, a unix time whose first half-year must end in the future; `SP1_VERIFIER`, the SP1 verifier contract for the proof form you use — never a gateway, which the batch verifier's constructor refuses by probing `VERIFIER_HASH()`; `SP1_PROGRAM_VKEY`, the guest program's key, printed by `SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release` from `prover/`; optionally `SWAP_ROUTER` and `PERMIT2`. It signs as the sender forge names (`--ledger --sender <address>`), or with `PRIVATE_KEY` when that key is the sender's.
+**What the script reads from the environment** (`script/DeployBase.s.sol`): `FOUNDER_WALLET`, `SUPPORTERS_WALLET`, `DAO_WALLET`; `RPGF_GENESIS`, a unix time whose first half-year must end in the future; `SP1_VERIFIER`, the SP1 verifier contract for the proof form you use — never a gateway, which the batch verifier's constructor refuses by probing `VERIFIER_HASH()`, and bound for good, over [a curve now advised insecure](/protocol/scaling/#the-batch-path-rests-on-a-curve-now-advised-insecure); `SP1_PROGRAM_VKEY`, the guest program's key, printed by `SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release` from `prover/`; optionally `SWAP_ROUTER` and `PERMIT2`. It signs as the sender forge names (`--ledger --sender <address>`), or with `PRIVATE_KEY` when that key is the sender's.
 
 ```sh
 forge script script/DeployMainnet.s.sol --rpc-url "$RPC_URL" --broadcast --ledger --sender "$DEPLOYER"

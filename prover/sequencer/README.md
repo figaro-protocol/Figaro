@@ -11,7 +11,8 @@ resolve a batch, so this sequencer is one relay among any number — run your
 own. Its powers are to delay and to censor, never to withhold the state its
 batches are built on (every landed batch logs its operation stream, and the
 state behind the verifier's root is rebuilt from those logs, § "The state
-behind the root") and never to forge: the SP1 proof binds
+behind the root") and, as long as the proof system holds, never to forge. (The proof is checked
+over BN254, a curve now advised insecure: `docs/DESIGN_DECISIONS.md` § 51.) The SP1 proof binds
 resolution to the EIP-712 structs both parties signed, and every admission
 pre-check here (signature recovery, the mirror's witness gates) is the same
 code the proof enforces — the mempool can only reject earlier, never accept

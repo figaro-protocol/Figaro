@@ -2421,7 +2421,10 @@ no attack and is not withdrawn, so it is a residual each party weighs for
 itself: a forged proof could move the allowances wallets gave the verifier and
 the bonds it holds. A party that does not accept it trades on the direct path,
 which uses no BN254. When a proof verifier over another curve runs on the
-chain, the remedy is the new deployment above.
+chain, the remedy is the new deployment above. On 2026-12-19 no SP1 release has
+one: Succinct's change to BLS12-381 is open and unfinished
+(https://github.com/succinctlabs/sp1/pull/3086). The manual states the risk to
+parties (`docs-site/site/protocol/scaling.mdx`).
 
 **Tests**: `test/core/verifier/OperationStreamVectorsTest.t.sol`
 (`test_aVerifierWithoutACircuitHashIsRefused`,
