@@ -21,6 +21,9 @@ if [ "${1:-}" = "--self-test" ]; then
     # A surface that tells the buyer's equilibrium and drops the sellers' must fail the guard.
     grep -vi 'sellers' docs/THEORY.md > "$tmp/one.md"
     if FIGARO_EQ_THEORY_NAMES="$tmp/one.md" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a page without the sellers' equilibrium passed"; exit 1; fi
+    # A paper that names only one must fail it too.
+    mkdir -p "$tmp/papers/one"; echo 'Cooperation is an equilibrium between the buyer and each seller.' > "$tmp/papers/one/page.tsx"
+    if FIGARO_EQ_PAPERS="$tmp/papers" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a paper without the sellers' equilibrium passed"; exit 1; fi
     echo "[equilibrium-owner] self-test ok — the behavioral paper's table and both Nash equilibria are checked"
     exit 0
 fi
@@ -116,6 +119,17 @@ for f in "${FIGARO_EQ_THEORY_NAMES:-$THEORY}" docs/LEXICON.md README.md "$KERNEL
 done
 for f in "$KERNEL_PAGE" "$PAPER" "frontend/app/(marketing)/(research)/research/page.tsx" docs/*.md docs-site/site/*/*.mdx; do
     if tr -s ' \n' ' ' < "$f" | grep -qiE 'no second mechanism|cooperation is the equilibrium|MAD equilibrium|the second equilibrium'; then
+        echo "❌ equilibrium drift: $f reads as if the protocol had one equilibrium"; fail=1
+    fi
+done
+# Every paper states the mechanism, so every paper names both. A bare "equilibrium" stays right
+# for another author's game, so only the phrases that meant the protocol's are refused.
+for f in "${FIGARO_EQ_PAPERS:-frontend/app/(marketing)/papers}"/*/page.tsx; do
+    flat="$(tr -s ' \n' ' ' < "$f")"
+    for want in "Nash equilibri" "between the (buyer|importer|passenger) and (each|the) (seller|provider)" "among the (sellers|providers)"; do
+        grep -qiE -- "$want" <<<"$flat" || { echo "❌ equilibrium drift: $f does not name both Nash equilibria (no match for: $want)"; fail=1; }
+    done
+    if grep -qiE 'cooperation is (an|the) equilibrium|(a|the) second equilibrium|mechanism(&rsquo;|’|.)s equilibrium' <<<"$flat"; then
         echo "❌ equilibrium drift: $f reads as if the protocol had one equilibrium"; fail=1
     fi
 done
