@@ -23,11 +23,9 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
-import { type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { Hex } from "@figaro-protocol/sdk";
 import { sealedLinkSearch } from "../support/sealedLink";
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
@@ -65,17 +63,9 @@ vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(m.search),
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: m.symbol }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: () => ({
-        needsApproval: () => false, allowanceKnown: true, isAllowanceRefetching: false,
-        isApprovePending: false, isApproveConfirming: false, isApproveError: false, allowance: undefined, approve: () => undefined,
-    }),
-}));
 // The swap composition is configured, so the funding candidates are the
 // party's accepted tokens: what the page shows of them comes from the read.
 vi.mock("@/lib/composability/useSwapComposition", () => ({
@@ -122,22 +112,15 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     readFollowedOrders: async () => [],
     readSellerBinding: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
-    useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),
-    // The chain read of which orders are committed has answered: none is.
-    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
-}));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.registration }) }));
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => m.profile() }));
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => null }));
-// A link carries a sealed order, and its order id is read under the Core.
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
 
+import "../support/signPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { signedOrder } from "../support/signedOrder";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
@@ -262,20 +245,10 @@ describe("/s/checkout — a failed or in-flight read", () => {
 
 /** A buyer-signed order awaiting the seller, linked into the page sealed to
  *  the seller, the connected wallet (a link carries a sealed order only). */
-function linkedPayload(processId: Hex = `0x${"00".repeat(32)}` as Hex): Promise<string> {
-    const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }],
-        },
-    }, specSource());
-    const commitment: Commitment = {
-        processId, buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: 1000n, runningTotal: 1000n,
-        checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n, commitDeadline: 9_999_999_999n,
-    };
-    const payload: CommitmentPayload = { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
-    return sealedLinkSearch(payload, SELLER);
+function linkedPayload(processId?: Hex): Promise<string> {
+    const order = signedOrder(BUYER, SELLER, { buyer: true });
+    if (processId) order.commitment.processId = processId;
+    return sealedLinkSearch(order, SELLER);
 }
 
 const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });

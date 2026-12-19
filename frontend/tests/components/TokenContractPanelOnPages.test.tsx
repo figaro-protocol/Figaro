@@ -15,12 +15,10 @@
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
-import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { Hex } from "@figaro-protocol/sdk";
+import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { sealedLinkSearch } from "../support/sealedLink";
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
-import { present } from "@/lib/shared/networkRead";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -49,23 +47,12 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => ({ status: "present", value: "direct" }),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
 vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(m.search),
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: () => ({
-        needsApproval: () => false, allowanceKnown: true, isAllowanceRefetching: false,
-        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
-        allowance: undefined, approve: () => undefined,
-    }),
-}));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn(), runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
@@ -81,15 +68,9 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     readFollowedOrders: async () => [],
     readSellerBinding: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
-    useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),
-    // The chain read of which orders are committed has answered: none is.
-    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
-}));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.empty }) }));
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
 
 // /s/checkout
@@ -139,28 +120,15 @@ vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
+import "../support/signPageQuiet";
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { signedOrder } from "../support/signedOrder";
 
 /** An order of 1000 base units, running total 2000, carrying the signatures named. */
-function payload(sigs: { buyer?: boolean; seller?: boolean }): CommitmentPayload {
-    const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}` as Hex, buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: 1000n, runningTotal: 2000n,
-        checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n, commitDeadline: 9_999_999_999n,
-    };
-    return {
-        commitment, agreement,
-        ...(sigs.buyer ? { buyerSig: `0x${"22".repeat(65)}` as Hex } : {}),
-        ...(sigs.seller ? { sellerSig: `0x${"33".repeat(65)}` as Hex } : {}),
-    };
-}
+const payload = (signatures: { buyer?: boolean; seller?: boolean }) => signedOrder(BUYER, SELLER, signatures, 2000n);
 
 async function flush() {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });

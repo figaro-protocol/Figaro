@@ -10,16 +10,13 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import type { Hex } from "@figaro-protocol/sdk";
 import { type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { sealedLinkSearch } from "../support/sealedLink";
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
-import { present } from "@/lib/shared/networkRead";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const ONE = ANVIL_ACCOUNTS[1] as Hex;
 const OTHER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
@@ -37,24 +34,13 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => ({ status: "present", value: "direct" }),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
 vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams(m.search),
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.empty }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: () => ({
-        needsApproval: () => false, allowanceKnown: true, isAllowanceRefetching: false,
-        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
-        allowance: undefined, approve: () => undefined,
-    }),
-}));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn() }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
@@ -66,42 +52,18 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     readFollowedOrders: async () => [],
     readSellerBinding: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
-    useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),
-    // The chain read of which orders are committed has answered: none is.
-    useIsUncommitted: () => ({ isUncommitted: () => true, known: true }),
-}));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.empty }) }));
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
 
+import "../support/signPageQuiet";
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { signedOrder } from "../support/signedOrder";
 
 const LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";
-
-/** An order between `buyer` and `seller`, carrying the signatures named. */
-function payload(buyer: Hex, seller: Hex, sigs: { buyer?: boolean; seller?: boolean }): CommitmentPayload {
-    const { agreement } = buildOrderAgreement(buyer, seller, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }],
-        },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}` as Hex, buyer, seller, token: CURRENCY,
-        payment: 1000n, runningTotal: 1000n,
-        checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n, commitDeadline: 9_999_999_999n,
-    };
-    return {
-        commitment, agreement,
-        ...(sigs.buyer ? { buyerSig: `0x${"22".repeat(65)}` as Hex } : {}),
-        ...(sigs.seller ? { sellerSig: `0x${"33".repeat(65)}` as Hex } : {}),
-    };
-}
 
 async function renderSign(p: CommitmentPayload) {
     // A link carries an order sealed to the connected wallet.
@@ -116,20 +78,20 @@ beforeEach(() => { m.address = ONE; });
 
 describe("/sign — one wallet on both sides", () => {
     it("a buyer-signed order: the line shows, and no authorization or counter-sign is offered", async () => {
-        await renderSign(payload(ONE, ONE, { buyer: true }));
+        await renderSign(signedOrder(ONE, ONE, { buyer: true }));
         expect(screen.getByTestId("sign-one-wallet-both-sides").textContent).toBe(LINE);
         expect(screen.queryByTestId("token-approval-flow")).toBeNull();
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
     });
 
     it("a seller-signed order: no line, and the buyer's authorization is offered", async () => {
-        await renderSign(payload(ONE, ONE, { seller: true }));
+        await renderSign(signedOrder(ONE, ONE, { seller: true }));
         expect(screen.queryByTestId("sign-one-wallet-both-sides")).toBeNull();
         expect(screen.getByTestId("token-approval-flow")).toBeTruthy();
     });
 
     it("another wallet's order: no line, and the seller's authorization is offered", async () => {
-        await renderSign(payload(OTHER, ONE, { buyer: true }));
+        await renderSign(signedOrder(OTHER, ONE, { buyer: true }));
         expect(screen.queryByTestId("sign-one-wallet-both-sides")).toBeNull();
         expect(screen.getByTestId("token-approval-flow")).toBeTruthy();
     });
@@ -141,20 +103,20 @@ describe("/orders — the accept card, one wallet on both sides", () => {
     );
 
     it("a buyer-signed order: the line shows in place of the accept button; dismiss stays", () => {
-        card(payload(ONE, ONE, { buyer: true }));
+        card(signedOrder(ONE, ONE, { buyer: true }));
         expect(screen.getByTestId("orders-one-wallet-both-sides").textContent).toBe(LINE);
         expect(screen.queryByTestId("btn-accept-order")).toBeNull();
         expect(screen.getByTestId("btn-dismiss-order")).toBeTruthy();
     });
 
     it("a seller-signed order: no line, and the accept button", () => {
-        card(payload(ONE, ONE, { seller: true }));
+        card(signedOrder(ONE, ONE, { seller: true }));
         expect(screen.queryByTestId("orders-one-wallet-both-sides")).toBeNull();
         expect(screen.getByTestId("btn-accept-order")).toBeTruthy();
     });
 
     it("another wallet's order: no line, and the accept button", () => {
-        card(payload(OTHER, ONE, { buyer: true }));
+        card(signedOrder(OTHER, ONE, { buyer: true }));
         expect(screen.queryByTestId("orders-one-wallet-both-sides")).toBeNull();
         expect(screen.getByTestId("btn-accept-order")).toBeTruthy();
     });

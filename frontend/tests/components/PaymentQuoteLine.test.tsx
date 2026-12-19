@@ -58,6 +58,8 @@ async function settle() {
     await new Promise((r) => setTimeout(r, 0));
 }
 
+const renderLine = () => render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
+
 beforeEach(() => {
     cleanup();
     window.localStorage.clear();
@@ -69,7 +71,7 @@ beforeEach(() => {
 describe("PaymentQuoteLine — a quote of the payment in the token this browser names", () => {
     it("shows the venue's quote for buying exactly the payment, with the quote token's symbol, the venue and its router", async () => {
         writeQuoteTokenSetting(QUOTE_TOKEN);
-        render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
+        renderLine();
         expect((await screen.findByTestId("checkout-payment-quote-figure")).textContent).toBe("12.34");
         expect(screen.getByTestId("checkout-payment-quote-symbol").textContent).toBe("QTE");
         expect(screen.getByTestId("checkout-payment-quote-router").textContent).toBe(ROUTER);
@@ -81,7 +83,7 @@ describe("PaymentQuoteLine — a quote of the payment in the token this browser 
     });
 
     it("shows nothing while no token is named in this browser, and asks no venue", async () => {
-        const { container } = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
+        const { container } = renderLine();
         await settle();
         expect(container).toBeEmptyDOMElement();
         expect(V.asked).toEqual([]);
@@ -90,33 +92,19 @@ describe("PaymentQuoteLine — a quote of the payment in the token this browser 
     it("shows nothing when the router answers as no venue", async () => {
         writeQuoteTokenSetting(QUOTE_TOKEN);
         V.venue = "none";
-        const { container } = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
+        const { container } = renderLine();
         await settle();
         expect(container).toBeEmptyDOMElement();
     });
 
-    it("shows nothing when the venue gives no price for the pair", async () => {
+    it.each([
+        ["the venue gives no price for the pair", () => { V.venue = "no-price"; }],
+        ["the quote's read fails: no dash, no zero", () => { V.venue = "throws"; }],
+        ["the quote token's symbol does not read", () => { V.symbol = undefined; }],
+    ])("shows nothing when %s", async (_why, arrange) => {
         writeQuoteTokenSetting(QUOTE_TOKEN);
-        V.venue = "no-price";
-        const { container } = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
-        await waitFor(() => expect(V.asked).toHaveLength(1));
-        await settle();
-        expect(container).toBeEmptyDOMElement();
-    });
-
-    it("shows nothing when the quote's read fails: no dash, no zero", async () => {
-        writeQuoteTokenSetting(QUOTE_TOKEN);
-        V.venue = "throws";
-        const { container } = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
-        await waitFor(() => expect(V.asked).toHaveLength(1));
-        await settle();
-        expect(container).toBeEmptyDOMElement();
-    });
-
-    it("shows nothing when the quote token's symbol does not read", async () => {
-        writeQuoteTokenSetting(QUOTE_TOKEN);
-        V.symbol = undefined;
-        const { container } = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
+        arrange();
+        const { container } = renderLine();
         await waitFor(() => expect(V.asked).toHaveLength(1));
         await settle();
         expect(container).toBeEmptyDOMElement();

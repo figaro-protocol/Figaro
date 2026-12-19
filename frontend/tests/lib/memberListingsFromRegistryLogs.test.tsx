@@ -1,8 +1,5 @@
-import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
-import { encodeAbiParameters, encodeEventTopics } from "viem";
-import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
 // The join under test: the members registry's logs → the one member read
 // (`useRegisteredMembers`) → the real profile read and parse
@@ -16,16 +13,13 @@ import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 const client = {};
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
-const cachedGetLogsMock = vi.fn();
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetContractEvents: (...args: unknown[]) => cachedGetLogsMock(...args),
+    ...(await import("../support/registryNet")).logReads(),
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getMembersRegistry: () => `0x${"11".repeat(20)}`,
-}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 
 const assembliesMock = vi.fn();
 vi.mock("@/lib/registries/useProcessRegistry", () => ({
@@ -33,23 +27,8 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
     useAllPublishedAssemblies: () => assembliesMock(),
 }));
 
-const served = new Map<string, string>();
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
-            actual.fetchCappedBinary(url, {
-                ...options,
-                fetch: async (u: string) => {
-                    for (const [cid, body] of served) {
-                        if (u.includes(cid)) return new Response(body, { status: 200 });
-                    }
-                    return new Response("not found", { status: 404 });
-                },
-            }),
-    };
-});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
@@ -59,31 +38,7 @@ vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-
-function pin(body: unknown): string {
-    const bytes = JSON.stringify(body);
-    const cid = `f01551220${createHash("sha256").update(bytes).digest("hex")}`;
-    served.set(cid, bytes);
-    return `ipfs://${cid}`;
-}
-
-function registeredLog(member: string, blockNumber: bigint, metadataURI: string) {
-    const topics = encodeEventTopics({
-        abi: MEMBERS_REGISTRY_ABI,
-        eventName: "MemberRegistered",
-        args: { member: member as `0x${string}` },
-    } as Parameters<typeof encodeEventTopics>[0]);
-    return { blockNumber, logIndex: 0, data: encodeAbiParameters([{ type: "string" }], [metadataURI]), topics };
-}
-
-function withdrawalRequestedLog(member: string, blockNumber: bigint) {
-    const topics = encodeEventTopics({
-        abi: MEMBERS_REGISTRY_ABI,
-        eventName: "MemberWithdrawalRequested",
-        args: { member: member as `0x${string}` },
-    } as Parameters<typeof encodeEventTopics>[0]);
-    return { blockNumber, logIndex: 0, data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n]), topics };
-}
+import { clearNet, memberLeaving, memberRegistered, pin } from "../support/registryNet";
 
 const BOTH = ANVIL_ACCOUNTS[1];
 const NEITHER = ANVIL_ACCOUNTS[2];
@@ -100,8 +55,7 @@ function binding(bindingId: string, subjectAddress: string, processDesignHash: s
 
 describe("the member listings read from the registry's logs and each member's own profile", () => {
     beforeEach(() => {
-        cachedGetLogsMock.mockReset();
-        served.clear();
+        clearNet();
         assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
     });
 
@@ -114,10 +68,8 @@ describe("the member listings read from the registry's logs and each member's ow
             name: "Binds None Held",
             processBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
         });
-        cachedGetLogsMock.mockImplementation((_id: unknown, opts: { eventName: string }) =>
-            Promise.resolve(opts.eventName === "MemberRegistered"
-                ? [registeredLog(BOTH, 100n, both), registeredLog(NEITHER, 110n, neither)]
-                : []));
+        memberRegistered(BOTH, both, 100n);
+        memberRegistered(NEITHER, neither, 110n);
 
         const { result } = renderHook(() => useMemberListings());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
@@ -133,13 +85,9 @@ describe("the member listings read from the registry's logs and each member's ow
     it("/discover shows a card for a member with only a buyer side, and none for a member that requested its stake back", async () => {
         const buyerOnly = pin({ name: "Buys Only", buyerProcessDesigns: [{ processDesignHash: HELD }] });
         const leaving = pin({ name: "Has Left", processBindings: [binding("held", LEAVING, HELD)] });
-        cachedGetLogsMock.mockImplementation((_id: unknown, opts: { eventName: string }) => {
-            switch (opts.eventName) {
-                case "MemberRegistered": return Promise.resolve([registeredLog(BUYER_ONLY, 100n, buyerOnly), registeredLog(LEAVING, 110n, leaving)]);
-                case "MemberWithdrawalRequested": return Promise.resolve([withdrawalRequestedLog(LEAVING, 200n)]);
-                default: return Promise.resolve([]);
-            }
-        });
+        memberRegistered(BUYER_ONLY, buyerOnly, 100n);
+        memberRegistered(LEAVING, leaving, 110n);
+        memberLeaving(LEAVING, 200n);
 
         render(<MemberDiscovery />);
         await screen.findByText("1 member shown of 1 total.");

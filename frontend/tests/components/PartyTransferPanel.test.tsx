@@ -96,9 +96,19 @@ describe("transferRecipients", () => {
     });
 });
 
+function renderPanel(self: `0x${string}`, { onBatchPath = false } = {}) {
+    render(<PartyTransferPanel currency={TOKEN} self={self} orders={ORDERS} onBatchPath={onBatchPath} />);
+}
+
+/** Chooses the party and types the amount. */
+function choose(party: string, amount: string) {
+    fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: party } });
+    fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: amount } });
+}
+
 describe("PartyTransferPanel", () => {
     it("offers a seller the buyer and the other seller, never itself, and suggests no amount", () => {
-        render(<PartyTransferPanel currency={TOKEN} self={SELLER_1} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(SELLER_1);
         expect(optionValues()).toEqual(["", BUYER, SELLER_2]);
         expect((screen.getByTestId("party-transfer-to") as HTMLSelectElement).value).toBe("");
         expect((screen.getByTestId("party-transfer-amount") as HTMLInputElement).value).toBe("");
@@ -108,9 +118,8 @@ describe("PartyTransferPanel", () => {
     });
 
     it("sends the amount at the token's decimals to the chosen party, then shows what landed and where a report goes", async () => {
-        render(<PartyTransferPanel currency={TOKEN} self={SELLER_1} orders={ORDERS} onBatchPath={false} />);
-        fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: SELLER_2 } });
-        fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: "1.5" } });
+        renderPanel(SELLER_1);
+        choose(SELLER_2, "1.5");
         fireEvent.click(screen.getByTestId("party-transfer-send"));
         const sent = await screen.findByTestId("party-transfer-sent");
         expect(m.transfer).toHaveBeenCalledExactlyOnceWith(SELLER_2, 1_500_000n);
@@ -123,12 +132,11 @@ describe("PartyTransferPanel", () => {
     });
 
     it("prices the exact transfer before it is sent, and nothing before a party and an amount are chosen", async () => {
-        render(<PartyTransferPanel currency={TOKEN} self={SELLER_1} orders={ORDERS} onBatchPath={true} />);
+        renderPanel(SELLER_1, { onBatchPath: true });
         await new Promise((r) => setTimeout(r, 0));
         expect(screen.queryByTestId("party-transfer-gas-cost")).toBeNull();
         expect(m.estimated).toEqual([]);
-        fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: SELLER_2 } });
-        fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: "1.5" } });
+        choose(SELLER_2, "1.5");
         // 21,000 gas at 1 gwei: 0.000021 tokens of the native token.
         expect((await screen.findByTestId("party-transfer-gas-cost-figure")).textContent).toBe("0.000021");
         expect(m.estimated.at(-1)).toMatchObject({ address: TOKEN, functionName: "transfer", args: [SELLER_2, 1_500_000n], account: SELLER_1 });
@@ -137,16 +145,15 @@ describe("PartyTransferPanel", () => {
 
     it("a transfer the token refuses shows the refusal and no receipt", async () => {
         m.transfer.mockRejectedValueOnce(new Error("transfer amount exceeds balance"));
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
-        fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: SELLER_1 } });
-        fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: "99" } });
+        renderPanel(BUYER);
+        choose(SELLER_1, "99");
         fireEvent.click(screen.getByTestId("party-transfer-send"));
         await waitFor(() => expect(screen.getByTestId("party-transfer-error").textContent).toMatch(/exceeds balance/));
         expect(screen.queryByTestId("party-transfer-sent")).toBeNull();
     });
 
     it("a zero or unparseable amount cannot be sent", () => {
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(BUYER);
         fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: SELLER_1 } });
         for (const typed of ["0", "1.2.3", "abc"]) {
             fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: typed } });
@@ -156,14 +163,14 @@ describe("PartyTransferPanel", () => {
 
     it("a failed balance read is said to be a failed read, and no balance stands in", () => {
         m.balance = { status: "failed" };
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(BUYER);
         expect(screen.getByTestId("party-transfer-balance-failed").textContent).toMatch(/could not be read for your balance in this token/);
         expect(screen.queryByTestId("party-transfer-balance")).toBeNull();
     });
 
     it("a failed decimals read is said to be a failed read, and no amount can be entered", () => {
         m.decimals = { decimals: undefined, ready: false, loading: false };
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(BUYER);
         expect(screen.getByTestId("party-transfer-decimals-failed").textContent).toMatch(/could not be read for the token's decimals/);
         expect(screen.queryByTestId("party-transfer-amount")).toBeNull();
         expect(screen.queryByTestId("party-transfer-send")).toBeNull();
@@ -171,20 +178,20 @@ describe("PartyTransferPanel", () => {
 
     it("a decimals read in flight shows loading, and no amount can be entered", () => {
         m.decimals = { decimals: undefined, ready: false, loading: true };
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(BUYER);
         expect(screen.getByTestId("party-transfer-decimals-pending")).toBeTruthy();
         expect(screen.queryByTestId("party-transfer-amount")).toBeNull();
     });
 
     it("on the batch path, says before the wallet signs that a short wallet reverts its queued batch", () => {
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath />);
+        renderPanel(BUYER, { onBatchPath: true });
         expect(screen.getByTestId("party-transfer-batch-notice").textContent).toMatch(
             /reverts that whole batch, other processes in it included/,
         );
     });
 
     it("on the direct path, shows no batch notice", () => {
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={ORDERS} onBatchPath={false} />);
+        renderPanel(BUYER);
         expect(screen.queryByTestId("party-transfer-batch-notice")).toBeNull();
     });
 
@@ -195,9 +202,8 @@ describe("PartyTransferPanel", () => {
     });
 
     it("uses none of the words the Core's two operations exclude", async () => {
-        render(<PartyTransferPanel currency={TOKEN} self={SELLER_1} orders={ORDERS} onBatchPath />);
-        fireEvent.change(screen.getByTestId("party-transfer-to"), { target: { value: BUYER } });
-        fireEvent.change(screen.getByTestId("party-transfer-amount"), { target: { value: "1" } });
+        renderPanel(SELLER_1, { onBatchPath: true });
+        choose(BUYER, "1");
         fireEvent.click(screen.getByTestId("party-transfer-send"));
         await screen.findByTestId("party-transfer-sent");
         const text = screen.getByTestId("party-transfer").textContent ?? "";

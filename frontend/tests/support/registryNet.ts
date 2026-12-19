@@ -1,0 +1,159 @@
+/**
+ * The network behind the registries, for the tests that run the real readers:
+ * the logs a node holds, the list of keys' rows and the documents pinned under
+ * the CID of their own bytes. One test file has one `net`, shared by its mocks
+ * and its cases:
+ *
+ *     vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+ *         ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+ *         ...(await import("../support/registryNet")).logReads(),
+ *     }));
+ */
+import { createHash } from "node:crypto";
+import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type AbiEvent, type Hex } from "viem";
+import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+
+type Contracts = typeof import("@/lib/registries/contracts");
+type IpfsService = typeof import("@/lib/shared/ipfsService");
+
+export const KEY_REGISTRY: Hex = "0x00000000000000000000000000000000000a9e01";
+export const MEMBERS_REGISTRY: Hex = `0x${"11".repeat(20)}`;
+/** The account that registers every key below. */
+export const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
+
+export const net = {
+    /** The logs each contract emitted, by `<address>:<event name>`. */
+    logs: new Map<string, unknown[]>(),
+    /** When set, every log read fails. */
+    logsFail: false,
+    /** The event names asked for, in order. */
+    reads: [] as string[],
+    /** The list of keys' `bindings(kind, key)` rows, by `<kind>:<key>`. */
+    bindings: new Map<string, readonly [string, bigint, boolean, string]>(),
+    /** The pinned documents, by CID. */
+    served: new Map<string, string>(),
+    /** The document URLs asked for, in order. */
+    requested: [] as string[],
+};
+
+export function clearNet() {
+    net.logs.clear();
+    net.logsFail = false;
+    net.reads.length = 0;
+    net.bindings.clear();
+    net.served.clear();
+    net.requested.length = 0;
+}
+
+// ── What the mocks answer ──────────────────────────────────────────────────
+
+/** The event cache's two log reads. A node client decodes each log by the
+ *  event it was asked for, so a log without `args` gets them here. */
+export function logReads() {
+    const logsOf = async (_chainId: unknown, opts: { address: string; eventName: string; event?: AbiEvent }) => {
+        net.reads.push(opts.eventName);
+        if (net.logsFail) throw new Error("the node refused the log read");
+        const rows = (net.logs.get(`${opts.address.toLowerCase()}:${opts.eventName}`) ?? []) as Array<Record<string, unknown>>;
+        return rows.map((row) => (row.args || !opts.event ? row : {
+            ...row,
+            eventName: opts.eventName,
+            args: decodeEventLog({ abi: [opts.event], data: row.data as Hex, topics: row.topics as [Hex, ...Hex[]] }).args,
+        }));
+    };
+    return { cachedGetLogs: logsOf, cachedGetContractEvents: logsOf };
+}
+
+/** The registries' addresses. */
+export function registryContracts(actual: Contracts) {
+    return {
+        ...actual,
+        REGISTRY_CONTRACTS: { keyRegistry: KEY_REGISTRY, membersRegistry: MEMBERS_REGISTRY },
+        getKeyRegistry: () => KEY_REGISTRY,
+        getMembersRegistry: (): Hex | null => MEMBERS_REGISTRY,
+    };
+}
+
+/** The public client that reads the list of keys' rows. */
+export function bindingsClient() {
+    return {
+        publicClient: {
+            chain: { id: 31337 },
+            readContract: async ({ args }: { args: [string, string] }) =>
+                net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`) ?? [ZERO_ADDRESS, 0n, false, ""],
+        },
+    };
+}
+
+/** The real capped fetches over the pinned documents. `missing` is the status
+ *  a gateway answers for a document nobody serves. */
+export function pinnedDocuments(actual: IpfsService, missing = 404) {
+    const fetch = async (url: string) => {
+        net.requested.push(url);
+        for (const [cid, body] of net.served) {
+            if (url.includes(cid)) return new Response(body, { status: 200 });
+        }
+        return new Response("not found", { status: missing });
+    };
+    return {
+        ...actual,
+        fetchCappedBinary: ((url, options) => actual.fetchCappedBinary(url, { ...options, fetch })) as IpfsService["fetchCappedBinary"],
+        fetchCappedContent: ((url, options) => actual.fetchCappedContent(url, { ...options, fetch })) as IpfsService["fetchCappedContent"],
+    };
+}
+
+// ── What a case puts on the network ────────────────────────────────────────
+
+/** The CID of a document's own bytes. */
+export const cidOf = (text: string) => `f01551220${createHash("sha256").update(text).digest("hex")}`;
+
+/** The URI a registrant records for `body`, with nothing served. */
+export const uriOf = (body: unknown) => `ipfs://${cidOf(JSON.stringify(body))}`;
+
+/** Serves `text` and returns its URI. */
+export function pinText(text: string): string {
+    const cid = cidOf(text);
+    net.served.set(cid, text);
+    return `ipfs://${cid}`;
+}
+export const pin = (body: unknown) => pinText(JSON.stringify(body));
+
+export function emit(address: Hex, eventName: string, log: unknown) {
+    const key = `${address.toLowerCase()}:${eventName}`;
+    net.logs.set(key, [...(net.logs.get(key) ?? []), log]);
+}
+
+const topicsOf = (abi: unknown, eventName: string, args: unknown) =>
+    encodeEventTopics({ abi, eventName, args } as Parameters<typeof encodeEventTopics>[0]);
+const stringData = (value: string) => encodeAbiParameters([{ type: "string" }], [value]);
+
+function memberLog(eventName: string, member: string, blockNumber: bigint, data: Hex) {
+    emit(MEMBERS_REGISTRY, eventName, { blockNumber, logIndex: 0, topics: topicsOf(MEMBERS_REGISTRY_ABI, eventName, { member }), data });
+}
+export const memberRegistered = (member: string, metadataURI: string, blockNumber: bigint) =>
+    memberLog("MemberRegistered", member, blockNumber, stringData(metadataURI));
+export const memberUpdated = (member: string, metadataURI: string, blockNumber: bigint) =>
+    memberLog("MemberProfileUpdated", member, blockNumber, stringData(metadataURI));
+export const memberLeaving = (member: string, blockNumber: bigint) =>
+    memberLog("MemberWithdrawalRequested", member, blockNumber, encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n]));
+
+/** One entry of the list of keys: its `Registered` log and its row. */
+export function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumber: bigint) {
+    const args = { kind, key, registeredBy: DESIGNER };
+    emit(KEY_REGISTRY, "Registered", {
+        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "Registered", args), data: stringData(contentURI),
+        eventName: "Registered", args: { ...args, contentURI },
+    });
+    net.bindings.set(`${kind.toLowerCase()}:${key.toLowerCase()}`, [DESIGNER, blockNumber, false, contentURI]);
+}
+
+/** The designer takes the entry's stake back. */
+export function keyWithdrawn(kind: Hex, key: Hex, blockNumber: bigint) {
+    const args = { kind, key, registeredBy: DESIGNER };
+    emit(KEY_REGISTRY, "DepositWithdrawn", {
+        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "DepositWithdrawn", args),
+        data: encodeAbiParameters([{ type: "uint256" }], [1n]),
+        eventName: "DepositWithdrawn", args: { ...args, amount: 1n },
+    });
+}

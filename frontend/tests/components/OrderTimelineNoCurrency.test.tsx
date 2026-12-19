@@ -11,14 +11,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { present } from "@/lib/shared/networkRead";
-import type { OrderNodeModel, ProcessModel } from "@/lib/semantic/models";
-
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
-const PROCESS = `0x${"ba".repeat(32)}`;
-const ORDER = `0x${"0b".repeat(32)}`;
 
 const m = vi.hoisted(() => ({
     model: null as unknown,
@@ -28,26 +20,9 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }));
 vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
-    const { present: p } = await import("@/lib/shared/networkRead");
-    return {
-        useSemanticProcessWorkspace: () => ({
-            processModelRead: p(m.model),
-            processModel: m.model,
-            processAttestations: [],
-            runtimeCapabilities: [],
-            executableCapabilityIds: new Set(),
-            executingCapabilityId: null,
-            executeCapability: async () => undefined,
-            actionError: null,
-            relays: { read: p({ relay: null }) },
-        }),
-    };
+    const { workspaceOf } = await import("../support/orderPage");
+    return { useSemanticProcessWorkspace: () => workspaceOf(m.model) };
 });
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: present([]) }) }));
-vi.mock("@/components/runtime/OrderInteractionSurfaces", () => ({ OrderInteractionSurfaces: () => null }));
-vi.mock("@/components/runtime/CapabilityRail", () => ({ CapabilityRail: () => null }));
-vi.mock("@/components/runtime/StageAttestationComparison", () => ({ StageAttestationComparison: () => null }));
 vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({
     ResolutionProceedsPanel: ({ currency }: { currency: string }) => {
@@ -62,20 +37,14 @@ vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({
     },
 }));
 
+import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN, oneOrderProcess } from "../support/orderPage";
 
-function resolvedModel(currency: `0x${string}` | undefined): ProcessModel {
-    const order: OrderNodeModel = {
-        orderId: ORDER,
-        processId: PROCESS,
-        buyer: BUYER,
-        seller: SELLER,
-        currency,
-        payment: 7n,
+function resolvedModel(currency: `0x${string}` | undefined) {
+    return oneOrderProcess({
         state: "Resolved",
-        follows: [],
-        checkoutHash: `0x${"cc".repeat(32)}`,
-        capabilities: [],
+        currency,
         resolutionBreakdown: {
             scopeType: "order",
             scopeId: ORDER,
@@ -83,8 +52,7 @@ function resolvedModel(currency: `0x${string}` | undefined): ProcessModel {
             settledAvailable: { label: "Settled", amount: 7n, source: {} as never },
             typedOutputs: [],
         },
-    };
-    return { processId: PROCESS, rootOrderId: ORDER, currency, orders: [order], capabilities: [], onBatchPath: false };
+    });
 }
 
 describe("/orders/view — the order's token, or no panel", () => {

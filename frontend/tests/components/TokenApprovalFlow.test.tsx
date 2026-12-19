@@ -52,6 +52,19 @@ vi.mock("@/lib/core/useTokenDecimals", () => ({
 
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 
+/** The flow for a bond of 100 units, with what a case adds to it. */
+function renderFlow(added: { onCancel?: () => void; fundedAtCommit?: boolean } = {}) {
+    return render(
+        <TokenApprovalFlow
+            tokenAddress="0x2222222222222222222222222222222222222222"
+            spender="0x1111111111111111111111111111111111111111"
+            requiredAmount={100n}
+            onApprovalComplete={mocks.onApprovalComplete}
+            {...added}
+        />,
+    );
+}
+
 describe("TokenApprovalFlow", () => {
     beforeEach(() => {
         mocks.address = "0x1234567890123456789012345678901234567890";
@@ -74,14 +87,7 @@ describe("TokenApprovalFlow", () => {
         mocks.allowance = 250n;
         mocks.needsApproval.mockReturnValue(false);
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-            />,
-        );
+        renderFlow();
 
         await waitFor(() => {
             expect(mocks.onApprovalComplete).toHaveBeenCalledTimes(1);
@@ -97,15 +103,7 @@ describe("TokenApprovalFlow", () => {
         mocks.decimals = 2;
         mocks.needsApproval.mockReturnValue(true);
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-                onCancel={mocks.onCancel}
-            />,
-        );
+        renderFlow({ onCancel: mocks.onCancel });
 
         expect(screen.getByText(/Bond: 1/)).toBeInTheDocument();
 
@@ -129,14 +127,7 @@ describe("TokenApprovalFlow", () => {
         mocks.decimals = 2;
         mocks.needsApproval.mockReturnValue(true);
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-            />,
-        );
+        renderFlow();
 
         expect(screen.getByText(/Insufficient balance/i)).toBeInTheDocument();
         expect(screen.getByText(/Required: 1/i)).toBeInTheDocument();
@@ -152,15 +143,7 @@ describe("TokenApprovalFlow", () => {
         mocks.allowance = 0n;
         mocks.needsApproval.mockReturnValue(true);
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-                fundedAtCommit
-            />,
-        );
+        renderFlow({ fundedAtCommit: true });
 
         expect(screen.queryByText(/Insufficient balance/i)).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Authorize Payment" })).toBeInTheDocument();
@@ -171,15 +154,7 @@ describe("TokenApprovalFlow", () => {
         mocks.allowance = 250n;
         mocks.needsApproval.mockReturnValue(false);
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-                fundedAtCommit
-            />,
-        );
+        renderFlow({ fundedAtCommit: true });
 
         await waitFor(() => {
             expect(mocks.onApprovalComplete).toHaveBeenCalledTimes(1);
@@ -196,14 +171,7 @@ describe("TokenApprovalFlow", () => {
             throw { shortMessage: "Allowance call failed", message: "long approval failure" };
         });
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-            />,
-        );
+        renderFlow();
 
         await user.click(screen.getByRole("button", { name: "Authorize Payment" }));
 
@@ -218,14 +186,7 @@ describe("TokenApprovalFlow", () => {
         mocks.needsApproval.mockReturnValue(true);
         mocks.isApproveError = true;
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-            />,
-        );
+        renderFlow();
 
         expect(screen.getByText(/did not go through/i)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Authorize Payment" })).not.toBeInTheDocument();
@@ -242,14 +203,7 @@ describe("TokenApprovalFlow", () => {
             getGasPrice: async () => 3_000_000_000n,
         };
 
-        render(
-            <TokenApprovalFlow
-                tokenAddress={"0x2222222222222222222222222222222222222222"}
-                spender={"0x1111111111111111111111111111111111111111"}
-                requiredAmount={100n}
-                onApprovalComplete={mocks.onApprovalComplete}
-            />,
-        );
+        renderFlow();
 
         expect(await screen.findByTestId("approval-gas-cost-figure")).toHaveTextContent(/^0\.000138$/);
         expect(estimated).toEqual([expect.objectContaining({

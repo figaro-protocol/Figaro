@@ -36,13 +36,12 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { keyRegistered, pin } from "../support/registryNet";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const LEAD = ANVIL_ACCOUNTS[3] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-/** The one list of keys every kind is read from. */
-const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
@@ -54,37 +53,13 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 
-const bindings = new Map<string, string>();
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/publicClient")>();
-    return {
-        ...actual,
-        publicClient: {
-            readContract: async ({ args }: { args: [Hex, Hex] }) => {
-                const uri = bindings.get(`${args[0]}:${args[1]}`.toLowerCase());
-                return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
-            },
-        },
-    };
-});
+vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
 
-const pinned = new Map<string, string>();
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        fetchCappedContent: async (url: string) => {
-            const body = pinned.get(url);
-            return body === undefined ? new Response("", { status: 404 }) : new Response(body, { status: 200 });
-        },
-        DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
-    };
-});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@figaro-protocol/sdk")>();
@@ -161,14 +136,9 @@ function anchorDesign(): void {
     };
     processDesignHash = processDesignHashOf(assembly);
     // Each key is bound under its own kind: a read under the other kind finds nothing.
-    for (const [kind, key, uri, body] of [
-        [PROCESS_DESIGN_KIND, processDesignHash, "ipfs://two-step-assembly", assembly],
-        [AGREEMENT_KIND, ROOT_HASH, "ipfs://root-agreement", ROOT_REGISTERED],
-        [AGREEMENT_KIND, CHILD_HASH, "ipfs://child-agreement", CHILD_REGISTERED],
-    ] as const) {
-        bindings.set(`${kind}:${key}`.toLowerCase(), uri);
-        pinned.set(uri, JSON.stringify(body));
-    }
+    keyRegistered(PROCESS_DESIGN_KIND, processDesignHash, pin(assembly), 1n);
+    keyRegistered(AGREEMENT_KIND, ROOT_HASH, pin(ROOT_REGISTERED), 1n);
+    keyRegistered(AGREEMENT_KIND, CHILD_HASH, pin(CHILD_REGISTERED), 1n);
 }
 
 /** An order's agreement instantiating `agreementHash` with `follows`. */

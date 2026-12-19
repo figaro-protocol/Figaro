@@ -5,77 +5,36 @@
  * stand-ins are the node's log read and the IPFS transport; the retry
  * schedule is shortened to the next turn of the event loop.
  */
-import { createHash } from "node:crypto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encodeAbiParameters, encodeEventTopics } from "viem";
-import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
-const net = vi.hoisted(() => ({
-    logs: new Map<string, unknown[]>(),
-    served: new Map<string, string>(),
-    reads: [] as string[],
-    registry: `0x${"11".repeat(20)}` as `0x${string}` | null,
-}));
+const deployment = vi.hoisted(() => ({ members: true }));
 
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetContractEvents: async (_chainId: unknown, params: { eventName: string }) => {
-        net.reads.push(params.eventName);
-        return net.logs.get(params.eventName) ?? [];
-    },
+    ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getMembersRegistry: () => net.registry,
-}));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
+vi.mock("@/lib/registries/contracts", async (importOriginal) => {
+    const { MEMBERS_REGISTRY, registryContracts } = await import("../support/registryNet");
     return {
-        ...actual,
+        ...registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+        getMembersRegistry: () => (deployment.members ? MEMBERS_REGISTRY : null),
+    };
+});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
+    const { pinnedDocuments } = await import("../support/registryNet");
+    return {
+        ...pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), 504),
         scheduleContentRetry: (timers: Set<ReturnType<typeof setTimeout>>, _attempt: number, retry: () => void) => {
             const timer = setTimeout(() => { timers.delete(timer); retry(); }, 0);
             timers.add(timer);
         },
-        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
-            actual.fetchCappedBinary(url, {
-                ...options,
-                fetch: async (u: string) => {
-                    for (const [cid, body] of net.served) {
-                        if (u.includes(cid)) return new Response(body, { status: 200 });
-                    }
-                    return new Response("", { status: 504 });
-                },
-            }),
     };
 });
 
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-
-/** The URI a member records for `body`; `serve` puts the bytes on the network. */
-function uriOf(body: unknown, serve = true): string {
-    const bytes = JSON.stringify(body);
-    const cid = `f01551220${createHash("sha256").update(bytes).digest("hex")}`;
-    if (serve) net.served.set(cid, bytes);
-    return `ipfs://${cid}`;
-}
-function serve(body: unknown) {
-    uriOf(body, true);
-}
-
-type EventName = "MemberRegistered" | "MemberProfileUpdated" | "MemberWithdrawalRequested";
-function emit(eventName: EventName, member: string, blockNumber: bigint, metadataURI = "") {
-    const topics = encodeEventTopics({
-        abi: MEMBERS_REGISTRY_ABI,
-        eventName,
-        args: { member: member as `0x${string}` },
-    } as Parameters<typeof encodeEventTopics>[0]);
-    const data = eventName === "MemberWithdrawalRequested"
-        ? encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n])
-        : encodeAbiParameters([{ type: "string" }], [metadataURI]);
-    net.logs.set(eventName, [...(net.logs.get(eventName) ?? []), { blockNumber, logIndex: 0, data, topics }]);
-}
+import { clearNet, memberLeaving, memberRegistered, memberUpdated, net, pin, uriOf } from "../support/registryNet";
 
 const STANDING = ANVIL_ACCOUNTS[1];
 const LEFT = ANVIL_ACCOUNTS[2];
@@ -83,19 +42,17 @@ const RETURNED = ANVIL_ACCOUNTS[3];
 
 describe("useRegisteredMembers — the one reader of the member list", () => {
     beforeEach(() => {
-        net.logs.clear();
-        net.served.clear();
-        net.reads.length = 0;
+        clearNet();
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
     });
 
     it("surfaces from the live stake alone: a withdrawal request ends it, a later registration starts it again", async () => {
-        emit("MemberRegistered", STANDING, 100n, uriOf({ name: "Standing" }));
-        emit("MemberRegistered", LEFT, 110n, uriOf({ name: "Left" }));
-        emit("MemberWithdrawalRequested", LEFT, 200n);
-        emit("MemberRegistered", RETURNED, 120n, uriOf({ name: "Returned" }));
-        emit("MemberWithdrawalRequested", RETURNED, 130n);
-        emit("MemberRegistered", RETURNED, 140n, uriOf({ name: "Returned Again" }));
+        memberRegistered(STANDING, pin({ name: "Standing" }), 100n);
+        memberRegistered(LEFT, pin({ name: "Left" }), 110n);
+        memberLeaving(LEFT, 200n);
+        memberRegistered(RETURNED, pin({ name: "Returned" }), 120n);
+        memberLeaving(RETURNED, 130n);
+        memberRegistered(RETURNED, pin({ name: "Returned Again" }), 140n);
 
         const live = renderHook(() => useRegisteredMembers()).result;
         await waitFor(() => expect(live.current.read.status).toBe("present"));
@@ -109,8 +66,8 @@ describe("useRegisteredMembers — the one reader of the member list", () => {
     });
 
     it("reads the profile a member's latest update points to", async () => {
-        emit("MemberRegistered", STANDING, 100n, uriOf({ name: "First" }));
-        emit("MemberProfileUpdated", STANDING, 200n, uriOf({ name: "Latest" }));
+        memberRegistered(STANDING, pin({ name: "First" }), 100n);
+        memberUpdated(STANDING, pin({ name: "Latest" }), 200n);
 
         const { result } = renderHook(() => useRegisteredMembers());
         await waitFor(() => expect(result.current.read.status === "present" && result.current.read.value[0].profile?.name).toBe("Latest"));
@@ -118,36 +75,36 @@ describe("useRegisteredMembers — the one reader of the member list", () => {
 
     it("reads again a profile no gateway has served yet, and the member names itself once it is served", async () => {
         const later = { name: "Pinned Late" };
-        emit("MemberRegistered", STANDING, 100n, uriOf(later, false));
+        memberRegistered(STANDING, uriOf(later), 100n);
 
         const { result } = renderHook(() => useRegisteredMembers());
         await waitFor(() => expect(result.current.read.status === "present" && !result.current.read.value[0].profilePending).toBe(true));
         const first = result.current.read.status === "present" ? result.current.read.value[0] : null;
         expect(first?.profile).toBeNull();
 
-        serve(later);
+        pin(later);
         await waitFor(() => expect(result.current.read.status === "present" && result.current.read.value[0].profile?.name).toBe("Pinned Late"));
     });
 
     it("re-reads the registry when the tab regains focus", async () => {
-        emit("MemberRegistered", STANDING, 100n, uriOf({ name: "Standing" }));
+        memberRegistered(STANDING, pin({ name: "Standing" }), 100n);
         const { result } = renderHook(() => useRegisteredMembers());
         await waitFor(() => expect(result.current.read.status).toBe("present"));
 
-        emit("MemberRegistered", LEFT, 110n, uriOf({ name: "Newcomer" }));
+        memberRegistered(LEFT, pin({ name: "Newcomer" }), 110n);
         act(() => { window.dispatchEvent(new Event("focus")); });
 
         await waitFor(() => expect(result.current.read.status === "present" && result.current.read.value.map((r) => r.address)).toEqual([STANDING, LEFT]));
     });
 
     it("is absent when no members registry is configured, and reads nothing", async () => {
-        net.registry = null;
+        deployment.members = false;
         try {
             const { result } = renderHook(() => useRegisteredMembers());
             await waitFor(() => expect(result.current.read).toEqual({ status: "absent" }));
             expect(net.reads).toEqual([]);
         } finally {
-            net.registry = `0x${"11".repeat(20)}`;
+            deployment.members = true;
         }
     });
 });

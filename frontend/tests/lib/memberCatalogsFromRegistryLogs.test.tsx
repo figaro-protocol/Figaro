@@ -1,8 +1,5 @@
-import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { encodeAbiParameters, encodeEventTopics } from "viem";
-import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
 // The join under test: the members registry's three streams → the one member
 // read (`useRegisteredMembers`, the shared registry scan and the SDK's
@@ -12,25 +9,13 @@ import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 // node's log read, the IPFS transport (documents served under the CID of their
 // own bytes) and the list of keys' read of the process design kind.
 
-const net = vi.hoisted(() => ({
-    logs: new Map<string, unknown[]>(),
-    logsFail: false,
-    served: new Map<string, string>(),
-    requested: [] as string[],
-}));
-
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetContractEvents: async (_chainId: unknown, params: { eventName: string }) => {
-        if (net.logsFail) throw new Error("the node refused the log read");
-        return net.logs.get(params.eventName) ?? [];
-    },
+    ...(await import("../support/registryNet")).logReads(),
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getMembersRegistry: () => `0x${"11".repeat(20)}`,
-}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 
 const ANCHORED_HASH = `0x${"a1".repeat(32)}`;
 const UNANCHORED_HASH = `0x${"b2".repeat(32)}`;
@@ -39,47 +24,12 @@ vi.mock("@/lib/registries/useProcessRegistry", () => {
     return { usePublishedAssemblies: () => published };
 });
 
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        fetchCappedBinary: (url: string, options?: Parameters<typeof actual.fetchCappedBinary>[1]) =>
-            actual.fetchCappedBinary(url, {
-                ...options,
-                fetch: async (u: string) => {
-                    net.requested.push(u);
-                    for (const [cid, body] of net.served) {
-                        if (u.includes(cid)) return new Response(body, { status: 200 });
-                    }
-                    return new Response("", { status: 504 });
-                },
-            }),
-    };
-});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), 504));
 
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-
-function pin(body: unknown): string {
-    const bytes = JSON.stringify(body);
-    const cid = `f01551220${createHash("sha256").update(bytes).digest("hex")}`;
-    net.served.set(cid, bytes);
-    return `ipfs://${cid}`;
-}
-
-type EventName = "MemberRegistered" | "MemberProfileUpdated" | "MemberWithdrawalRequested";
-
-function emit(eventName: EventName, member: string, blockNumber: bigint, metadataURI = "") {
-    const topics = encodeEventTopics({
-        abi: MEMBERS_REGISTRY_ABI,
-        eventName,
-        args: { member: member as `0x${string}` },
-    } as Parameters<typeof encodeEventTopics>[0]);
-    const data = eventName === "MemberWithdrawalRequested"
-        ? encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n])
-        : encodeAbiParameters([{ type: "string" }], [metadataURI]);
-    net.logs.set(eventName, [...(net.logs.get(eventName) ?? []), { blockNumber, logIndex: 0, data, topics }]);
-}
+import { clearNet, memberLeaving, memberRegistered, memberUpdated, net, pin } from "../support/registryNet";
 
 const STANDING = ANVIL_ACCOUNTS[1];
 const LEAVING = ANVIL_ACCOUNTS[2];
@@ -115,18 +65,15 @@ async function catalogs() {
 
 describe("the member catalogs read from the members registry's own logs", () => {
     beforeEach(() => {
-        net.logs.clear();
-        net.served.clear();
-        net.requested.length = 0;
-        net.logsFail = false;
+        clearNet();
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
     });
 
     it("lists a member under the profile its latest update records, and follows that profile's catalog", async () => {
         const first = pin(profile("First Name", STANDING, ANCHORED_HASH, { catalogURI: pin(catalog(STANDING, "Old Item")) }));
         const latest = pin(profile("Latest Name", STANDING, ANCHORED_HASH, { catalogURI: pin(catalog(STANDING, "New Item")) }));
-        emit("MemberRegistered", STANDING, 100n, first);
-        emit("MemberProfileUpdated", STANDING, 200n, latest);
+        memberRegistered(STANDING, first, 100n);
+        memberUpdated(STANDING, latest, 200n);
 
         const listed = await catalogs();
 
@@ -136,16 +83,16 @@ describe("the member catalogs read from the members registry's own logs", () => 
     });
 
     it("lists no member that has requested its stake back, and keeps the one still standing", async () => {
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Standing", STANDING, ANCHORED_HASH)));
-        emit("MemberRegistered", LEAVING, 110n, pin(profile("Leaving", LEAVING, ANCHORED_HASH)));
-        emit("MemberWithdrawalRequested", LEAVING, 300n);
+        memberRegistered(STANDING, pin(profile("Standing", STANDING, ANCHORED_HASH)), 100n);
+        memberRegistered(LEAVING, pin(profile("Leaving", LEAVING, ANCHORED_HASH)), 110n);
+        memberLeaving(LEAVING, 300n);
 
         expect((await catalogs()).map((c) => c.name)).toEqual(["Standing"]);
     });
 
     it("lists a member that binds only a process design the list of keys does not hold, with no binding carried", async () => {
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Standing", STANDING, ANCHORED_HASH)));
-        emit("MemberRegistered", UNBOUND, 120n, pin(profile("Unbound", UNBOUND, UNANCHORED_HASH)));
+        memberRegistered(STANDING, pin(profile("Standing", STANDING, ANCHORED_HASH)), 100n);
+        memberRegistered(UNBOUND, pin(profile("Unbound", UNBOUND, UNANCHORED_HASH)), 120n);
 
         const listed = await catalogs();
 
@@ -156,7 +103,7 @@ describe("the member catalogs read from the members registry's own logs", () => 
 
     it("lists a member whose catalog does not parse, with no items", async () => {
         const badCatalog = pin({ items: [{ id: "x", name: "No Price", available: true }] });
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Kitchen", STANDING, ANCHORED_HASH, { catalogURI: badCatalog })));
+        memberRegistered(STANDING, pin(profile("Kitchen", STANDING, ANCHORED_HASH, { catalogURI: badCatalog })), 100n);
 
         const listed = await catalogs();
 
@@ -165,7 +112,7 @@ describe("the member catalogs read from the members registry's own logs", () => 
     });
 
     it("lists a member whose profile names no catalog, with no items, and reads no catalog", async () => {
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Ghost Kitchen", STANDING, ANCHORED_HASH)));
+        memberRegistered(STANDING, pin(profile("Ghost Kitchen", STANDING, ANCHORED_HASH)), 100n);
 
         const listed = await catalogs();
 
@@ -176,25 +123,25 @@ describe("the member catalogs read from the members registry's own logs", () => 
 
     it("leaves out a member whose catalog no gateway answered with, never listing it with no items", async () => {
         const unserved = `ipfs://f01551220${"cd".repeat(32)}`;
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Kitchen", STANDING, ANCHORED_HASH, { catalogURI: unserved })));
-        emit("MemberRegistered", UNBOUND, 120n, pin(profile("Other", UNBOUND, ANCHORED_HASH)));
+        memberRegistered(STANDING, pin(profile("Kitchen", STANDING, ANCHORED_HASH, { catalogURI: unserved })), 100n);
+        memberRegistered(UNBOUND, pin(profile("Other", UNBOUND, ANCHORED_HASH)), 120n);
 
         expect((await catalogs()).map((c) => c.name)).toEqual(["Other"]);
     });
 
     it("leaves out a member whose profile does not parse, or that no gateway answered with", async () => {
-        emit("MemberRegistered", STANDING, 100n, pin({ processBindings: [] }));
-        emit("MemberRegistered", LEAVING, 110n, `ipfs://f01551220${"ef".repeat(32)}`);
-        emit("MemberRegistered", UNBOUND, 120n, pin(profile("Other", UNBOUND, ANCHORED_HASH)));
+        memberRegistered(STANDING, pin({ processBindings: [] }), 100n);
+        memberRegistered(LEAVING, `ipfs://f01551220${"ef".repeat(32)}`, 110n);
+        memberRegistered(UNBOUND, pin(profile("Other", UNBOUND, ANCHORED_HASH)), 120n);
 
         expect((await catalogs()).map((c) => c.name)).toEqual(["Other"]);
     });
 
     it("reads an http(s) profile or catalog pointer as absent: no request leaves for the member-chosen host", async () => {
-        emit("MemberRegistered", STANDING, 100n, "https://member-chosen.example/profile.json");
-        emit("MemberRegistered", UNBOUND, 120n, pin(profile("Other", UNBOUND, ANCHORED_HASH, {
+        memberRegistered(STANDING, "https://member-chosen.example/profile.json", 100n);
+        memberRegistered(UNBOUND, pin(profile("Other", UNBOUND, ANCHORED_HASH, {
             catalogURI: "https://member-chosen.example/catalog.json",
-        })));
+        })), 120n);
 
         const listed = await catalogs();
 
@@ -205,8 +152,8 @@ describe("the member catalogs read from the members registry's own logs", () => 
 
     it("shows an ipfs:// logo and reads an http(s) logo as absent", async () => {
         const ipfsLogo = "ipfs://Qmaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        emit("MemberRegistered", STANDING, 100n, pin(profile("Ipfs Logo", STANDING, ANCHORED_HASH, { branding: { logoURI: ipfsLogo } })));
-        emit("MemberRegistered", UNBOUND, 120n, pin(profile("Http Logo", UNBOUND, ANCHORED_HASH, { branding: { logoURI: "https://example.com/logo.png" } })));
+        memberRegistered(STANDING, pin(profile("Ipfs Logo", STANDING, ANCHORED_HASH, { branding: { logoURI: ipfsLogo } })), 100n);
+        memberRegistered(UNBOUND, pin(profile("Http Logo", UNBOUND, ANCHORED_HASH, { branding: { logoURI: "https://example.com/logo.png" } })), 120n);
 
         const listed = await catalogs();
 

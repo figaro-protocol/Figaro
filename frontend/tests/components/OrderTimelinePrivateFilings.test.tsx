@@ -14,7 +14,6 @@ import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
-import { present } from "@/lib/shared/networkRead";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { BUYER, PROCESS, ROOT_HASH, ROOT_SELLER, agreementsFor, loadModalitySpec, rootOrder, subOrder, summary } from "../lib/twoOrderProcess";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -41,31 +40,19 @@ vi.mock("@/lib/registries/useClauseRegistry", async (importOriginal) => ({
 // lands re-renders the page with no render call from the test.
 vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
     const { useClauseSpecs } = await import("@/lib/registries/useClauseSpecs");
+    const { workspaceOf } = await import("../support/orderPage");
     return {
         useSemanticProcessWorkspace: () => {
             useClauseSpecs();
-            return {
-                processModelRead: present(m.model),
-                processModel: m.model,
-                processAttestations: m.attestations,
-                runtimeCapabilities: [],
-                executableCapabilityIds: new Set(),
-                executingCapabilityId: null,
-                executeCapability: async () => undefined,
-                actionError: null,
-            };
+            return workspaceOf(m.model, m.attestations);
         },
     };
 });
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: present([]) }) }));
-vi.mock("@/components/runtime/OrderInteractionSurfaces", () => ({ OrderInteractionSurfaces: () => null }));
-vi.mock("@/components/runtime/CapabilityRail", () => ({ CapabilityRail: () => null }));
-vi.mock("@/components/runtime/StageAttestationComparison", () => ({ StageAttestationComparison: () => null }));
 vi.mock("@/components/runtime/PrivateFilingsPanel", () => ({
     PrivateFilingsPanel: ({ orderHash }: { orderHash: string }) => <div data-testid={`private-filings-mounted-${orderHash}`} />,
 }));
 
+import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
 const READING = [
