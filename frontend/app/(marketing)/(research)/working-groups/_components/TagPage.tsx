@@ -1,9 +1,29 @@
+import type { Metadata } from "next";
+import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
-import { tagEntry, tagSlug } from "@/app/(marketing)/_lib/paperGroups";
+import { tagEntry, tagIndex, tagSlug } from "@/app/(marketing)/_lib/paperGroups";
 import { PaperRow } from "./PaperRow";
+
+type TagKind = "for" | "on";
+
+export interface TagRouteProps {
+    params: Promise<{ tag: string }>;
+}
+
+/** The `[tag]` of every entry of `kind`. */
+export const tagParams = (kind: TagKind) => tagIndex(kind).map((t) => ({ tag: t.slug }));
+
+export async function tagMetadata(kind: TagKind, params: TagRouteProps["params"]): Promise<Metadata> {
+    const { tag } = await params;
+    const label = tagEntry(kind, tag)?.label ?? tag;
+    return withOg({
+        title: `${label} — Working Groups — Figaro`,
+        description: `The papers that treat ${label}: each with its summary, keywords, and discipline.`,
+    });
+}
 
 /**
  * One entry of the reader's index: every paper under one industry (`for`)
@@ -11,7 +31,7 @@ import { PaperRow } from "./PaperRow";
  * Both `[tag]` routes render this; the entry set is derived from the
  * registry, so a paper that gains a keyword gains a page.
  */
-export function TagPage({ kind, slug }: { kind: "for" | "on"; slug: string }) {
+export function TagPage({ kind, slug }: { kind: TagKind; slug: string }) {
     const entry = tagEntry(kind, slug);
     if (!entry) return null;
     const noun = kind === "for" ? "industry" : "keyword";

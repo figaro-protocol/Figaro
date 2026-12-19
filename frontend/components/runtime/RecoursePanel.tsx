@@ -29,8 +29,7 @@ import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { saveBlob } from "@/lib/shared/download";
-import { NO_PUBLISH_TARGET_LINE } from "@/lib/shared/ipfsService";
-import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
+import { PublishError } from "@/components/shared/PublishError";
 import type { Order } from "@/lib/core/store";
 import { buildAuditBundlePdfBlob } from "@/lib/data/audit/auditBundlePdf";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
@@ -228,9 +227,7 @@ export function RecoursePanel({
                 </div>
             )}
 
-            {error === NO_PUBLISH_TARGET_LINE ? (
-                <PublishTargetNotice className="mt-2 text-xs" />
-            ) : error && <p className="mt-2 text-xs text-error-fg">{error}</p>}
+            <PublishError error={error} className="mt-2 text-xs" />
         </Card>
     );
 }

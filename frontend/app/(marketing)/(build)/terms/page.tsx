@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
+import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import { CtaLink } from "@/components/marketing/CtaLink";
 
 export const metadata: Metadata = withOg({
@@ -23,7 +24,7 @@ export const metadata: Metadata = withOg({
 // does; its steps live on the tutorial. A comprehension
 // gap found by any tester is closed on the page a card points to, never by
 // adding prose here.
-const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
+const SUBJECTS: Subject[] = [
     {
         line: "A clause is one term of an agreement, written once for anyone to compose.",
         body: "A clause defines one relationship, between a buyer and a seller or between two sellers, such as carriage, applicable law or the terms on which data is licensed. Its spec is public and its hash is registered on-chain.",
@@ -93,17 +94,7 @@ export default function BuildDoor() {
             </MarketingHero>
 
             <section className="container mx-auto px-6 pb-20 max-w-3xl">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-10 border-t border-default pt-10">
-                    {SUBJECTS.map((s) => (
-                        <div key={s.href} className="flex flex-col">
-                            <h2 className="text-heading-h3 text-ink-heading mb-2">{s.line}</h2>
-                            <p className="text-base text-ink-body leading-relaxed grow">{s.body}</p>
-                            <div className="mt-4">
-                                <CtaLink href={s.href}>{s.cta}</CtaLink>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                <SubjectGrid subjects={SUBJECTS} />
 
                 <div className="mt-12 border-t border-default pt-8">
                     <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">

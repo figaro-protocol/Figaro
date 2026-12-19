@@ -181,11 +181,8 @@ export function OnboardingAgentsForm({
                 </div>
             </div>
 
-            {externalError && (
-                <p className="text-sm text-error-fg" role="alert">{externalError}</p>
-            )}
-
             <OnboardingStepFooter
+                error={externalError}
                 backHref={backHref}
                 backLabel={backLabel}
                 submitLabel={submitLabel}

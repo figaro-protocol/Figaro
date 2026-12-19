@@ -14,6 +14,7 @@ import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { profileToListing } from "@/lib/registries/memberListing";
 import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import { hexEqual } from "@/lib/shared/evm";
+import { FaqList } from "@/components/assemblies/FaqList";
 
 /**
  * The users' showcase: every process design a designer has published, read from
@@ -147,14 +148,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
 
             {assembly?.faq && assembly.faq.length > 0 && (
                 <MarketingSection title="Questions about this trade." sectionId="faq">
-                    <dl className="space-y-4">
-                        {assembly.faq.map((entry, i) => (
-                            <div key={i}>
-                                <dt className="text-base text-ink-heading font-medium">{entry.question}</dt>
-                                <dd className="text-base text-ink-body leading-relaxed">{entry.answer}</dd>
-                            </div>
-                        ))}
-                    </dl>
+                    <FaqList faq={assembly.faq} />
                 </MarketingSection>
             )}
         </>

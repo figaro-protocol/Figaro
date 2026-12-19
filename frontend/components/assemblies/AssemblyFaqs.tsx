@@ -5,6 +5,7 @@ import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { useAllPublishedAssemblies, fetchAssembly } from "@/lib/registries/useProcessRegistry";
 import type { ProcessDesignFaqEntry } from "@figaro-protocol/sdk";
+import { FaqList } from "@/components/assemblies/FaqList";
 
 /**
  * The questions a party to a trade asks, answered by each published assembly's
@@ -47,14 +48,7 @@ export function AssemblyFaqs() {
             {groups.map((g) => (
                 <div key={g.slug} className="mb-8" data-testid="assembly-faq">
                     <h3 className="text-heading-h3 text-ink-heading mb-4">{g.name}</h3>
-                    <dl className="space-y-4">
-                        {g.faq.map((entry, i) => (
-                            <div key={i}>
-                                <dt className="text-base text-ink-heading font-medium">{entry.question}</dt>
-                                <dd className="text-base text-ink-body leading-relaxed">{entry.answer}</dd>
-                            </div>
-                        ))}
-                    </dl>
+                    <FaqList faq={g.faq} />
                     <p className="mt-3 text-sm">
                         <Link href={`/processes/designer/view?slug=${encodeURIComponent(g.slug)}`} className="text-ink-heading font-medium hover:underline">
                             The process design

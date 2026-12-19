@@ -1,28 +1,17 @@
 import type { Metadata } from "next";
-import { withOg } from "@/lib/shared/pageMetadata";
-import { tagEntry, tagIndex } from "@/app/(marketing)/_lib/paperGroups";
-import { TagPage } from "../../_components/TagPage";
-
-const KIND = "on" as const;
+import { TagPage, tagMetadata, tagParams, type TagRouteProps } from "../../_components/TagPage";
 
 /** Static export: every entry the registry yields is a page; nothing else is. */
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-    return tagIndex(KIND).map((t) => ({ tag: t.slug }));
+    return tagParams("on");
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ tag: string }> }): Promise<Metadata> {
-    const { tag } = await params;
-    const entry = tagEntry(KIND, tag);
-    const label = entry?.label ?? tag;
-    return withOg({
-        title: `${label} — Working Groups — Figaro`,
-        description: `The papers that treat ${label}: each with its summary, keywords, and discipline.`,
-    });
+export function generateMetadata({ params }: TagRouteProps): Promise<Metadata> {
+    return tagMetadata("on", params);
 }
 
-export default async function Page({ params }: { params: Promise<{ tag: string }> }) {
-    const { tag } = await params;
-    return <TagPage kind={KIND} slug={tag} />;
+export default async function Page({ params }: TagRouteProps) {
+    return <TagPage kind="on" slug={(await params).tag} />;
 }
