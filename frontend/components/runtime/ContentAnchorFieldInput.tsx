@@ -27,9 +27,9 @@
  */
 import { useRef, useState } from "react";
 import { keccak256 } from "viem";
-import { DEFAULT_IPFS_SERVICE, NO_PUBLISH_TARGET_LINE } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
-import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
+import { PublishError } from "@/components/shared/PublishError";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { Button } from "@/components/ui/Button";
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
@@ -121,13 +121,7 @@ export function ContentAnchorFieldInput(props: FieldFormatInputProps) {
                     {fileName ? `${fileName} · ` : ""}{value}
                 </p>
             )}
-            {error === NO_PUBLISH_TARGET_LINE ? (
-                <PublishTargetNotice className="text-[11px]" />
-            ) : error && (
-                <p className="text-[11px] text-error-fg" data-testid={`${testId}-affix-error`}>
-                    {error}
-                </p>
-            )}
+            <PublishError error={error} className="text-[11px]" testId={`${testId}-affix-error`} />
         </div>
     );
 }

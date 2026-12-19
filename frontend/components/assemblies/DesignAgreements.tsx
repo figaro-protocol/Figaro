@@ -21,6 +21,7 @@ import {
     type FieldFiller,
     type TermField,
 } from "@/lib/checkout/designTerms";
+import { FaqList } from "@/components/assemblies/FaqList";
 
 /**
  * DesignAgreements — one registered process design's agreements, read as
@@ -289,14 +290,7 @@ function DesignTermsBody({ design }: { design: RegisteredDesign & { hydrated: No
             {faq.length > 0 && (
                 <MarketingSection title={"The designer's answers."} sectionId="faq">
                     <p className="text-sm text-ink-muted mb-4">In the designer&apos;s own words, from the process design&apos;s document.</p>
-                    <dl className="space-y-4">
-                        {faq.map((entry, i) => (
-                            <div key={i}>
-                                <dt className="text-base text-ink-heading font-medium">{entry.question}</dt>
-                                <dd className="text-base text-ink-body leading-relaxed">{entry.answer}</dd>
-                            </div>
-                        ))}
-                    </dl>
+                    <FaqList faq={faq} />
                 </MarketingSection>
             )}
         </>

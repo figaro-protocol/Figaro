@@ -463,11 +463,8 @@ export function OnboardingCatalogForm({
             {submitError && (
                 <p className="text-sm text-error-fg" role="alert">{submitError}</p>
             )}
-            {externalError && (
-                <p className="text-sm text-error-fg" role="alert">{externalError}</p>
-            )}
-
             <OnboardingStepFooter
+                error={externalError}
                 backHref={backHref}
                 backLabel={backLabel}
                 submitLabel={submitLabel}

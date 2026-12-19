@@ -40,9 +40,9 @@
 import { useState } from "react";
 import { canonicalContentHash } from "@figaro-protocol/sdk";
 import { witnessContentCid } from "@figaro-protocol/sdk/derive";
-import { DEFAULT_IPFS_SERVICE, NO_PUBLISH_TARGET_LINE } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
-import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
+import { PublishError } from "@/components/shared/PublishError";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -160,13 +160,7 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
                     A capture stays with you and is not published. The field holds its content address only.
                 </p>
             )}
-            {error === NO_PUBLISH_TARGET_LINE ? (
-                <PublishTargetNotice className="text-[11px]" />
-            ) : error && (
-                <p className="text-[11px] text-error-fg" data-testid={`${testId}-capture-error`}>
-                    {error}
-                </p>
-            )}
+            <PublishError error={error} className="text-[11px]" testId={`${testId}-capture-error`} />
         </div>
     );
 }

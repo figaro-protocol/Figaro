@@ -329,11 +329,8 @@ export function OnboardingAssembliesForm({
                 }
             />
 
-            {(submitError ?? externalError) && (
-                <p className="text-sm text-error-fg" role="alert">{submitError ?? externalError}</p>
-            )}
-
             <OnboardingStepFooter
+                error={submitError ?? externalError}
                 backHref={backHref}
                 backLabel={backLabel}
                 submitLabel={submitLabel}

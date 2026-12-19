@@ -41,6 +41,7 @@ export function OnboardingLoadingCard() {
  * and disabled while the submit is in flight). `divided` draws the rule above
  * the row; a form that draws the rule over a wider footer passes false.
  * `readFailed` disables the submit: a step whose read failed saves nothing.
+ * `error` stands above the row: why the save failed.
  */
 export function OnboardingStepFooter({
     backHref,
@@ -50,23 +51,28 @@ export function OnboardingStepFooter({
     defaultBackHref,
     divided = true,
     readFailed = false,
+    error = null,
 }: Pick<OnboardingStepChromeProps, "backHref" | "backLabel" | "submitLabel" | "submitInFlight"> & {
     defaultBackHref: string;
     divided?: boolean;
     readFailed?: boolean;
+    error?: string | null;
 }) {
     return (
-        <div className={`flex items-center justify-between${divided ? " pt-4 border-t border-default" : ""}`}>
-            <Link
-                href={backHref ?? defaultBackHref}
-                className="text-sm text-ink-muted hover:text-ink-heading transition-colors"
-            >
-                {backLabel ?? "← Back"}
-            </Link>
-            <Button type="submit" disabled={submitInFlight || readFailed}>
-                {submitInFlight ? "Saving…" : (submitLabel ?? "Next →")}
-            </Button>
-        </div>
+        <>
+            {error && <p className="text-sm text-error-fg" role="alert">{error}</p>}
+            <div className={`flex items-center justify-between${divided ? " pt-4 border-t border-default" : ""}`}>
+                <Link
+                    href={backHref ?? defaultBackHref}
+                    className="text-sm text-ink-muted hover:text-ink-heading transition-colors"
+                >
+                    {backLabel ?? "← Back"}
+                </Link>
+                <Button type="submit" disabled={submitInFlight || readFailed}>
+                    {submitInFlight ? "Saving…" : (submitLabel ?? "Next →")}
+                </Button>
+            </div>
+        </>
     );
 }
 

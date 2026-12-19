@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
+import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import { CtaLink } from "@/components/marketing/CtaLink";
 
 export const metadata: Metadata = withOg({
@@ -18,7 +19,7 @@ export const metadata: Metadata = withOg({
 // next step of the reading path. The bond's amounts stand on no landing: they
 // live on /agents/worked-example alone. Every other comprehension gap is closed on the page
 // a card points to.
-const SUBJECTS: { line: string; body: string; cta: string; href: string }[] = [
+const SUBJECTS: Subject[] = [
     {
         line: "You buy from a member's catalog with nothing but a wallet.",
         body: "The member directory shows who sells what, searchable by place and by name. You order from a seller's catalog, in a token the seller accepts.",
@@ -50,17 +51,7 @@ export default function ParticipateDoor() {
             />
 
             <section className="container mx-auto px-6 pb-12 max-w-3xl">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-10 border-t border-default pt-10">
-                    {SUBJECTS.map((s) => (
-                        <div key={s.href} className="flex flex-col">
-                            <h2 className="text-heading-h3 text-ink-heading mb-2">{s.line}</h2>
-                            <p className="text-base text-ink-body leading-relaxed grow">{s.body}</p>
-                            <div className="mt-4">
-                                <CtaLink href={s.href}>{s.cta}</CtaLink>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                <SubjectGrid subjects={SUBJECTS} />
             </section>
 
             <section className="container mx-auto px-6 pb-20 max-w-3xl">

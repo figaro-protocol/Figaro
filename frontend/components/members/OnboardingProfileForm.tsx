@@ -725,10 +725,8 @@ export function OnboardingProfileForm({
                             : `Fix the ${errorCount} highlighted fields to continue.`}
                     </p>
                 )}
-                {externalError && (
-                    <p className="text-sm text-error-fg" role="alert">{externalError}</p>
-                )}
                 <OnboardingStepFooter
+                    error={externalError}
                     backHref={backHref}
                     backLabel={backLabel}
                     submitLabel={submitLabel}

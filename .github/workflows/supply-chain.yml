@@ -195,6 +195,8 @@ jobs:
             - name: zizmor — every finding, never fails
               if: always()
               continue-on-error: true
+              # It has hung after its work was done; a hang holds every merge.
+              timeout-minutes: 5
               uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
               with:
                   version: ${{ env.ZIZMOR_VERSION }}
