@@ -107,7 +107,7 @@ a review from the maintainer, not a committee.
 
 ## Dependencies
 
-Every dependency the project ships or builds with is a lockfile entry, and the lockfile is committed. The lockfiles are `package-lock.json` (the root, of which `sdk/` is a workspace), `frontend/package-lock.json`, `docs-site/package-lock.json` and `prover/Cargo.lock`, with the Rust lockfiles of `formal/kani/` and `fuzz/prover/`. CI installs from them as committed (`npm ci`, `cargo ... --locked`) and never resolves them again. Version-bump pull requests are off (`.github/dependabot.yml`), so the audited surface moves only when a change moves it.
+Every dependency the project ships or builds with is a lockfile entry, and the lockfile is committed. The lockfiles are `package-lock.json` (the root, of which `sdk/` is a workspace), `frontend/package-lock.json`, `docs-site/package-lock.json`, `ecosystem-agents/runtime/package-lock.json` and `prover/Cargo.lock`, with the Rust lockfiles of `formal/kani/` and `fuzz/prover/`. CI installs from them as committed (`npm ci`, `cargo ... --locked`) and never resolves them again. Version-bump pull requests are off (`.github/dependabot.yml`), so the audited surface moves only when a change moves it.
 
 To add a dependency:
 

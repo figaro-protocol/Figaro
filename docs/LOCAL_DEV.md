@@ -35,7 +35,7 @@ FOUNDRY_PROFILE=halmos halmos --contract HalmosFigaroCore --solver-timeout-asser
 # --- Mutation runs and the test-first check (each run holds .mewt.lock, so the two never overlap) ---
 ./scripts/mewt-run.sh <target.sol> [log]            # mewt over one Solidity contract, detached; mewt.toml must point at the target
 ./scripts/cargo-mutants-run.sh <crate> [log] [args] # cargo-mutants over one prover crate (figaro-kernel or figaro-sequencer), in place, detached (MUTANTS_DRY_RUN=1 prints the command)
-bash scripts/check-red-on-parent.sh [<commit>]      # a change's new tests fail on src/ before it; a `Red-on-parent:` trailer runs it at commit-msg
+bash scripts/check-red-on-parent.sh [<commit>]      # a change's new tests fail on src/ before it
 
 # --- Prover (Rust) ---
 cd prover && cargo test                 # the whole workspace. Prereq: the SP1 toolchain (cargo prove)
@@ -207,7 +207,7 @@ under `python3 -I`).
 ## Environment variables (`.env.local` in `frontend/`)
 
 `scripts/deploy-local.sh` writes the devnet's addresses here and sets the local defaults where a key is
-absent. A public build takes the addresses from its deployment record. A commit guard
+absent. A public build takes the addresses from its deployment record. The maintainer's commit guard
 fails when the `NEXT_PUBLIC_*` names in this file and the names the frontend's code reads differ.
 
 ```

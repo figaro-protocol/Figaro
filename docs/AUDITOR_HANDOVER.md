@@ -14,8 +14,8 @@ the patterns that look like vulnerabilities and are intended: read it first.
 | Repository | https://github.com/figaro-protocol/Figaro |
 | Baseline commit | none: no audit is engaged (§ "The baseline commit") |
 | Languages in scope | Solidity (`src/`, four deploy scripts) and Rust (`prover/`, three crates) |
-| Solidity in scope | 13 contract files, 1,490 lines of code (3,284 physical); 4 deploy scripts, 310 lines of code (746 physical) |
-| Rust in scope | 3 crates, 20 files under `src/`, 6,611 lines of code (9,575 physical) net of their inline test modules |
+| Solidity in scope | 13 contract files, 1,492 lines of code (3,561 physical); 4 deploy scripts, 353 lines of code (837 physical) |
+| Rust in scope | 3 crates, 20 files under `src/`, 6,893 lines of code (10,004 physical) net of their inline test modules |
 | Configuration in scope | `foundry.toml`, the `Cargo.toml` files and `Cargo.lock`, the Rust toolchain pin (§ "In scope — configuration") |
 | Trusted, not reviewed | SP1 (the zkVM, its crates, the routed on-chain verifier), OpenZeppelin Contracts, Permit2, Uniswap SwapRouter02 |
 | Out of scope | mocks, fuzz harnesses, tests and formal specs, the proving harness crate, the testnet scripts, `frontend/`, `sdk/` |
@@ -25,7 +25,7 @@ the patterns that look like vulnerabilities and are intended: read it first.
 Lines of code are counted with comments, NatSpec and blank lines removed;
 physical lines count every line of the file. The Rust files carry
 `#[cfg(test)]` modules, out of scope like every test, and the Rust figures
-leave them out. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method.
+leave them out, with `prover/sequencer/src/rpc_double.rs`, a test double. Both rows and the tables of § "Scope" are this tree's, the designer-rewards change included, counted by this method.
 
 ### The baseline commit
 
@@ -58,27 +58,27 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (293), 36 (67) |
-| `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (198) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,015), 7 (23) |
-| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (180), 60 (229) |
-| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 239 (569), 154 (325), 50 (84), 4 (9), 2 (11) |
-| `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (281) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 169 (394) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol` | 160 (312), 36 (67) |
+| `src/core/attestation/` | `AttestationCoordinator.sol` | 77 (220) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 513 (1,091), 7 (24) |
+| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (189), 60 (256) |
+| `src/rewards/` | `UsageCounter.sol`, `RpgfMinter.sol`, `FlorinToken.sol`, `IFlorinMinter.sol`, `ProcessDesignKind.sol` | 239 (596), 154 (369), 52 (100), 4 (11), 2 (11) |
+| `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 208 (476) |
 | `script/Deploy.s.sol` | The devnet deploy | 118 (289) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (18) |
-| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 20 (45) |
+| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 24 (54) |
 
 ### In scope — Rust
 
-`prover/` is one Cargo workspace of four crates (`prover/README.md`); three are
+`prover/` is one Cargo workspace of five crates (`prover/README.md`); three are
 in scope.
 
 | Crate | Package | Files, lines of code (physical) | What it is | What a defect costs |
 |---|---|---|---|---|
 | `prover/program/` | `figaro-prover` | 1, 9 (13) | The guest's entry point: reads the batch and the witness of the entries it touches, runs the mirror, commits the public values | A batch the chain resolves wrongly |
-| `prover/lib/` | `figaro-kernel` | 8, 1,933 (2,876) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
-| `prover/sequencer/` | `figaro-sequencer` | 11, 4,669 (6,686) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
+| `prover/lib/` | `figaro-kernel` | 8, 1,930 (2,877) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads, the usage claims | A batch the chain resolves wrongly |
+| `prover/sequencer/` | `figaro-sequencer` | 11, 4,954 (7,114) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
 
 The figures count the files under each crate's `src/`, net of their inline
 test modules.
@@ -94,7 +94,7 @@ test modules.
 | `prover/Cargo.lock` | Every Rust dependency's exact version, SP1's among them; the verification key is a function of it |
 | `prover/rust-toolchain.toml` | The Rust release (1.93.0) the guest and the relay are built with |
 | `prover/lib/Cargo.toml` | The guest's dependencies |
-| `prover/program/Cargo.toml`, `prover/sequencer/Cargo.toml`, `prover/sequencer/build.rs` | The guest's and the relay's dependencies; the build step that compiles the guest the relay embeds |
+| `prover/program/Cargo.toml`, `prover/sequencer/Cargo.toml`, `prover/script/build.rs` | The guest's and the relay's dependencies; the build step that compiles the guest the relay embeds |
 
 ### Trusted, not reviewed
 
@@ -120,7 +120,7 @@ differs.
 
 - `src/mocks/`, `src/echidna/`: test doubles and fuzzing harnesses, never deployed to mainnet
 - `test/`, `certora/`, `formal/`: the verification harnesses, evidence for the audit, not its subject
-- `prover/script/`: the host-side proving harness, the fourth crate
+- `prover/script/`: the host-side proving harness, except its `build.rs`, which the relay's build runs; `prover/test-support/`: what the Rust tests share
 - `script/DeploySepolia.s.sol`, `script/DeploySepoliaPair.s.sol`, `script/MintTokens.s.sol`: testnet and devnet scripts
 - `frontend/`, `sdk/`: the client. `@figaro-protocol/sdk/clauses` validates a clause's content before a party signs; no contract and no proof in this scope validates content.
 
@@ -171,7 +171,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | `cd prover && cargo test --locked` | 0 failed, none ignored. The differential fuzz's Rust half (`prover/lib/tests/fuzz_stream.rs`) needs the `cross-impl-fuzz` feature and runs in the next row. Without SP1, `cargo test --locked -p figaro-kernel` runs the guest's crate |
 | `./scripts/test-cross-impl-fuzz.sh [seed]` | `✅ The implementations agree on every operation and agreement`, with the rounds and the seed; the same seed reproduces a run |
 | `scripts/prover-box/build-guest.sh` on a host prepared by `scripts/prover-box/provision.sh` | the ELF's SHA-256 and the verification key |
-| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the six chain files (`CHAIN_TEST_FILES`, `sdk/vitest.chain.config.ts`); `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
+| `cd sdk && npm test`, then `npm run test:chain` | no failing file. `npm test` leaves out the seven chain files (`CHAIN_TEST_FILES`, `sdk/vitest.chain.config.ts`); `npm run test:chain` runs them against an Anvil (at `ANVIL_URL`) and, for the four batch files, the relay's release binary, and each fails, never skips, without them |
 
 ## The system on one page
 
@@ -329,7 +329,7 @@ neither covers:
 - `resolveProcess`'s `RunningTotalOverflow` guard is unreachable while the token keeps the Core's balance: the process's bonds already held total at least four times the value.
 - `FlorinToken.renounceDeployerMint` emits `DeployerRenounced` and sets `deployerMintRenounced`, the state a contract reads.
 - `FlorinToken` reads a cap of zero as "not a minter": a minter registered with a zero cap is indistinguishable from an unregistered one, and can be registered again.
-- The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:532-534`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
+- The scope holds no `unchecked` block. `UsageCounter._count` adds one to a process design's tally and one to the period's total tally in checked arithmetic (`src/rewards/UsageCounter.sol:559-561`); a seller of a process is recorded once ever (`sellerCounted`), so each is bounded by the sellers of resolved processes.
 - No crate in scope has an `unsafe` block. The mirror returns every refusal as a `KernelError`; the guest's entry point ends on it, so a batch the mirror refuses has no proof.
 
 ## Accepted risks and known limitations
@@ -417,7 +417,7 @@ nightly compiler the host does not use).
 | `docs-site/site/protocol/clauses.mdx` | The clause spec format, its hashes and its registration; the normative definition is `sdk/src/clauses/clause-spec.schema.json` |
 | `docs/CLAUSES.md` | How a clause is added to this repository, and why the format has its limits |
 | `docs/SCALING_STRATEGY.md` | The batch path's architecture and its trust analysis |
-| `prover/README.md` | The four crates, the toolchain, how the tests run |
+| `prover/README.md` | The five crates, the toolchain, how the tests run |
 | `prover/sequencer/README.md` | The relay's trust model, routes, bounds and behaviour |
 | `scripts/prover-box/README.md` | The host that builds the guest and makes real proofs |
 | `SECURITY.md` | Reporting, the bug bounty, monitoring and incident response |

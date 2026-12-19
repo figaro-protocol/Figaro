@@ -275,7 +275,7 @@ Sepolia is live and rehearsed. Remaining:
 
 - Polygon: the testnet is **Amoy** — confirm at
   execution time, then pin chain id + RPC in the network config. After each deploy,
-  /spec's per-network deployments table and the SDK's published addresses fill from
+  the manual's contracts page (`/docs/protocol/contracts`) and the SDK's published addresses fill from
   the real deployment records — the record is the source, never hand-typed
   constants.
 - Flip the device-only deployment-context statements across the repo docs (a

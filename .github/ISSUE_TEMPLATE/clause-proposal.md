@@ -2,7 +2,7 @@
 name: Clause proposal
 about: Propose a new clause for the protocol's permissionless clause registry
 title: ""
-labels: clause-proposal
+labels: enhancement
 ---
 
 <!--
