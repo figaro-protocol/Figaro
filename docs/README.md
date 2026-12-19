@@ -142,8 +142,7 @@ Each is one argument for a scholar or a professional of its discipline, at `/pap
 | `docs/DAO.md` | A contributor | Why is the DAO built this way? |
 | `docs/CLAUSES.md` | A contributor | How do I add a clause to this repository, and why does the format have its limits? |
 | `docs/LOCAL_DEV.md` | A contributor | How do I run and test it? |
-| `docs/RELEASE_READINESS.md` | The maintainer and a contributor | Is the stack ready to go public, by which conditions? |
-| `docs/RELEASE_CHECKLISTS.md` | An auditor | Which published standards does the project hold itself to, and what does each row score? |
+| `docs/SHIP_READINESS.md` | The maintainer and a contributor; its appendix, an auditor | What is left before Figaro ships, in what order, and how does it score against published standards? |
 | `docs/CRYPTOGRAPHY.md` | An auditor and the maintainer | Which cryptography does Figaro rest on, who maintains it, and what is done when one fails? |
 | `docs/AUDITOR_HANDOVER.md` | An outside auditor | What do I audit, and how do I build it? |
 | `docs/SITE_RELEASE_CHECK.md` | A reader of the site | How do I rebuild the site's export, and check who built the one the project attests? |
@@ -191,8 +190,7 @@ swept; the content is never forked.
 | The florin: the token, its supply, its allocation | `FLORIN_TOKEN.md`; the contract is `src/rewards/FlorinToken.sol` |
 | Designer rewards: who earns, the meter and the schedule | `DESIGNER_REWARDS.md`; the contracts are `src/rewards/UsageCounter.sol` and `src/rewards/RpgfMinter.sol` |
 | The DAO: what it is for, how it spends, who holds the treasury | `DAO.md` |
-| The conditions for going public, and the tasks under them | `RELEASE_READINESS.md` |
-| The published checklists and their scores | `RELEASE_CHECKLISTS.md` |
+| What is left before Figaro ships: the order, the conditions, the tasks, and the published checklists with their scores | `SHIP_READINESS.md` |
 | The handover to an outside auditor | `AUDITOR_HANDOVER.md` |
 | How a reader rebuilds and checks the site's export, and its attestation | `SITE_RELEASE_CHECK.md` |
 | Each threat, the assumption it rests on and the expected outcome, across the contracts, the SDK, the site, the relay and the chain | `THREAT_MODEL.md` |

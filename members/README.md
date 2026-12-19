@@ -6,7 +6,7 @@ sibling (clauses are the vocabulary, process designs the worked sentences, these
 the speakers). `populate-members.mjs` validates each with the strict SDK
 parser (`parseMemberProfileDocument`), pins it through the pin service or the
 IPFS node its environment names, and registers it from its owner's wallet —
-every member from its own balance (RELEASE_READINESS Task 13). The owner of
+every member from its own balance (SHIP_READINESS Task 13). The owner of
 each file is the wallet `deployments/<chainId>.expected.json` names for it
 (`registrations.members`); `scripts/seed/seed.sh member <file>` runs the
 registration with that wallet's signer and refuses a signer whose address is

@@ -43,7 +43,7 @@
  *                                  from that account (the founder's own artifacts:
  *                                  the reference clauses + assemblies the chain's
  *                                  registration plan gives no other wallet —
- *                                  RELEASE_READINESS Task 13)
+ *                                  SHIP_READINESS Task 13)
  *   REGISTRAR_IMPERSONATE        — fork rehearsal only: the registrar is this
  *                                  address, impersonated on an Anvil node
  *                                  (`anvil_impersonateAccount`), so the plan
@@ -52,7 +52,7 @@
  *                                  any node that is not Anvil. It stands
  *                                  wherever REGISTRAR_LEDGER_HD_PATH does.
  *
- * VAULT-REGISTRAR MODE (docs/RELEASE_READINESS.md Task 13). This script always
+ * VAULT-REGISTRAR MODE (docs/SHIP_READINESS.md Task 13). This script always
  * acts FOR exactly one registrar per invocation, and registrar is a PER-WALLET
  * role — a wallet registers only what it claims ownership of. The default
  * registrar is an EOA (REGISTRAR_PRIVATE_KEY). When the registrar is a
@@ -1043,7 +1043,7 @@ async function main() {
     // never a clause the chain's registration plan gives another wallet
     // (`deployments/<chainId>.expected.json`, or the file EXPECTED names as
     // scripts/seed/seed.sh takes it, § registrations.byClause, the
-    // plan `scripts/check-deployment.mjs` holds the chain to; RELEASE_READINESS
+    // plan `scripts/check-deployment.mjs` holds the chain to; SHIP_READINESS
     // Task 13): first write wins forever. An assembly's prerequisite set
     // carries every clause its agreements name, so such a clause is taken back
     // out here unless SEED_CLAUSES names it by hand (a deliberate act, logged

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fork rehearsal (docs/RELEASE_READINESS.md Task 13, rule 2): the whole
+# The fork rehearsal (docs/SHIP_READINESS.md Task 13, rule 2): the whole
 # deploy and the whole genesis seeding against an Anvil fork of the target
 # chain, then what must hold, checked — before anything is broadcast for real.
 #

@@ -1,6 +1,6 @@
 name: SDK Release
 
-# Publishes `@figaro-protocol/sdk` to npm WITH PROVENANCE (RELEASE_READINESS Task 10):
+# Publishes `@figaro-protocol/sdk` to npm WITH PROVENANCE:
 # the npm registry records a Sigstore attestation binding the published tarball
 # to this repository, this workflow file, and the exact commit — so a consumer
 # can verify the package on npm was built from the audited tree
@@ -106,7 +106,7 @@ jobs:
               run: npm install -g "npm@${NPM_VERSION}"
 
             # A software bill of materials in the published tarball
-            # (OSPS-QA-02.02, docs/RELEASE_CHECKLISTS.md): the SDK's runtime
+            # (OSPS-QA-02.02, docs/SHIP_READINESS.md): the SDK's runtime
             # dependencies in CycloneDX JSON, written to sdk/sbom.cdx.json,
             # which sdk/package.json's "files" ships, so the npm provenance
             # covers it. Not under dist/: `npm publish` runs `prepare`, which

@@ -12,7 +12,7 @@
  * spec in `clauses/` it names (`resolveAuthoredClauseKeys`) and the result is
  * validated with the SDK parser before it is pinned, so the pinned profile
  * carries keys. Every member registers from ITS OWN wallet
- * with ITS OWN stake (RELEASE_READINESS Task 13), the wallet the plan in
+ * with ITS OWN stake (SHIP_READINESS Task 13), the wallet the plan in
  * deployments/<chainId>.expected.json names for its file (`registrations.
  * members`; `scripts/seed/seed.sh member <file>` sets the registrar and
  * refuses a signer whose address is not the plan's): the founder direct from

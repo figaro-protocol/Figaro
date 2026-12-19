@@ -10,7 +10,7 @@
 # the chain id read from RPC_URL. The steps wrap frontend/scripts/populate-clauses.mjs
 # and populate-members.mjs, which skip every key already registered, so a step
 # re-run after a failure registers only what is missing. The order is the plan's
-# (docs/RELEASE_READINESS.md Task 13): the vault's clauses first, because a
+# (docs/SHIP_READINESS.md Task 13): the vault's clauses first, because a
 # registration is first-write-wins and permanent.
 #
 # Steps:

@@ -80,7 +80,7 @@ and real Groth16 batches through `FigaroBatchVerifier`). The site serves this
 deployment from this record (§ "Who reads the records"), and the builders'
 manual names the record (`/docs/protocol/contracts`). Nothing is
 deployed on Ethereum mainnet, so no mainnet record exists; what stands before
-that deploy is in `docs/RELEASE_READINESS.md`.
+that deploy is in `docs/SHIP_READINESS.md`.
 
 ## Verifying the record independently
 

@@ -70,8 +70,8 @@ contract DeploySepoliaPair is DeployBase {
         uint64 genesis_
     ) public {
         // Every existing address must hold code on the target chain — an
-        // address is never trusted for existing alone (the SP1 gateway
-        // lesson, RELEASE_READINESS 7.3(c)).
+        // address is never trusted for existing alone (the lesson of
+        // the SP1 gateway).
         require(core_.code.length != 0, "EXISTING_FIGARO_CORE has no code on this chain");
         require(members_.code.length != 0, "EXISTING_MEMBERS_REGISTRY has no code on this chain");
         require(keys_.code.length != 0, "EXISTING_KEY_REGISTRY has no code on this chain");

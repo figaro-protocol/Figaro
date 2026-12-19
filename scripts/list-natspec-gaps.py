@@ -3,7 +3,7 @@
 under src/ (mocks and fuzzing harnesses excluded) that lacks NatSpec, a @param
 for one of its parameters, or a @return for one of its return values. Public
 state variables without NatSpec are listed too, and do not fail the run: the
-row "Annotate Code with NatSpec" of docs/RELEASE_CHECKLISTS.md counts
+row "Annotate Code with NatSpec" of docs/SHIP_READINESS.md counts
 functions and events only.
 
     python3 scripts/list-natspec-gaps.py [root]     exit 1 on a function or event gap

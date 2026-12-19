@@ -1,5 +1,5 @@
 // export-licence.mjs: copies the repository's LICENSE into the static export, so the
-// site ships with its license beside it (OSPS-LE-03.02, docs/RELEASE_CHECKLISTS.md).
+// site ships with its license beside it (OSPS-LE-03.02, docs/SHIP_READINESS.md).
 // The export directory is the one the other postbuild steps write to (paperExportDir).
 import { copyFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

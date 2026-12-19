@@ -28,7 +28,7 @@ const IPFS_GATEWAY_URL =
 /**
  * Where a publish from this browser pins, at call time. No build carries a
  * pinning account: each publishing wallet pins through a node or a service of
- * its own (`docs/RELEASE_READINESS.md` Task 6).
+ * its own (`docs/SHIP_READINESS.md` Task 6).
  *
  * - The bytes go to the wallet's own node; else to its own pinning service,
  *   when that service takes uploads; else to the node the build names

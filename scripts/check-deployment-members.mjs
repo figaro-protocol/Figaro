@@ -11,7 +11,7 @@
 // msg.sender), so "registered by" is "the wallet is the member": the wallet
 // must hold a live stake, and the profile it registered must be the file's.
 // The DAO's profile is registered under its operator EOA, never the vault
-// (docs/RELEASE_READINESS.md Task 13, members/README.md): the vault holding a
+// (docs/SHIP_READINESS.md Task 13, members/README.md): the vault holding a
 // member stake is a failure whenever the file names a vault (`wallets.daoVault`).
 
 import fs from "node:fs";

@@ -76,7 +76,7 @@ design disagreement, not a vulnerability; the doc explains the reasoning.
 
 ## Audit status
 
-The code is secured in these ways (`docs/RELEASE_READINESS.md` Task 2):
+The code is secured in these ways (`docs/SHIP_READINESS.md` Task 2):
 the main comparisons behind the two Nash equilibria are proof-checked in Lean 4; the contracts are
 verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test
 them; the Rust is fuzzed against the Solidity; and agents attack the code in

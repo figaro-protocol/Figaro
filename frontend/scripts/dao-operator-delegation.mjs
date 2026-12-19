@@ -1,6 +1,6 @@
 /**
  * dao-operator-delegation.mjs — stand up the DAO's operator EOA on the
- * MetaMask Delegation Framework (RELEASE_READINESS Task 13
+ * MetaMask Delegation Framework (SHIP_READINESS Task 13
  * carries the addresses; docs/DAO.md § "Who holds the treasury" the design).
  *
  * The operator EOA is the DAO's ONE account in the ecosystem. Two acts, each
