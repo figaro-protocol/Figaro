@@ -2,7 +2,7 @@
 /**
  * drive-live-batch.mjs — drive one order's full batch lifecycle against a
  * PUBLIC chain's deployed stack, through a running relay, in every batch form
- * the env selects (RELEASE_READINESS § Pre-Mainnet: one real Groth16 batch
+ * the env selects (docs/SHIP_READINESS.md § "Deployment verification, on every chain": one real Groth16 batch
  * resolving is the genesis-root + SP1-routing proof).
  *
  * The batch sibling of the direct-path Sepolia smoke: where

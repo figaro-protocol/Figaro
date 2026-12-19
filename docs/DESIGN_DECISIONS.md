@@ -922,7 +922,7 @@ one; a site account would let it publish at once.
 whoever holds the account: its payload names the holder, and the account is a
 central dependency that can withhold or unpin what is published through it.
 Content stays with its party (`docs/DATA_LAYER.md`), so durability is the
-publishing wallet's: it pins, it pays, it erases (RELEASE_READINESS Task 6). A
+publishing wallet's: it pins, it pays, it erases (SHIP_READINESS Task 6). A
 test network runs the same code as mainnet, so the rule is one for every
 chain. Content integrity never rested on the account: every registry read is
 digest-checked against the on-chain anchor (`Anchored<T>`).

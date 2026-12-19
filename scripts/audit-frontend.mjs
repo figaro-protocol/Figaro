@@ -3,7 +3,7 @@
 // static export named and set aside. `npm audit` reads package versions; it
 // cannot know that this site ships no Next server (output: 'export' — no
 // image optimizer, no middleware, no rewrites, no server components at
-// runtime; docs/RELEASE_READINESS.md states the posture). Each advisory in
+// runtime; docs/SHIP_READINESS.md states the posture). Each advisory in
 // frontend/.audit-ignore.json is one such, with its reason beside it. Any
 // other high or critical advisory fails.
 import { execSync } from "node:child_process";

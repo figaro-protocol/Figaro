@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The registration plan of one chain, read from its expectations file and the
 // files it names — the written plan the maintainer reviews before the first
-// registration (docs/RELEASE_READINESS.md Task 13, rule 1), and the values
+// registration (docs/SHIP_READINESS.md Task 13, rule 1), and the values
 // scripts/seed/seed.sh reads from it, so the seeding takes every chain value
 // from the chain's own files and none from this repository's code.
 //

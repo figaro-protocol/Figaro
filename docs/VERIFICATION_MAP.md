@@ -990,7 +990,7 @@ That the Core has neither an owner function, nor a pause function, nor an upgrad
 
 ## 16) The security program's result, layer by layer
 
-This section is the written result of the in-house security program (`RELEASE_READINESS.md` Task 2), which stands in place of an external audit. It is organized by the six layers of the protocol, then the relay and the proof program, then the parts that stand beside the layers. Each line names one review or one tool and what it read. A tool's run, its result and the commit it ran at are its row in § 14; a review's findings, and how each was answered, are here.
+This section is the written result of the in-house security program (`SHIP_READINESS.md` Task 2), which stands in place of an external audit. It is organized by the six layers of the protocol, then the relay and the proof program, then the parts that stand beside the layers. Each line names one review or one tool and what it read. A tool's run, its result and the commit it ran at are its row in § 14; a review's findings, and how each was answered, are here.
 
 ### 16.1 Core (`src/core/`)
 
@@ -1294,7 +1294,7 @@ What no row here proves: the § 14 rows marked owed, among them a real proof fro
 | CR-P5 | In the reference frontend, the evidence file a party pins holds no private witness content and no blinding value. | `RecoursePanel` `frontend/components/runtime/RecoursePanel.tsx:53` | `frontend/tests/components/RecoursePanelPinnedEvidence.test.tsx`, "the pinned blob holds no private witness content, kept or received, and no blinding value". § 14: the frontend's Vitest row | holds |
 | CR-P6 | The static export the reference frontend's CI builds holds no personal detail. | `scripts/check-export-no-personal-info.mjs` | `.github/workflows/frontend-ci.yml`, the step "Scan the static export for personal information"; § 17, U-1. § 14: the frontend's row on the static export | holds, for the export CI builds. The scan of the export an operator uploads runs at the upload, and no result of it is stated here. |
 | CR-P7 | Sealed content reaches only the counterparty. | `sdk/src/handoff` | § 16.5; § 17, U-21 | not proven: no formal proof covers the sealing, and one blind agent review has read it. The commitment payload is sealed to the recipient's key or not sent (§ 17, U-21). |
-| CR-P8 | Content survives while a forum may ask for it. | none: content lasts while its holder keeps it | `docs/RELEASE_READINESS.md` Task 6 | not proven: no check shows content still pinned after a stated time. |
+| CR-P8 | Content survives while a forum may ask for it. | none: content lasts while its holder keeps it | `docs/SHIP_READINESS.md` Task 6 | not proven: no check shows content still pinned after a stated time. |
 
 ### 18.5 Security
 

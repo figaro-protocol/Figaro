@@ -99,8 +99,8 @@ abstract contract DeployBase is Script {
 
     /// @dev Permit2 must hold code, and the router is probed for BEHAVIOR:
     ///      SwapRouter02 answers factory() and WETH9() with contracts. An
-    ///      address is never trusted for existing alone (the SP1 gateway
-    ///      lesson, RELEASE_READINESS 7.3(c)).
+    ///      address is never trusted for existing alone (the lesson of
+    ///      the SP1 gateway).
     function _requireSwapVenue(address permit2, address router) internal view {
         require(permit2.code.length != 0, "PERMIT2 has no code on this chain");
         (bool okF, bytes memory f) = router.staticcall(abi.encodeWithSignature("factory()"));

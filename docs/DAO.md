@@ -83,7 +83,7 @@ The concrete form of all this (the multisig's signer set and threshold, the
 code the operator account carries, the addresses) is deployment configuration,
 recorded for each network when that network deploys and changed as the DAO
 sees fit; it is never design, and this document states none of it. The release
-gate owns the procedure that stands it up (`RELEASE_READINESS.md` Task 9).
+gate owns the procedure that stands it up (`SHIP_READINESS.md` Task 9).
 
 ---
 

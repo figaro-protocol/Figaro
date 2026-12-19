@@ -240,7 +240,7 @@ jobs:
                   ls -l "dist/$pkg.tar.gz"
 
             # A software bill of materials for the relay, beside its archive
-            # (OSPS-QA-02.02, docs/RELEASE_CHECKLISTS.md): every crate the
+            # (OSPS-QA-02.02, docs/SHIP_READINESS.md): every crate the
             # binary compiles from, for this target, in CycloneDX JSON. The
             # tool is pinned; the attestation step below covers it with the
             # archive, so a reader checks both against the same record.

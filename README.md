@@ -150,7 +150,7 @@ Inventories: `CLAUSES.md`, `LOCAL_DEV.md`. Design: `THEORY.md`, `LEXICON.md`,
 `OPEN_WORLD.md`,
 `DATA_LAYER.md`. Security: `DESIGN_DECISIONS.md` (patterns that look
 like vulnerabilities and are correct by design — read before raising a
-finding), `VERIFICATION_MAP.md`, `AUDITOR_HANDOVER.md`, `RELEASE_READINESS.md`.
+finding), `VERIFICATION_MAP.md`, `AUDITOR_HANDOVER.md`, `SHIP_READINESS.md`.
 
 ## License
 

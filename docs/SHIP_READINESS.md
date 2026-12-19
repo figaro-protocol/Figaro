@@ -1,12 +1,491 @@
-# Release checklists and their scores
+# Ship readiness
 
-This document holds the published checklists the project scores its release against, and each score. Three checklists are adopted. EEA EthTrust Security Levels, version 3, at level [M], covers the contracts. The OpenSSF Open Source Project Security Baseline (OSPS Baseline), levels 1 to 3 with level 2 the target, covers the open-source release and its supply chain. SEAL Certifications, from the Security Alliance, covers the project's own keys, treasury, accounts, site, domain and relay host.
+This document says what is left before Figaro ships. It has the order of the
+work, the conditions, the open tasks, and the checks to run on each chain. The
+appendix scores the project against three published checklists.
+
+Closed work is deleted in the change that closes it, and `git log` is the
+history. A test's or a proof's last result is in `docs/VERIFICATION_MAP.md`
+§ 14, and an accepted risk is in `docs/DESIGN_DECISIONS.md`.
+
+## The words used here
+
+| Word | Meaning here |
+|---|---|
+| **Ship** | Put the product in users' hands. For Figaro: the contracts on Ethereum mainnet, where tokens have value, and the site open to everyone. Nothing has shipped. |
+| **Go public** | Open the site to strangers and search engines. They can then trade on Sepolia, the test network. |
+| **Deploy** | Put contracts on a chain. A deployed contract cannot be changed. |
+| **Release** | A named version of something people install or run: the SDK, the relay, or a build of the site. |
+| **Release candidate** | One commit believed to be final. Every test and proof runs on it. A failure is fixed, and the fix makes a new candidate. Other documents call its commit the *release commit*. |
+| **Re-key** | Build the proof program again, which gives a new key. A batch verifier accepts one key for good, so a new key needs a new verifier. |
+
+## The order of the work
+
+1. **Wait for Ethereum's quantum-safe accounts.** Figaro ships only after they
+   are available on Ethereum mainnet. The Ethereum Foundation favors the first
+   quarter of 2027
+   (https://blog.ethereum.org/en/2026/12/08/pqai-2). When the upgrade's rules are
+   final, read them against every part that asks a wallet's code (EIP-7702,
+   ERC-1271).
+2. **Settle the open decisions** below. Each can change a contract.
+3. **Finish the code** (Task 15): no duplicates, one name for each thing, the
+   test gaps closed, and the proof program built on the SP1 release that is
+   current then, which is the re-key.
+4. **Finish the papers, the site and the app** (Tasks 16 and 17). This can run
+   beside steps 1 to 3, except for a text that describes a decision still open.
+5. **Name a release candidate.** Rent the prover box, build the key on it, and
+   run every test and proof at that commit. A second reader reads each layer.
+   Score the appendix again. A fault found here starts the step over. There is no
+   candidate now: the contracts have changed since `78b87a85d`, the last commit
+   the full set of tests and proofs ran on.
+6. **Prepare the deployment** (Task 18): the wallets, the accounts, the images,
+   the registration plan read by the maintainer, and a rehearsal on a copy of the
+   chain.
+7. **Deploy to Sepolia**, then check it: the deployment check, a run of every
+   process design, a real batch with a real proof, the gas measured again, one
+   trade in a real wallet. Then publish the SDK and upload the site, which cannot
+   read the old deployment.
+8. **Go public**, once the seven conditions below hold.
+9. **Ship**: deploy to mainnet. It is the same deployment, with the same
+   registrations and the same checks, on a chain whose tokens have value.
+10. **After shipping:** the next network (Task 7).
+
+Every task below but Task 7 is done before step 8, and none waits for mainnet. The same
+code runs on every chain, and a fault found after a deployment cannot be fixed
+there. Only what exists at the deployment itself is left to it: a wallet's
+address, the key, and the gas prices on that chain. Test members and test data
+go on a local chain or a test network, never on mainnet.
+
+**Where it deploys.** Ethereum mainnet first. The network after it is not chosen
+(Task 7). A rewrite in Cairo for Starknet is later work.
+
+## Open decisions
+
+Both change a contract that cannot be changed once deployed.
+
+1. **How does the Core accept Ethereum's new signatures?** `FigaroCore.commit`
+   accepts ECDSA signatures only (`docs/DESIGN_DECISIONS.md` § 4). A wallet that
+   signs only the new way could not sign an order. The answer depends on the
+   form Ethereum ships.
+2. **What protects the tokens in a batch verifier if its cryptography breaks?**
+   Today a forged proof alone could move them (`docs/DESIGN_DECISIONS.md` § 51).
+   One possibility to work out: the contract also checks the parties' own
+   signatures. Its cost in gas, and what a forger could still take, are not
+   known yet.
+
+## Conditions for going public
+
+Each names who verifies it. An agent is given only what a command can check.
+Where a condition rests on tests, they run on every pull request that touches
+the code they cover, and `main` accepts none that fails them.
+
+1. **The design holds together.** Each rule below has a test that fails when it
+   is broken.
+   - [agent] No clause is written into an agreement its designer did not compose:
+     `frontend/tests/lib/designerComposesEveryClause.test.ts`,
+     `frontend/tests/components/AgreementDrawerOffersEveryClause.test.tsx`,
+     `sdk/tests/projection.test.ts`,
+     `frontend/tests/e2e/designer-agreement-drawer.devnet.spec.ts`.
+   - [agent] The buyer chooses the dispute forum at checkout, and the field is
+     required once the clause is composed:
+     `frontend/tests/lib/checkoutBuyerFieldComplement.test.ts`,
+     `frontend/tests/e2e/local-commerce.devnet.spec.ts`.
+   - [agent] A designer's choice of token overrides the buyer's:
+     `frontend/tests/components/PinnedTokenNote.test.tsx`,
+     `frontend/tests/e2e/assembly-chain.devnet.spec.ts`.
+   - [agent] The orders an order follows are a leaf of the agreement format, and no
+     clause carries them: `sdk/tests/topologyLeaf.test.ts`,
+     `sdk/tests/projection.test.ts`.
+   - [agent] A seller attests only about a clause of its own order:
+     `test/core/attestation/AttestationCoordinatorTest.t.sol`.
+2. **The site tells it correctly.** [maintainer] has read and corrected the home
+   page, the three landing pages and every page they lead to.
+3. **The papers stand.** [maintainer] accepts each paper as ready for outside
+   review, and each one under outside review has had its revisions.
+4. **Sepolia works from end to end.**
+   - [maintainer] The contracts are redeployed and everything is registered, with
+     the hardware wallet. `node scripts/check-deployment.mjs` exits 0 against
+     `deployments/11155111.json`.
+   - [agent] Every reference process design runs on Sepolia, and the transactions
+     are recorded in `docs/VERIFICATION_MAP.md` § 14.
+   - [maintainer] One trade is resolved through the site with a real wallet, and its
+     transaction is recorded there too.
+
+   The batch verifier is part of this deployment. The stack does not go public on
+   the direct path alone, since a batch path added afterwards would earn no
+   designer reward (`docs/DESIGN_DECISIONS.md` § 51).
+
+   The site goes up only against a deployment whose agreements and process designs
+   are registered in the present format, with no agreement composing the old
+   clause `figaro-topology`. The SDK refuses a process design registered in the
+   old format (`anchorProcessDesign`, `sdk/src/anchored.ts`). The commerce clause
+   keeps the word it was first registered under, since a key can be registered
+   once and its document cannot be updated.
+5. **The site is opened** (Task 12).
+   - [maintainer] The pinning key an earlier test build shipped is revoked, read at
+     the pinning service.
+   - [agent] No token the build ships carries a personal detail:
+     `node scripts/check-export-no-personal-info.mjs` exits 0. A pinning service
+     writes its account owner's e-mail address into every key it issues.
+   - [agent] The site's block on search engines is lifted: `npm run estate:crawl`
+     exits 0 over the build, and the sitemap lists every public page.
+   - [agent] The live host sends the security headers of `frontend/public/_headers`
+     and redirects plain HTTP to HTTPS.
+6. **The project is hardened.**
+   - [agent] GitHub's secret scanning, push protection, Dependabot alerts and the
+     protection of `main` are on. All were on 2026-12-19, with 17 checks required.
+   - [agent] `node scripts/audit-frontend.mjs` reports no high advisory in what the
+     site ships.
+   - [agent] The site is built from a clean checkout of a commit on `main`.
+   - [agent] The accessibility test passes against WCAG AA:
+     `frontend/tests/e2e/accessibility.stranger.spec.ts`.
+   - [maintainer] The SDK's next major version is published with the redeployment,
+     so what a builder installs matches the contracts. The published 0.2.0 does not:
+     it has no `KEY_REGISTRY_ABI`.
+7. **Every security matter is closed**: Tasks 2, 11 and 14, each by its own check.
+
+## Open tasks
+
+A task keeps its number, and other documents cite it. A missing number is a
+closed task.
+
+### Task 2: Pass the in-house security program over the audit scope
+
+No audit firm is engaged. The project does its own security work at every layer,
+with a bug bounty. The result so far is `docs/VERIFICATION_MAP.md` § 16, and what
+it has left is § 16.10. A new handover (`docs/AUDITOR_HANDOVER.md`), with every
+figure taken again, is written if an audit is engaged.
+
+The task closes when each layer is named with its tools and evidence, when every
+finding is fixed or accepted in `docs/DESIGN_DECISIONS.md`, and when the outcome
+is stated in the documents and in the footer's one line, "Formally verified. Use
+as-is."
+
+Left to do:
+
+- **On the release candidate:** Certora, Echidna, Halmos, the models and the
+  mutation runs, all at its commit. A real proof from its key, resolved on a
+  deployed verifier, has never run.
+- **Mutation tests** of 18 SDK files, `attestation.ts` and the operation stream
+  decoder are unfinished (GitHub issue #631).
+- **Readings:** each layer is read by two readers at the candidate's commit, the
+  data layer and the SDK included. § 16 of the map shows each finding closed, by a
+  fix with its test or by an accepted risk.
+- **Formal proof** covers none of four parts: the proof program beyond its Kani
+  harnesses, the relay beyond its models, the SDK and the frontend. Each gets a
+  proof, or its row says what holds in place of one.
+- **The walkaway test:** show with a real proof that a trade closes when every
+  service of the project is stopped (`.github/workflows/walkaway-dispatch.yml`,
+  which has never run).
+- **A pre-mortem,** once the rest is closed: suppose Figaro failed, and write down
+  why. Each risk it names gets a task or a stated acceptance.
+- **Tools not run yet:** Gambit over the Certora rules, `cargo-vet` over the Rust
+  dependencies, and OpenZeppelin Monitor beside the daily scan.
+- **SP1:** `prover/Cargo.lock` pins 6.8.1, which is past the fix of every advisory
+  SP1 has published. Later releases exist, and moving to one is a re-key.
+- **The bounty's place:** HackerOne's Community Edition lists an open-source
+  project without charge and keeps five percent of a cash payout. Cantina's free
+  tier is *unverified*. Contest platforms price by quote.
+
+The scale for a finding's severity is Immunefi's, as `SECURITY.md` maps it.
+
+### Task 14: Hardening
+
+- Name, in the domain's DNS (a CAA record), the one certificate authority that may
+  issue for it. It names none on 2026-12-19.
+- A status page for the relay and the services it depends on.
+- The bug bounty listed on a platform, and alerts raised by contract events beside
+  the daily scan (`SECURITY.md` § Monitoring).
+- The daily monitor of Sepolia fails until the redeployment (GitHub issue #445).
+- Require two-factor authentication in the GitHub organization, and forbid moving
+  or deleting release tags. Neither is on: appendix, OSPS-AC-01.01 and
+  OSPS-BR-02.01. Signed commits are not required on `main` either.
+- Keep a public copy of the source outside GitHub, so that it survives if GitHub
+  removes it. [maintainer]
+
+### Task 6: Content durability
+
+- **Each party keeps its own content.** Each publishing wallet pins what it
+  publishes, through its own IPFS node or a pinning service it chose at
+  `/endpoints`. No build carries a pinning account, on any chain. With neither
+  set, a publishing page says so and pins nothing (`readUserEndpoints`,
+  `activePublishTarget` in `frontend/lib/shared/ipfsService.ts`).
+- **Six years is the least time an agreement stays retrievable.** It covers the
+  longest plausible dispute or tax audit: about five audit years and one
+  declaration year. The period varies by jurisdiction, so each agreement carries
+  a party's option to extend it.
+
+Nothing yet shows content still retrievable after a stated time.
+
+### Task 7: The next network, and the statements about where Figaro runs
+
+- [maintainer] chooses the network that follows Ethereum. Polygon was intended, and
+  Arbitrum is considered. Polygon's test network is Amoy; confirm that when the
+  time comes, then set the chain id and node in the network configuration.
+- After each deployment, the manual's contracts page and the SDK's addresses are
+  filled from the deployment record, never typed by hand.
+- Change the statements, across the documents, that Figaro runs on test networks
+  only. [maintainer]
+
+### Task 9: The DAO's treasury
+
+Before the stack goes public, create the DAO's real treasury on each chain: a Safe
+at `DAO_WALLET`, with real keys. Its address follows from the owners, the
+threshold and the salt in the chain's expectations file
+(`scripts/safe-treasury.mjs`, which the deploy wrapper runs). Then rehearse
+signing with a split key (threshold ECDSA) on Sepolia. The local chain uses a
+stand-in, `MockTreasuryMultisig`. The treasury's address is configuration, never
+code. Who holds the treasury and how it spends is `docs/DAO.md`.
+
+How it was rehearsed, which the DAO may change:
+
+- **An operator account** acts for the DAO. It has its own key and carries
+  EIP-7702 code the DAO controls, as any buyer can against a lost key
+  (`docs/DESIGN_DECISIONS.md` § 4).
+- **The code** is `EIP7702StatelessDeleGator` of MetaMask's Delegation Framework,
+  v1.3.0, audited and at the same address on every network:
+  `0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B`. Its `DelegationManager` is
+  `0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3`.
+- **The treasury's authority** over it is an ERC-7710 delegation with limits. The
+  treasury cannot sign an order, since the Core accepts only ECDSA signatures. So
+  it funds the operator for each purchase, and through the code it can resolve or
+  recover from the operator's address. The operator's own key signs the orders.
+- **The operator is the DAO in every registry and trade.** It holds the DAO's
+  member profile, as buyer and as seller. The account and its delegation exist
+  before that profile is registered (Task 13). The treasury's own address holds
+  none.
+
+`test/rewards/TreasuryProcurement.t.sol` runs the whole round on a local chain and
+checks that the treasury spends exactly the payment.
+
+### Task 11: What you sign is what you see — the site's delivery
+
+Checking a signed agreement is done (`scripts/verify-signed-agreement.mjs` and the
+signature verdicts on `/audit`). This is the other half, checking the site itself:
+
+1. **Every public build has an address made from its content**, recorded in its
+   release notes. A reader checks the site by loading it from that address. None is
+   recorded yet.
+2. **Anyone can rebuild the site and compare.** `docs/SITE_RELEASE_CHECK.md` gives
+   the steps, and `.github/workflows/site-export.yml` builds each commit on two
+   machines and compares every file. The site does not say "reproducible" in public
+   until the uploaded build itself is shown to match. One earlier run differed and
+   its cause was not found (GitHub issue #625); the runs since have matched.
+3. **The page `/security` says only what is true today**: recompute the fingerprint
+   on your own machine before you sign, and check the signatures against the chain
+   afterward. It names no second site.
+
+### Task 12: Open the site to search engines
+
+[maintainer] orders it; nothing else does. `frontend/app/layout.tsx` and
+`frontend/public/robots.txt` both keep search engines out, and both change that
+day. `NEXT_PUBLIC_SITE_URL` must be set for that build, or every address in the
+sitemap and the preview images is wrong. The site's build script sets it.
+
+### Task 13: Who registers what at the start
+
+The founder's wallet registers every reference clause, agreement and process
+design, from its own balance (`deployments/<chainId>.expected.json`
+§ registrations). Later, the DAO is the designer of record of what it registers
+itself. Each member registers its own profile: the founder as a buyer, and the DAO
+through its operator account (Task 9). The wallet that registers is the designer
+of record. For a process design, that is the one the 600M reserve rewards. A
+registration is first come and permanent.
+
+Before anything is registered on a public chain:
+
+1. Write the registration plan: each clause's key, with the name and version it
+   came from, and the wallet that registers it. The maintainer reads it before the
+   first transaction. No expectations file gives the treasury a clause, so every
+   run uses the founder's hardware wallet. If a plan ever did, `SEED_CLAUSES` names
+   exactly those clauses for `populate-clauses.mjs`.
+2. Rehearse the plan on a copy of the target chain, with the real devices
+   (`scripts/fork-rehearsal.sh`).
+3. If the rule changes, change the comments in `src/rewards/`,
+   `docs/DESIGNER_REWARDS.md` and `docs/DAO.md` with it.
+
+### Task 15: Finish the code
+
+- **Duplicates.** Read the whole repository for copies again, logic written twice
+  included. Then have one checker read every language and refuse a pull request
+  that adds a copy. Check: a planted copy in Rust, a script, a workflow and a test
+  each fails.
+- **One name.** *Assembly* is the old word for a process design. It still stands in
+  about 400 files of the site, the SDK and the documents, and the page `/rpgf`
+  carries a retired word in its address.
+- **Test gaps:** a batch trade's count read on `/rewards`; the address and content
+  panels offering no send on a batched order; the swap coordinator against the real
+  Permit2 and router for the seller's side; a row for a failed, an empty and a
+  running read on every page of the app.
+- **A retired verifier.** Once a deployment record names one beside the live one,
+  every reader reads both.
+- **The credential clause** (`clauses/figaro-credential-proof.json`): finish the
+  steps left, or record the decision not to.
+
+### Task 16: Finish the papers
+
+Each passage was found wrong, and is still there unless its line says otherwise.
+
+- **A lost key** does not always lock the bonds: code installed beforehand can
+  resolve. Three papers say it always does: `behavioral-game-theory`,
+  `corridors-without-a-hegemon`, `verified-resolution-kernel`.
+- **The old reward** is still described in `after-tradelens` ("breadth") and
+  `transaction-scoped-institutions` ("measured use").
+- **The fingerprint.** The Core carries one fingerprint, and building it as a merkle
+  tree is this design's choice. `on-chain-evidence` and
+  `self-authenticating-data-sales` tell the tree as the mechanism.
+- **A failing seller's remedy** has two halves: it returns the payment, and it makes
+  good what it holds. Check six papers for the second: `asymmetric-bonding`,
+  `wallet-legal-subject`, `after-tradelens`, `self-authenticating-data-sales`,
+  `wallet-without-polity`, `transaction-scoped-institutions`.
+- **Single passages** against the code: `air-service-coordination` (the commerce
+  clause holds only the line items), `the-graph-layer` (the chain does not check a
+  design's token), `visibility-of-coordination` (a registry records and admits no
+  one).
+- **The European invoice norm:** two papers cite two editions, 2017 and 2026. Both
+  cite one, or say why not.
+- **Findings of two earlier reviews** have not been checked against today's text.
+- **Papers to write** [maintainer]: contract law, the axis from centralized to
+  decentralized, agency, the engineering of the proof, and the stake with the
+  public listing. Going public does not wait for them unless the maintainer says so.
+
+### Task 17: Finish the site and the app
+
+- Read every page and the manual against the final code.
+- Name the laws, regulations and standards Figaro was built to meet, and what meets
+  each one.
+- Say both parts of a trade's cost wherever one is named: gas, and the time the
+  tokens stay locked.
+- Tell what is verified on one page. Three tell it today.
+- Keep `/tokenomics` to one subject: the florin's issue and its allocation.
+- Make `/processes` readable for someone with no technical background, with a card
+  for each registered process design, and test it with people.
+- Give each reference process design an image. None has one.
+- Connect a phone's wallet by QR code.
+- Check every state of the app's pages with a wallet connected for accessibility,
+  and have a person read the pages against what no tool can decide.
+- Run a round with real people, from a written recipe.
+
+### Task 18: Prepare the deployment
+
+- [maintainer] Open new pinning accounts for the founder and the DAO. Nothing is
+  pinned for a registration before that.
+- [maintainer] Read the deployer's address from the hardware wallet, so that the
+  expectations files can name it. Try the real device in a full rehearsal, and turn
+  blind signing off after the last registration.
+- [maintainer] Recover the test ETH still staked in the earlier Sepolia registries.
+- **The mainnet plan** is not ready: the founder's and the DAO's member profiles
+  accept only Sepolia's USDC, and the plan's token is empty. Check:
+  `node scripts/seed/plan.mjs` finds nothing undecided on chain 1, and no Sepolia
+  address.
+- **Two runbooks,** one for the last tests and one for the key and the deployment,
+  each run as written against a copy of the chain.
+- **At the Sepolia deployment:** rewrite the published signer policy, which still
+  allows the old contract's call; measure the gas of closing a process again, one
+  order and many; stand up the treasury's shared wallet and have the monitor watch
+  it; delete the rented prover box and revoke its token.
+
+## Deployment verification, on every chain
+
+Deploy-time checks to run against each public deployment before it is treated as
+live, the same on every chain. The ones the chain can answer are stated ahead in
+`deployments/<chainId>.expected.json` (Sepolia's `11155111`, Hoodi's `560048`, mainnet's `1`) and read by
+`scripts/check-deployment.mjs` (run with `--artifacts` from a
+`forge build --via-ir` at the release commit): it must report nothing that does not
+hold before the deployment record is published. The registry stakes and the members' waiting
+time are decided: `script/DeployBase.s.sol`, which the mainnet and Sepolia scripts share, deploys 0.05 ETH for each of the two
+registries and 28 days (`_deployRegistries(0.05 ether, 0.05 ether, 28 days)`), the values Sepolia runs. An expectations file's remaining `null`s are values
+that exist only at the deployment, such as the wallets' addresses and the key
+built from the release guest. `jq '[paths(. == null)]' deployments/<chainId>.expected.json`
+lists them. A wallet name the plan uses with no entry in `wallets` is not
+listed there; the written plan (`scripts/seed/seed.sh plan`) prints it as a
+wallet the expectations file does not name.
+One revision ties the release together: `RELEASE_COMMIT`, the full sha every
+bench ran at. `scripts/check-release-revision.mjs` refuses a missing sha, a
+tree that is not clean, and a HEAD that differs from it in the code, the
+guest, the proofs or the build. The prover box's key build
+(`scripts/prover-box/build-guest.sh <sha>`), the fork rehearsal and both
+deploy wrappers run it before anything else. The wrapper writes the sha into
+the deployment record as `releaseCommit`, and `scripts/check-deployment.mjs`
+fails when its own checkout differs from it. The check binds the result to
+the code, the guest key and the gateway. The list below is the procedure around it:
+
+- The Sepolia and mainnet wrappers read the chain id back from `RPC_URL` before every
+  broadcast and refuse any other chain (Guard 3, `scripts/deploy-common.sh`); the devnet script (`scripts/deploy-local.sh`) deploys
+  to whatever `RPC_URL` names, so pointed at a public chain it deploys its mock
+  stack there.
+- The values below are the Groth16 form's, whose curve `docs/DESIGN_DECISIONS.md` § 51 treats. `SP1_VERIFIER_GATEWAY` = Succinct's Groth16 gateway, on which the deploy wrapper looks up the routed verifier it binds as `SP1_VERIFIER` (the contract refuses a gateway):
+  `0x397A5f7f3dBd538f23DE225B51f532c34448dA9B` with `SP1_PROOF_MODE=groth16` — the
+  deploy wrappers' Guard 4 (`scripts/check-sp1-gateway-route.sh`) refuses to
+  broadcast otherwise: the gateway must ROUTE the proof's form, not merely exist.
+  And `SP1_PROGRAM_VKEY` recomputed from the CURRENT guest at deploy time, on
+  the prover box's reproducible build (`scripts/prover-box/build-guest.sh`, or
+  `sequencer --vkey` from a binary built there) — any guest rebuild supersedes
+  the pinned vkey; never reuse an old value. Each deploy wrapper refuses unless
+  `SP1_PROGRAM_VKEY`, the key the checkout's release relay prints and the key
+  `deployments/<chainId>.expected.json` states are one value, so the built key
+  is written into the expectations file before the deploy. The wrapper reads the pinned value
+  back into the deployment record as `programVKey`, and the sequencer refuses
+  to start against a verifier whose `programVKey()` is not its own guest's.
+- The genesis state root is computed, not deploy-time-verified against the Rust
+  value — treat one REAL batch resolving cleanly post-deploy as the genesis-root
+  proof, not the deploy transaction succeeding.
+- `FlorinToken.deployer` == the expected deployer EOA; `FlorinToken.deployerMintRenounced` == `true` after minter setup; `FlorinToken.totalSupply()` == the expected genesis allocation; every registered minter is an intended allocation contract.
+- `AttestationCoordinator.core` == the deployed `FigaroCore` address.
+- After genesis clause registration (`frontend/scripts/populate-clauses.mjs` — NOT
+  run by the deploy script, and its signer falls back to the anvil test key when
+  `REGISTRAR_PRIVATE_KEY` is unset): the list of keys' clause entries `registeredBy` for every
+  reference clause key == the founder's wallet, as the registration plan names
+  it; nothing else enforces it. After the reference process designs are registered,
+  the list of keys' process design entries `registeredBy` for each == the founder's wallet, the
+  designer of record the reserve rewards.
+- `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `KeyRegistry.registrationDeposit` == 0.05 ETH, the one stake for every kind (clause, agreement, process design) (NOT the devnet `0.001 ether` stakes and `0` wait, `_deployRegistries` `script/Deploy.s.sol:125`). Every one is immutable and cannot be corrected after deploy.
+- `UsageCounter.members` == the deployed `MembersRegistry` (the live-stake gate reads it), `UsageCounter.processDesigns` == the deployed list of keys (`KeyRegistry`), `UsageCounter.genesis` == `RPGF_GENESIS`, `UsageCounter.periodLength` == half a year (182.5 days) and `UsageCounter.seasoning` == 90 days — these are immutable and cannot be corrected after deploy. `RpgfMinter.counter` / `.members` / `.processDesigns` point at the deployed instances; `.reserve` == 600M, equal to the florin's cap on the minter, and `.divisor` == 32. The counter's seasoning gate reads each seller's own `MembersRegistry.liveSince` (`_refusal`, `src/rewards/UsageCounter.sol`), never `UsageCounter.genesis`. So a members registry live before `RPGF_GENESIS` lets a stake older than the seasoning time count from period 0.
+- Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
+- **No test members on mainnet — ever.** A
+  rehearsal repeats the procedure, never the test data: the member-registering smoke specs
+  (`*.sepolia.spec.ts` — `live-order` drives the onboarding wizard and registers a
+  "Smoke counter …" profile) are TESTNET-ONLY and are never pointed at mainnet.
+  Mainnet verification is read-only checks plus real content by real wallets.
+  Verify after any mainnet verification run: a MembersRegistry read shows no
+  test-flavored member surfaced.
+- Every value a registered clause's `block.checkout.heldValues` hint names for the target chain is held there. `scripts/check-deployment.mjs` holds it, with `IPFS_GATEWAY_URL` set: it reads every clause the list of keys holds under the clause kind, fetches each spec, and reads each hint through the SDK's reader (`readHeldValuesOutcome`, `sdk/src/heldValues.ts`). A spec it cannot fetch, a malformed hint or a failed read fails as not read. A value the chain lacks fails unless the expectations file states it under `heldValuesAbsent`. For `figaro-arbitration-kleros` that means each court it names exists by its policy name in the Kleros arbitrator's court list; the clause pins no court number, since Kleros numbers its courts per deployment (`docs/CLAUSES.md` § "Why the format has these limits"). `test/fixtures/kleros-courts.json` is re-read on that chain and `sdk/tests/clauses/klerosCourts.test.ts` passes before the deployment is treated as live. On Ethereum Sepolia only the General Court of the four exists, so the Sepolia expectations must state the other three under `heldValuesAbsent`.
+- Agreement / assembly / profile content is pinned by each party (Task 6), never on a single node only, and is fetchable by CID across the 6-year (5 + 1) retrieval-availability floor.
+- Test-helper flags unset in the deploy build: `NEXT_PUBLIC_ENABLE_TEST_HELPERS`, `NEXT_PUBLIC_USE_TEST_SIGNER`, `NEXT_PUBLIC_TEST_PRIVATE_KEY`, `NEXT_PUBLIC_DEV_ADDRESS` must all be unset (else `?e2e=mock` / the injected test signer inline into the bundle). This is enforced at build time: `frontend/next.config.mjs` ABORTS a `NODE_ENV=production` build with any of these set unless `FIGARO_ALLOW_TEST_HELPERS=1` (the escape only the Playwright e2e build sets). The site's build script unsets that escape before the build.
+- `public/_headers` CSP/HSTS set is applied at the CDN: the live host sends both and redirects plain HTTP to HTTPS, read with `curl -sI`. The header CSP carries `'unsafe-inline'` for scripts (a static export cannot do per-request nonces), and every exported page narrows it with its own Content-Security-Policy `<meta>` listing the sha256 of each inline script it ships (`frontend/scripts/csp-inline-hashes.mjs`), so an injected inline script does not run. XSS safety also rests on React auto-escaping, held by an ESLint error on `dangerouslySetInnerHTML` outside `components/papers/Math.tsx` (`frontend/eslint.config.mjs`, run by `frontend-ci` on every push).
+- `next` npm advisories are static-export-INAPPLICABLE (this deploy ships no Next server: `output:'export'`, no middleware/rewrites/RSC-server/Server-Actions). They are build-host hygiene, NOT runtime blockers — do not conflate with runtime-reachable advisories in browser-shipped dependencies (wagmi/viem tree). The frontend runs Next 16, which clears every `next` advisory the audit reported on 14.2; `frontend/.audit-ignore.json` sets none aside.
+- Ecosystem-agent tier (`ecosystem-agents/`) ships ONLY behind the sandboxed signer
+  runtime — **all four components must stand** (`ecosystem-agents/figaro-operator.md` § "Security requirements on the
+  execution runtime" owns them): the policy signer (`@figaro-protocol/sdk/signer` —
+  the key stays in its process, out-of-model gate, F1–F3), the operator pointed at the socket account,
+  the data channel (`ecosystem-agents/runtime/` — framed, nonce-bounded fetches, F4 at
+  the fetch boundary), and the sandbox wrapper (`run-sandboxed` — an OS sandbox whose only
+  loopback is the egress proxy's port + policy-driven egress proxy + scrubbed
+  environment, F5/F6; deny cases tested on macOS). Honest residuals, named where they live: the Linux container
+  variant is EXERCISED in CI on demand (`on-demand-docker.yml` Job 2, "Linux sandbox
+  variant", runs the container deny cases and the RPC relay) but never on the
+  authoring host — CI-on-demand only; and `Bash` remains in
+  the operator's grant *inside* the wrapper until the runtime grows typed tools. The
+  gate CRITERION — no raw host shell + no ambient key + framed content — is met when
+  the operator is launched through `run-sandboxed` with the signer outside; launched
+  bare, the guarantee degrades to behavioral-only and the specs say so. (Separate gate
+  from the frontend's, and named by the frontend+SDK security audit.)
+- The IPFS gateway the app resolves `ipfs://` documents through MUST be a DIFFERENT origin than the app itself. An affixed consent/criteria document may be pinned as `text/html` (`ipfsService.ts` `ALLOWED_FILE_TYPES`); on click-through the gateway serves it and any script runs in the GATEWAY origin — harmless while that is a separate origin, an app compromise if the app is ever served same-origin as its gateway (named by the security audit). The site's build script sets a gateway on another host than the site's.
+- Wallet-security screening: drive one real commit signature through MetaMask against the live deployment and confirm no Blockaid "deceptive request" flag on the EIP-712 request (legitimate contracts get false-flagged — a Kleros contract did); if flagged, file the MetaMask/Blockaid false-positive report and check again before shipping. (Surfaced once already: the universal Anvil default-deployer addresses tripped the list on devnet; devnet now deploys from a randomized throwaway key.)
+
+---
+
+## Appendix: scores against published checklists
+
+**These scores are old, and are taken again on the release candidate.** The contracts were read at `65b5efca5` and have changed since: 0.8.39 compiles them now, and 38 files under `src/` and `script/` differ. Settings read again on 2026-12-19 say so in their row. What the scores leave open is in the last column of each row.
+
+Three published checklists are adopted. EEA EthTrust Security Levels, version 3, at level [M], covers the contracts. The OpenSSF Open Source Project Security Baseline (OSPS Baseline), levels 1 to 3 with level 2 the target, covers the open-source release and its supply chain. SEAL Certifications, from the Security Alliance, covers the project's own keys, treasury, accounts, site, domain and relay host.
 
 A row "holds" (EthTrust) or is "met" (OSPS) only beside a named check that ran, with its run id and its head commit, or with a command a reader can run. A row that rests on a reading of the code or of a document alone is "not proven". A row the build refuses is "N/A by design", with the file that shows the refusal. A requirement that has nothing to apply to, such as a rule on `selfdestruct` where none exists, is "N/A". A limit that a named section of `docs/DESIGN_DECISIONS.md` or a contract's NatSpec decides, and states with its cost, is an "accepted limit". "Open" (EthTrust) and "not met" or "partly met" (OSPS) name what is left, in the row's last column.
 
 SEAL Certifications is scored as an internal self-assessment of the project's own keys, treasury, site and domain. It certifies nothing, and no page shows it.
 
-## EthTrust Security Levels, version 3
+### EthTrust Security Levels, version 3
 
 **The standard.** EEA EthTrust Security Levels Specification, version 3, by the Enterprise Ethereum Alliance's EthTrust Security Levels Working Group: https://entethalliance.org/specs/ethtrust-sl/v3/, with its checklist at https://entethalliance.org/specs/ethtrust-sl/v3/checklist.html. Both are licensed under the Apache License, Version 2.0. Where the checklist and the specification differ, the specification governs. Each row was read against the text of the specification's § 5.
 
@@ -20,7 +499,7 @@ SEAL Certifications is scored as an internal self-assessment of the project's ow
 
 **The code read.** Commit `65b5efca5`. `src/`, `script/` and `foundry.toml` are identical at `90710ca72`, `6c02f5044`, `a438456ce` and `65b5efca5`. Run `git diff --stat 90710ca72 65b5efca5 -- src script foundry.toml` to see it: the command prints nothing.
 
-### The checks behind the rows
+#### The checks behind the rows
 
 1. **Foundry CI run 47009764299**, head `90710ca72`, conclusion success (`gh run view 47009764299`). Its Forge Test job (`gh run view 47009764299 --job 143924287670 --log`) compiled with Solc 0.8.26, in the line `Compiling 135 files with Solc 0.8.26`, and ran `forge test --via-ir`: 38 suites, 479 tests passed, 0 failed, 0 skipped. Every test a row names passed in that job, and its log lists each one. Its Halmos job (`--job 143924287800`) proved 39 of 39 properties. Its Static Analysis job (`--job 143924288174`) ran Slither 0.11.3 with its 100 detectors over `src/` less mocks and harnesses: 55 results, and the 7 High and Medium ones equal the triaged set. The same job ran Semgrep `p/smart-contracts`, with 0 findings. The run also holds Forge Coverage and the fork tests. "The Forge Test job's log" in a row means the first command here.
 2. **Solidity Mutation run 47121909414**, head `6c02f5044`, conclusion success (`gh run view 47121909414`): `mewt` over all twelve contracts that hold code.
@@ -58,7 +537,7 @@ SEAL Certifications is scored as an internal self-assessment of the project's ow
 
 All ten blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`, `\.slot` and `verbatim\(` finds nothing. None of the ten blocks uses a function type, `return` or `stop`; each block is a few lines, read at the place the table names.
 
-### 5.1 Security Level [S]
+#### 5.1 Security Level [S]
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -85,7 +564,7 @@ All ten blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`,
 | `req-1-compiler-060` Use a Modern Compiler | [S] | The compiler must be 0.8.0 or later, or meet the listed older requirements. | Holds | Solc 0.8.26 in Foundry CI run 47009764299, at an earlier tree; a pattern search for `^pragma` now finds `0.8.39` in every file under `src/`. The pragma of `script/DeployBase.s.sol` reads `^0.8.24` and imports files pinned at 0.8.39, so it compiles only with 0.8.39. | None. |
 | `req-1-no-ancient-compilers` No Ancient Compilers | [S] | The compiler must be 0.3 or later. | Holds | Run 47009764299 at `90710ca72` compiled the code with Solc 0.8.26 (the Forge Test job's log). | None. |
 
-### 5.2 Security Level [M]
+#### 5.2 Security Level [M]
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -114,7 +593,7 @@ All ten blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`,
 | `req-2-compiler-SOL-2021-3` Compiler Bug SOL-2021-3 | [M] | Assembly reading a short signed immutable must not use 0.6.5 to 0.8.8. | Holds | Run 47009764299 at `90710ca72` compiled the code with Solc 0.8.26 (the Forge Test job's log). A pattern search for `immutable` finds no signed type, and no block reads an immutable. | None. |
 | `req-2-compiler-060` Use a Modern Compiler | [M] | The compiler must be 0.8.0 or later, or meet the listed older requirements. | Holds | Solc 0.8.26 in Foundry CI run 47009764299. | None. |
 
-### 5.3 Security Level [Q]
+#### 5.3 Security Level [Q]
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -143,7 +622,7 @@ All ten blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`,
 | `req-3-verify-tx.origin` Verify tx.origin Usage | [Q] | Each `tx.origin` use must be consistent and safe. | N/A | A pattern search for `tx\.origin` finds nothing. | None. |
 | `req-3-consistent-solidity-output` Specify Solidity Compiler Versions to Produce Consistent Output | [Q] | The pragmas must name versions that produce the same bytecode. | Holds | Every file under `src/` in scope pins `pragma solidity 0.8.39;` (a pattern search for `^pragma`); Foundry CI run 47009764299 compiled an earlier tree, pinned at 0.8.26, with Solc 0.8.26. The pragma of `script/DeployBase.s.sol` reads `^0.8.24` but imports files pinned at 0.8.39. | None. |
 
-### 5.4 Recommended Good Practices
+#### 5.4 Recommended Good Practices
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -159,7 +638,7 @@ All ten blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`,
 | `req-R-formal-verification` Use Formal Verification | [GP] | Verify the code formally. | Holds | Halmos proved 39 of 39 properties in Foundry CI run 47009764299, over `FigaroCore`, `MembersRegistry`, `UsageCounter`, `RpgfMinter` and `KeyRegistry`. `FigaroBatchVerifier`, `AttestationCoordinator`, `FlorinToken` and the swap coordinator have Certora specs, which passed at the release commit (`docs/VERIFICATION_MAP.md` § 14). | None. |
 | `req-R-multisig-threshold` Select an Appropriate Threshold for Multisig Wallets | [GP] | A multisig for privileged actions needs a sound threshold. | N/A by design | No contract has a privileged action after deploy, so no multisig holds one. The DAO's shared wallet holds florins and has no protocol write. | None. |
 
-### The reviewer's readings
+#### The reviewer's readings
 
 Each reading below is one person's reading of the contracts under `src/core`, `src/registries`, `src/rewards` and `src/composability` (13 files, mocks and fuzzing harnesses excluded) at `b60cbb5df`, where `src/` last changed at `af04b8dcc`. A reading is no proof and no check that ran, so each row it serves stays "Not proven". One reader made each, and none has a second reader yet.
 
@@ -212,11 +691,11 @@ Result: each call is documented and protected as its documentation states. The g
 2. One refusal is a string, `revert("RunningTotalOverflow")` (`RunningTotalOverflow` `src/core/kernel/FigaroCore.sol:276`), where every other refusal of the scope is a custom error.
 3. `_walkOperations` serves two passes through its `publish` flag, so a reader follows two behaviors in one body.
 
-### What a conformance claim would still need
+#### What a conformance claim would still need
 
 A valid conformance claim carries items this table does not supply. It names the date of issue, the EVM version (`cancun`, set in `foundry.toml`), the compiler options of each compilation, the compiler's metadata, and the name and address of whoever issues it. It also carries the notice that certification gives no warranty. These belong to the claim, not to the code.
 
-## OSPS Baseline
+### OSPS Baseline
 
 **The standard.** The Open Source Project Security Baseline, by the OpenSSF, in its release tagged `v2026.08.28` in the repository `ossf/security-baseline` (https://github.com/ossf/security-baseline/tree/v2026.08.28). The requirement texts are its files `baseline/OSPS-*.yaml`. It is licensed under Apache-2.0.
 
@@ -232,25 +711,19 @@ A valid conformance claim carries items this table does not supply. It names the
 |---|---|---|---|---|---|---|
 | 1 | 24 | 21 | 2 | 1 | 0 | 0 |
 | 2 (every row that applies at level 2) | 41 | 31 | 8 | 2 | 0 | 0 |
-| 3 (every row that applies at level 3) | 62 | 44 | 12 | 4 | 1 | 1 |
+| 3 (every row that applies at level 3) | 62 | 45 | 11 | 4 | 1 | 1 |
 
 In this version `OSPS-BR-07.01` and `OSPS-VM-02.01` name level 1 only. The counts follow the text as written, so these two rows count at level 1 and nowhere else.
 
-### The Scorecard runs
+#### The Scorecard runs
 
-The workflow `.github/workflows/scorecard.yml` ran five times with success. The runs keep their results out of the public Scorecard service (`publish_results: false` in `.github/workflows/scorecard.yml`). Their results are the artifact `scorecard-results` of each run: `gh run download <run> -n scorecard-results`.
+The runs of `.github/workflows/scorecard.yml` keep their results out of the public Scorecard service (`publish_results: false` in `.github/workflows/scorecard.yml`). Their results are the artifact `scorecard-results` of each run: `gh run download <run> -n scorecard-results`.
 
-| Run | Head commit | Aggregate |
-|---|---|---|
-| 45211361678 | `d81dd0fb9` | 6.3 |
-| 46467648256 | `d7e57eb83` | 6.3 |
-| 47873613008 | `03dd98e4a` | 6.3 |
-| 49411345937 | `dc07ae552` | 7.1 |
-| 49964677075 | `640e92536` | 7.9 |
+The aggregate rose from 6.3 (run 45211361678, `d81dd0fb9`) to 7.9 (run 49964677075, `640e92536`).
 
 The rows use these checks of run 46467648256: Dangerous-Workflow 10, Binary-Artifacts 10, SAST 10, CI-Tests 10 (19 of 19 merged pull requests), Code-Review 0 (0 of 19 approved), Token-Permissions 0, Signed-Releases 0, Pinned-Dependencies 8, and Vulnerabilities 0 (105 known advisories in the lockfiles). Run 49411345937 reads Vulnerabilities 10 and Pinned-Dependencies 9, and the others as before; run 49964677075 reads Token-Permissions 10 besides; `docs/VERIFICATION_MAP.md` § 16.9 gives the cause of each score under 10. Branch-Protection did not run, since the workflow's token cannot read classic branch protection. The rows read it with `gh api repos/figaro-protocol/Figaro/branches/main/protection` (owner), called "the branch-protection read" below.
 
-### The OSV scan
+#### The OSV scan
 
 Scorecard's Vulnerabilities check reads the OSV database over every lockfile in the tree, development dependencies and test fixtures included. `npm audit --omit=dev`, `cargo audit` and `cargo deny` read four of those lockfiles and production dependencies only, and `.github/dependabot.yml` names four of the eight lockfiles; why Dependabot lists no open alert was not established. OSV-Scanner repeats the count:
 
@@ -260,54 +733,20 @@ osv-scanner --recursive ./
 
 It reads each lockfile with the `osv-scanner.toml` in that lockfile's own directory, never the root's for another directory, and it fails on any advisory no such file sets aside. The job `osv-scanner` of `.github/workflows/supply-chain.yml` runs the same command with OSV-Scanner v2.7.1, pinned by its hash.
 
-At the head commit the scan found 199 advisories (one per vulnerability and package, aliases merged) over eight lockfiles. Scorecard's 105 were counted at an earlier commit. After the changes below, the scan exits 0: 155 are fixed, 44 are set aside, and none is open. Entries have left the set-aside files since: on 2026-12-19 they hold 28 (root 2, `prover/` 18, the Kani harnesses 4, the fuzz crate 4).
+On 2026-12-19 the scan passes on `main` (Supply Chain CI run 50540628739) with 28 advisories set aside: 2 of the root lockfile, 18 of `prover/`, 4 of the Kani harnesses and 4 of the fuzz crate. Each entry gives the path the crate takes and its reason, and none has a compatible fix. Two are SP1's: `p3-challenger` (GHSA-vj64-rjf3-w3v7, in the transcript SP1's outer BN254 proof uses) and `p3-symmetric` (GHSA-3g92-f9ch-qjcm). Only an SP1 release can move them, and `scripts/check-sp1-advisories.mjs`, which reads only the advisories of the `sp1` crates, does not see them. The crates of `test/fixtures/sp1-advisories/Cargo.lock` are set aside whole: a fixture pinned below a fix on purpose.
 
-| Lockfile | Found | Fixed | Set aside, and where | Open |
-|---|---|---|---|---|
-| `docs-site/package-lock.json` | 8 | 8: `next` 16.4.2 to 16.4.5, `zod` 4.5.4 to 4.6.6, the exact pins of `docs-site/package.json` | 0 | 0 |
-| `ecosystem-agents/runtime/package-lock.json` | 9 | 9: `undici` 6.28.0 to 6.29.2, `ws` 8.21.0 to 8.23.1, `viem` 2.55.19 to 2.58.10, a lockfile change only | 0 | 0 |
-| `formal/kani/Cargo.lock` | 7 | 3: `serde_json` 1.0.154 to 1.0.157, the version `prover/Cargo.lock` already holds | 4, `formal/kani/osv-scanner.toml`: `crypto-bigint` (as in `prover/.cargo/audit.toml`) and three unmaintained notices | 0 |
-| `fuzz/prover/Cargo.lock` | 4 | 0 | 4, `fuzz/prover/osv-scanner.toml`: the same four | 0 |
-| `prover/Cargo.lock` | 33 | 14: `cargo update -p zstd -p zstd-safe -p rustix`, which moves `zstd` to 0.13.6, `zstd-safe` to 7.4.2 and `rustix` to 1.1.6 | 19, `prover/osv-scanner.toml`: the three of `prover/.cargo/audit.toml`, eleven unmaintained notices, three of `lru`, and two of SP1's fork of Plonky3 | 0 |
-| `test/fixtures/sp1-advisories/Cargo.lock` | 0 | 0 | every crate, `test/fixtures/sp1-advisories/osv-scanner.toml`: a fixture pinned below a fix on purpose, read only by `scripts/test-check-sp1-advisories.mjs` | 0 |
-| `package-lock.json` (the root, with the SDK) | 72 | 55: `npm audit fix --package-lock-only`, which moves `undici` to 7.30.5, `fast-uri` to 3.1.9, `markdown-it` to 14.3.3, `nanoid` to 3.3.20, `postcss` to 8.5.34, `brace-expansion` to 5.1.4, `source-map-js` to 1.3.0 and `ws` to 8.23.1. `viem` stays at 2.55.1, the version `frontend/package-lock.json` holds, and an `overrides` entry in the root `package.json`, as in `frontend/package.json`, sets `ws` above the exact 8.21.0 that `viem` 2.55.1 names | 17, `osv-scanner.toml`: development dependencies of `vitest` 2 and `typedoc` 0.28 whose fix needs a major version | 0 |
-| `frontend/package-lock.json` | 66 | 66: see the frontend's list below | 0 | 0 |
-
-By class:
-
-1. Shipped, and fixed: the 8 of `docs-site` (the site under `/docs`) and the 9 of the agents' runtime.
-2. Fixed in a development lockfile: the 3 of `serde_json` in the Kani harnesses, the 55 of the root lockfile, and the 65 development advisories of the frontend.
-3. Fixed in the release commit: 14 in `prover/Cargo.lock` have a semver-compatible fix, `zstd` 0.13.4, `zstd-safe` 7.4.0 and `rustix` 1.1.6. A change to that lockfile rebuilds the relay and is checked against the proof key. `cargo update -p zstd -p zstd-safe -p rustix` has run: `prover/Cargo.lock` holds `zstd` 0.13.6, `zstd-safe` 7.4.2 and `rustix` 1.1.6. None of the three has an entry left in `prover/osv-scanner.toml`, `prover/.cargo/audit.toml` or `prover/deny.toml`.
-4. Set aside with no compatible fix: the other 19 of `prover/Cargo.lock`, the 8 of the Kani and fuzz lockfiles, and the 17 of the root lockfile. Each entry gives the path the crate takes and its reason. Two of them are SP1's: `p3-challenger` (GHSA-vj64-rjf3-w3v7, transcript malleability of `MultiField32Challenger`, which SP1's outer BN254 wrap uses) and `p3-symmetric` (GHSA-3g92-f9ch-qjcm). Only an SP1 release can move them, and `scripts/check-sp1-advisories.mjs`, which reads only the advisories of the `sp1` crates, does not see them.
-5. A test fixture: the 3 crates of `test/fixtures/sp1-advisories/Cargo.lock`, set aside whole.
-6. Shipped, and fixed: `katex`, the frontend's one production advisory (GHSA-238p-pmpm-9mq7, fixed at 0.18.2). `frontend/package.json` moves from `^0.17.0` to `^0.18.10`. KaTeX 0.18.0 prefixed its internal CSS classes; the classes the frontend reads (`katex`, `katex-display`, `katex-html`, in `frontend/scripts/paper-latex.mjs` and `frontend/scripts/check-paper-pdfs.mjs`) and the TeX annotation `katexSource` reads are the same in 0.17.0 and 0.18.10, and no stylesheet of the frontend targets a KaTeX class. `frontend/components/papers/Math.tsx` calls `renderToString` with the same options.
-
-The frontend's lockfile was rewritten with npm 11.21.0, since npm 10.9.4 stops in `npm audit fix` with "Cannot read properties of null (reading 'edgesOut')" while it resolves the peers of `@vitest/mocker`. The moves, each with the advisories it answers:
-
-- `vitest` and `@vitest/coverage-v8` from `^4.0.18` to `^4.1.12` in `frontend/package.json` (4.1.12 locked, with `@vitest/mocker` 4.1.12): GHSA-82fw-gwwq-j7x9 and GHSA-qxg6-89mg-rqv8.
-- `vite` 7.3.2 to 7.3.8: the seven `vite` and `launch-editor` advisories.
-- `undici` 7.21.0 to 7.30.5: its 32.
-- `brace-expansion` 1.1.12 to 1.1.22: its 7.
-- `cross-spawn` 7.0.6 to 7.1.2: its 3.
-- `browserslist` 4.28.1 to 4.29.6: its 2.
-- `picomatch` 2.3.1 to 2.3.2 and 4.0.3 to 4.0.7: its 4.
-- `smol-toml` 1.6.1 to 1.9.1, `postcss-selector-parser` 6.1.2 to 6.1.6: 2 each.
-- `@babel/core` 7.29.0 to 7.29.17, `esbuild` 0.27.3 to 0.28.2, `minimatch` 11.0.9 to 11.0.11: 1 each.
-
-The rewrite also lists every platform's optional `esbuild` and `rollup` binary, where the old lockfile listed the macOS one only, and drops optional peers nothing installs (`lightningcss`, `bufferutil`, `utf-8-validate`). `npm ci --dry-run` passes under npm 10.9.4.
-
-### Access Control (AC)
+#### Access Control (AC)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
-| OSPS-AC-01.01 | 1, 2, 3 | The repository host must demand a second factor from anyone who reads or changes a sensitive resource. | Not met | `gh api orgs/figaro-protocol --jq .two_factor_requirement_enabled` returns `false` (owner). The field is the real setting only when an owner's token reads it. | Turn on "Require two-factor authentication" for the organization. Whether the one admin account and the npm account use a second factor is not recorded here. |
+| OSPS-AC-01.01 | 1, 2, 3 | The repository host must demand a second factor from anyone who reads or changes a sensitive resource. | Not met | `gh api orgs/figaro-protocol --jq .two_factor_requirement_enabled` returned `false` (owner) on 2026-12-19. The field is the real setting only when an owner's token reads it. | Turn on "Require two-factor authentication" for the organization. Whether the one admin account and the npm account use a second factor is not recorded here. |
 | OSPS-AC-02.01 | 1, 2, 3 | A new collaborator gets the lowest permission unless someone assigns more by hand. | Met | `gh api orgs/figaro-protocol --jq .default_repository_permission` returns `read` (owner). `gh api repos/figaro-protocol/Figaro/collaborators --jq 'length'` returns one collaborator, role `admin` (owner). GitHub asks for a role at each invitation. | Nothing. |
 | OSPS-AC-03.01 | 1, 2, 3 | A direct commit to the primary branch is refused. | Met | `gh api repos/figaro-protocol/Figaro/branches/main/protection` (owner): a pull request is required (`required_pull_request_reviews` present), `enforce_admins` is `true`, force push is off. | Nothing for this row. The review count is 0, which bears on OSPS-QA-07.01. |
 | OSPS-AC-03.02 | 1, 2, 3 | Deleting the primary branch is treated as sensitive and needs explicit intent. | Met | The same branch-protection read: `allow_deletions` is `false`, so deletion is refused outright. | Nothing. |
 | OSPS-AC-04.01 | 2, 3 | A CI task with no permissions stated gets the lowest permissions. | Met | `gh api repos/figaro-protocol/Figaro/actions/permissions/workflow` (owner): the repository's default workflow token is `read` and cannot approve pull requests. Every file in `.github/workflows/` declares top-level `permissions:` (a search for files without it returned none). | The organization-level default could not be read without the `admin:org` scope (`gh api orgs/figaro-protocol/actions/permissions/workflow`); the repository setting governs here. |
 | OSPS-AC-04.02 | 3 | Each job that is given permissions gets only what its task needs. | Met | Two jobs write to the repository: the `snapshot` job of `.github/workflows/estate-snapshot.yml`, which pushes the snapshots' branch, and the `publish` job of `.github/workflows/sequencer-release.yml`, which makes a release. The other write grants are narrower: `issues` in `monitor.yml`, `cryptography-watch.yml` and `notify.yml`, `security-events` in `codeql.yml`, and `id-token` or `attestations` in the jobs that publish or attest. Scorecard Token-Permissions reads 10 in run 49964677075. | Nothing. |
 
-### Build and Release (BR)
+#### Build and Release (BR)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -315,30 +754,30 @@ The rewrite also lists every platform's optional `esbuild` and `rollup` binary, 
 | OSPS-BR-01.02 | — | Retired in this version. | N/A, not counted | Retired in ossf/security-baseline pull request 443. | — |
 | OSPS-BR-01.03 | 1, 2, 3 | A pipeline that runs untrusted code, such as a pull request from a fork, cannot reach privileged credentials. | Met | No workflow uses `pull_request_target` or `workflow_run` (search over `.github/workflows/`). Secrets appear only in `estate-snapshot.yml`, `monitor.yml` and `walkaway-dispatch.yml`, which run on a schedule or by dispatch. Scorecard Dangerous-Workflow 10. | Nothing. |
 | OSPS-BR-01.04 | 3 | Input from trusted collaborators, such as dispatch inputs, is cleaned and checked before use. | Met | Each free-text dispatch input is checked against a pattern before use, for example the commit input of `.github/workflows/mutation-dispatch.yml` (a full 40-character commit). `tla-pass4.yml` checks its six inputs the same way. The other inputs are typed `choice` or `boolean`. | Nothing. |
-| OSPS-BR-02.01 | 2, 3 | Each official release carries a version identifier no other release carries. | Partly met | SDK: npm refuses a republished version (`npm view @figaro-protocol/sdk versions` lists 0.1.0 to 0.2.0), and the step "Tag names the version the tree names" of `.github/workflows/sdk-release.yml` refuses a tag that differs from `sdk/package.json`. Relay: `gh run list --workflow sequencer-release.yml --json headSha,headBranch,conclusion` shows release runs for tag `v0.2.0` at three commits (`15eaf918d`, `95728cc5f`, `8eaf1c563`), so the tag was moved twice. `gh api repos/figaro-protocol/Figaro/rulesets` returns an empty list, so no rule protects tags. Site: no release identifier is recorded (`docs/RELEASE_READINESS.md` § "Task 11: WYSIWYS tail — frontend delivery integrity", still open). | Add a tag ruleset that forbids moving or deleting `v*` and `sdk-v*` tags. Give each site export an identifier, such as its content address. Bump `sdk/package.json`, which still reads `0.2.0` while the source differs from the published 0.2.0. |
+| OSPS-BR-02.01 | 2, 3 | Each official release carries a version identifier no other release carries. | Partly met | SDK: npm refuses a republished version (`npm view @figaro-protocol/sdk versions` lists 0.1.0 to 0.2.0), and the step "Tag names the version the tree names" of `.github/workflows/sdk-release.yml` refuses a tag that differs from `sdk/package.json`. Relay: `gh run list --workflow sequencer-release.yml --json headSha,headBranch,conclusion` shows release runs for tag `v0.2.0` at three commits (`15eaf918d`, `95728cc5f`, `8eaf1c563`), so the tag was moved twice. `gh api repos/figaro-protocol/Figaro/rulesets` returns an empty list, so no rule protects tags. Site: no release identifier is recorded (Task 11, still open). | Add a tag ruleset that forbids moving or deleting `v*` and `sdk-v*` tags. Give each site export an identifier, such as its content address. Bump `sdk/package.json`, which still reads `0.2.0` while the source differs from the published 0.2.0. |
 | OSPS-BR-02.02 | 3 | Every asset of a release is plainly tied to the release identifier. | Partly met | Relay: both asset names carry `v0.2.0` (`gh release view v0.2.0 --json assets,body`). SDK: the npm version is the identifier. Site: none. | The site export needs an identifier, as in OSPS-BR-02.01. |
 | OSPS-BR-03.01 | 1, 2, 3 | Every address the project lists as its own channel is served only over encryption. | Met | Every address in `README.md`, `SECURITY.md`, `SUPPORT.md`, `sdk/README.md` and `frontend/public/llms.txt` is `https://` (search for `http://` found only `localhost`). The site's host redirects plain HTTP: `curl -sI http://figaroprotocol.com` answers 301 to `https://figaroprotocol.com/`. Over HTTPS it sends the `Strict-Transport-Security` and `Content-Security-Policy` values of `frontend/public/_headers` (`curl -sI https://figaroprotocol.com`). | Nothing. |
 | OSPS-BR-03.02 | 1, 2, 3 | Each official distribution channel is protected against a man in the middle by authenticated encryption. | Partly met | SDK: npm over HTTPS with a registry signature and a provenance attestation (`npm view @figaro-protocol/sdk@0.2.0 dist.attestations`). Relay: GitHub over HTTPS with a Sigstore attestation for the archive digest (`gh api repos/figaro-protocol/Figaro/attestations/sha256:ed062919457ce085b9d4b24d5a00c7ef8a166fe095574a688d9d2e78ae21a0ba` returns one attestation). | Site: the same HTTP check as OSPS-BR-03.01. |
 | OSPS-BR-04.01 | 2, 3 | Each official release carries a log of its functional and security changes. | Partly met | `CHANGELOG.md` has dated sections for `v0.1.0`, `v0.2.0`, `sdk-0.1.1` and `sdk-0.1.2`. It has none for `sdk-0.1.0` or `sdk-0.2.0`. `.github/workflows/sequencer-release.yml` refuses a relay release with no dated section, and its notes link the change log. The site has no log. | Write a dated section for `sdk-0.1.0` and one for `sdk-0.2.0`, whose entries sit under `[Unreleased]`. |
 | OSPS-BR-05.01 | 2, 3 | The build and release pipelines take in dependencies with standard tools. | Met | `npm ci --workspace sdk` (`.github/workflows/sdk-release.yml`); `cargo build --release --locked` (the relay release notes); `foundry.lock` and `.gitmodules` for Solidity; `.github/dependabot.yml`. | Nothing. Scorecard Pinned-Dependencies 8 names the npm install step of `.github/workflows/sdk-release.yml` (`npm install -g npm@11.21.0`, a version without a hash), which is a hardening point. |
-| OSPS-BR-06.01 | 2, 3 | Each official release is signed, or is listed, with each asset's hash, in a signed list. | Partly met | SDK 0.2.0: SLSA provenance and a registry signature (`npm view @figaro-protocol/sdk@0.2.0 dist`). Relay `v0.2.0`: a Sigstore build-provenance attestation for the archive (the `actions/attest-build-provenance` step of `.github/workflows/sequencer-release.yml`, and the attestation API read above), with a `.sha256` file. Site: the `attest` job of `.github/workflows/site-export.yml` attests a deterministic archive of the export and keeps its bundle (written; it has not run yet). The relay's bundle is attached to its release as `<package>.attestation.jsonl` (`.github/workflows/sequencer-release.yml`, step "Keep the attestation bundle"; no release made since the change). | Name, in this row, the first run of `site-export.yml` on `main` and the first relay release with the bundle attached, then read `gh attestation verify` for each, and set this row to Met. Scorecard Signed-Releases reads 0 until a release carries a signature file. |
+| OSPS-BR-06.01 | 2, 3 | Each official release is signed, or is listed, with each asset's hash, in a signed list. | Partly met | SDK 0.2.0: SLSA provenance and a registry signature (`npm view @figaro-protocol/sdk@0.2.0 dist`). Relay `v0.2.0`: a Sigstore build-provenance attestation for the archive (the `actions/attest-build-provenance` step of `.github/workflows/sequencer-release.yml`, and the attestation API read above), with a `.sha256` file. Site: the `attest` job of `.github/workflows/site-export.yml` attests a deterministic archive of the export and keeps its bundle; `gh attestation verify` accepts the archive of run 50540120952. The relay's bundle is attached to its release as `<package>.attestation.jsonl` (`.github/workflows/sequencer-release.yml`, step "Keep the attestation bundle"; no release made since the change). | Name, in this row, the first relay release with the bundle attached, read `gh attestation verify` for it, and set this row to Met. The site's build that is uploaded carries other settings than the attested one (`docs/SITE_RELEASE_CHECK.md` § "What this does not show"). Scorecard Signed-Releases reads 0 until a release carries a signature file. |
 | OSPS-BR-07.01 | 1 | The project prevents secrets and credentials from entering version control unencrypted. | Met | `gh api repos/figaro-protocol/Figaro --jq .security_and_analysis` (owner): secret scanning and push protection are enabled. `.gitignore` ignores `.env` files. `gh api 'repos/figaro-protocol/Figaro/secret-scanning/alerts?state=open'` (owner) returns no alert. | Nothing. |
 | OSPS-BR-07.02 | 3 | A written policy says how the project's secrets are stored, reached and rotated. | Met | `SECURITY.md` § "Secrets" lists the three repository secrets that are set (`.github/workflows/monitor.yml`, `.github/workflows/estate-snapshot.yml`) and the six that `.github/workflows/walkaway-dispatch.yml` names and that are not set, where each is stored, who holds it, and when it is replaced. A search of `.github/` for `secrets.` finds those nine and no other. | Nothing. |
 
-### Documentation (DO)
+#### Documentation (DO)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
 | OSPS-DO-01.01 | 1, 2, 3 | Once released, the documentation guides a user through every basic function. | Met | The builders' manual in `docs-site/site/` (`start-here/`, `building/`, `protocol/`, `verification/`); `sdk/README.md`; `prover/sequencer/README.md`. | Nothing. |
 | OSPS-DO-02.01 | 1, 2, 3 | Once released, the documentation says how to report a defect. | Met | `SUPPORT.md` § "Asking"; the bug form `.github/ISSUE_TEMPLATE/bug_report.md`; `SECURITY.md` § "Reporting a vulnerability" for vulnerabilities. | Nothing. |
-| OSPS-DO-03.01 | 3 | The documentation tells a user how to check that a release asset is intact and authentic. | Partly met | SDK: `sdk/README.md` § "Versioning" (`npm audit signatures`). Relay: the release notes give `shasum -a 256 -c` and `gh attestation verify` (`gh release view v0.2.0 --json assets,body`). Site: `docs/SITE_RELEASE_CHECK.md` gives the checksum, the `gh attestation verify` command and the rebuild-and-compare steps (written, not yet run against a recorded run). | Run its steps against the first recorded run of `site-export.yml`, then set this row to Met. |
-| OSPS-DO-03.02 | 3 | The documentation tells a user how to check who or what built a release. | Partly met | SDK: the provenance names the repository and workflow (the header comment of `.github/workflows/sdk-release.yml`, `sdk/README.md` § "Versioning"). Relay: `gh attestation verify … --repo figaro-protocol/Figaro` in the release notes. Site: `docs/SITE_RELEASE_CHECK.md` § "Check a release of the site": `gh attestation verify site-export.tar.gz --repo figaro-protocol/Figaro` names the repository, commit and workflow run. | The same run as the row above, then Met. |
+| OSPS-DO-03.01 | 3 | The documentation tells a user how to check that a release asset is intact and authentic. | Partly met | SDK: `sdk/README.md` § "Versioning" (`npm audit signatures`). Relay: the release notes give `shasum -a 256 -c` and `gh attestation verify` (`gh release view v0.2.0 --json assets,body`). Site: `docs/SITE_RELEASE_CHECK.md` gives the checksum, the `gh attestation verify` command and the rebuild-and-compare steps ; on 2026-12-19 the first two, and the comparison of the file list, passed for run 50540120952. | Run the rebuild on a reader's machine, then set this row to Met. |
+| OSPS-DO-03.02 | 3 | The documentation tells a user how to check who or what built a release. | Met | SDK: the provenance names the repository and workflow (the header comment of `.github/workflows/sdk-release.yml`, `sdk/README.md` § "Versioning"). Relay: `gh attestation verify … --repo figaro-protocol/Figaro` in the release notes. Site: `docs/SITE_RELEASE_CHECK.md` § "Check a release of the site": `gh attestation verify site-export.tar.gz --repo figaro-protocol/Figaro` names the repository, commit and workflow run; it did for run 50540120952 on 2026-12-19. | Nothing. |
 | OSPS-DO-04.01 | 3 | The documentation states the scope and length of support for each release. | Met | `SUPPORT.md` § "What each release receives" states it for each artifact: a deployed contract is never patched and a fix is a new address in `deployments/<chainId>.json`; only the latest release of the SDK and of the relay receives fixes; one version of the site is live. The contract's side rests on the NatSpec of `FigaroCore` (`src/core/kernel/FigaroCore.sol`) and `SECURITY.md` § "Incident response". | Nothing. |
 | OSPS-DO-05.01 | 3 | The documentation states when a release stops receiving security updates. | Met | `SUPPORT.md` § "What each release receives": a deployed contract receives no update at any time, and an SDK or relay release stops receiving fixes on the day the next one is published. | Nothing. |
 | OSPS-DO-06.01 | 2, 3 | Once released, the documentation says how the project chooses, obtains and tracks its dependencies. | Met | `CONTRIBUTING.md` § "Dependencies" gives the rule for adding a dependency, the lockfiles, the license checks and the audits, and how an advisory is set aside. `.github/dependabot.yml`, `.github/workflows/supply-chain.yml` and `prover/.cargo/audit.toml` hold the settings it names. | Nothing.
 | OSPS-DO-07.01 | 2, 3 | The documentation says how to build the software, with the libraries and tools it needs. | Met | `CONTRIBUTING.md` § "Quickstart (local dev)"; `docs/AUDITOR_HANDOVER.md` § "Build"; the relay release notes give the exact toolchains and command. | Nothing. |
 
-### Governance (GV)
+#### Governance (GV)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -349,7 +788,7 @@ The rewrite also lists every platform's optional `esbuild` and `rollup` binary, 
 | OSPS-GV-03.02 | 2, 3 | A contributor's guide states what an acceptable contribution must meet. | Met | `CONTRIBUTING.md` § "Tests and CI" (the tests to run, tests added for changed behavior) and § "Commit & PR checklist" with § "Code style & linting" (the commit and pull request checklist and style). | Nothing. |
 | OSPS-GV-04.01 | 3 | A written policy says collaborators are reviewed before they get raised permissions. | Met | `CONTRIBUTING.md` § "Collaborators": a collaborator is reviewed on its work before it gets raised permissions, one permission at a time, each raise recorded. | Nothing.
 
-### Legal (LE)
+#### Legal (LE)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -359,7 +798,7 @@ The rewrite also lists every platform's optional `esbuild` and `rollup` binary, 
 | OSPS-LE-03.01 | 1, 2, 3 | The source code's license lives in a LICENSE or COPYING file or folder of the repository. | Met | `LICENSE` at the root; `sdk/LICENSE`. | Nothing. |
 | OSPS-LE-03.02 | 1, 2, 3 | Each released asset ships with its license, in its source or in a LICENSE file beside it. | Partly met | SDK: the 0.2.0 tarball holds `package/LICENSE` (`npm pack @figaro-protocol/sdk@0.2.0`, then `tar tzf` on the tarball). Relay: the archive of release `v0.2.0` holds only `sequencer` and `README.md`; the step "Package artifact" of `.github/workflows/sequencer-release.yml` copies `LICENSE` into the archive of every later release. GitHub's source archive of the tag carries `LICENSE`. Site: the export scored holds no license file; `frontend/scripts/export-licence.mjs`, the last postbuild step of `frontend/package.json`, now copies `LICENSE` into every export. | The relay's row and the site's read Met at the next release and the next upload. |
 
-### Quality (QA)
+#### Quality (QA)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -377,7 +816,7 @@ The rewrite also lists every platform's optional `esbuild` and `rollup` binary, 
 | OSPS-QA-06.03 | 3 | A written policy says major changes add or update automated tests. | Met | `CONTRIBUTING.md` § "Tests and CI": "Add tests for any behavior you change." | Nothing. |
 | OSPS-QA-07.01 | 3 | A change to the primary branch needs approval from a person other than the one who wrote it. | Not met | The branch-protection read: `required_approving_review_count` is 0. Scorecard Code-Review: 0 of 19 changesets approved. | Not reachable with one maintainer. |
 
-### Security Assessment (SA)
+#### Security Assessment (SA)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
@@ -386,22 +825,22 @@ The rewrite also lists every platform's optional `esbuild` and `rollup` binary, 
 | OSPS-SA-03.01 | 2, 3 | Once released, the project has assessed which security problems are most likely and most harmful. | Met | `docs/AUDITOR_HANDOVER.md` § "Review goals and areas of concern" and § "Accepted risks and known limitations"; `docs/VERIFICATION_MAP.md` § 16 (layer by layer). | `docs/VERIFICATION_MAP.md` § 16.2 and § 16.3 hold one blind agent audit of the registries and one of the designer rewards, at `a438456ce`, each made by one agent. No agent audit has yet read the data layer or the SDK as its scope. |
 | OSPS-SA-03.02 | 3 | Once released, the project has a threat model and an analysis of its attack surface. | Partly met | The areas of concern in `docs/AUDITOR_HANDOVER.md` § "Review goals and areas of concern" and the outside dependencies at `docs/VERIFICATION_MAP.md` § 15 cover the contracts. The threat model is `docs/THREAT_MODEL.md`, across the released artifacts: the contracts, the SDK, the site and the relay's host. The SDK's and the site's entry points are reached only through their threat rows. | List the SDK's exported entry points and the site's routes as an attack surface. |
 
-### Vulnerability Management (VM)
+#### Vulnerability Management (VM)
 
 | Id | Level | Requirement in your own words | Status | Evidence | What is left |
 |---|---|---|---|---|---|
 | OSPS-VM-01.01 | 2, 3 | The documentation holds a coordinated disclosure policy with a clear time to respond. | Partly met | `SECURITY.md` § "Reporting a vulnerability" gives the policy and the channels. § "Reporting a vulnerability" promises no time to respond and says why: no contract can be paused, upgraded or patched, so no report waits on a fix deployed in private, and what follows a confirmed report is the public advisory of § "Incident response". The row's time to respond is therefore not stated, by decision. | Nothing: a stated time would promise a duty no one holds. |
 | OSPS-VM-02.01 | 1 | The documentation names security contacts. | Met | `SECURITY.md` § "Reporting a vulnerability" (private reporting, and an e-mail address). | Nothing. |
 | OSPS-VM-03.01 | 2, 3 | The documentation gives a private way to report a vulnerability straight to the security contacts. | Met | `SECURITY.md` § "Reporting a vulnerability"; `gh api repos/figaro-protocol/Figaro/private-vulnerability-reporting` returns `enabled: true`. | Nothing. |
-| OSPS-VM-04.01 | 2, 3 | The project publishes data about the vulnerabilities it has found. | Partly met | `SECURITY.md` § "Incident response" promises advisories. `gh api repos/figaro-protocol/Figaro/security-advisories` returns an empty list. `docs/VERIFICATION_MAP.md` § 16.1 names fixed findings by commit. | Publish an advisory for each finding of the agent audits that was a vulnerability, or say that none was. |
+| OSPS-VM-04.01 | 2, 3 | The project publishes data about the vulnerabilities it has found. | Partly met | `SECURITY.md` § "Incident response" promises advisories. `gh api 'repos/figaro-protocol/Figaro/security-advisories?state=published'` returned an empty list on 2026-12-19. `docs/VERIFICATION_MAP.md` § 16.1 names fixed findings by commit. | Publish an advisory for each finding of the agent audits that was a vulnerability, or say that none was. |
 | OSPS-VM-04.02 | 3 | Vulnerabilities in dependencies that do not affect the project are recorded in a VEX document. | Met | `vex/` holds one OpenVEX document for each advisory set aside. The `openvex` job of `.github/workflows/supply-chain.yml` (`scripts/check-openvex.mjs`) fails when a set-aside entry has no document, or a document no entry. | None. |
 | OSPS-VM-05.01 | 3 | A written policy sets the threshold for fixing dependency findings on vulnerabilities and licenses. | Met | `CONTRIBUTING.md` § "Dependencies" and § "Findings before a release" state the thresholds and the licenses accepted. The checks behind them: npm production dependencies fail at high, docs-site's included (the npm audit steps of `.github/workflows/guards-ci.yml`); OSV-Scanner fails on any advisory in any lockfile not set aside in the `osv-scanner.toml` beside it (§ "The OSV scan"); `cargo deny` checks advisories and licenses (`.github/workflows/supply-chain.yml`). | None. |
 | OSPS-VM-05.02 | 3 | A written policy says dependency findings are dealt with before any release. | Met | `CONTRIBUTING.md` § "Findings before a release" states the rule. `.github/workflows/sdk-release.yml` runs `npm audit --omit=dev --audit-level=high` before it publishes, and `sequencer-release.yml` runs `cargo audit` in a job its publish job needs. | None. |
-| OSPS-VM-05.03 | 3 | Every change is checked automatically for malicious or vulnerable dependencies and blocked on a violation, unless suppressed with a reason. | Met | The audits run on every push and pull request: Dependency Audit CI 47182920597 and Supply Chain CI 47182920436, both on `65b5efca5`. Suppressions carry reasons (`prover/.cargo/audit.toml`, `prover/deny.toml`, the `osv-scanner.toml` beside each lockfile; `frontend/.audit-ignore.json` is empty). `npm audit`, `cargo audit`, `cargo deny`, OSV-Scanner, the SP1 advisories and the license check are required checks (the branch-protection read, 2026-12-19), so a red audit blocks a merge. § "The OSV scan" sorts the 199 found at the head commit: 155 fixed and 44 set aside with reasons, and the `osv-scanner` job of `.github/workflows/supply-chain.yml` fails on any new one. | None. |
+| OSPS-VM-05.03 | 3 | Every change is checked automatically for malicious or vulnerable dependencies and blocked on a violation, unless suppressed with a reason. | Met | The audits run on every push and pull request: Dependency Audit CI 47182920597 and Supply Chain CI 47182920436, both on `65b5efca5`. Suppressions carry reasons (`prover/.cargo/audit.toml`, `prover/deny.toml`, the `osv-scanner.toml` beside each lockfile; `frontend/.audit-ignore.json` is empty). `npm audit`, `cargo audit`, `cargo deny`, OSV-Scanner, the SP1 advisories and the license check are required checks (the branch-protection read, 2026-12-19), so a red audit blocks a merge. § "The OSV scan" lists what is set aside, and the `osv-scanner` job of `.github/workflows/supply-chain.yml` fails on any new one. | None. |
 | OSPS-VM-06.01 | 3 | A written policy sets the threshold for fixing static-analysis findings. | Met | Slither: High and Medium results must match a written triage or the job fails (`docs/AUDITOR_HANDOVER.md` § "Static analysis"). zizmor and CodeQL: `CONTRIBUTING.md` § "Findings before a release", items 3 and 4. | None. |
 | OSPS-VM-06.02 | 3 | Every change is checked automatically for security weaknesses and blocked on a violation, unless suppressed with a reason. | Met | CodeQL runs on every push and pull request (CodeQL 47182920518 on `65b5efca5`; Scorecard SAST 10). Slither runs in `foundry-ci`. `zizmor` fails a change on a finding of medium severity or above, and none stands (`docs/VERIFICATION_MAP.md` § 14). CodeQL and zizmor are required checks, and `foundry-ci` is one `tests gate` waits for (the branch-protection read, 2026-12-19). | None. |
 
-### Facts the scoring found beside the rows
+#### Facts the scoring found beside the rows
 
 1. The npm SDK 0.2.0 was published from `15eaf918d` (`npm view @figaro-protocol/sdk@0.2.0 gitHead`). Its tarball has no `KEY_REGISTRY_ABI`, while `sdk/src/abis.ts` on `main` has it. `sdk/package.json` still says `0.2.0`.
 2. `docs/VERIFICATION_MAP.md` § 15 says no check shows that the published SDK equals a build of its commit. The npm provenance ties the tarball to the commit and the workflow, but no run of the workflow that rebuilds and compares it (`.github/workflows/sdk-tarball-check.yml`) is recorded.
