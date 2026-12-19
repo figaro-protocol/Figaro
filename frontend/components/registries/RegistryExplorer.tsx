@@ -359,11 +359,11 @@ function AgreementRows({ rows, onFacet }: { rows: Array<ExplorerRow & RowText>; 
 
 function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow & RowText>; assemblies: readonly AssemblyChoice[]; onFacet: (p: Partial<ExplorerQuery>) => void }) {
     if (rows.length === 0) return <Empty family="assemblies" />;
-    const bySlug = new Map(assemblies.map((a) => [a.slug, a]));
+    const byKey = new Map(assemblies.map((a) => [a.processDesignHash.toLowerCase(), a]));
     return (
         <ul className="space-y-5">
             {rows.map((r) => {
-                const choice = bySlug.get(r.id);
+                const choice = byKey.get(r.anchoredHash.toLowerCase());
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24">
                         {choice ? <ProcessDesignImageView choice={choice} className="w-full max-w-md h-32 rounded object-cover mb-1" /> : null}

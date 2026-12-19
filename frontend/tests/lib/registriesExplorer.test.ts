@@ -55,6 +55,8 @@ describe("selectRows", () => {
         expect(selectRows(ROWS, parseExplorerQuery({ family: "assemblies", registeredBy: "0xfounder" })).map((r) => r.id)).toEqual(["asm-1"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "agreements", clause: "figaro-commerce" })).map((r) => r.id)).toEqual(["0xagreement1"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "assemblies", clause: "figaro-geolocation" })).map((r) => r.id)).toEqual(["asm-2"]);
+        // A clause key in a link, in any letter case.
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "assemblies", clause: "FIGARO-GEOLOCATION" })).map((r) => r.id)).toEqual(["asm-2"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "assemblies", q: "SALE" })).map((r) => r.id)).toEqual(["asm-2"]);
     });
     it("sorts: block most-recent first, name, registeredBy", () => {

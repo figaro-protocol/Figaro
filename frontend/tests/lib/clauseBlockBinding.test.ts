@@ -123,13 +123,29 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         expect(bad({ ...heldValues.tier, values: { gold: [] } }).errors.some((e) => e.path === "$.block.checkout.heldValues.tier.values.gold")).toBe(true);
     });
 
-    it("rejects a catalogueMeasures entry with no source field or an unknown combinator", () => {
+    it("rejects a catalogueMeasures entry with no source field or no combinator", () => {
         const noFrom = parse({ design: { article: "logistics" }, checkout: { catalogueMeasures: { massGrams: { combine: "sum" } } } });
         expect(noFrom.block).toBeNull();
         expect(noFrom.errors.some((e) => e.path === "$.block.checkout.catalogueMeasures.massGrams")).toBe(true);
-        const badCombine = parse({ design: { article: "logistics" }, checkout: { catalogueMeasures: { massGrams: { from: "massGrams", combine: "average" } } } });
+        const badCombine = parse({ design: { article: "logistics" }, checkout: { catalogueMeasures: { massGrams: { from: "massGrams" } } } });
         expect(badCombine.block).toBeNull();
         expect(badCombine.errors.some((e) => e.path === "$.block.checkout.catalogueMeasures.massGrams.combine")).toBe(true);
+    });
+
+    it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest of the clause", () => {
+        const { block, errors } = parse({
+            design: { article: "logistics" },
+            checkout: {
+                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" }, density: { from: "density", combine: "average" } },
+                derives: {
+                    billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } },
+                    later: { rule: "r", inputs: { mass: { from: "g", combine: "average" } } },
+                },
+            },
+        });
+        expect(errors).toEqual([]);
+        expect(block?.checkout.catalogueMeasures).toEqual({ massGrams: { from: "massGrams", combine: "sum" } });
+        expect(block?.checkout.derives).toEqual({ billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } });
     });
 
     it("preserves checkout.pricedLines and checkout.derives, and reads their absence as none", () => {
@@ -147,7 +163,7 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         const noPrice = parse({ design: { article: "billing" }, checkout: { pricedLines: { field: "rows", quantity: "count" } } });
         expect(noPrice.block).toBeNull();
         expect(noPrice.errors.some((e) => e.path === "$.block.checkout.pricedLines")).toBe(true);
-        const badInput = parse({ design: { article: "billing" }, checkout: { derives: { chargeable: { rule: "r", inputs: { mass: { from: "g", combine: "average" } } } } } });
+        const badInput = parse({ design: { article: "billing" }, checkout: { derives: { chargeable: { rule: "r", inputs: { mass: { from: "g" } } } } } });
         expect(badInput.block).toBeNull();
         expect(badInput.errors.some((e) => e.path === "$.block.checkout.derives")).toBe(true);
     });

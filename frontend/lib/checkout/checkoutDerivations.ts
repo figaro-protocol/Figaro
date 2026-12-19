@@ -104,6 +104,19 @@ function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
 }
 
 /**
+ * A sub-order's pricing at the buyer's own amount per unit, where its seller
+ * lists in another token: that amount replaces the listed one and the billed
+ * quantity stands. With no amount, or with a pricing that resolved no item,
+ * the pricing is returned as it is. The shown breakdown and the commit walk
+ * both price through this.
+ */
+export function pricedByBuyer(listed: SubOrderPricing, unitPrice: bigint | undefined): SubOrderPricing {
+    return unitPrice === undefined || !listed.item || listed.issue
+        ? listed
+        : { ...listed, unitPrice, payment: unitPrice * BigInt(listed.billedQuantity) };
+}
+
+/**
  * Multi-order price transparency: the buyer pays the lead's cut plus every
  * contributor's cut, each priced LIVE from that contributor's own catalog.
  * Built from the SAME planSubOrderSellers + resolveSubOrderPricing the
@@ -166,10 +179,7 @@ export function deriveKitBreakdown(args: {
                 });
                 // The buyer's translated amount per unit replaces the listed
                 // one; the billed quantity stands.
-                const unitPrice = listed.item && !listed.issue ? args.subOrderUnitPrices[node.nodeId] : undefined;
-                const pricing = unitPrice === undefined
-                    ? listed
-                    : { ...listed, unitPrice, payment: unitPrice * BigInt(listed.billedQuantity) };
+                const pricing = pricedByBuyer(listed, args.subOrderUnitPrices[node.nodeId]);
                 const name = nameOf(seller);
                 const refusal = pricingRefusal(name, pricing);
                 return { name, payment: pricing.payment, nodeId: node.nodeId, pricing, ...(refusal ? { refusal } : {}) };

@@ -38,7 +38,7 @@
  * standard: zero, empty, or null — never absent), enforced by test.
  */
 
-import { isAddressHex, isPlainRecord } from "@figaro-protocol/sdk";
+import { isKnownCombine, isPlainRecord } from "@figaro-protocol/sdk";
 import { parseEachFieldSpec, type SpecParseError, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 import {
     parseCheckoutDerivations,
@@ -273,8 +273,10 @@ function parseFieldNameList(
 }
 
 /** A `checkout.catalogueMeasures` map: absent is `{}`; present, every entry
- *  names its catalog-item field (`from`) and a known combinator, or the map
- *  is malformed — the rule of `clause-spec.schema.json`. */
+ *  names its catalog-item field (`from`) and how it combines, or the map is
+ *  malformed. An entry that names a way to combine this version does not know
+ *  is left out, as the SDK leaves it out (`isKnownCombine`): the set is open,
+ *  so a later one never makes the whole clause unreadable here. */
 function parseCatalogueMeasures(
     raw: unknown,
     path: string,
@@ -292,13 +294,22 @@ function parseCatalogueMeasures(
             errors.push({ path: where, message: "must name the catalog-item field it is read from (a non-empty from)" });
             return null;
         }
-        if (entry.combine !== "sum" && entry.combine !== "single-unit") {
-            errors.push({ path: `${where}.combine`, message: 'combine must be "sum" or "single-unit"' });
+        if (typeof entry.combine !== "string" || entry.combine.length === 0) {
+            errors.push({ path: `${where}.combine`, message: "combine must be a non-empty string" });
             return null;
         }
+        if (!isKnownCombine(entry.combine)) continue;
         out[field] = { from: entry.from, combine: entry.combine };
     }
     return out;
+}
+
+/** Whether a `checkout.derives` entry has an input that combines its catalog
+ *  measure in a way this version does not know: left out, as above. */
+function combinesInALaterWay(entry: unknown): boolean {
+    if (!isObject(entry) || !isObject(entry.inputs)) return false;
+    return Object.values(entry.inputs).some((input) => isObject(input)
+        && typeof input.combine === "string" && input.combine.length > 0 && !isKnownCombine(input.combine));
 }
 
 /** A `checkout.heldValues` map: absent is `{}`; present, every entry names
@@ -446,7 +457,9 @@ export function parseBlockBinding(
             }
         }
         if (raw.checkout.derives !== undefined) {
-            const entries = isObject(raw.checkout.derives) ? Object.keys(raw.checkout.derives).length : -1;
+            const entries = isObject(raw.checkout.derives)
+                ? Object.values(raw.checkout.derives).filter((entry) => !combinesInALaterWay(entry)).length
+                : -1;
             const parsedDerives = parseCheckoutDerivations(raw.checkout.derives) ?? {};
             if (entries < 0 || Object.keys(parsedDerives).length !== entries) {
                 errors.push({ path: `${path}.checkout.derives`, message: "derives must map each content field to { rule, inputs }, every input { field } or { from, combine }" });

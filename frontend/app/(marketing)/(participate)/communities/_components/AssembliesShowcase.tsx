@@ -12,6 +12,8 @@ import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignIma
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { profileToListing } from "@/lib/registries/memberListing";
+import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
+import { hexEqual } from "@/lib/shared/evm";
 
 /**
  * The users' showcase: every process design a designer has published, read from
@@ -179,12 +181,14 @@ export function AssembliesShowcase() {
     const isLoading = read.status === "pending" || rows.some((c) => c.state === "loading");
 
     if (slug) {
-        const choice = choices.find((c) => c.slug === slug);
+        // A slug two designs share names neither (`matchDesignSlug`).
+        const match = matchDesignSlug(rows, slug);
+        const choice = match.kind === "one" ? choices.find((c) => hexEqual(c.processDesignHash, match.processDesignHash)) : undefined;
         if (!choice) {
             return (
                 <MarketingSection title={isLoading ? "Reading the registry…" : "Not read."} sectionId="assembly">
                     <p className="text-base text-ink-body leading-relaxed">
-                        {isLoading ? null : "No process at this address could be read from the network: none is registered under it, or its document could not be read."}{" "}
+                        {isLoading ? null : "No process at this address could be read from the network: none is registered under it, more than one begins with it, or its document could not be read."}{" "}
                         <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every process</Link>
                     </p>
                 </MarketingSection>

@@ -4,8 +4,8 @@
  * MemberAgentIdentity — the READ surface for a member's declared agent service
  * endpoints, and the consumer of the did:web consistency-check hook.
  *
- * A member can publish a `did:web` identifier plus MCP / A2A / REST / ENS
- * endpoints (the agents onboarding step). This surfaces them to a browsing party
+ * A member can publish a `did:web` identifier and any other service endpoint
+ * (the agents onboarding step). This surfaces them to a browsing party
  * and, for the did:web, RESOLVES the DID Document and checks whether it names
  * the member's on-chain address on the current chain — the "discovery vs trust"
  * split the agent-identity model calls for: endpoints help a
@@ -19,8 +19,12 @@
  * badge reflects reachability: consistent / inconsistent / could-not-resolve.
  */
 
+import { RELAY_SERVICE_KEY } from "@figaro-protocol/sdk";
 import { useAgentServices } from "@/lib/registries/useMembersRegistry";
 import { useDidConsistency } from "@/lib/agent/useDidWeb";
+
+/** How the services most profiles name are written. */
+const SERVICE_LABELS: Readonly<Record<string, string>> = { mcp: "MCP", a2a: "A2A", rest: "REST", ens: "ENS", [RELAY_SERVICE_KEY]: "Relay" };
 
 export function MemberAgentIdentity({ sellerAddress }: { sellerAddress: `0x${string}` | undefined }) {
     const { data } = useAgentServices(sellerAddress);
@@ -28,11 +32,11 @@ export function MemberAgentIdentity({ sellerAddress }: { sellerAddress: `0x${str
     const did = services?.did;
     const { consistent, isLoading: checking, error } = useDidConsistency(did, sellerAddress);
 
-    const endpoints: Array<[string, string]> = [];
-    if (services?.mcp) endpoints.push(["MCP", services.mcp]);
-    if (services?.a2a) endpoints.push(["A2A", services.a2a]);
-    if (services?.rest) endpoints.push(["REST", services.rest]);
-    if (services?.ens) endpoints.push(["ENS", services.ens]);
+    // Every service the profile names, by the member's own word for one this
+    // page has no label for: the set is open. The did:web has its own line.
+    const endpoints = Object.entries(services ?? {})
+        .filter(([key, value]) => key !== "did" && value)
+        .map(([key, value]): [string, string] => [SERVICE_LABELS[key] ?? key, value]);
 
     // Resolved-empty = absence: a member with no published agent services shows nothing.
     if (!did && endpoints.length === 0) return null;

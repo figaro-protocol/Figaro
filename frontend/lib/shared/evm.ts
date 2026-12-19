@@ -90,13 +90,13 @@ export function textToBytes32(text: string): string {
 /**
  * Normalize a route-param address into the two forms a member-page or checkout surface
  * needs together: `lower` (lowercased, for comparisons + keys) and `typed`
- * (the `0x`-typed form, or `undefined` when the param isn't 0x-prefixed).
+ * (the `0x`-typed form, or `undefined` when the param is no address).
  */
 export function normalizeAddressParam(raw: string): {
     lower: string;
     typed: `0x${string}` | undefined;
 } {
     const lower = raw.toLowerCase();
-    const typed = lower.startsWith("0x") ? (lower as `0x${string}`) : undefined;
+    const typed = isValidAddress(lower) ? lower : undefined;
     return { lower, typed };
 }

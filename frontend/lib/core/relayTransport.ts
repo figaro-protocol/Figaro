@@ -12,6 +12,7 @@
  * HTTP interface is the SDK's published format (`relay-wire.schema.json`),
  * spoken through `SequencerClient`.
  */
+import { extractErrorMessage } from "@/lib/shared/errors";
 import {
     BATCH_VERIFIER_ABI,
     verifyCommitmentSignature,
@@ -92,7 +93,7 @@ export async function checkRelay(
     try {
         status = await client.status();
     } catch (error) {
-        return { url, verdict: "fails", reason: `the relay's status could not be read: ${error instanceof Error ? error.message : String(error)}` };
+        return { url, verdict: "fails", reason: `the relay's status could not be read: ${extractErrorMessage(error, String(error))}` };
     }
     if (status.chain_id !== expected.chainId) {
         return { url, verdict: "fails", reason: `the relay reads chain ${status.chain_id}, and this page shows chain ${expected.chainId}` };

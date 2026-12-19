@@ -5,8 +5,8 @@
  * anchor. Each family keeps its own anchor, its own verifier and its own permanent failures
  * (parallel registries, never nested); this is the one shape of the read at the edge.
  * Null is absence: no binding, an unresolvable URI, a body over the size cap, a document
- * that is not the anchor's. A gateway that did not answer with the document is a read
- * that failed: the document read rejects.
+ * that is not the anchor's. A chain or a gateway that did not answer is a read that
+ * failed: the read rejects.
  */
 
 import type { Abi } from "viem";
@@ -18,7 +18,8 @@ import { publicClient } from "@/lib/shared/publicClient";
 type RegistryBinding = readonly [`0x${string}`, bigint, boolean, string];
 
 /** The list's binding for one key of one kind (whatever its stake: bindings are never
- *  cleared), or null when the entry is unbound, carries no `contentURI`, or the read fails. */
+ *  cleared), or null when the entry is unbound or carries no `contentURI`. A read the
+ *  chain did not answer rejects: it says nothing of the key. */
 export async function readRegistryBinding(
     registry: `0x${string}`,
     abi: Abi,
@@ -26,15 +27,11 @@ export async function readRegistryBinding(
     key: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
 ): Promise<RegistryBinding | null> {
-    try {
-        const binding = (await client.readContract({
-            address: registry, abi, functionName: "bindings", args: [kind, key],
-        })) as RegistryBinding;
-        const [, registeredAt, , contentURI] = binding;
-        return registeredAt === 0n || !contentURI ? null : binding;
-    } catch {
-        return null;
-    }
+    const binding = (await client.readContract({
+        address: registry, abi, functionName: "bindings", args: [kind, key],
+    })) as RegistryBinding;
+    const [, registeredAt, , contentURI] = binding;
+    return registeredAt === 0n || !contentURI ? null : binding;
 }
 
 /**

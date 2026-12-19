@@ -11,6 +11,7 @@
  * fails to answer gives a failure and no verdict, since a failed read is a
  * different fact from a short one.
  */
+import { extractErrorMessage } from "@/lib/shared/errors";
 import type { Address, PublicClient } from "viem";
 import {
     fetchEndpointLogAgreement,
@@ -39,7 +40,7 @@ export async function crossCheckEmitters(
         try {
             reports.push({ emitter, report: await fetchEndpointLogAgreement(clients, { address: emitter, ...range }) });
         } catch (err) {
-            return { failure: `An endpoint did not answer for the logs of ${emitter}: ${err instanceof Error ? err.message : String(err)}` };
+            return { failure: `An endpoint did not answer for the logs of ${emitter}: ${extractErrorMessage(err, String(err))}` };
         }
     }
     const verdicts = reports.map((r) => r.report.verdict);
@@ -68,7 +69,7 @@ export async function compareWithSecondEndpoint(
     try {
         chainId = await second.client.getChainId();
     } catch (err) {
-        return { state: "compared", host: second.host, check: { failure: `${second.host} did not answer for its chain: ${err instanceof Error ? err.message : String(err)}` } };
+        return { state: "compared", host: second.host, check: { failure: `${second.host} did not answer for its chain: ${extractErrorMessage(err, String(err))}` } };
     }
     if (chainId !== scope.chainId) return { state: "other-chain", host: second.host, chainId };
     const secondLabel = second.host === scope.endpoint ? `${second.host} (second)` : second.host;

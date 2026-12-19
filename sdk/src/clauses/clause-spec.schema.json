@@ -194,7 +194,7 @@
                         "required": ["from", "combine"],
                         "properties": {
                             "from": { "type": "string", "minLength": 1, "description": "The catalog-item field the measure is read from (a field of the item the seller lists, e.g. massGrams)." },
-                            "combine": { "enum": ["sum", "single-unit"], "description": "How the order's lines combine it. \"sum\": the item's value × the line's quantity, added over every line. \"single-unit\": the item's value, only when the order is one unit (one line, quantity 1) — a measure that does not add across units, such as a packaged dimension." }
+                            "combine": { "type": "string", "minLength": 1, "description": "How the order's lines combine it. The set is open: a reader that does not know a value leaves the entry out, and the field is then the buyer's to fill. Two are read today. \"sum\": the item's value × the line's quantity, added over every line. \"single-unit\": the item's value, only when the order is one unit (one line, quantity 1) — a measure that does not add across units, such as a packaged dimension." }
                         }
                     },
                     "description": "The content fields (by name, the map's keys) read from each order line's CATALOG ITEM and combined at checkout: the item's own attributes (its mass, volume, dimensions), as opposed to catalogueFills' per-clause values. A measure the order's lines cannot supply — a line whose item lacks the field, or a single-unit measure on an order of several units — stays missing: nothing is invented, and a REQUIRED one refuses the order before it is signed. Absent is read as {}."
@@ -259,7 +259,7 @@
                                             "required": ["from", "combine"],
                                             "properties": {
                                                 "from": { "type": "string", "minLength": 1 },
-                                                "combine": { "enum": ["sum", "single-unit"] }
+                                                "combine": { "type": "string", "minLength": 1 }
                                             },
                                             "not": { "required": ["field"] }
                                         }

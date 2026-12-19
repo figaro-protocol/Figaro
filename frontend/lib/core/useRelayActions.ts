@@ -13,6 +13,7 @@
  * with the relay and not yet on the chain, and the order's readers show it
  * once its batch lands.
  */
+import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCallback } from "react";
 import { useChainId, useSignTypedData } from "wagmi";
 import { RESOLVE_PROCESS_TYPES, buildDomain, type Commitment } from "@figaro-protocol/sdk";
@@ -97,7 +98,7 @@ export function useRelayActions(relay: KnownRelay | null) {
                 await client.submitUsageClaim(claim);
                 admitted++;
             } catch (error) {
-                refused.push(`seller ${claim.order.seller}: ${error instanceof Error ? error.message : String(error)}`);
+                refused.push(`seller ${claim.order.seller}: ${extractErrorMessage(error, String(error))}`);
             }
         }
         return { admitted, refused };

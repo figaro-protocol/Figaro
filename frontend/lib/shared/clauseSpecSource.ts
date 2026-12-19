@@ -21,7 +21,7 @@
 
 import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
-import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specEndpoints, specMarkedFields, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
+import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, parseProjectionHints, specEndpoints, specMarkedFields, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
 import { checkContentAddress } from "@figaro-protocol/sdk";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -29,8 +29,10 @@ import { truncateHex } from "@/lib/shared/formatHex";
 /** A loaded clause spec: the SDK `ClauseSpec` (content-only — `fields`/`stages`),
  *  its frontend-parsed `block` slice (pure presentation the frontend owns —
  *  `clauseBlockBinding`, parsed off the same fetched document at load; the
- *  clause key does not cover it), and the clause KEY it was loaded under. */
-export type ClauseSpecWithBlock = ClauseSpec & { clauseKey: Hex; block?: ClauseBlockBinding };
+ *  clause key does not cover it), the hints the SDK itself reads from that
+ *  `block` (`parseProjectionHints`, the one reading every projection uses),
+ *  and the clause KEY it was loaded under. */
+export type ClauseSpecWithBlock = ClauseSpec & { clauseKey: Hex; hints?: ProjectionHints; block?: ClauseBlockBinding };
 
 /** Every map below is keyed by the lower-cased clause key. */
 const norm = (clauseKey: string): string => clauseKey.toLowerCase();
@@ -170,7 +172,7 @@ function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): Cl
         block = parsedBlock;
     }
     const key = clauseKey.toLowerCase() as Hex;
-    return block !== undefined ? { ...parsed.spec, clauseKey: key, block } : { ...parsed.spec, clauseKey: key };
+    return { ...parsed.spec, clauseKey: key, hints: parseProjectionHints(raw), ...(block !== undefined && { block }) };
 }
 
 /** Test-only — clear all caches. @internal */
@@ -216,30 +218,6 @@ export function listKnownClauses(): readonly KnownClause[] {
     return Array.from(SPEC_CACHE.values(), (s) => ({ clauseKey: s.clauseKey, clauseId: s.clauseId, version: s.version }));
 }
 
-/** A cached spec as the SDK projection sees it: the off-chain spec plus the
- *  `block` hints the reference tooling collects the data by (design.article,
- *  design.scope, design.fills, checkout.catalogueFills, checkout.profileFills,
- *  checkout.catalogueMeasures, checkout.pricedLines, checkout.derives,
- *  checkout.timeWindow, checkout.endpoints).
- *  Another frontend may collect the data differently; both parties sign one
- *  `checkoutHash`, which either recomputes from the agreement alone. */
-function toProjectionView(spec: ClauseSpecWithBlock): ProjectionSpecView {
-    const hints: ProjectionHints = {};
-    if (spec.block !== undefined) {
-        hints.article = spec.block.design.article;
-        if (spec.block.design.scope === "process") hints.scope = "process";
-        if (spec.block.design.fills.length > 0) hints.designFills = spec.block.design.fills;
-        if (spec.block.checkout.catalogueFills.length > 0) hints.catalogueFills = spec.block.checkout.catalogueFills;
-        if (spec.block.checkout.profileFills.length > 0) hints.profileFills = spec.block.checkout.profileFills;
-        if (Object.keys(spec.block.checkout.catalogueMeasures).length > 0) hints.catalogueMeasures = spec.block.checkout.catalogueMeasures;
-        if (spec.block.checkout.pricedLines) hints.pricedLines = spec.block.checkout.pricedLines;
-        if (Object.keys(spec.block.checkout.derives).length > 0) hints.derives = spec.block.checkout.derives;
-        if (spec.block.checkout.timeWindow) hints.timeWindow = spec.block.checkout.timeWindow;
-        if (spec.block.checkout.endpoints) hints.endpoints = spec.block.checkout.endpoints;
-    }
-    return { ...spec, hints };
-}
-
 /** The SDK projection seam (`SpecSource`), backed by this live registry cache.
  *  A stable singleton that reads the cache at call time, so it inherits the
  *  cache's degradation semantics exactly: `get` is undefined while a spec is
@@ -247,11 +225,10 @@ function toProjectionView(spec: ClauseSpecWithBlock): ProjectionSpecView {
  *  data-key presence), and warms as `useClauseSpecs` hydrates. */
 const SPEC_SOURCE: SpecSource = {
     get(clauseKey) {
-        const spec = getClauseSpec(clauseKey);
-        return spec ? toProjectionView(spec) : undefined;
+        return getClauseSpec(clauseKey);
     },
     list() {
-        return Array.from(SPEC_CACHE.values(), toProjectionView);
+        return Array.from(SPEC_CACHE.values());
     },
 };
 

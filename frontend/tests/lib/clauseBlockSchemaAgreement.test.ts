@@ -81,7 +81,7 @@ const MALFORMED: ReadonlyArray<readonly [string, unknown]> = [
     ["catalogueFills holds a number", withPart("checkout", { catalogueFills: [1] })],
     ["profileFills is an object", withPart("checkout", { profileFills: {} })],
     ["catalogueMeasures entry names no from", withPart("checkout", { catalogueMeasures: { m: { combine: "sum" } } })],
-    ["catalogueMeasures combine outside its values", withPart("checkout", { catalogueMeasures: { m: { from: "w", combine: "max" } } })],
+    ["catalogueMeasures combine is empty", withPart("checkout", { catalogueMeasures: { m: { from: "w", combine: "" } } })],
     ["heldValues entry names no reader", withPart("checkout", { heldValues: { f: { contracts: {}, values: {} } } })],
     ["pricedLines names no unitPrice", withPart("checkout", { pricedLines: { field: "lines", quantity: "qty" } })],
     ["pricedLines field is empty", withPart("checkout", { pricedLines: { field: "", quantity: "qty", unitPrice: "p" } })],

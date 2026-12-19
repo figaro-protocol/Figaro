@@ -35,6 +35,7 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { registeredLog } from "../support/registeredLog";
 import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
@@ -73,7 +74,7 @@ const chainClient = {
     getLogs: async ({ event, events, fromBlock }: { event?: { name?: string }; events?: readonly { name?: string }[]; fromBlock?: bigint }) =>
         (event ?? events?.[0])?.name === "Registered"
             ? registeredClauses.map((r, i) => ({
-                args: { kind: CLAUSE_KIND, key: r.clauseKey, contentURI: r.contentURI, registeredBy: BUYER },
+                ...registeredLog({ kind: CLAUSE_KIND, key: r.clauseKey, contentURI: r.contentURI, registeredBy: BUYER }),
                 blockNumber: head(), logIndex: i, transactionHash: `0x${"ab".repeat(32)}`, address: KEY_REGISTRY,
             })).filter((l) => fromBlock === undefined || l.blockNumber >= fromBlock)
             : [],
