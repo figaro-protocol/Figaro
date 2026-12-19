@@ -62,7 +62,7 @@ import {
     LOCAL_ANVIL,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { generateOrderKeypair, openSealedOrder, parseSealedOrderMessage, signedSealingKey } from '@figaro-protocol/sdk/handoff';
@@ -76,7 +76,6 @@ import {
     type OfferPolicy,
 } from '@figaro-protocol/sdk/agent';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
     'function mint(address to, uint256 amount)',

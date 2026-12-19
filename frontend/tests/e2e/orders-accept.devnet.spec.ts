@@ -57,7 +57,7 @@ const ERC20_ABI = parseAbi([
 ]);
 // anvil[0] — the fixture's default buyer (the multi-wallet FIXTURE's own
 // wallet, not world-state — the world's sellers are discovered from chain).
-const BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 
 /** The scenario under test is the POS reference (`process-designs/pos.json` — the
  *  onboarding set's one-order counter sale; this spec is its named test in

@@ -29,18 +29,19 @@ import { calculateBonds, MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protoco
 import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
 const SELLER = {
-    address: '0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097' as Hex,
+    address: ANVIL_ACCOUNTS[14] as Hex,
     name: 'Choice Test Trattoria',
     specialty: 'test trattoria, two bound assemblies',
     geohash: '9q8yyk8z1',
     product: { name: 'Cacio e pepe', price: '1' },
 };
 // anvil[0] — the fixture's default buyer.
-const BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 
 
 /** Walk the registration wizard as the member's wallet, binding EXACTLY the

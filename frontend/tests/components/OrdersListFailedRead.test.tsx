@@ -9,7 +9,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const ADDRESS = ANVIL_ACCOUNTS[1];
 // One client object across renders, as wagmi returns: the readers key their effects on it.
 const mocks = vi.hoisted(() => ({
     coreEvents: vi.fn(),
@@ -121,6 +121,7 @@ import OrdersListPage from "@/app/(app)/orders/page";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
 /** What `getCoreEvents` answers: the events, their raw rows, and the same history split by path. */
@@ -183,7 +184,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
             mocks.coreEvents.mockResolvedValue(history({
                     orderCommitted: [{
                         orderHash: `0x${"0d".repeat(32)}`, processId: PROCESS, buyer: ADDRESS,
-                        seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", token: "0x00000000000000000000000000000000000000c1",
+                        seller: ANVIL_ACCOUNTS[2], token: "0x00000000000000000000000000000000000000c1",
                         payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
                         blockNumber: 4, transactionHash: null,
                     }],
@@ -208,7 +209,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             orderId,
             payload: {
                 commitment: {
-                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: ANVIL_ACCOUNTS[2],
                     token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
                     checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
                 },
@@ -262,7 +263,7 @@ describe("/orders — no wallet and no ?wallet=", () => {
 
 describe("/orders — Send of a signed order to a seller that publishes no sealing key", () => {
     it("sends nothing, keeps the tab's copy, says the seller must publish its key first, and offers no other way to send", async () => {
-        const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+        const SELLER = ANVIL_ACCOUNTS[2];
         const commitment = {
             processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
             token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
@@ -287,7 +288,7 @@ describe("/orders — Send of a signed order to a seller that publishes no seali
 });
 
 describe("/orders — Send of a signed order to a seller that publishes a sealing key", () => {
-    const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
+    const SELLER = ANVIL_ACCOUNTS[2];
     const entry = () => ({
         orderId: `0x${"0e".repeat(32)}`,
         payload: {

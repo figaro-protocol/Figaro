@@ -12,6 +12,7 @@ import {
 import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
 import { publishAgreement } from "@/lib/data/agreementPublish";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 /**
  * Regression for the unsolicited-pin finding (frontend security audit,
@@ -29,10 +30,10 @@ import { publishAgreement } from "@/lib/data/agreementPublish";
  */
 
 // Deterministic anvil test keys (devnet-only, publicly known): four distinct wallets.
-const sellerAccount = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const buyerAccount = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const strangerA = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
-const strangerB = privateKeyToAccount("0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a");
+const sellerAccount = privateKeyToAccount(ANVIL_KEYS[2]);
+const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
+const strangerA = privateKeyToAccount(ANVIL_KEYS[3]);
+const strangerB = privateKeyToAccount(ANVIL_KEYS[4]);
 const SELLER = sellerAccount.address;
 const BUYER = buyerAccount.address;
 

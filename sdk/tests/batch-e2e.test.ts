@@ -94,6 +94,7 @@ import {
     waitForSequencer,
     type RelayConfig,
 } from "./batchHarness.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 // ── The chain and the relay binary, or the file fails ───────────────────────
 
@@ -112,11 +113,11 @@ const SEQUENCER_PORT = 13001; // Use a non-standard port to avoid conflicts
 // sharing it turned a correct deploy dance into a race. (The deploy SCRIPTS are
 // unaffected — forge broadcasts sequentially from one key.)
 const DEPLOYER_KEY =
-    "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a" as Hex;
+    ANVIL_KEYS[4] as Hex;
 const BUYER_KEY =
-    "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+    ANVIL_KEYS[1] as Hex;
 const SELLER_KEY =
-    "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as Hex;
+    ANVIL_KEYS[2] as Hex;
 
 const deployerAccount = privateKeyToAccount(DEPLOYER_KEY);
 const buyerAccount = privateKeyToAccount(BUYER_KEY);

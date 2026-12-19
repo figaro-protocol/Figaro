@@ -18,12 +18,13 @@ import { processDesignHashOf } from "../src/process.js";
 import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProof } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-const SELLER_A = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30" as const;
-const SELLER_B = "0x976EA74026E726554dB657fA54763abd0C3a0aa9" as const;
+const BUYER = ANVIL_ACCOUNTS[0];
+const SELLER_A = ANVIL_ACCOUNTS[16];
+const SELLER_B = ANVIL_ACCOUNTS[6];
 const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
 const CORE = "0x00000000000000000000000000000000000000c0" as const;
 

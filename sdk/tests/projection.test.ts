@@ -40,9 +40,10 @@ import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-const SELLER = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30" as const;
+const BUYER = ANVIL_ACCOUNTS[0];
+const SELLER = ANVIL_ACCOUNTS[16];
 /** The commitment's token — the token the golden vectors' envelope signs. */
 const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;

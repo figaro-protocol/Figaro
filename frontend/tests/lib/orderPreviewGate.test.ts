@@ -10,11 +10,12 @@ import {
     _setSignPreviewMode_TESTING_ONLY,
 } from "@/lib/checkout/orderPreview";
 import type { Commitment, Agreement } from "@figaro-protocol/sdk";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const COMMITMENT: Commitment = {
     processId: "0x" + "00".repeat(32) as `0x${string}`,
-    buyer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as `0x${string}`,
-    seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as `0x${string}`,
+    buyer: ANVIL_ACCOUNTS[1] as `0x${string}`,
+    seller: ANVIL_ACCOUNTS[2] as `0x${string}`,
     token: "0x" + "ab".repeat(20) as `0x${string}`,
     payment: 1000000000000000000n,
     runningTotal: 1000000000000000000n,

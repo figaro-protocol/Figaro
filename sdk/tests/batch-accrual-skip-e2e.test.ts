@@ -85,6 +85,7 @@ import {
     waitForBatchCount,
     waitForSequencer,
 } from "./batchHarness.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 requireAnvilBinary();
 requireSequencerBinary();
@@ -98,9 +99,9 @@ const STATE_PATH = path.join(os.tmpdir(), `sequencer-state-accrual-skip-${proces
 
 // anvil[5], anvil[6], anvil[7]: the deployer (then the relay's key), the
 // buyer and the seller.
-const DEPLOYER_KEY = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba" as Hex;
-const BUYER_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e" as Hex;
-const SELLER_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356" as Hex;
+const DEPLOYER_KEY = ANVIL_KEYS[5] as Hex;
+const BUYER_KEY = ANVIL_KEYS[6] as Hex;
+const SELLER_KEY = ANVIL_KEYS[7] as Hex;
 const deployerAccount = privateKeyToAccount(DEPLOYER_KEY);
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);

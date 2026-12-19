@@ -41,6 +41,7 @@ import { useDispatchRace } from "@/lib/checkout/dispatchRace";
 import type { MemberCatalog } from "@/lib/registries/types";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 const CHAIN_ID = 31337;
@@ -80,10 +81,10 @@ const LEAD = "0x2222222222222222222222222222222222222222" as Hex;
 const TOKEN = "0x3333333333333333333333333333333333333333" as Hex;
 
 /** Four sellers, each with a key of its own. */
-const FORGER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const CHEAP = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const DEAR = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
-const SILENT = privateKeyToAccount("0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a");
+const FORGER = privateKeyToAccount(ANVIL_KEYS[1]);
+const CHEAP = privateKeyToAccount(ANVIL_KEYS[2]);
+const DEAR = privateKeyToAccount(ANVIL_KEYS[3]);
+const SILENT = privateKeyToAccount(ANVIL_KEYS[4]);
 
 /** Each member's sealing key: the sellers' kept by their endpoints, the
  *  buyer's kept by this browser. */

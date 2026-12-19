@@ -17,6 +17,7 @@ import {
 import { buildOrderAgreement } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, viewOf } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 // The kit-assembly diamond: A (lead, root) → B, A → C, B → D, C → D.
 // B + D carry proximity-policy, C carries emissions. Proximity is bound
@@ -24,9 +25,9 @@ import { hydrateAuthored } from "./hydrate.js";
 // commit order. Structure + clauses come straight off the registered agreements —
 // party-agnostic, no baked payment. Parents are each entry's own `follows`
 // (planSubOrderSellers reads them via processDesignFollows).
-const MERCATO = "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f" as const;
-const SWIFT = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955" as const;
-const ROSSO = "0x976EA74026E726554dB657fA54763abd0C3a0aa9" as const;
+const MERCATO = ANVIL_ACCOUNTS[8];
+const SWIFT = ANVIL_ACCOUNTS[7];
+const ROSSO = ANVIL_ACCOUNTS[6];
 
 const PROX = keyOf("figaro-proximity-policy");
 const EMISSIONS = keyOf("figaro-emissions");

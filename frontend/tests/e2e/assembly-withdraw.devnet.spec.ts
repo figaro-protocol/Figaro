@@ -52,9 +52,9 @@ import { publishProbeAssembly } from './probeAssembly';
 import { calculateBonds, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // anvil[18] — the process design's REGISTERED_BY, also rpgf-rewards' trade buyer:
 // each run leaves a fresh binding of theirs withdrawn.

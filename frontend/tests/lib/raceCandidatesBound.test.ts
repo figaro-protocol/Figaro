@@ -15,12 +15,13 @@ import type { MemberCatalog } from "@/lib/registries/types";
 import { bindsAssembly } from "@/lib/registries/memberListing";
 import { withBoundCoSellers, type BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { pricedRaceCandidates } from "@/lib/checkout/dispatchRace";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Hex;
-const LEAD = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const BOUND_A = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
-const BOUND_B = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
-const NOT_BINDING = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65" as Hex;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex;
+const LEAD = ANVIL_ACCOUNTS[1] as Hex;
+const BOUND_A = ANVIL_ACCOUNTS[2] as Hex;
+const BOUND_B = ANVIL_ACCOUNTS[3] as Hex;
+const NOT_BINDING = ANVIL_ACCOUNTS[4] as Hex;
 const OTHER_ASSEMBLY = `0x${"77".repeat(32)}` as Hex;
 
 let hydrated: HydratedProcessDesign;

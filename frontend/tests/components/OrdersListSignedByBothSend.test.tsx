@@ -24,8 +24,8 @@ import { COMMITMENT_TYPES, buildDomain, computeCheckoutHash, type Agreement, typ
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { contractRevertMessage } from "@/lib/shared/errors";
 
-const BUYER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+const BUYER = privateKeyToAccount(ANVIL_KEYS[2]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CORE = "0x00000000000000000000000000000000000000c0" as const;
 const CHAIN_ID = 31337;
 const DEADLINE = 2_000_000_000n;
@@ -98,6 +98,7 @@ vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { SIGNED_SENT_STORAGE_KEY, keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const sentCopies = (): Record<string, string> =>
     (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`${CHAIN_ID}:${BUYER.address.toLowerCase()}`] ?? {};

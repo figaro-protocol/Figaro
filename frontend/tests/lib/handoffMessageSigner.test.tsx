@@ -13,8 +13,8 @@ import { signedKeyRead } from "../support/signedSealingKey";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair, signedSealingKey, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const SELLER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const BUYER = privateKeyToAccount(ANVIL_KEYS[1]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[2]);
 const CHAIN_ID = 31337;
 
 /** The wallet client wagmi answers: the buyer's local account, or none. */
@@ -46,6 +46,7 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import { heldSealingKey, keepSealingKey } from "@/lib/core/witnessContent";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const DRAFT = {
     commitment: {

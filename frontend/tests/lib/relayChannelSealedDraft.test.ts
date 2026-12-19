@@ -17,13 +17,14 @@ import { signedKeyRead } from "../support/signedSealingKey";
 import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
 import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
 import { resetSealedOrderRoutes, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // The order hash the adapter keys a draft by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const SELLER = ANVIL_ACCOUNTS[2];
+const BUYER = ANVIL_ACCOUNTS[1];
 const CHAIN_ID = 11155111;
 
 const DRAFT = {

@@ -58,6 +58,7 @@ vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
 
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 function pin(body: unknown): string {
     const bytes = JSON.stringify(body);
@@ -84,10 +85,10 @@ function withdrawalRequestedLog(member: string, blockNumber: bigint) {
     return { blockNumber, logIndex: 0, data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n]), topics };
 }
 
-const BOTH = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-const NEITHER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
-const BUYER_ONLY = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
-const LEAVING = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65";
+const BOTH = ANVIL_ACCOUNTS[1];
+const NEITHER = ANVIL_ACCOUNTS[2];
+const BUYER_ONLY = ANVIL_ACCOUNTS[3];
+const LEAVING = ANVIL_ACCOUNTS[4];
 
 const HELD = `0x${"a1".repeat(32)}`;
 const NOT_HELD = `0x${"b2".repeat(32)}`;

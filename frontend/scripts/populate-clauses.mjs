@@ -160,6 +160,7 @@ import { mined } from '../../scripts/mined.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
 import { failed } from '../../scripts/url-host.mjs';
+import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
@@ -175,7 +176,6 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
  *  populate time (affixed documents in `process-designs/documents/`). */
 export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 export const LOCAL_ANVIL = defineChain({
     id: 31337,

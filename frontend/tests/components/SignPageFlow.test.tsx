@@ -30,8 +30,8 @@ import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-prot
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
+const BUYER = ANVIL_ACCOUNTS[1] as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const FUNDING_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
@@ -168,6 +168,7 @@ import { keepSealingKey } from "@/lib/core/witnessContent";
 import { sealedLinkSearch } from "../support/sealedLink";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -922,7 +923,7 @@ describe("/sign — an order sealed to this wallet's sealing key", () => {
 });
 
 describe("/sign — where the answer to a draft goes", () => {
-    const BUYER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+    const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
     const draft = () => { const { buyerSig: _b, ...d } = payload(); return d as CommitmentPayload; };
     async function answering(search: string) {
         m.search = search;

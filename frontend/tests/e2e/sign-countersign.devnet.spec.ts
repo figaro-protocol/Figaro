@@ -25,12 +25,13 @@ import { createPublicClient, http, maxUint256, type Hex } from 'viem';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
 // anvil[0] — the fixture's default buyer.
-const BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 
 
 test.describe('/sign counter-sign — shared review before commit (devnet)', () => {

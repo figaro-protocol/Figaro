@@ -72,11 +72,10 @@ import {
     LOCAL_ANVIL,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
     'function mint(address to, uint256 amount)',

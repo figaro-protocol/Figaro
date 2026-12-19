@@ -20,7 +20,7 @@ import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetche
 
 const mocks = vi.hoisted(() => ({ cachedGetContractEvents: vi.fn(), searchParams: "family=clauses" }));
 const KEY_REGISTRY = "0x3333333333333333333333333333333333333333";
-const REGISTRANT = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const REGISTRANT = ANVIL_ACCOUNTS[1];
 
 vi.mock("next/navigation", () => ({
     usePathname: () => "/registries",
@@ -49,6 +49,7 @@ vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine:
 import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** One log as viem's `getContractEvents` returns it: the topics and data
  *  ABI-encoded, and the `args` decoded back from them. */

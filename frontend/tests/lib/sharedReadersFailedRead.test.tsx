@@ -55,6 +55,7 @@ import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { useProcessOrders, useWalletOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const RPC_DOWN = new Error("fetch failed: RPC unreachable");
 const PROCESS_ID = `0x${"ab".repeat(32)}`;
@@ -116,7 +117,7 @@ describe("a failed network read is `failed` in every shared reader", () => {
     });
 
     it("R3 member profile: a failed getMemberState is failed, never 'unregistered'", async () => {
-        const { result } = renderHook(() => useMemberProfile("0x70997970C51812dc3A010C7d01b50e0d17dc79C8"));
+        const { result } = renderHook(() => useMemberProfile(ANVIL_ACCOUNTS[1]));
         await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
         expectFailed(result.current.read);
     });

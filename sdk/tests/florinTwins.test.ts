@@ -27,6 +27,7 @@ import {
 import { buildBuyerOffer } from "../src/agent/originate.js";
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const ROOT = path.join(__dirname, "../..");
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
@@ -138,8 +139,8 @@ describe("deployTimeCurrencyOf — the token a written file's pin is filled with
 });
 
 describe("the sign gate on a florin-gated twin", () => {
-    const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-    const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+    const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+    const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
     // signTypedData on a local account is offline: no RPC call is made.
     const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
     const twin = built("courier-delivery-florin.json");

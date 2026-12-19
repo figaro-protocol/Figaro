@@ -16,8 +16,8 @@
 import { test, expect } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { discoverAnchoredAssemblies, memberProfileBindings } from './devnet-helpers';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 /** populate-test-data.mjs owns anvil[5..12]; the names are its rows. */
 const POPULATE_SELLERS = [
     [5, 'Northside Stationers'], [6, 'Ridgeway Hardware'], [7, "Meridian Books"], [8, 'Cardinal Couriers'],

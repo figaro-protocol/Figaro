@@ -26,9 +26,8 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const key = (i: number) => mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: i });
 
 export const TRADELENS_BUYER = ANVIL_ACCOUNTS[14] as Hex;

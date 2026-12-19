@@ -21,12 +21,13 @@ import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.
 import type { CoreEvents } from "../src/state.js";
 import type { Address, Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const word = (n: number): Hex => `0x${n.toString(16).padStart(64, "0")}` as Hex;
 const PROCESS = word(0xf00);
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Address;
-const SELLER = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30" as Address;
+const BUYER = ANVIL_ACCOUNTS[0] as Address;
+const SELLER = ANVIL_ACCOUNTS[16] as Address;
 const TOKEN = "0x0000000000000000000000000000000000000001" as Address;
 const CORE = "0x00000000000000000000000000000000000000c0" as Address;
 

@@ -25,6 +25,7 @@ import {
     verdictsForCommitCalldata,
     verifyOrderCommitSignatures,
 } from "@/lib/data/audit/signatureVerdicts";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CHAIN_ID = 31337;
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
@@ -76,13 +77,13 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 
 // Deterministic anvil test keys (devnet-only, publicly known).
 const buyerAccount = privateKeyToAccount(
-    "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+    ANVIL_KEYS[0],
 );
 const sellerAccount = privateKeyToAccount(
-    "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+    ANVIL_KEYS[1],
 );
 const strangerAccount = privateKeyToAccount(
-    "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+    ANVIL_KEYS[2],
 );
 
 const commitment: Commitment = {

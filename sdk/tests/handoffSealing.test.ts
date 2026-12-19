@@ -39,15 +39,16 @@ import {
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
 } from "../src/agent/coordination.js";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const vectors = JSON.parse(
     readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
 ) as { commitmentPayload: { serialized: string } };
 
-const SELLER = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30";
+const SELLER = ANVIL_ACCOUNTS[16];
 /** The seller's wallet, which signs its published sealing key. */
-const SELLER_ACCOUNT = privateKeyToAccount("0xea6c44ac03bff858b476bba40716402b03e41b8e97e276d1baec7c37d42484a0");
-const OTHER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[16]);
+const OTHER = ANVIL_ACCOUNTS[1];
 /** The thread id each test message travels on, sealed inside it. */
 const THREAD = "0x" + "1a".repeat(32);
 
@@ -268,7 +269,7 @@ describe("handoff sealing — a recipient with no published key", () => {
 });
 
 describe("handoff sealing — a key the recipient's wallet did not sign", () => {
-    const OTHER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+    const OTHER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
 
     it("nothing reaches the carrier when another wallet signed it, and the refusal is not the no-key refusal", async () => {
         const attacker = generateOrderKeypair();

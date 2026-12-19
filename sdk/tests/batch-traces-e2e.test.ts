@@ -145,6 +145,7 @@ import {
     stopSequencer,
     waitForSequencer,
 } from "./batchHarness.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 requireAnvilBinary();
 requireSequencerBinary();
@@ -159,8 +160,8 @@ const STATE_PATH = path.join(os.tmpdir(), `sequencer-state-traces-${process.pid}
 
 // anvil[8] deploys and sends the direct path's unsigned calls; anvil[9] is the
 // relay's key, so the relay's settleBatch never races the test for a nonce.
-const DEPLOYER_KEY = "0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97" as Hex;
-const RELAY_KEY = "0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6" as Hex;
+const DEPLOYER_KEY = ANVIL_KEYS[8] as Hex;
+const RELAY_KEY = ANVIL_KEYS[9] as Hex;
 const deployerAccount = privateKeyToAccount(DEPLOYER_KEY);
 
 const TRACES_PATH = path.resolve(import.meta.dirname, "../../test/fixtures/tlc-traces.json");

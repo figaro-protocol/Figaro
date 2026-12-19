@@ -26,13 +26,14 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../test/fixtures/anvilAccounts.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const common = path.join(root, "scripts/deploy-common.sh");
 
 /** Anvil's account 0: a development key, never a deployer of a public chain. */
-const DEV_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
-const DEV_ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+const DEV_KEY = ANVIL_KEYS[0];
+const DEV_ADDRESS = ANVIL_ACCOUNTS[0];
 const DEVICE_ADDRESS = "0x1111111111111111111111111111111111111111";
 /** An endpoint no node answers on: choose_signer finds no Anvil there. */
 const NO_NODE = "http://127.0.0.1:9";

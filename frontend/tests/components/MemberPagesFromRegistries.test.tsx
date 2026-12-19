@@ -35,9 +35,9 @@ import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
-const UNANCHORED = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65" as Hex;
-const DESIGNER = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
+const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
+const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
 const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
@@ -146,6 +146,7 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** Pins `text` and returns the URI a registrant records for it: the CID of its own bytes. */
 function pinText(text: string): string {

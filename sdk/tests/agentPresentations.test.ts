@@ -23,6 +23,7 @@ import { encodePresentationRequest, type PresentationRequestV1 } from "../src/cl
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -32,8 +33,8 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
 });
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const CHAIN = 31337;

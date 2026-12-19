@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TokenAddressInput } from '@/components/members/TokenAddressInput';
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // ── Override global wagmi mock for useReadContract ────────────────────────────
 
@@ -18,7 +19,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
 // ── TokenAddressInput ─────────────────────────────────────────────────────────
 
 describe('TokenAddressInput', () => {
-    const VALID_ADDR = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+    const VALID_ADDR = ANVIL_ACCOUNTS[1];
 
     it('calls onChange when the user types', async () => {
         useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });

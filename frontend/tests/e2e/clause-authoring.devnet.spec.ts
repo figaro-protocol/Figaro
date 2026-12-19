@@ -62,9 +62,9 @@ import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, co
 import { makeProbeSpec } from './probeAssembly';
 import { calculateBonds, computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND, ERC20_ABI } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // anvil[4] — AUTHOR == BUYER (see header for the reuse rationale).
 const AUTHOR = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 4 }).address as Hex;

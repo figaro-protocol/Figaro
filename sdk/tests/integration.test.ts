@@ -56,6 +56,7 @@ import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 // ── The chain, or the file fails ────────────────────────────────────────────
 
@@ -65,8 +66,8 @@ await requireAnvil();
 
 // ── Anvil pre-funded accounts ───────────────────────────────────────────────
 
-const BUYER_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as Hex;
-const SELLER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+const BUYER_KEY = ANVIL_KEYS[0] as Hex;
+const SELLER_KEY = ANVIL_KEYS[1] as Hex;
 
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);
@@ -277,7 +278,7 @@ describe("SDK Integration (Anvil)", () => {
 
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
         // quoting is signature-only exposure, so it needs nothing to bid.
-        const loserAccount = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as Hex); // anvil[2]
+        const loserAccount = privateKeyToAccount(ANVIL_KEYS[2] as Hex); // anvil[2]
         const loserWallet = createWalletClient({ chain: foundry, transport, account: loserAccount });
 
         const CEILING = 1000n * 10n ** 18n;

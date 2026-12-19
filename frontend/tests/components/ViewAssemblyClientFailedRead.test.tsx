@@ -11,7 +11,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, stringToBytes } from "viem";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
-const AUTHOR = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const AUTHOR = ANVIL_ACCOUNTS[1];
 const HASH = `0x${"ab".repeat(32)}` as const;
 const SLUG = deriveProcessDesignSlug(HASH);
 
@@ -56,6 +56,7 @@ PUBLISHED.value = {
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 describe("ViewAssemblyClient — a failed binding read surfaces no process design", () => {
     it("bindings read fails: the one line that says so, and no 'Reclaim stake' for the event's registeredBy", async () => {
@@ -95,7 +96,7 @@ describe("ViewAssemblyClient — a failed binding read surfaces no process desig
 // says AUTHOR registered it with the stake standing; each case lets the
 // binding say something else.
 describe("ViewAssemblyClient — the reclaim follows the binding the list of keys answers with", () => {
-    const OTHER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
+    const OTHER = ANVIL_ACCOUNTS[2];
 
     it("asks the list of keys for this process design under the process design kind", async () => {
         mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);

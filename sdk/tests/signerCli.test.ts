@@ -20,11 +20,12 @@ import { signerHealth } from "../src/signer/account.js";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { hexToBytes } from "viem";
 import { encodeBip32Path } from "../src/signer/ledger.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const CLI = fileURLToPath(new URL("../src/signer/cli.ts", import.meta.url));
 const VITE_NODE = createRequire(import.meta.url).resolve("vite-node/cli");
 
-const KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+const KEY = ANVIL_KEYS[1] as Hex;
 const WALLET = privateKeyToAccount(KEY).address;
 const PASS = "correct horse battery staple";
 const CORE = "0x1111111111111111111111111111111111111111" as Address;

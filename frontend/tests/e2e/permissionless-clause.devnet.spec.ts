@@ -44,7 +44,7 @@ import {
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import type { Page } from '@playwright/test';
@@ -55,7 +55,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // ── The novel clause — a runtime-attestable lifecycle with one enum ladder, a
 //    name NOTHING in this repo knows. Modeled on the SHAPE of a merchant-process

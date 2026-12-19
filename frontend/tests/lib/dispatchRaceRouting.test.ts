@@ -13,6 +13,7 @@ import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel"
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { signedKeyRead } from "../support/signedSealingKey";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // The order hash the adapter keys a draft by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -20,8 +21,8 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 
 const { resolveAgentEndpoint } = race;
 
-const CANDIDATE = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
-const OTHER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const CANDIDATE = ANVIL_ACCOUNTS[2];
+const OTHER = ANVIL_ACCOUNTS[1];
 const CHAIN_ID = 11155111;
 const DID = "did:web:agent.example";
 

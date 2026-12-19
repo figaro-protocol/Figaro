@@ -51,10 +51,11 @@ vi.mock("@figaro-protocol/sdk/handoff", async (importOriginal) => {
 });
 
 import { useCeremonyChannel } from "@/lib/data/handoff/useCeremonyChannel";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
-const ME_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const PEER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const THIRD_ACCOUNT = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
+const ME_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
+const PEER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
+const THIRD_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[3]);
 const ME = ME_ACCOUNT.address;
 const PEER = PEER_ACCOUNT.address;
 const CEREMONY = "order-1";

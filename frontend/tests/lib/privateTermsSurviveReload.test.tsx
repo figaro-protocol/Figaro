@@ -22,8 +22,9 @@ import { act, renderHook } from "@testing-library/react";
 import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { pinSpec } from "./primeClauseSpecs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const BUYER = "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" as Hex;
+const BUYER = ANVIL_ACCOUNTS[5] as Hex;
 const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
 const OTHER = "0x00000000000000000000000000000000000000e1";
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;

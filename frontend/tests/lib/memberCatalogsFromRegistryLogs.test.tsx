@@ -58,6 +58,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 });
 
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 function pin(body: unknown): string {
     const bytes = JSON.stringify(body);
@@ -80,9 +81,9 @@ function emit(eventName: EventName, member: string, blockNumber: bigint, metadat
     net.logs.set(eventName, [...(net.logs.get(eventName) ?? []), { blockNumber, logIndex: 0, data, topics }]);
 }
 
-const STANDING = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-const LEAVING = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
-const UNBOUND = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
+const STANDING = ANVIL_ACCOUNTS[1];
+const LEAVING = ANVIL_ACCOUNTS[2];
+const UNBOUND = ANVIL_ACCOUNTS[3];
 
 function profile(name: string, subjectAddress: string, processDesignHash: string, extra: Record<string, unknown> = {}) {
     return {

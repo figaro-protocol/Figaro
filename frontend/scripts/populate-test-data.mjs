@@ -34,6 +34,7 @@ import {
     populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
+import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 
 // The specs in clauses/, each with its key — the set every authored clause
 // NAME below resolves against at seed time (`resolveAuthoredClauseKeys`);
@@ -42,7 +43,6 @@ const AUTHORED = loadAuthoredSpecs();
 const AUTHORED_AGREEMENTS = loadAuthoredAgreements(AUTHORED);
 
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // The test members, each with something to sell. addressIndex ∈ [5,19]; the buyers, anvil[0..4], are not registered.
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.

@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { decodeEventLog, encodeAbiParameters, encodeEventTopics, getAbiItem, keccak256, toHex, type Abi, type Hex } from "viem";
 
-const REGISTRANT = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const REGISTRANT = ANVIL_ACCOUNTS[1];
 const KEY_LIVE = `0x${"11".repeat(32)}` as Hex;
 const KEY_GONE = `0x${"22".repeat(32)}` as Hex;
 const KEY_OTHER = `0x${"33".repeat(32)}` as Hex;
@@ -53,6 +53,7 @@ import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useAllPublishedAssemblies, usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { createRegistryEventScan } from "@/lib/registries/registryEventScan";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** One log of `eventName` as viem's `getContractEvents` returns it: the
  *  topics and data ABI-encoded, and the `args` decoded back from them. */

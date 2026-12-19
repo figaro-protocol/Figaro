@@ -48,6 +48,7 @@ import { mnemonicToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 // The SDK by its build output: the workspace is not linked at the repo root.
 import { buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
+import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
@@ -57,7 +58,6 @@ const pub = createPublicClient({ chain: foundry, transport });
 // anvil's own accounts, by index (its default mnemonic). 0 is the devnet's
 // minter; 3, 4 and 33 are outside the e2e suite's allocation, and nothing
 // here registers a member profile, so no seeded seller is touched.
-const MNEMONIC = "test test test test test test test test test test test junk";
 const KEYS = { deployer: 0, buyer: 3, seller: 4, registrant: 33 };
 const account = (index) => mnemonicToAccount(MNEMONIC, { addressIndex: index });
 const wallet = (index) => createWalletClient({ account: account(index), chain: foundry, transport });

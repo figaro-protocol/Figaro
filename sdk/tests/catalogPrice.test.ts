@@ -9,8 +9,9 @@ import { isDecimalAmountString } from "../src/types.js";
 import { parseMemberCatalogDocument } from "../src/memberCatalog.js";
 import { listedPriceInSmallestUnit, resolveSubOrderPricing, type PricingCatalog } from "../src/checkoutPlan.js";
 import { specSourceFromFixtures } from "./specFixtures.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
-const SELLER = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955" as const;
+const SELLER = ANVIL_ACCOUNTS[7];
 const NO_SPECS = specSourceFromFixtures([]);
 
 function priceOne(price: string, tokenDecimals: number, rate = false) {

@@ -40,6 +40,7 @@ import {
 import { canonicalize, buildOrderAgreement, buildProcessDesign, serializeProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { primeClauseSpecs, resolveAuthored } from "./primeClauseSpecs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** A clause map authored by NAME, resolved to clause keys over `clauses/` —
  *  the seeding's resolution (`resolveAuthoredClauseKeys`); the inputs below
@@ -56,8 +57,8 @@ const FIXTURE_PATH = path.resolve(
 
 // ── Fixed inputs (never change these once harvested) ────────────────────────
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-const SELLER = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30" as const;
+const BUYER = ANVIL_ACCOUNTS[0];
+const SELLER = ANVIL_ACCOUNTS[16];
 
 // Deterministic secp256k1 private keys (test-only, well below the curve order).
 const PRIV_A = `0x${"11".repeat(32)}` as const;

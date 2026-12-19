@@ -35,10 +35,11 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
-const LEAD = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
+const BUYER = ANVIL_ACCOUNTS[1] as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
+const LEAD = ANVIL_ACCOUNTS[3] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 /** The one list of keys every kind is read from. */
 const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;

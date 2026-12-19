@@ -63,11 +63,10 @@ import {
     LOCAL_ANVIL,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware

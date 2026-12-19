@@ -31,8 +31,8 @@ import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { present } from "@/lib/shared/networkRead";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
-const DESIGNER = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
+const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const KEY_REGISTRY = "0x00000000000000000000000000000000000a9e01" as Hex;
 const MEMBERS_REGISTRY = "0x1111111111111111111111111111111111111111" as Hex;
@@ -127,6 +127,7 @@ vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** Pins `text` and returns the URI a registrant records for it: the CID of its own bytes. */
 function pinText(text: string): string {

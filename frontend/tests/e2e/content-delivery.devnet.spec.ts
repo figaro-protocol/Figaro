@@ -67,7 +67,7 @@ import {
     publishSealingKeys,
     mockBusMessageTypes,
 } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
@@ -88,7 +88,6 @@ function keptEntryAt(page: Page, holder: string, contentRef: string): Promise<st
     }, { owner: holder.toLowerCase(), suffix: contentRef });
 }
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 let TARGET_CLAUSE: Hex;
 test.beforeAll(async () => {

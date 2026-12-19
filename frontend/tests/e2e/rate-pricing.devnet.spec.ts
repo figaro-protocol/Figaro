@@ -40,10 +40,9 @@ import {
     onboardSeller,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // anvil[3] — the buyer. Other specs use it too (a buyer in swap-funded-checkout,
 // a member that leaves in member-withdraw); buying needs no member profile.

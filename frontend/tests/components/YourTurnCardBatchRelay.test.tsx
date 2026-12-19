@@ -25,8 +25,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { COMMITMENT_TYPES, buildDomain, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
 const CORE = "0x1111111111111111111111111111111111111111" as const;
 const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
 const OTHER_VERIFIER = "0x9999999999999999999999999999999999999999" as const;
@@ -75,6 +75,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 const COMMITMENT = {
     processId: `0x${"11".repeat(32)}` as Hex,
@@ -94,7 +95,7 @@ let sellerFirstPayload: CommitmentPayload;
 
 beforeAll(async () => {
     // The connected wallet of the wagmi stand-in is the seller's.
-    expect(SELLER_ACCOUNT.address).toBe("0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
+    expect(SELLER_ACCOUNT.address).toBe(ANVIL_ACCOUNTS[1]);
     const signFor = (contract: Hex) => BUYER_ACCOUNT.signTypedData({
         domain: buildDomain(CHAIN_ID, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
     });

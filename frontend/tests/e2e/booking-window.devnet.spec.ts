@@ -39,9 +39,8 @@ import {
     onboardSeller,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // Fresh wallets (anvil --accounts 22): a buyer no other spec uses (13), and two
 // sellers past the range every other spec occupies (20, 21).

@@ -16,6 +16,7 @@ import { clauseKeyPreimage, computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement } from "../src/projection.js";
 import { rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 const CLAUSES_DIR = path.resolve(__dirname, "../../clauses");
 const FIXTURE = path.resolve(__dirname, "../../test/fixtures/clause-keys.json");
@@ -73,8 +74,8 @@ describe("the clause key covers the protocol half of a spec and leaves `block` o
     // edited: it carries a design fill and a runtime interaction.
     const NAMES = ["figaro-commerce", "figaro-geolocation", "figaro-modalities"] as const;
     const AUTHORED = JSON.parse(readFileSync(path.resolve(__dirname, "../../agreements/counter-sale.json"), "utf8"));
-    const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-    const SELLER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+    const BUYER = ANVIL_ACCOUNTS[0];
+    const SELLER = ANVIL_ACCOUNTS[1];
 
     /** The registered agreement, its order agreement and the clause keys, for one set of specs. */
     function hashesOf(raws: readonly Record<string, unknown>[]) {

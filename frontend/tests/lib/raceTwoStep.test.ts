@@ -31,6 +31,7 @@ import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -40,9 +41,9 @@ const CHAIN_ID = 31337;
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const LEAD = "0x2222222222222222222222222222222222222222" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
-const A = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const B = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const C = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
+const A = privateKeyToAccount(ANVIL_KEYS[1]);
+const B = privateKeyToAccount(ANVIL_KEYS[2]);
+const C = privateKeyToAccount(ANVIL_KEYS[3]);
 const ACCOUNTS = [A, B, C];
 
 /** The private value: a string no other byte of a payload carries. */

@@ -13,7 +13,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const WALLET = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const WALLET = ANVIL_ACCOUNTS[1];
 const mocks = vi.hoisted(() => ({ register: vi.fn(), connected: true }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (mocks.connected ? WALLET : undefined) }, {
@@ -26,6 +26,7 @@ vi.mock("@/lib/registries/useRegisterClause", () => ({
 }));
 
 import { RegisterClauseForm } from "@/app/(tools)/clauses/register/_components/RegisterClauseForm";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const SPEC_TEXT = readFileSync(resolve(__dirname, "../../../clauses/figaro-commerce.json"), "utf8");
 const SPEC = JSON.parse(SPEC_TEXT) as Record<string, unknown>;

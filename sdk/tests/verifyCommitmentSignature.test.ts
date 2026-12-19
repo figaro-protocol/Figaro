@@ -10,9 +10,10 @@ import { createWalletClient, http, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildDomain, COMMITMENT_TYPES, RESOLVE_PROCESS_TYPES, verifyCommitmentSignature, verifyResolveProcessSignature } from "../src/commitments.js";
 import type { Commitment } from "../src/types.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const CHAIN = 31337;
 const CTX = { chainId: CHAIN, core: CORE };

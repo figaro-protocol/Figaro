@@ -18,11 +18,12 @@ import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-const A = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
-const B = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"); // anvil[2]
-const C = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6"); // anvil[3]
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const A = privateKeyToAccount(ANVIL_KEYS[1]);
+const B = privateKeyToAccount(ANVIL_KEYS[2]);
+const C = privateKeyToAccount(ANVIL_KEYS[3]);
 const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const CHAIN = 31337;

@@ -72,6 +72,7 @@ import {
     fillTradelensCheckout,
     findTradelensAssembly,
 } from './tradelensScenario';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -79,7 +80,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
     'function mint(address to, uint256 amount) external',

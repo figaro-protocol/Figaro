@@ -4,6 +4,7 @@ import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignIma
 import { processDesignImageOf, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import { MemberCard } from "@/app/(app)/discover/_components/MemberCard";
 import { profileToListing } from "@/lib/registries/memberListing";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /**
  * A card shows the image its document names, and nothing in its place when
@@ -61,7 +62,7 @@ describe("a process design's image on its card", () => {
 });
 
 describe("a member's cover on its discover card", () => {
-    const ADDRESS = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    const ADDRESS = ANVIL_ACCOUNTS[1];
 
     it("renders the cover the profile names, with the member's words as alt", () => {
         const listing = profileToListing(

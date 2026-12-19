@@ -14,6 +14,7 @@ import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 // ── Fixtures (no chain — signing is local; the socket is real) ────────────────
 
@@ -21,8 +22,8 @@ const CHAIN_ID = 31337;
 const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 const PAYMENT = 1000n;
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 
 /** Both wallets publish a sealing key in their member profiles: the offer
  *  goes sealed to the seller's key and the answer to the reply key the

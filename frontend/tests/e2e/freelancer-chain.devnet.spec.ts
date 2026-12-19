@@ -79,9 +79,8 @@ import {
 import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { truncateHex } from '@/lib/shared/formatHex';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
     // Clause KEYS, located by the names their specs carry over the specs the

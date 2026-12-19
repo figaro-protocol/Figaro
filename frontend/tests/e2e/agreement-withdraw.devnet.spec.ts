@@ -76,8 +76,8 @@ import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
 import { KEY_REGISTRY_ABI, AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
 // (scripts/devup.sh) and every index 0..46 is referenced by some e2e file, so

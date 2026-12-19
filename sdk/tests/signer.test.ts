@@ -25,12 +25,13 @@ import {
 import { buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
-const KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+const KEY = ANVIL_KEYS[1] as Hex;
 const WALLET = privateKeyToAccount(KEY).address;
-const OTHER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Address;
+const OTHER = ANVIL_ACCOUNTS[2] as Address;
 
 const CORE = "0x1111111111111111111111111111111111111111" as Address;
 const VERIFIER = "0x2222222222222222222222222222222222222222" as Address;

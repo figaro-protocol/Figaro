@@ -22,8 +22,8 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
+const BUYER = ANVIL_ACCOUNTS[1] as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const DENOM = "0x00000000000000000000000000000000000000d2";
 const LEAD = "0x00000000000000000000000000000000000000aa";
@@ -142,6 +142,7 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFund
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** An order of 1000 base units, running total 2000, carrying the signatures named. */
 function payload(sigs: { buyer?: boolean; seller?: boolean }): CommitmentPayload {

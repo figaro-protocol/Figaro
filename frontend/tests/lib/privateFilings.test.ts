@@ -41,9 +41,10 @@ import {
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
 import { channelSigner, recordingChannel } from "../support/recordingChannel";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
+const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 const sellerSign = channelSigner(SELLER_ACCOUNT);
@@ -365,7 +366,7 @@ describe("the private-filings ceremony", () => {
         });
         const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
         const eavesdropper = await decryptPrivateFilings({
-            myAddress: "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", orderId: ORDER, senderPubKeyHex: sellerPub, blobB64,
+            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER, senderPubKeyHex: sellerPub, blobB64,
         });
         expect(eavesdropper).toBeNull();
     });

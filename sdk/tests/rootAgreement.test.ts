@@ -15,9 +15,10 @@ import { planSubOrderSellers } from "../src/checkoutPlan.js";
 import { planProcessOrders } from "../src/reconstructOrders.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf } from "./specFixtures.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-const SELLER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const BUYER = ANVIL_ACCOUNTS[0];
+const SELLER = ANVIL_ACCOUNTS[1];
 const H = `0x${"11".repeat(32)}` as const;
 const entry = (id: string, follows?: unknown[]): ProcessDesignAgreement =>
     ({ id, agreementHash: H, clauses: {}, ...(follows === undefined ? {} : { follows: follows as string[] }) });
