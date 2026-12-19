@@ -30,8 +30,8 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
+const BUYER = ANVIL_ACCOUNTS[1] as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const OTHER_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
@@ -137,6 +137,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;

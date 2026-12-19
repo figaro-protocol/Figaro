@@ -109,7 +109,7 @@ import {
     witnessedAgreementLocator,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
@@ -117,7 +117,6 @@ import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 7 }).address as Hex; // Meridian Books

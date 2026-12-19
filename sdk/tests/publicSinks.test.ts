@@ -30,9 +30,10 @@ import { buildUsageClaim, recordUseArgs } from "../src/rpgf/index.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as Hex;

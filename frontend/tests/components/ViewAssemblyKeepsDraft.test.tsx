@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
-const DESIGNER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const DESIGNER = ANVIL_ACCOUNTS[1];
 const HASH = `0x${"ab".repeat(32)}` as const;
 const SLUG = deriveProcessDesignSlug(HASH);
 
@@ -66,6 +66,7 @@ import {
     createSyntheticSubOrder,
     startSyntheticSession,
 } from "@/lib/designer/syntheticProcess";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** A draft as the canvas writes it: orders from the canvas's own builders. */
 function draft(slug: string, name: string): DesignSnapshot {

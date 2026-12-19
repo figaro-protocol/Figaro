@@ -6,6 +6,7 @@
 
 import { keccak256, toHex, type Hex } from "viem";
 import { computeCheckoutHash, sortLeaves, type Agreement } from "../src/agreement.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 /** Leaves in ascending order. A Danish sort puts the two with "aa" last. */
 export const SAMPLE_LEAVES: readonly Hex[] = ["a1", "aa", "ab", "b0", "baa0", "bab0", "ff"].map(
@@ -15,8 +16,8 @@ export const SAMPLE_LEAVES: readonly Hex[] = ["a1", "aa", "ab", "b0", "baa0", "b
 /** Enough clauses that some of their leaves hold "aa" where the order is decided. */
 export const LANGUAGE_SAMPLE: Agreement = {
     version: "a1",
-    buyer: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-    seller: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    buyer: ANVIL_ACCOUNTS[0],
+    seller: ANVIL_ACCOUNTS[1],
     clauses: Array.from({ length: 600 }, (_, i) => ({ clause: keccak256(toHex(`clause-${i}`)), data: { n: i } })),
 };
 

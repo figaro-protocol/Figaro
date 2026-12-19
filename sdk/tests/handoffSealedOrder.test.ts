@@ -39,10 +39,11 @@ import {
     serializeCommitmentPayload,
 } from "../src/agent/coordination.js";
 import { computeOrderHash } from "../src/commitments.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const buyer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
-const seller = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const third = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
+const buyer = privateKeyToAccount(ANVIL_KEYS[0]);
+const seller = privateKeyToAccount(ANVIL_KEYS[1]);
+const third = privateKeyToAccount(ANVIL_KEYS[3]);
 
 const DEPLOYMENT: HandoffDeployment = { chainId: 31337, contract: "0x5FbDB2315678afecb367f032d93F642f64180aa3" as Address };
 

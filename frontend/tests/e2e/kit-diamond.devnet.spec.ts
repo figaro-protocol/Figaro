@@ -87,12 +87,11 @@ import {
     resolveIpfsURI,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import type { Page } from '@playwright/test';
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
 const LEAD = {

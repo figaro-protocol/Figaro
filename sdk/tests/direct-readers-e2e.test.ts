@@ -50,13 +50,14 @@ import {
 import { commit } from "../src/agent/autonomous.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
 import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const CHAIN_ID = 31337;
 // Anvil's accounts 5 to 8: no other chain file sends from them.
-const deployer = privateKeyToAccount("0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba");
-const buyer = privateKeyToAccount("0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e");
-const sellerOne = privateKeyToAccount("0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356");
-const sellerTwo = privateKeyToAccount("0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97");
+const deployer = privateKeyToAccount(ANVIL_KEYS[5]);
+const buyer = privateKeyToAccount(ANVIL_KEYS[6]);
+const sellerOne = privateKeyToAccount(ANVIL_KEYS[7]);
+const sellerTwo = privateKeyToAccount(ANVIL_KEYS[8]);
 
 /** The first order pays 300 and the second 200, so the second order's
  *  running total is 500: the figures every assertion below is worked from. */

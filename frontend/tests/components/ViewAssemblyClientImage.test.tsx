@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
-const AUTHOR = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const AUTHOR = ANVIL_ACCOUNTS[1];
 const HASH = `0x${"ab".repeat(32)}` as const;
 const SLUG = deriveProcessDesignSlug(HASH);
 const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
@@ -52,6 +52,7 @@ vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () =>
 vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 beforeEach(() => {
     mocks.doc = {};

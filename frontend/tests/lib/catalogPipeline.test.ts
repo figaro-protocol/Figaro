@@ -9,11 +9,12 @@ import { createCatalogService } from "@/lib/registries/catalogService";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 const VALID_MERCHANT_DOC: MemberCatalogMetadata = {
-    subjectAddress: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    subjectAddress: ANVIL_ACCOUNTS[1],
     items: [
         {
             id: "item1",
@@ -56,7 +57,7 @@ describe("catalogFetcher", () => {
 
         const result = await fetchMemberCatalog(DOC_URI);
         expect(result).not.toBeNull();
-        expect(result!.subjectAddress).toBe("0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
+        expect(result!.subjectAddress).toBe(ANVIL_ACCOUNTS[1]);
         expect(result!.items).toHaveLength(1);
         expect(result!.items[0].name).toBe("Margherita");
     });
@@ -190,7 +191,7 @@ describe("catalogPublisher", () => {
 });
 
 describe("catalog parser — physical dims + clauseValues survive the round-trip", () => {
-    const subjectAddress = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    const subjectAddress = ANVIL_ACCOUNTS[1];
 
     it("carries lengthMm/widthMm/heightMm through a parse (P1 dimensions floor)", () => {
         const parsed = parseMemberCatalogDocument({

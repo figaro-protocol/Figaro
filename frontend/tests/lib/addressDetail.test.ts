@@ -24,11 +24,12 @@ import { privateKeyToAccount } from "viem/accounts";
 import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
 import { TEST_DEPLOYMENT, asWireMessage, channelSigner, recordingChannel } from "../support/recordingChannel";
 import { narrow } from "../support/narrow";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 // Deterministic test wallets (anvil #1 / #2) — addresses DERIVED from the
 // keys so the wallet auth in every message is real and verifiable.
-const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
+const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 const sellerSign = channelSigner(SELLER_ACCOUNT);
@@ -149,7 +150,7 @@ describe("the private-address ceremony", () => {
         });
         // An eavesdropper (fresh keypair, different address) gets nothing.
         const eavesdropper = await decryptAddressDetail({
-            myAddress: "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", orderId: ORDER,
+            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
             senderPubKeyHex: sellerPub, blobB64,
         });
         expect(eavesdropper).toBeNull();

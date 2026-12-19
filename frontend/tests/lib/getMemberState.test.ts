@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, encodeEventTopics } from 'viem';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { getMemberState } from '@/lib/registries/membersRegistryIndexer';
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // ── Mock the event cache and contract addresses ───────────────────────────────
 // getMemberState fetches the three MembersRegistry streams through
@@ -33,7 +34,7 @@ vi.mock('@/lib/registries/contracts', async (importOriginal) => ({
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const SELLER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+const SELLER = ANVIL_ACCOUNTS[1];
 const CHAIN_ID = 31337;
 
 // Fixtures are REAL encoded logs (data + topics via `encodeEventLog`): the
@@ -76,7 +77,7 @@ function profileUpdatedLog(overrides?: Partial<{
     }, overrides?.blockNumber ?? 200n);
 }
 
-function withdrawLog(member = SELLER, blockNumber: bigint = 500n): MockLog {
+function withdrawLog(member: string = SELLER, blockNumber: bigint = 500n): MockLog {
     return encodedLog('MemberWithdrawalRequested', { member, deposit: 0n }, blockNumber);
 }
 
@@ -199,7 +200,7 @@ describe('getMemberState', () => {
     });
 
     it('returns null when the registration belongs to a different seller', async () => {
-        const OTHER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+        const OTHER = ANVIL_ACCOUNTS[0];
         mockEvents({ registered: [regLog({ member: OTHER })] });
 
         const result = await getMemberState(CHAIN_ID, SELLER);
@@ -227,7 +228,7 @@ describe('getMemberState', () => {
     });
 
     it('ignores withdraw events for other sellers', async () => {
-        const OTHER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+        const OTHER = ANVIL_ACCOUNTS[0];
         mockEvents({
             registered: [regLog()],
             withdrawn: [withdrawLog(OTHER, 500n)],

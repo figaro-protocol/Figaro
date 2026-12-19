@@ -16,7 +16,7 @@ import type { Abi } from "viem";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 
-const ACCOUNT = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
+const ACCOUNT = ANVIL_ACCOUNTS[2];
 const CALL: ContractCall = {
     address: "0x1111111111111111111111111111111111111111",
     abi: MEMBERS_REGISTRY_ABI as Abi,
@@ -69,6 +69,7 @@ vi.mock("@/components/members/OnboardingCatalogForm", () => ({ OnboardingCatalog
 
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 afterEach(() => {
     cleanup();

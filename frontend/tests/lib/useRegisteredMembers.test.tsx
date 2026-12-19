@@ -51,6 +51,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 });
 
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** The URI a member records for `body`; `serve` puts the bytes on the network. */
 function uriOf(body: unknown, serve = true): string {
@@ -76,9 +77,9 @@ function emit(eventName: EventName, member: string, blockNumber: bigint, metadat
     net.logs.set(eventName, [...(net.logs.get(eventName) ?? []), { blockNumber, logIndex: 0, data, topics }]);
 }
 
-const STANDING = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-const LEFT = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC";
-const RETURNED = "0x90F79bf6EB2c4f870365E785982E1f101E93b906";
+const STANDING = ANVIL_ACCOUNTS[1];
+const LEFT = ANVIL_ACCOUNTS[2];
+const RETURNED = ANVIL_ACCOUNTS[3];
 
 describe("useRegisteredMembers — the one reader of the member list", () => {
     beforeEach(() => {

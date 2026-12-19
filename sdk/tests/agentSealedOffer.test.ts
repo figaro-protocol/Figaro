@@ -65,6 +65,7 @@ import { COMMITMENT_TYPES, buildDomain, computeOrderHash } from "../src/commitme
 import { evaluateTypedData, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 // ── Fixtures (no chain: signing is local, the carrier records) ───────────────
 
@@ -72,9 +73,9 @@ const CHAIN_ID = 31337;
 const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3" as Address;
 const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512" as Address;
 const DEPLOYMENT: HandoffDeployment = { chainId: CHAIN_ID, contract: CORE };
-const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // anvil[0]
-const SELLER = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"); // anvil[1]
-const ATTACKER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a"); // anvil[2]
+const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
+const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
+const ATTACKER = privateKeyToAccount(ANVIL_KEYS[2]);
 
 const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
 const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });

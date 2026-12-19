@@ -26,10 +26,11 @@ import {
     validatePolicy, APPROVE_SELECTOR, type LedgerTransport,
 } from "../src/signer/index.js";
 import { buildCommitment, buildDomain } from "../src/index.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
+const KEY = ANVIL_KEYS[1] as Hex;
 const WALLET = privateKeyToAccount(KEY).address;
-const OTHER_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as Hex;
+const OTHER_KEY = ANVIL_KEYS[2] as Hex;
 const CORE = "0x1111111111111111111111111111111111111111" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 const PATH = "m/44'/60'/0'/0/0";

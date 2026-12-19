@@ -23,7 +23,7 @@ import { encodeAbiParameters, encodeEventTopics } from "viem";
 import { MEMBERS_REGISTRY_ABI, type Hex } from "@figaro-protocol/sdk";
 import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
 
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const MEMBERS_REGISTRY = "0x1111111111111111111111111111111111111111" as Hex;
 const DESIGN = `0x${"d5".repeat(32)}` as Hex;
@@ -135,6 +135,7 @@ vi.mock("@/components/members/OnboardingCatalogForm", () => ({
 }));
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 net.cidOf = (text) => `f01551220${createHash("sha256").update(text).digest("hex")}`;
 

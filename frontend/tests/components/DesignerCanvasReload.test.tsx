@@ -111,6 +111,7 @@ import NewAssemblyPage from "@/app/(tools)/processes/designer/new/page";
 import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
 import { DraftsList } from "@/app/(tools)/processes/designer/_components/DraftsList";
 import { listNamedDrafts, loadNamedDraft, saveAutosave } from "@/lib/designer/syntheticDesignStore";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const CLAUSE_A = `0x${"a1".repeat(32)}`;
 const CLAUSE_B = `0x${"b2".repeat(32)}`;
@@ -274,7 +275,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
         first.unmount();
 
         // The wallet signs; it is never a login. Connecting one keys nothing.
-        h.wallet = { address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", isConnected: true };
+        h.wallet = { address: ANVIL_ACCOUNTS[1], isConnected: true };
         h.search = new URLSearchParams();
         await mount(<NewAssemblyClient />);
         const after = await readWork();

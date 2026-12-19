@@ -28,6 +28,7 @@ import {
 import { computeClauseKey } from "../src/discovery.js";
 import { PROCESS_CLAUSES_LEAF_KEY, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 const OTHER = `0x${"11".repeat(32)}` as const;
 
@@ -42,8 +43,8 @@ const assembly: ProcessDesign = {
 
 const agreement: Agreement = {
     version: "a1",
-    buyer: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-    seller: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    buyer: ANVIL_ACCOUNTS[0],
+    seller: ANVIL_ACCOUNTS[1],
     clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
 };
 

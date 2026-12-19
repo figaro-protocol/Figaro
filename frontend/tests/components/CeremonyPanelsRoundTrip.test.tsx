@@ -25,9 +25,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { keccak256, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const THIRD_ACCOUNT = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
+const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
+const THIRD_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[3]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 
@@ -93,6 +93,7 @@ import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 let contentKey: string;
 let addressKey: string;

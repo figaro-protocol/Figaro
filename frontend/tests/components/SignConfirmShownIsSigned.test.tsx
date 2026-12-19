@@ -19,8 +19,8 @@ import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } f
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 
-const BUYER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as Hex;
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as Hex;
+const BUYER = ANVIL_ACCOUNTS[1] as Hex;
+const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
@@ -56,6 +56,7 @@ vi.mock("@/components/ui/ModalChrome", () => ({
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { _resetSignPreviewStore_TESTING_ONLY, _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { CommitmentSignPreviewProvider } from "@/components/runtime/CommitmentSignPreviewProvider";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 function preview() {
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {

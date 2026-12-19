@@ -9,11 +9,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 function profile(overrides: Partial<MemberProfileMetadata>): MemberProfileMetadata {
     return {
         name: "Meridian Books",
-        subjectAddress: "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+        subjectAddress: ANVIL_ACCOUNTS[8],
         ...overrides,
     } as MemberProfileMetadata;
 }

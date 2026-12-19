@@ -20,6 +20,7 @@
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { holdIpfsApi, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys } from './devnet-helpers';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -27,7 +28,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 const STATIONER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 5 }).address;
 const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
 

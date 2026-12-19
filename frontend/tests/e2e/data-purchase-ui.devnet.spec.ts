@@ -52,7 +52,7 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 
 // anvil[0] — the fixture's default buyer.
-const DATA_BUYER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' as Hex;
+const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
 // Dedicated wallet of the data-selling member — an index no other spec registers.
 const DATA_SELLER = ANVIL_ACCOUNTS[32] as Hex;
 

@@ -34,6 +34,7 @@ import { RESOLVE_PROCESS_TYPES, hashResolveProcess } from "../src/commitments.js
 import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } from "../src/agent/sequencer.js";
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
 import { writeHarvestedFixture } from "./harvest.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/eip712-vectors.json");
 const VERIFIER_SOURCE = path.resolve(__dirname, "../../src/core/verifier/FigaroBatchVerifier.sol");
@@ -220,8 +221,8 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
         // process id derived under that verifier from the attested commitment.
         const target: Commitment = {
             processId: `0x${"00".repeat(32)}`,
-            buyer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-            seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            buyer: ANVIL_ACCOUNTS[1],
+            seller: ANVIL_ACCOUNTS[2],
             token: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
             payment: 250n, runningTotal: 250n,
             checkoutHash: keccak256(toBytes("batch-checkout")),

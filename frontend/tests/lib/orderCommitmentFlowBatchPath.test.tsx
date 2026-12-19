@@ -36,14 +36,15 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { encodePresentation } from "@figaro-protocol/sdk/clauses";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
-const buyerAccount = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const sellerAccount = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
+const sellerAccount = privateKeyToAccount(ANVIL_KEYS[2]);
 
 const s = vi.hoisted(() => ({
     walletPrompts: [] as Array<{ domain: { verifyingContract: string }; primaryType: string }>,
@@ -188,7 +189,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
 });
 
 describe("acceptOrder keeps this wallet's own presentations before it signs", () => {
-    const WALLET = "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc";
+    const WALLET = ANVIL_ACCOUNTS[5];
     const shown = encodePresentation({ standard: "a-standard", presentation: { p: 1 } });
     const at = (commitment: Commitment, contract: Hex) => ({
         orderHash: computeOrderHash(commitment, CHAIN_ID, contract), clause: keyOf("figaro-commerce"), stage: 1, field: "shown",

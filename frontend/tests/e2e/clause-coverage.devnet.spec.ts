@@ -60,14 +60,13 @@ import { createPublicClient, decodeFunctionData, http, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys } from './devnet-helpers';
 import { keccak256 } from 'viem';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, calculateBonds, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
 
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author
 const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 16 }); // anvil[16] — used by no other spec

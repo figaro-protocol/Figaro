@@ -28,8 +28,8 @@ import {
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair, openSealedOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const SELLER = "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC" as const;
+const BUYER = privateKeyToAccount(ANVIL_KEYS[2]);
+const SELLER = ANVIL_ACCOUNTS[2];
 const CORE = "0x00000000000000000000000000000000000000c0" as const;
 const CHAIN_ID = 31337;
 
@@ -113,6 +113,7 @@ import {
     keepSentOrder,
     rememberSignedUnsent,
 } from "@/lib/checkout/signedUnsentOrders";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 /** The tab's sent copies for the buyer on this chain, as stored. */
 const sentCopies = (): Record<string, string> =>

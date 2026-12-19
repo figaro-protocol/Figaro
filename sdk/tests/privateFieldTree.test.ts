@@ -52,6 +52,7 @@ import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, with a private committed set: a value of three
@@ -433,7 +434,7 @@ describe("M2. two entries built from the same input data never share a per-field
     });
 
     it("an offer built from data that carries a seed draws its own", async () => {
-        const BUYER = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+        const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
         const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
         const assembly = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
         const params = {

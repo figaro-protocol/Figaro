@@ -14,6 +14,7 @@ import { deriveProcessDesignSlug } from "../src/process.js";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { bytesToHex } from "@noble/hashes/utils";
 import type { Agreement } from "../src/agreement.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
 describe("member profile metadata parser", () => {
     const VALID_DOC = {
@@ -24,7 +25,7 @@ describe("member profile metadata parser", () => {
         catalogURI: "ipfs://QmCatalog123",
         acceptedTokens: [
             { address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", symbol: "USDC", name: "USD Coin" },
-            { address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", symbol: "FLORIN" },
+            { address: ANVIL_ACCOUNTS[1], symbol: "FLORIN" },
         ],
         defaultTokenAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
         services: {
@@ -152,7 +153,7 @@ describe("member profile metadata parser", () => {
 
     describe("acceptedTokens and defaultTokenAddress", () => {
         const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
-        const FLORIN = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+        const FLORIN = ANVIL_ACCOUNTS[1];
 
         it("a document whose accepted token carries poolFeeTier parses, and the field is dropped", () => {
             const parsed = parseMemberProfileDocument({
@@ -264,7 +265,7 @@ describe("member profile metadata parser", () => {
         // A key computed outside the module: the compressed public key of private key 1.
         const KEY = bytesToHex(secp256k1.getPublicKey(new Uint8Array(32).fill(0).map((_, i) => (i === 31 ? 1 : 0)), true));
         const withKey = (handoffSealingKey: unknown) => ({ name: "Bob", handoffSealingKey });
-        const EXPECT = { member: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 31337 };
+        const EXPECT = { member: ANVIL_ACCOUNTS[0], chainId: 31337 };
 
         it("a compressed key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
             expect(KEY).toBe("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
@@ -431,8 +432,8 @@ describe("member profile metadata parser", () => {
         const HASH = `0x${"ab".repeat(32)}`;
         const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
         const CLAUSE = `0x${"cd".repeat(32)}`;
-        const SWIFT = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955";
-        const ROSSO = "0x976EA74026E726554dB657fA54763abd0C3a0aa9";
+        const SWIFT = ANVIL_ACCOUNTS[7];
+        const ROSSO = ANVIL_ACCOUNTS[6];
         const profileWith = (coSeller: Record<string, unknown>) => ({
             name: "Bob",
             processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, coSellerBindings: [coSeller] }],
@@ -469,8 +470,8 @@ describe("member profile metadata parser", () => {
 });
 
 describe("checkSellerBindsProcess — the seller's own bound assemblies, read at the edge", () => {
-    const SELLER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
-    const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
+    const SELLER = ANVIL_ACCOUNTS[1];
+    const BUYER = ANVIL_ACCOUNTS[0];
     const BOUND = `0x${"11".repeat(32)}` as const;
     const OTHER = `0x${"22".repeat(32)}` as const;
     const KEY = `0x${"33".repeat(32)}` as const;
@@ -564,7 +565,7 @@ describe("member profile — the edges of each check", () => {
     const HIGHER = `0x${"cd".repeat(32)}` as const;
     const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
     const CLAUSE = `0x${"cd".repeat(32)}`;
-    const SWIFT = "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955";
+    const SWIFT = ANVIL_ACCOUNTS[7];
     const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
     const coSeller = (extra: Record<string, unknown>) => ({ name: "Bob", processBindings: [binding({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] })] });
 
@@ -656,9 +657,9 @@ describe("member profile — the edges of each check", () => {
     });
 
     it("a seller that binds only a design whose hash sorts after the order's has not bound the order's", async () => {
-        const seller = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+        const seller = ANVIL_ACCOUNTS[1];
         const agreement: Agreement = {
-            version: "a1", buyer: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", seller, clauses: [],
+            version: "a1", buyer: ANVIL_ACCOUNTS[0], seller, clauses: [],
             provenance: { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: HASH },
         };
         const check = await checkSellerBindsProcess(agreement, seller, async () => ({

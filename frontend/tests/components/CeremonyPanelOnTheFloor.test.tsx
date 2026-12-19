@@ -15,8 +15,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const BUYER_ACCOUNT = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
+const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
+const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 const ORDER = `0x${"cf".repeat(32)}` as Hex;
@@ -57,6 +57,7 @@ import { requestCeremonyKey, sendCeremonyBlob } from "@/lib/data/handoff/ceremon
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { channelSigner } from "../support/recordingChannel";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const signAuth = channelSigner(SELLER_ACCOUNT);
 

@@ -14,8 +14,9 @@ import { memberPictureUri } from "@/lib/registries/memberListing";
 import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { normalizeAddressParam } from "@/lib/shared/evm";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const WALLET = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+const WALLET = ANVIL_ACCOUNTS[1];
 const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 
 describe("an address in a link", () => {

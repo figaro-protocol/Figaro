@@ -44,8 +44,9 @@ import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/Ag
 import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const DESIGNER = "0x90F79bf6EB2c4f870365E785982E1f101E93b906" as Hex;
+const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
 
 function emit(eventName: "Registered" | "DepositWithdrawn", kind: Hex, key: Hex, blockNumber: bigint) {
     const args = { kind, key, registeredBy: DESIGNER };

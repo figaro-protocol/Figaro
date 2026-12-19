@@ -11,14 +11,15 @@ import { describe, expect, it, vi } from "vitest";
 import { fetchAgreement, unpinAgreement } from "@/lib/core/agreementFetch";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import type { Agreement } from "@figaro-protocol/sdk";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** The wallet that witnessed the agreement, on the devnet chain. */
-const HOLDER = { address: "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f", chainId: 31337 };
+const HOLDER = { address: ANVIL_ACCOUNTS[8], chainId: 31337 };
 
 const AGREEMENT: Agreement = {
     version: "a1",
-    buyer: "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
-    seller: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    buyer: ANVIL_ACCOUNTS[8],
+    seller: ANVIL_ACCOUNTS[1],
     clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "1" } }],
 };
 

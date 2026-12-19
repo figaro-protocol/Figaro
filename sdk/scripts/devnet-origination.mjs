@@ -19,6 +19,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindAssemblyAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,12 +37,6 @@ export const addresses = {
 export const TOKEN = env.NEXT_PUBLIC_TOKEN_ADDRESS;
 export const PAYMENT = 1000n;
 
-/** Anvil's published development accounts, by index. */
-const ANVIL_KEYS = [
-    "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
-    "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
-    "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
-];
 export const pub = createPublicClient({ transport: http(RPC), cacheTime: 0 });
 /** The wallet of anvil's account `i`. */
 export const walletOf = (i) => createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[i]), transport: http(RPC) });

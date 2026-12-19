@@ -65,6 +65,7 @@ import {
     findTradelensAssembly,
     seedTradelensSellers,
 } from './tradelensScenario';
+import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -72,7 +73,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 // Per-node clause plan, keyed by draw order (root first). Parents encode the
 // chain: 1←0, 2←0, 3←2, 4←3, 5←4. Clause keys read lazily (after priming).

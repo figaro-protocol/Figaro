@@ -30,6 +30,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { UPGRADE_STORAGE_KEYS, readTokenReport, type TokenFinding } from "../src/index.js";
 import { MOCK_ERC20_ABI, loadBytecode, requireAnvilBinary, waitForRpc } from "./batchHarness.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 requireAnvilBinary();
 // Read every artifact at collection, so a missing one fails the file.
@@ -43,8 +44,8 @@ const BYTECODE = {
 const ANVIL_PORT = 18575;
 const RPC_URL = `http://127.0.0.1:${ANVIL_PORT}`;
 // anvil[0] deploys; anvil[1] holds the tokens the report simulates a transfer of.
-const deployer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
-const holder = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
+const deployer = privateKeyToAccount(ANVIL_KEYS[0]);
+const holder = privateKeyToAccount(ANVIL_KEYS[1]);
 const AMOUNT = 1_000n;
 
 const BLOCKLIST_ABI = parseAbi(["function setBlocked(address wallet, bool isBlocked) external"]);

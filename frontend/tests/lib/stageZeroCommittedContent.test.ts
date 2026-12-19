@@ -25,9 +25,10 @@ import {
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const BUYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as const;
-const SELLER = "0x2546BcD3c84621e976D8185a91A922aE77ECEc30" as const;
+const BUYER = ANVIL_ACCOUNTS[0];
+const SELLER = ANVIL_ACCOUNTS[16];
 const COMMITMENT: Commitment = {
     processId: `0x${"00".repeat(32)}`,
     buyer: BUYER,

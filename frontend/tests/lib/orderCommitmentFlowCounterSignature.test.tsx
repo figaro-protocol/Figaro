@@ -36,15 +36,16 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
+import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
-const buyerAccount = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
-const sellerAccount = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
-const strangerAccount = privateKeyToAccount("0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6");
+const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
+const sellerAccount = privateKeyToAccount(ANVIL_KEYS[2]);
+const strangerAccount = privateKeyToAccount(ANVIL_KEYS[3]);
 
 const REFUSAL = "The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.";
 

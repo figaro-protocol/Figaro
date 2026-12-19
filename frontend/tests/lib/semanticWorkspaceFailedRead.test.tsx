@@ -14,8 +14,8 @@ const PROCESS = `0x${"ab".repeat(32)}`;
 const ORDER: Order = {
     orderHash: `0x${"01".repeat(32)}`,
     processId: PROCESS,
-    buyer: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-    seller: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+    buyer: ANVIL_ACCOUNTS[1],
+    seller: ANVIL_ACCOUNTS[2],
     token: "0x0000000000000000000000000000000000000001",
     payment: 100n,
     runningTotal: 100n,
@@ -64,6 +64,7 @@ vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({
 }));
 
 import { useSemanticProcessWorkspace } from "@/hooks/useSemanticProcessWorkspace";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const MODEL = { capabilities: [{ id: "attest" }], orders: [] };
 
