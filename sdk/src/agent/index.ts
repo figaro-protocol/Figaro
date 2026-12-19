@@ -63,7 +63,7 @@ export {
     executeAction,
     recordProcessUsage,
 } from "./autonomous.js";
-export type { TxResult, ActionResult, ExecuteActionConfig, ActionExecutionInputs, UsageRecordingEntry, UsageRecordingReport } from "./autonomous.js";
+export type { TxResult, AttestationArgs, ActionResult, ExecuteActionConfig, ActionExecutionInputs, UsageRecordingEntry, UsageRecordingReport } from "./autonomous.js";
 
 // Coordination channel + offer envelope (the two-party origination transport)
 export {
@@ -213,7 +213,7 @@ export {
     makeSellerRaceHandler,
     makeSellerQuoteHandler,
 } from "./dispatchRace.js";
-export type { RaceReply, BuildQuoteRequestParams, ChannelFor, RaceContext, RaceOutcome, RaceRun, StartRaceOptions, ChainClock } from "./dispatchRace.js";
+export type { RaceReply, BuildQuoteRequestParams, ChannelFor, RaceContext, RaceOutcome, RaceRun, StartRaceOptions, ChainClock, DraftHandlerOpts } from "./dispatchRace.js";
 
 // did:web identity — agents bind their on-chain address to a resolvable DID
 export {

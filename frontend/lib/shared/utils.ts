@@ -17,6 +17,9 @@ const twMerge = extendTailwindMerge({
     },
 });
 
+/** A count with its noun: `plural(1, "entry", "entries")` is "1 entry". */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }

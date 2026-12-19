@@ -17,7 +17,7 @@ import {
     onboardingPrevHref,
     onboardingStepLabel,
 } from "@/lib/registries/onboardingState";
-import { PRICE_FORMAT_REASON, parseCatalogCsv } from "@/lib/registries/parseCatalogCsv";
+import { PRICE_FORMAT_REASON, parseCatalogCsv, uid } from "@/lib/registries/parseCatalogCsv";
 import type {
     CatalogItemMetadata,
     UnitSystem,
@@ -93,10 +93,6 @@ interface FormItem {
 }
 
 
-
-function uid(): string {
-    return Math.random().toString(36).slice(2, 10);
-}
 
 function emptyItem(): FormItem {
     return {

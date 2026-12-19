@@ -9,17 +9,13 @@
  * `commit` is injected (useFigaroActions) so this stays a pure, testable step.
  */
 import { assertOrderFitsResolveCap } from "@figaro-protocol/sdk";
-import { verifyTxSuccess } from "@/lib/shared/verifyTxSuccess";
+import { verifyTxSuccess, type ReceiptClient } from "@/lib/shared/verifyTxSuccess";
 import type { Commitment, Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { CONTRACTS } from "@/lib/core/contracts";
 
 interface CommitBroadcaster {
     (commitment: Commitment, buyerSig: Hex, sellerSig: Hex): Promise<Hex>;
-}
-
-interface ReceiptClient {
-    waitForTransactionReceipt(args: { hash: Hex }): Promise<{ status: string }>;
 }
 
 /** The subset of a viem PublicClient the resolve-cap guard needs. */

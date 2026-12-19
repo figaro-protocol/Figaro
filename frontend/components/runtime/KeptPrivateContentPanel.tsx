@@ -33,6 +33,7 @@ import { holdingsKeyFromWallet, isHoldingsFile, openHoldings, sealHoldings } fro
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
 import { StorageStandingLine } from "@/components/runtime/StorageStandingLine";
+import { plural } from "@/lib/shared/utils";
 
 interface Props {
     holder: WitnessHolder;
@@ -41,8 +42,6 @@ interface Props {
     /** Called after an import or a removal changed what the holder keeps. */
     onChanged?: () => void;
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: Props) {
     const [count, setCount] = useState(() => countHeldWitnessContent(holder));

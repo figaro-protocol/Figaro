@@ -8,7 +8,7 @@
 // `lib/registries/contracts.ts`, `lib/rewards/contracts.ts`,
 // `lib/composability/contracts.ts`. This file imports none of them.
 
-import { isValidAddress } from "@/lib/shared/evm";
+import { recordAddress, validAddressOrNull } from "@/lib/shared/evm";
 import { pageDeployment, pageRecord } from "@/lib/shared/chains";
 import { missingBuildRecordVariables } from "@/lib/shared/deploymentRecords";
 
@@ -29,19 +29,17 @@ export interface CoreContracts {
 }
 
 const record = pageRecord();
-const addressOf = (value: string | undefined) => (value || "") as `0x${string}`;
 
 export const CONTRACTS: CoreContracts = {
-    core: addressOf(record?.figaroCore),
-    batchVerifier: addressOf(record?.batchVerifier),
+    core: recordAddress(record?.figaroCore),
+    batchVerifier: recordAddress(record?.batchVerifier),
 };
 
 /** The FigaroBatchVerifier address if it's a well-formed address, else null:
  *  null means the batch path is unreadable on this network (absence, never
  *  "not resolved"). The canonical parse of the deployment record's `batchVerifier`. */
 export function getBatchVerifier(): `0x${string}` | null {
-    const a = CONTRACTS.batchVerifier;
-    return isValidAddress(a) ? a : null;
+    return validAddressOrNull(CONTRACTS.batchVerifier);
 }
 
 /** The single canonical resolver for the AttestationCoordinator address. Every
@@ -50,8 +48,7 @@ export function getBatchVerifier(): `0x${string}` | null {
  *  unset or malformed — resolved-empty means the coordinator is unavailable,
  *  never a bad address handed to a contract call. */
 export function getAttestationCoordinator(): `0x${string}` | null {
-    const a = addressOf(record?.attestationCoordinator);
-    return isValidAddress(a) ? a : null;
+    return validAddressOrNull(recordAddress(record?.attestationCoordinator));
 }
 
 /** The variables the build's own deployment record lacks for the Core, the list of

@@ -13,7 +13,7 @@
 
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { ABSENT, readNetwork, type NetworkRead } from "./networkRead";
-import { UPGRADE_STORAGE_KEYS } from "@figaro-protocol/sdk";
+import { PROOF_GATEWAY_ABI, UPGRADE_STORAGE_KEYS } from "@figaro-protocol/sdk";
 
 /** The part of a viem public client these reads use. */
 export type CodeReader = Pick<PublicClient, "getCode" | "readContract" | "request">;
@@ -43,7 +43,6 @@ export interface Eip712DomainRead {
 const EIP712_DOMAIN_ABI = parseAbi([
     "function eip712Domain() view returns (bytes1 fields, string name, string version, uint256 chainId, address verifyingContract, bytes32 salt, uint256[] extensions)",
 ]);
-const GATEWAY_ABI = parseAbi(["function routes(bytes4) view returns (address verifier, bool frozen)"]);
 const GETTER_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Read the runtime code at `address` and the three ERC-1967 locations. */
@@ -104,7 +103,7 @@ export async function readEip712Domain(client: CodeReader, address: Address): Pr
 /** The verifier a proof gateway routes `selector` to. */
 export async function readGatewayRoute(client: CodeReader, gateway: Address, selector: Hex): Promise<NetworkRead<Address>> {
     return readNetwork("contracts:gatewayRoute", async () => {
-        const [verifier] = await client.readContract({ address: gateway, abi: GATEWAY_ABI, functionName: "routes", args: [selector] });
+        const [verifier] = await client.readContract({ address: gateway, abi: PROOF_GATEWAY_ABI, functionName: "routes", args: [selector] });
         return verifier;
     });
 }

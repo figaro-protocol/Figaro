@@ -50,6 +50,17 @@ export function isValidAddress(addr: string): addr is `0x${string}` {
     return isAddress(addr, { strict: false });
 }
 
+/** A deployment record's field as an address: `""` where the record has none. */
+export function recordAddress(value: string | undefined): `0x${string}` {
+    return (value || "") as `0x${string}`;
+}
+
+/** `addr` when it is a well-formed address, else null: an absent or malformed
+ *  entry is "not on this network", never an address handed to a call. */
+export function validAddressOrNull(addr: `0x${string}`): `0x${string}` | null {
+    return isValidAddress(addr) ? addr : null;
+}
+
 export type AddressIntegrity =
     /** Empty string. */
     | "empty"

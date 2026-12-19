@@ -230,6 +230,12 @@ export const ERC20_ABI = parseAbi([
     "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
 
+// ── The proof gateway (an outside contract: SP1's verifier gateway) ─────────
+
+/** The one getter Figaro's readers call: the verifier a proof selector leads
+ *  to, and whether its owner froze it. */
+export const PROOF_GATEWAY_ABI = parseAbi(["function routes(bytes4) view returns (address verifier, bool frozen)"]);
+
 // ── MembersRegistry ABI ────────────────────────────────────────────────────
 
 // Withdrawal is TWO calls: `requestWithdrawal` de-surfaces immediately and starts

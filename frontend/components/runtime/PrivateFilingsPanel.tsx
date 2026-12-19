@@ -41,6 +41,7 @@ import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { hexEqual } from "@/lib/shared/evm";
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
+import { plural } from "@/lib/shared/utils";
 
 interface Props {
     orderHash: string;
@@ -55,8 +56,6 @@ interface Props {
      *  filings, so the page's readers read the store again. */
     onKept?: () => void;
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Either seat asks for the same thing. */
 const REQUEST_LABELS = { buyer: "Request the private filings", seller: "Request the private filings" } as const;

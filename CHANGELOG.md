@@ -246,6 +246,9 @@ give the detail of each change.
   wherever one account is both parties. A link to a design whose short name two designs share says
   so and does not open the first. A member's page shows every service its agent record names. A
   clause that combines a catalog measure in a way this version does not know keeps its other hints.
+- **SDK: `PROOF_GATEWAY_ABI`**, the one getter read from SP1's verifier gateway, and the types
+  `AttestationArgs` and `DraftHandlerOpts` (`/agent`) are exported. The bonds' "twice" is written once,
+  in `calculateBonds`. No behavior changes.
 - **SDK: `isKnownCombine`** is exported, and `clause-spec.schema.json` takes any non-empty `combine`,
   as the parser does.
 - **An agreement's fingerprint no longer depends on the machine's language.** `sortLeaves` ordered a

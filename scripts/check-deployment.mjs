@@ -77,12 +77,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { createPublicClient, getAbiItem, http, parseAbi } from "viem";
+import { createPublicClient, getAbiItem, http } from "viem";
 // The SDK's own clause key — keccak256 of the canonical bytes of the spec
 // without its top-level `block`. Built output: run
 // `npm run build` in sdk/ when dist/ is stale.
 import { computeClauseKey } from "../sdk/dist/discovery.js";
-import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/abis.js";
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, PROOF_GATEWAY_ABI } from "../sdk/dist/abis.js";
 import { fetchLogsChunked, readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
@@ -126,9 +126,6 @@ const read = (key, functionName, args = []) => {
     if (!abi) throw new Error(`no ABI for the record's ${key}`);
     return client.readContract({ address: record[key], abi, functionName, args });
 };
-/** The proof gateway is an outside contract (SP1's verifier gateway); the SDK
- *  carries no ABI for it, so its one getter is stated here. */
-const GATEWAY_ABI = parseAbi(["function routes(bytes4) view returns (address verifier, bool frozen)"]);
 
 /** The list of keys' key for a spec: keccak256 of the canonical bytes of the
  *  spec without its top-level `block` (sdk `computeClauseKey`). */
@@ -334,7 +331,7 @@ async function main() {
         const bound = await read("batchVerifier", "verifier");
         const selector = (await read("batchVerifier", "verifierHash")).slice(0, 10);
         const [routed, frozen] = await client.readContract({
-            address: e.batchVerifier.gateway, abi: GATEWAY_ABI, functionName: "routes", args: [selector],
+            address: e.batchVerifier.gateway, abi: PROOF_GATEWAY_ABI, functionName: "routes", args: [selector],
         });
         if (same(bound, routed)) ok(`batchVerifier.verifier() is the verifier gateway ${e.batchVerifier.gateway} routes for selector ${selector}${frozen ? " (route frozen)" : ""}`);
         else bad("batchVerifier.verifier()", `binds ${bound}, but gateway ${e.batchVerifier.gateway} routes selector ${selector} to ${routed}`);

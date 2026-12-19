@@ -32,6 +32,7 @@ import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { memberPictureUri } from "@/lib/registries/memberListing";
 import type { ResolvedMemberBranding } from "@/lib/registries/memberBranding";
+import { plural } from "@/lib/shared/utils";
 
 export { filterRows };
 
@@ -475,8 +476,6 @@ export function venuePosture(edges: readonly ValueFlowEdge[], unread: FundingLeg
     if (legs.length > 0) return { state: "read", legCount: legs.reduce((n, e) => n + e.legCount, 0), unread };
     return { state: "no-legs", unread };
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The sentence a venue posture renders as — absence stated, never an empty
  *  table passed off as "no swaps happened", and what was not read counted. */

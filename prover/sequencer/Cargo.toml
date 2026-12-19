@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 rust-version.workspace = true
+# One build script for both crates: it builds the guest program beside them.
+build = "../script/build.rs"
 
 [[bin]]
 name = "sequencer"
