@@ -86,6 +86,7 @@ jobs:
                 contract:
                     - src/core/kernel/FigaroCore.sol
                     - src/core/kernel/CommitmentTypes.sol
+                    - src/core/kernel/ExactPull.sol
                     - src/core/attestation/AttestationCoordinator.sol
                     - src/core/verifier/FigaroBatchVerifier.sol
                     - src/registries/KeyRegistry.sol

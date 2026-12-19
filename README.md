@@ -30,7 +30,9 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
 - **Core** — `src/core/`: the four contracts every trade runs on.
   `FigaroCore.sol` (two entry points, two mappings, decentralized and
   permissionless) holds each bond on the direct path and resolves a process when its buyer
-  signs; `CommitmentTypes.sol` defines the commitment and its EIP-712 hashing;
+  signs; `CommitmentTypes.sol` defines the commitment, its EIP-712 hashing and the ids
+  derived from it; `ExactPull.sol` is the exact token pull the Core and the batch
+  verifier share;
   `AttestationCoordinator.sol` binds what a party attests to the agreement it
   signed; `FigaroBatchVerifier.sol` accepts a validity proof of many processes
   and resolves them in one transaction. One interface file sits beside them:

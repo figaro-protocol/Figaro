@@ -29,7 +29,7 @@ THE MODEL, and the code each definition stands for:
   `prover/lib/src/merkle.rs:14` (`verify_inclusion`). `foldInputs` lists
   the input of every `hashPair` the check computes.
 * `clauseLeaf`: `keccak256(keccak256(key ‖ dataHash))` —
-  `src/core/kernel/CommitmentTypes.sol:45`, `sdk/src/agreement.ts:342`
+  `src/core/kernel/CommitmentTypes.sol:48`, `sdk/src/agreement.ts:342`
   (`computeClauseLeaf`). The agreement format's provenance leaf has the same
   shape, its key `PROVENANCE_LEAF_KEY` (`sdk/src/agreement.ts:139`). The
   topology leaf, `keccak256(keccak256(domain ‖ n ‖ dataHash))`, hashes a

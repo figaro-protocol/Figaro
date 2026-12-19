@@ -200,21 +200,16 @@ contract AttestationCoordinator {
         view
         returns (bytes32 orderHash, bytes32 processId)
     {
-        processId = c.processId == bytes32(0) ? _computeDigest(c) : c.processId;
-
         bytes32 structHash = c.hashStruct();
-        orderHash = keccak256(abi.encodePacked(processId, structHash));
+        // The domain is read from the Core this contract was deployed against, so the
+        // id is the one that Core derived at commit; a sub-order names its process.
+        processId = c.processId == bytes32(0)
+            ? CommitmentTypes.rootProcessId(core.DOMAIN_SEPARATOR(), structHash)
+            : c.processId;
+        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
 
         uint8 status = core.orderStatus(orderHash);
         if (status == 0) revert UnknownOrder();
         if (status != 1) revert OrderAlreadyResolved();
-    }
-
-    /// @dev Compute the EIP-712 digest for a root commitment (processId derivation).
-    ///      Reads FigaroCore.DOMAIN_SEPARATOR() from the Core it was deployed
-    ///      against, so the digest is the one that Core computed at commit and
-    ///      the coordinator holds no copy of the domain's inputs.
-    function _computeDigest(CommitmentTypes.Commitment calldata c) internal view returns (bytes32) {
-        return keccak256(abi.encodePacked("\x19\x01", core.DOMAIN_SEPARATOR(), c.hashStruct()));
     }
 }

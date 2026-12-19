@@ -7,6 +7,7 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import "src/core/verifier/ISP1Verifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
+import "src/core/kernel/ExactPull.sol";
 
 /// @notice Minimal UsageCounter surface the verifier writes — the RPGF
 ///         bridge. Local-minimal binding per the coordinator exemplar,
@@ -123,7 +124,7 @@ interface IUsageCounter {
 ///         that ran out of gas is a refusal like any other; no reading of
 ///         the gas left tells one from the other when the code runs a call
 ///         frame below the account, as a proxy's does.
-contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
+contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -329,7 +330,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     ///      Landing the batch would leave its uses uncounted for want of gas.
     error AccrualStarvedOfGas();
     error PublicValuesLengthMismatch(uint256 expected, uint256 actual);
-    error FeeOnTransferDetected();
     error ZeroVerifier();
     error VerifierNotContract();
     error ZeroUsageCounter();
@@ -742,16 +742,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
         // deposit == payout → no transfer in either pass
     }
 
-    /// @dev Pull exactly `amount` from `from`. Rejects fee-on-transfer tokens.
-    ///      Matches FigaroCore._pullExact() pattern.
-    function _pullExact(IERC20 token, address from, uint256 amount) internal {
-        uint256 before = token.balanceOf(address(this));
-        token.safeTransferFrom(from, address(this), amount);
-        if (token.balanceOf(address(this)) - before != amount) {
-            revert FeeOnTransferDetected();
-        }
-    }
-
     // ── The operation stream, read for its events ───────────────────
     // The stream's bytes are the guest's (`prover/lib/src/operation_stream.rs`):
     // `0x01 commitment sig sig` for a commit, `0x02 processId sig count
@@ -923,17 +913,14 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     }
 
     /// @dev The `0x05` entry's target, from the commitment at `at`: its ids,
-    ///      derived under this contract's domain as `_emitCommitted` derives
-    ///      them, and the role's party.
+    ///      as `_idsOf` derives them, and the role's party.
     function _attestTarget(bytes calldata s, uint256 at, bool asSeller)
         private
         view
         returns (bytes32 processId, bytes32 orderHash, address attester)
     {
         CommitmentTypes.Commitment memory c = _readCommitment(s, at);
-        bytes32 structHash = c.hashStruct();
-        processId = c.processId == bytes32(0) ? _hashTypedDataV4(structHash) : c.processId;
-        orderHash = keccak256(abi.encodePacked(processId, structHash));
+        (processId, orderHash) = _idsOf(c);
         attester = asSeller ? c.seller : c.buyer;
     }
 
@@ -1047,12 +1034,17 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     /// @dev The ids FigaroCore derives at commit, under this contract's domain:
     ///      a root order's processId is its EIP-712 digest, an extension names
     ///      its process; the orderHash is keccak256(processId ‖ structHash).
-    ///      The two events in `FigaroCore.commit`'s order: `OrderCommitted`,
+    function _idsOf(CommitmentTypes.Commitment memory c) private view returns (bytes32 processId, bytes32 orderHash) {
+        bytes32 structHash = c.hashStruct();
+        processId =
+            c.processId == bytes32(0) ? CommitmentTypes.rootProcessId(_domainSeparatorV4(), structHash) : c.processId;
+        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
+    }
+
+    /// @dev The two events in `FigaroCore.commit`'s order: `OrderCommitted`,
     ///      then `OrderSeller`.
     function _emitCommitted(CommitmentTypes.Commitment memory c) private {
-        bytes32 structHash = c.hashStruct();
-        bytes32 processId = c.processId == bytes32(0) ? _hashTypedDataV4(structHash) : c.processId;
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, structHash));
+        (bytes32 processId, bytes32 orderHash) = _idsOf(c);
         emit OrderCommitted(
             orderHash,
             processId,
@@ -1071,7 +1063,7 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712 {
     /// @dev The payouts FigaroCore.resolveProcess computes: the seller its bond
     ///      and payment (2G + P), the buyer its bond less the payment (P).
     function _emitResolved(bytes32 processId, CommitmentTypes.Commitment memory c) private {
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, c.hashStruct()));
+        bytes32 orderHash = CommitmentTypes.orderHashOf(processId, c.hashStruct());
         emit OrderResolved(orderHash, processId, c.runningTotal * 2 + c.payment, c.payment);
     }
     // ── Event re-emission ─────────────────────────────────────────

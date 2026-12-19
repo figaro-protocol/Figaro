@@ -12,10 +12,10 @@ export type LockedFundsStateFigureProps = BaseFigureProps;
  *     --resolveProcess()--> Resolved (orderStatus 2)
  *
  * `commit()` requires both signatures and pulls both bonds in the same
- * call (`_pullExact` `FigaroCore.sol:220`, again at `FigaroCore.sol:202`).
+ * call (`_pullExact` `FigaroCore.sol:201`, again at `FigaroCore.sol:202`).
  * `resolveProcess()` is buyer-only (`msg.sender != ps.rootBuyer` reverts
- * `NotProcessBuyer` `FigaroCore.sol:274`) and atomic across every active
- * order in the process (`IncompleteOrderList` `FigaroCore.sol:277` requires
+ * `NotProcessBuyer` `FigaroCore.sol:255`) and atomic across every active
+ * order in the process (`IncompleteOrderList` `FigaroCore.sol:258` requires
  * the full set; payouts happen in one loop, `FigaroCore.sol:264-287`).
  *
  * The two absent transitions are load-bearing, not missing features —

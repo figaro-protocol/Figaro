@@ -278,7 +278,7 @@ contract FigaroCore_RevertBranch is Test {
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         c.token = address(donating);
 
-        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         _commitSigned(c, SELLER1_KEY);
     }
 
@@ -301,7 +301,7 @@ contract FigaroCore_RevertBranch is Test {
         bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY);
 
         vm.expectCall(address(donating), abi.encodeCall(IERC20.transferFrom, (seller1, address(core), 100 ether)));
-        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         core.commit(c, buyerSig, sellerSig);
     }
 
@@ -357,7 +357,7 @@ contract FigaroCore_RevertBranch is Test {
             commitDeadline: block.timestamp + 1 hours
         });
 
-        vm.expectRevert(FigaroCore.FeeOnTransferDetected.selector);
+        vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         _commitSigned(c, SELLER1_KEY);
     }
 

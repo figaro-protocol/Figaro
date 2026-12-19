@@ -103,7 +103,7 @@ fn a_commit_paying_zero_is_refused_zero_payment() {
     );
 }
 
-/// `FigaroCore.InvalidBuyerSignature` (FigaroCore.sol:156): the buyer's
+/// `FigaroCore.InvalidBuyerSignature` (FigaroCore.sol:137): the buyer's
 /// signature recovers another wallet.
 #[test]
 fn a_commit_the_buyer_did_not_sign_is_refused_invalid_buyer_signature() {
@@ -172,7 +172,7 @@ fn a_buyer_signature_recovering_a_lower_wallet_is_refused_invalid_buyer_signatur
     );
 }
 
-/// `FigaroCore.InvalidSellerSignature` (FigaroCore.sol:159): the seller's
+/// `FigaroCore.InvalidSellerSignature` (FigaroCore.sol:140): the seller's
 /// signature recovers another wallet: SELLER2, which sorts above the named
 /// seller, and BUYER, which sorts below it.
 #[test]
@@ -191,7 +191,7 @@ fn a_commit_the_seller_did_not_sign_is_refused_invalid_seller_signature() {
 
 // ── A root order ──────────────────────────────────────────────────
 
-/// `FigaroCore.ProcessAlreadyExists` (FigaroCore.sol:170): the same root
+/// `FigaroCore.ProcessAlreadyExists` (FigaroCore.sol:151): the same root
 /// order committed twice names the same process twice.
 #[test]
 fn a_root_order_committed_twice_is_refused_process_already_exists() {
@@ -202,7 +202,7 @@ fn a_root_order_committed_twice_is_refused_process_already_exists() {
     );
 }
 
-/// `FigaroCore.InvalidRootRunningTotal` (FigaroCore.sol:173): a root order
+/// `FigaroCore.InvalidRootRunningTotal` (FigaroCore.sol:154): a root order
 /// signed for a running total that is not its own payment, above it or
 /// below it.
 #[test]
@@ -220,7 +220,7 @@ fn a_root_order_whose_running_total_is_not_its_payment_is_refused() {
 
 // ── A sub-order ───────────────────────────────────────────────────
 
-/// `FigaroCore.UnknownProcess` on a commit (FigaroCore.sol:182): a sub-order
+/// `FigaroCore.UnknownProcess` on a commit (FigaroCore.sol:163): a sub-order
 /// of a process no commit created.
 #[test]
 fn a_sub_order_of_a_process_never_committed_is_refused_unknown_process() {
@@ -234,7 +234,7 @@ fn a_sub_order_of_a_process_never_committed_is_refused_unknown_process() {
     );
 }
 
-/// `FigaroCore.ProcessAlreadyResolved` (FigaroCore.sol:183): a sub-order
+/// `FigaroCore.ProcessAlreadyResolved` (FigaroCore.sol:164): a sub-order
 /// after the buyer resolved the process.
 #[test]
 fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
@@ -258,7 +258,7 @@ fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
     );
 }
 
-/// `FigaroCore.NotProcessBuyer` on a commit (FigaroCore.sol:184): a sub-order
+/// `FigaroCore.NotProcessBuyer` on a commit (FigaroCore.sol:165): a sub-order
 /// that another wallet signs as its buyer, with both signatures valid.
 #[test]
 fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() {
@@ -301,7 +301,7 @@ fn a_sub_order_whose_buyer_sorts_below_the_root_buyer_is_refused_not_process_buy
     );
 }
 
-/// `FigaroCore.TokenMismatch` (FigaroCore.sol:185): a sub-order in another
+/// `FigaroCore.TokenMismatch` (FigaroCore.sol:166): a sub-order in another
 /// token than its process's, one whose address sorts above the process's
 /// token and one below it.
 #[test]
@@ -320,7 +320,7 @@ fn a_sub_order_in_another_token_is_refused_token_mismatch() {
     }
 }
 
-/// `FigaroCore.RunningTotalMismatch(expected, actual)` (FigaroCore.sol:189):
+/// `FigaroCore.RunningTotalMismatch(expected, actual)` (FigaroCore.sol:170):
 /// a sub-order signed for 151, or for 149, where the process reaches
 /// 100 + 50 = 150.
 #[test]
@@ -341,7 +341,7 @@ fn a_sub_order_signed_for_another_running_total_is_refused_running_total_mismatc
 }
 
 /// The running total's sum past 2^256 - 1: `FigaroCore` adds with Solidity's
-/// checked arithmetic (FigaroCore.sol:187), which reverts there, and the
+/// checked arithmetic (FigaroCore.sol:168), which reverts there, and the
 /// mirror refuses it as `Overflow`, never by wrapping to a small total.
 ///
 /// No sequence of commits reaches such a process: a seller's bond is twice

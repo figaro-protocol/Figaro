@@ -20,7 +20,9 @@
 # marked `[PENDING: <spec target>]` — new entries MAY ship pending, but must
 # be followed by a spec PR within the same sprint.
 
-src/core/kernel/FigaroCore.sol :: FigaroCore._pullExact :: token.safeTransferFrom(from, address(this), amount) | commit bond pull | commitBuyerExactDelta, commitSellerExactDelta, commitContractExactDelta, commitAllowanceDrainSafety, commitTokenConservation
+# The pull both FigaroCore and FigaroBatchVerifier inherit: the commit* rules prove it in the Core,
+# the rest in the verifier (BatchVerifierTokenOps.spec, below).
+src/core/kernel/ExactPull.sol :: ExactPull._pullExact :: token.safeTransferFrom(from, address(this), amount) | bond pull (Core commit), net deposit pull (batch) | commitBuyerExactDelta, commitSellerExactDelta, commitContractExactDelta, commitAllowanceDrainSafety, commitTokenConservation, eachUserMovesByItsNetPosition, verifierMovesByTheBatchNetInEachToken, noOtherBalanceMoves, noPayoutWaitsOnAPull
 src/core/kernel/FigaroCore.sol :: FigaroCore.resolveProcess :: token.safeTransfer(c.seller, sellerPayout) | seller payout | resolveSingleOrderPayout, resolveSingleOrderConservation
 src/core/kernel/FigaroCore.sol :: FigaroCore.resolveProcess :: token.safeTransfer(buyer, buyerPayout) | buyer payout | resolveSingleOrderPayout, resolveSingleOrderConservation
 
@@ -46,4 +48,3 @@ src/composability/WitnessSwapAndCommitCoordinator.sol :: WitnessSwapAndCommitCoo
 # `executePositions`, over two positions of any tokens, with the argument for
 # longer lists stated in the spec; the rest of `settleBatch` moves no token.
 src/core/verifier/FigaroBatchVerifier.sol :: FigaroBatchVerifier._executePositions :: IERC20(p.token).safeTransfer(p.user, net) | net payout → user | eachUserMovesByItsNetPosition, verifierMovesByTheBatchNetInEachToken, noOtherBalanceMoves, noPayoutWaitsOnAPull
-src/core/verifier/FigaroBatchVerifier.sol :: FigaroBatchVerifier._pullExact :: token.safeTransferFrom(from, address(this), amount) | net deposit pull | eachUserMovesByItsNetPosition, verifierMovesByTheBatchNetInEachToken, noOtherBalanceMoves, noPayoutWaitsOnAPull

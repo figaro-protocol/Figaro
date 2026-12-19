@@ -153,7 +153,7 @@ The relay is one builder's service. `settleBatch` checks no sender, so anyone ma
 | # | Threat | Who | Assumption | Outcome | Held in |
 |---|---|---|---|---|---|
 | N-1 | The chain delays, reorders or censors a transaction. | Validators, block builders | None | **not held**: Figaro is as hard to censor as its chain | `docs/VERIFICATION_MAP.md` § 18.2, CR-C7 |
-| N-2 | A token keeps a part of each transfer, or a rebasing token delivers less than was pulled. | The token | None | **refused** at `commit`: `FeeOnTransferDetected` | `_pullExact`, `src/core/kernel/FigaroCore.sol`; `docs/VERIFICATION_MAP.md` § 4, A-7 |
+| N-2 | A token keeps a part of each transfer, or a rebasing token delivers less than was pulled. | The token | None | **refused** at `commit`: `FeeOnTransferDetected` | `_pullExact`, `src/core/kernel/ExactPull.sol`; `docs/VERIFICATION_MAP.md` § 4, A-7 |
 | N-3 | A token rebases after the commit. | The token | None | **not held**: a downward rebase leaves the Core's one balance in that token short, so a later closing reverts, in any process in that token. An upward rebase is stranded | `_pullExact` NatSpec; `test/core/kernel/WeirdTokenTest.t.sol`, `test_rebasingToken_downwardRebaseHoldsTheProcess`; `docs/DESIGN_DECISIONS.md` § 9 |
 | N-4 | A token's issuer blocks a payee, and the whole process stays open. | The issuer | None | **accepted**: a term every signer took with the token | `docs/DESIGN_DECISIONS.md` § 9; `test_blocklistedSeller_holdsTheWholeProcessUntilUnblocked` |
 | N-5 | A token is paused or upgraded against a party or the Core. | The issuer | None | **accepted**: as N-4 | `docs/AUDITOR_HANDOVER.md` § "Accepted risks and known limitations", row 4 |

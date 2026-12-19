@@ -606,7 +606,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 //
 // THE FIELD ORDER BELOW IS CANONICAL, NOT STYLISTIC. There is exactly one
 // authoritative ordering: `CommitmentTypes.COMMITMENT_TYPEHASH`
-// (`src/core/kernel/CommitmentTypes.sol:32-34`), the type string FigaroCore hashes
+// (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
 // `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:92`) is keccak256 of that
