@@ -737,7 +737,10 @@ nothing else — no funding leg in the wire format, none in the proof — and
 `FigaroBatchVerifier.settleBatch` pulls each party's NET deposit with
 `transferFrom` when the batch lands. So on the batch path: **swap in your own
 wallet first**, then sign the commitment in the process currency, hold that
-balance, and approve `FigaroBatchVerifier` (not `FigaroCore`) until the batch resolves. post-resolution composition is identical on both paths — both deliver
+balance, and approve `FigaroBatchVerifier` (not `FigaroCore`) until the batch resolves.
+Approve only what the trade needs: the verifier checks proofs over BN254, a curve
+now advised insecure, and a forged proof could take what is approved to it
+([what is at risk](https://figaroprotocol.com/docs/protocol/scaling/#the-batch-path-rests-on-a-curve-now-advised-insecure)). Post-resolution composition is identical on both paths — both deliver
 ERC-20 to the party's own address, so wallet-side routing of what you received is
 path-blind.
 
