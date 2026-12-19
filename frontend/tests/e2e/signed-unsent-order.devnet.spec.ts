@@ -17,10 +17,11 @@
 // order is off-chain until the seller counter-signs and commits (covered by the
 // checkout specs); the fact this spec is responsible for is the tab's copy of the
 // signed payload and its hand-off to the channel, both read from the page.
-import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { holdIpfsApi, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys } from './devnet-helpers';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { confirmPreview, openCheckout } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -38,14 +39,7 @@ test.describe('signed, not yet sent (devnet)', () => {
         await publishSealingKeys(page, [STATIONER]);
 
         // ── Buyer signs at checkout, then leaves before Send ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${STATIONER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20_000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await openCheckout(page, BUYER, STATIONER);
         await waitForConnected(page);
         // The point-of-sale reference's particulars: the buyer collects at the
         // counter; the geolocation endpoints carry jurisdiction, typed.
@@ -55,8 +49,7 @@ test.describe('signed, not yet sent (devnet)', () => {
         const place = page.getByTestId('btn-place-order');
         await expect(place).toHaveText(/Place order/, { timeout: 30_000 });
         await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('preview-confirm').click();
+        await confirmPreview(page);
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60_000 });
         // Signed. Navigate away WITHOUT sending.
 

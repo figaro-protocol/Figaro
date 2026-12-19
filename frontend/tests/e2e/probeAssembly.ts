@@ -21,7 +21,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { readLocalDeploymentConfig, pinClauseSpec, localPublicClient, publishOrAdoptReviewed } from './devnet-helpers';
+import { readLocalDeploymentConfig, pinClauseSpec, localPublicClient, publishOrAdoptReviewed, reviewDraft } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 
@@ -209,15 +209,11 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
         await novel.check();
     }
 
-    await page.getByTestId('designer-name-input').fill(name);
-    await page.getByTestId('designer-summary-input').fill('Publish-flow coverage: a unique probe assembly.');
-    await page.getByTestId('designer-description-input').fill(`${orderCount === 2 ? 'Two-order' : 'Single-node'} process design carrying a per-run probe clause.`);
-    await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-    await page.getByTestId('designer-review').click();
-
-    await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-    const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-    expect(handle, 'review navigated to a draft handle').toBeTruthy();
+    const handle = await reviewDraft(page, {
+        name: name,
+        summary: 'Publish-flow coverage: a unique probe assembly.',
+        description: `${orderCount === 2 ? 'Two-order' : 'Single-node'} process design carrying a per-run probe clause.`,
+    });
 
     // BEFORE any reload: the review screen must state the composition the
     // canvas holds. This is the client-side transition, the one a designer
@@ -234,7 +230,7 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
 
     // And again on the publish screen, immediately before confirming: what is
     // about to be anchored is what is on screen.
-    const slug = await publishOrAdoptReviewed(page, handle!, async () => {
+    const slug = await publishOrAdoptReviewed(page, handle, async () => {
         await expect(
             composedClauseChip(page, clauseKey),
             'the reviewed composition still names the composed clause at the moment of publish',

@@ -41,18 +41,13 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, type Hex } from 'viem';
+import { keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import {
     ATTESTATION_COORDINATOR_ABI,
-    ERC20_ABI,
     SD_JWT_VC_STANDARD,
-    buildCommitment,
-    buildDomain,
     buildOrderAgreement,
-    calculateBonds,
-    generateSalt,
     presentationChallenge,
     type Agreement,
     type Commitment,
@@ -69,12 +64,12 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    LOCAL_ANVIL, RPC_URL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
+    LOCAL_ANVIL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
     readLocalDeploymentConfig, waitForConnected, agreementUriKey,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { commitRootOrder, rootCommitment } from './devnet-steps';
 
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 const BUYER = privateKeyToAccount(ANVIL_KEYS[40] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[41] as Hex);
 const PAYMENT = 10n ** 18n;
@@ -110,17 +105,7 @@ async function order(holder: PresentationRequestV1['holder'], core: Hex, token: 
     // hours old; the commit's own block carries the present time. Mine one block first,
     // so the deadline is read from a block of now.
     await advanceChainClock(0n);
-    const { commitment, typedData } = buildCommitment({
-        processId: `0x${'0'.repeat(64)}` as Hex,
-        buyer: BUYER.address,
-        seller: SELLER.address,
-        token,
-        payment: PAYMENT,
-        runningTotal: PAYMENT,
-        checkoutHash,
-        salt: generateSalt(),
-        commitDeadline: BigInt((await localPublicClient().getBlock()).timestamp) + 3600n,
-    }, buildDomain(LOCAL_ANVIL.id, core));
+    const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
     return { agreement: agreement as Agreement, commitment, typedData };
 }
 
@@ -199,12 +184,6 @@ test.describe('A credential presentation, checked before signing and again on th
         const coordinator = config.attestationCoordinator as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) => {
-            const receipt = await publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            expect(receipt.status, `${String(args.functionName)} succeeded`).toBe('success');
-            return receipt;
-        };
 
         // ── ATTACH, seller, on /sign: the buyer-signed order whose request
         //    names the seller; its own attach panel keeps what it loads. ──
@@ -226,22 +205,7 @@ test.describe('A credential presentation, checked before signing and again on th
             .toHaveLength(1);
 
         // ── COMMIT, out of band: the same order, both signatures. ──
-        const bonds = calculateBonds(PAYMENT, PAYMENT);
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
-        await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.buyerBond] });
-        await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.sellerBond] });
-        const receipt = await send(BUYER, {
-            address: core, abi: CORE_ABI, functionName: 'commit',
-            args: [built.commitment, buyerSig, await SELLER.signTypedData(built.typedData)],
-        });
-        const committed = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER.address }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber,
-        });
-        expect(committed, 'OrderCommitted lands').toHaveLength(1);
-        const processId = committed[0].args.processId as Hex;
-        const orderHash = committed[0].args.orderHash as Hex;
+        const { processId, orderHash, blockNumber } = await commitRootOrder(BUYER, SELLER, built);
         expect(await keptPresentations(), 'the presentation is kept under the committed order\'s hash, its clause and stage')
             .toEqual([`${orderHash}:${CLAUSE.key}:${CLAUSE.stage}`.toLowerCase()]);
 
@@ -291,7 +255,7 @@ test.describe('A credential presentation, checked before signing and again on th
         const at = Number(await card.getByTestId(`audit-presentations-${orderHash}-time`).getAttribute('data-at'));
         const latest = Number((await publicClient.getBlock({ blockTag: 'latest' })).timestamp);
         expect(at, 'the check used the chain\'s time, no later than its latest block').toBeLessThanOrEqual(latest);
-        expect(at).toBeGreaterThanOrEqual(Number((await publicClient.getBlock({ blockNumber: receipt.blockNumber })).timestamp));
+        expect(at).toBeGreaterThanOrEqual(Number((await publicClient.getBlock({ blockNumber: blockNumber })).timestamp));
 
         // ── AUDIT, buyer, in a browser that holds no copy: unchecked. ──
         await page.evaluate((prefix) => {

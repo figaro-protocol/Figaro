@@ -66,13 +66,15 @@ import {
     witnessedAgreementLocator,
     publishSealingKeys,
     mockBusMessageTypes,
+    reviewDraft,
+    onboardSeller,
 } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { calculateBonds, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
@@ -123,11 +125,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // ── FUND the seller wallet (idempotent): a plain ETH transfer from
         //    the buyer — how any new wallet arrives on mainnet. ──
@@ -160,48 +158,25 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // this spec is the freelancer reference's named test
         // (process-designs/README.md).
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-geolocation')}`).check();
-        await page.getByTestId('designer-name-input').fill('Freelance deliverable');
-        await page.getByTestId('designer-summary-input').fill('A single-order digital hand-off: the artifact travels the encrypted channel.');
-        await page.getByTestId('designer-description-input').fill('Composes the content hand-off clause; the deliverable is counterparty-private and completion-evidenced by content hash.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-        const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-        expect(handle, 'review navigated to a draft handle').toBeTruthy();
+        const handle = await reviewDraft(page, {
+            name: 'Freelance deliverable',
+            summary: 'A single-order digital hand-off: the artifact travels the encrypted channel.',
+            description: 'Composes the content hand-off clause; the deliverable is counterparty-private and completion-evidenced by content hash.',
+        });
 
-        const slug = await publishOrAdoptReviewed(page, handle!);
+        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── BIND: the member onboards through the REAL wizard and binds
         //    exactly this assembly. ──
-        await gotoAsWallet(page, SELLER, '/members');
-        await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-        await page.locator('#profile-name').fill('Digital Deliverables Studio');
-        await page.locator('#profile-specialty').fill('digital production work');
-        await page.locator('#profile-geohash').fill(SELLER_GEOHASH);
-        await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-        await page.locator('input[name="defaultTokenAddress"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/processes/);
-        const checkedRows = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
-        while ((await checkedRows.count()) > 0) await checkedRows.first().uncheck();
-        const myRow = page.getByTestId(`seller-assembly-row-${slug}`);
-        await myRow.waitFor({ state: 'visible', timeout: 30000 });
-        await myRow.locator('input[type="checkbox"]').first().check();
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/buyer/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/catalog/);
-        await page.locator('[id^="item-"][id$="-name"]').first().fill('Production cut');
-        await page.locator('[id^="item-"][id$="-price"]').first().fill('1');
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/agents/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await expect(page).toHaveURL(/\/members\/endpoints/);
-        await page.getByRole('button', { name: /^Next/ }).click();
-        await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-        await page.getByTestId('review-confirm-publish').click();
-        await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+        await onboardSeller(page, {
+            wallet: SELLER,
+            name: 'Digital Deliverables Studio',
+            specialty: 'digital production work',
+            geohash: SELLER_GEOHASH,
+            slugs: [slug],
+            only: true,
+            product: { name: 'Production cut', price: '1' },
+        });
 
         // The one build setting E2E_HANDOFF_OVER_XMTP picks the channel
         // (lib/data/handoff/channel.ts): a real local XMTP broker, or the mock
@@ -228,20 +203,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // ── COMMIT: the buyer picks the ENCRYPTED-TRANSFER mode at checkout
         //    (a transaction particular on the spec-routed fill surface),
         //    places, relays; the seller accepts; bonds move. ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        const committedBefore = (await committedOrders(BUYER)).length;
+        const balances = await tradeBalances(BUYER, SELLER);
+        await openCheckout(page, BUYER, SELLER);
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${TARGET_CLAUSE}-contentHandoff-encrypted-transfer"]`).first().check();
         // The freelancer reference's remaining particulars: the
         // geolocation endpoints carry jurisdiction. The
@@ -252,14 +216,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await expect(page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first())
             .toHaveValue(SELLER_GEOHASH);
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('u15pk4');
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await placeOrder(page);
+        await confirmPreview(page);
+        await sendSealed(page);
         // The same test id carries the channel's error; only the sent line
         // counts. CommitmentSharePanel renders that line whichever channel
         // carried the order, and the channel decides where it went.
@@ -271,17 +230,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
             E2E_HANDOFF_OVER_XMTP ? 'the order crossed the broker, not the mock bus' : 'the order crossed the mock bus')
             .toBe(!E2E_HANDOFF_OVER_XMTP);
 
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER);
 
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'a new OrderCommitted lands on-chain',
         }).toBe(committedBefore + 1);
@@ -291,13 +242,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         const processId = event.args.processId!;
 
         // Value leg — the bond LOCK, read from the token contract.
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
 
         // Out-of-band: the committed agreement (its locator keyed on the
         // committed checkoutHash) carries the seller's locality as the

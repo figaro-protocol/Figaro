@@ -56,7 +56,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseAbi, parseEther, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     authorizeFundingToken,
@@ -69,23 +69,16 @@ import {
     primeRegisteredClauseSpecs,
     isBindingOf,
     waitForConnected,
-    acceptOrderAs,
     RPC_URL,
     LOCAL_ANVIL,
     swapCoordinatorStated,
     publishSealingKeys,
+    onboardSeller,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import type { Page } from '@playwright/test';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound } from './devnet-steps';
 
-
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function allowance(address, address) view returns (uint256)',
-    'function mint(address, uint256)',
-]);
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
 
@@ -132,10 +125,9 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const permitToken = config.permitTokenAddress as Hex;
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const balanceOfPermit = (who: Hex) =>
-            publicClient.readContract({ address: permitToken, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+            publicClient.readContract({ address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // ── DISCOVER from chain + IPFS (never a roster): resolve every anchored
         //    assembly's assembly and pick the two seeds by SHAPE — the
@@ -168,59 +160,26 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         };
         const conformant = isConformant(await memberProfileBindings(LEAD.address));
 
-        const onboardLead = async () => {
-            await gotoAsWallet(page, LEAD.address, '/members');
-            await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-            await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-            await page.locator('#profile-name').fill(LEAD.name);
-            await page.locator('#profile-specialty').fill(LEAD.specialty);
-            await page.locator('#profile-geohash').fill(LEAD.geohash);
-            await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-            // The radio of the token just accepted, named by its address.
-            await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/processes/);
-
-            // Bind BOTH: the single-order assembly (so checkout offers a CHOICE —
-            // the multi-binding method picker) and the chain assembly.
-            const singleRow = page.getByTestId(`seller-assembly-row-${singleSlug}`);
-            await singleRow.waitFor({ state: 'visible', timeout: 30000 });
-            // Each row's bind checkbox sits in its label, beside the slug; the
-            // co-seller editor's controls below it are not in that label.
-            await singleRow.getByRole('checkbox', { name: new RegExp(singleSlug) }).check();
-            const chainRow = page.getByTestId(`seller-assembly-row-${chainSlug}`);
-            await chainRow.waitFor({ state: 'visible', timeout: 30000 });
-            await chainRow.getByRole('checkbox', { name: new RegExp(chainSlug) }).check();
-
+        // Bind BOTH: the single-order assembly (so checkout offers a CHOICE —
+        // the multi-binding method picker) and the chain assembly.
+        const onboardLead = () => onboardSeller(page, {
+            wallet: LEAD.address,
+            name: LEAD.name,
+            specialty: LEAD.specialty,
+            geohash: LEAD.geohash,
+            slugs: [singleSlug, chainSlug],
+            product: LEAD.product,
             // Designate the chain co-sellers — the wallets the lead trusts to
             // fill the courier + supplier sub-orders. The editor surfaces per
             // required process clause once the chain row is checked (its assembly
             // resolved from IPFS).
-            const coSellers = page.getByTestId(`seller-assembly-co-sellers-${chainSlug}`);
-            await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-            await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
-            await coSellers.getByTestId(`co-seller-${SUPPLIER_CLAUSE}-input-0`).fill(SUPPLIER);
-
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/buyer/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/catalog/);
-
-            // The form opens with one empty item row; the product goes in it.
-            const itemNames = page.locator('[id^="item-"][id$="-name"]');
-            await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
-            await itemNames.fill(LEAD.product.name);
-            await page.locator('[id^="item-"][id$="-price"]').fill(LEAD.product.price);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/agents/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/endpoints/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-            await page.getByTestId('review-confirm-publish').click();
-            await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
-                .toBeVisible({ timeout: 60000 });
-        };
+            onProcesses: async () => {
+                const coSellers = page.getByTestId(`seller-assembly-co-sellers-${chainSlug}`);
+                await coSellers.waitFor({ state: 'visible', timeout: 30000 });
+                await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
+                await coSellers.getByTestId(`co-seller-${SUPPLIER_CLAUSE}-input-0`).fill(SUPPLIER);
+            },
+        });
         if (!conformant) await onboardLead();
         // The published profile — chain-verified out-of-band, not from the UI.
         const uriAfter = await latestMemberProfileURI(LEAD.address);
@@ -235,26 +194,12 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    seller is offered an order only under a process design its profile
         //    binds (`bindsAssembly`), so a participating seller binds the one it
         //    participates in. Verified out-of-band from the registry events + IPFS. ──
-        const ensureBound = async (seller: Hex, label: string) => {
-            if ((await memberProfileBindings(seller)).some((b) => isBindingOf(b, chainHash))) return;
-            await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-assembly-row-${chainSlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.getByRole('checkbox', { name: new RegExp(chainSlug) }).check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(async () =>
-                (await memberProfileBindings(seller)).some((b) => isBindingOf(b, chainHash)), {
-                timeout: 60000, message: `${label}'s re-pinned profile carries the chain binding`,
-            }).toBe(true);
-        };
-        await ensureBound(COURIER, 'courier');
-        await ensureBound(SUPPLIER, 'supplier');
+        await ensureDesignBound(page, COURIER, chainSlug);
+        await ensureDesignBound(page, SUPPLIER, chainSlug);
 
         // ── BASELINES for every party, captured BEFORE any commit pulls bonds.
         //    Deltas (never absolutes) — robust to prior runs on the persisted devnet. ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
+        const committedBefore = (await committedOrders(BUYER)).length;
         // Scenario pre-population (NOT the action under test): the courier's
         // funding source — a floor of MPMT to swap-fund its bond from. The
         // mock token's mint is permissionless; idempotent across runs.
@@ -267,7 +212,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
                     chain: LOCAL_ANVIL, transport: http(RPC_URL),
                 });
                 const hash = await courierWallet.writeContract({
-                    address: permitToken, abi: ERC20_ABI, functionName: 'mint', args: [COURIER, floor - held],
+                    address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [COURIER, floor - held],
                 });
                 await publicClient.waitForTransactionReceipt({ hash });
             }
@@ -314,9 +259,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // checkout (assemblies arrive value-free by construction).
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-delivery"]`).first().check();
 
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + assembly picked → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
 
         // The buyer signs ALL THREE orders through the SAME pre-sign gate every
         // order uses (no checkout bypass): the walk signs + relays each sub-order
@@ -324,16 +267,13 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // One confirm per distinct displayed checkoutHash — modal instances can
         // replace each other faster than a hidden-state observation.
         await confirmAgreementPreviews(page, 3);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in walk order: root creates the process; each sub extends it
         //    (FigaroCore's exact-match cumulative accumulator enforces the
         //    sequence). Each seller accepts its OWN order on /orders; after each
         //    commit the exact bond deltas are asserted for EVERY party. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
         // order was committed against that seller, both read out of band.
         const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
@@ -406,7 +346,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // while one of them still read zero and reverted
             // ERC20InsufficientAllowance; this names which, with the numbers.
             const allowanceOf = (owner: Hex, spender: Hex, erc20: Hex) =>
-                publicClient.readContract({ address: erc20, abi: ERC20_ABI, functionName: 'allowance', args: [owner, spender] }) as Promise<bigint>;
+                publicClient.readContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [owner, spender] }) as Promise<bigint>;
             const { permit2 } = await swapCoordinatorStated(publicClient);
             await expect.poll(async () => {
                 const toCore = await allowanceOf(COURIER, core, token);
@@ -417,8 +357,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
                 message: "the courier's bond allowance to FigaroCore and its funding allowance to Permit2 are on chain before it counter-signs",
             }).not.toMatch(/(core=0 |permit2=0$)/);
             await counterSign.click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await confirmPreview(page);
             await expect.poll(async () => (await queryCommitted()).length, {
                 timeout: 60000, message: "the courier's funded accept lands OrderCommitted on-chain",
             }).toBe(before + 1);
@@ -499,18 +438,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
 
         // ── RESOLVE: buyer dominance — ONE signature resolves the whole chain
         //    atomically. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── RESOLUTION (the whole point): the atomic resolve pays EVERY party —
         //    each seller net +its payment, the buyer net −the chain total, the

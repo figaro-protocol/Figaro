@@ -61,20 +61,17 @@ import {
     DELIVERY_DEVICE,
     ensureDeliveryAssembly,
     fillDeliveryCheckout,
-    pinJSONToIPFS,
     readLocalDeploymentConfig,
-    seedRegisteredMember,
     memberProfileBindings,
     waitForConnected,
-    anchoredProcessDesignHash,
     isBindingOf,
     RPC_URL,
     LOCAL_ANVIL,
     publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
+import { acceptNextOrder, committedOrders, confirmPreview, ensureDesignBound, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance } from './devnet-steps';
 
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
@@ -112,29 +109,16 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await page.context().grantPermissions(['geolocation']);
         await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
 
         // ── ENSURE the delivery assembly (shared author-if-absent). ──
         const deliverySlug = await ensureDeliveryAssembly(page);
-        const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
-
         // ── BIND (idempotent): Aurora pins the assembly, designating NOBODY —
         //    the absence IS what makes the courier node race-able. ──
-        if (!(await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(async () =>
-            (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
-            timeout: 60000, message: "the merchant's re-pinned profile carries the (undesignated) binding",
-        }).toBe(true);
+        const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
         const binding = (await memberProfileBindings(MERCHANT)).find((b) => isBindingOf(b, deliveryHash));
         expect(
             (binding?.coSellerBindings ?? []).some((cb) => cb.clauseKey.toLowerCase() === deliveryClauseKeys().courier),
@@ -143,57 +127,15 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
 
         // ── SEED the two racing couriers (idempotent re-seed) + fund the
         //    out-of-mint-range wallets. Pre-population, not a UI action. ──
-        const seedCourier = async (walletKey: `0x${string}`, address: Hex, name: string, price: string) => {
-            const { uri: catalogURI } = await pinJSONToIPFS({
-                subjectAddress: address,
-                version: '1.0.0',
-                unitSystem: 'metric' as const,
-                items: [{
-                    id: `race-delivery-${address.slice(2, 8).toLowerCase()}`,
-                    name: 'Raced delivery',
-                    description: `Posted delivery rate for the dispatch race (${price} MOCK)`,
-                    price,
-                    category: 'delivery',
-                    image: '🚲',
-                    available: true,
-                }],
-            });
-            await seedRegisteredMember({
-                walletKey,
-                profile: {
-                    name,
-                    description: 'Courier seeded by dispatch-race.devnet.spec.ts',
-                    catalogURI,
-                    acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
-                    defaultTokenAddress: token,
-                    processBindings: [{
-                        bindingId: `race-binding-${address.slice(2, 8).toLowerCase()}`,
-                        subjectAddress: address,
-                        processDesignHash: deliveryHash,
-                        coSellerBindings: [],
-                    }],
-                },
-            });
-        };
-        await seedCourier(COURIER_CHEAP_KEY, COURIER_CHEAP, 'Race Courier (cheap)', CHEAP_PRICE);
-        await seedCourier(COURIER_DEAR_KEY, COURIER_DEAR, 'Race Courier (dear)', DEAR_PRICE);
+        await seedCourier(COURIER_CHEAP_KEY, 'Race Courier (cheap)', CHEAP_PRICE, deliveryHash);
+        await seedCourier(COURIER_DEAR_KEY, 'Race Courier (dear)', DEAR_PRICE, deliveryHash);
 
         // MintTokens.s.sol funds anvil[0..9] only; MockERC20.mint is
         // permissionless on the devnet — fund the couriers and the buyer.
-        const minter = createWalletClient({
-            account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const who of [BUYER, COURIER_CHEAP, COURIER_DEAR]) {
-            const hash = await minter.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
-            });
-            await publicClient.waitForTransactionReceipt({ hash });
-        }
+        await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
 
         // ── BASELINES after funding, before any commit pulls bonds. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         const [buyer0, merchant0, cheap0, dear0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
@@ -203,14 +145,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → RACE (never the picker). ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, MERCHANT);
 
         const methodSelect = page.getByTestId('select-method');
         await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
@@ -290,21 +225,12 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // ── PLACE: the buyer signs sub + root through the one confirm gate;
         //    the raced sub-order reproduces the drafted struct (digest-
         //    asserted in the walk) and relays with BOTH signatures. ──
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'race winner selected → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ROOT accept — the merchant, on /orders (creates the process). ──
-        await gotoAsWallet(page, MERCHANT, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, MERCHANT);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: "the merchant's accept lands OrderCommitted on-chain",
         }).toBe(committedBefore + 1);
@@ -346,8 +272,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                 await expect(sendBtn, 'before its deadline, by the chain\'s time, the order can be sent').toBeEnabled({ timeout: 30000 });
                 await sendBtn.click();
                 // commitOrder's review-before-commit preview, then the broadcast.
-                await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-                await page.getByTestId('preview-confirm').click();
+                await confirmPreview(page);
                 await expect.poll(async () => (await queryCommitted()).length, {
                     timeout: 90000, message: "the buyer's send lands the raced order on-chain",
                 }).toBe(committedBefore + 2);
@@ -448,18 +373,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         }
 
         // ── RESOLVE: one signature resolves both orders. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── RESOLUTION: winner +payment, merchant +payment, buyer −total,
         //    escrow at baseline — and the LOSER nets exactly ZERO: a losing

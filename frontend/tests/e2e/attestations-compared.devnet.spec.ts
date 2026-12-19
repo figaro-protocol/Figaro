@@ -36,26 +36,21 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, stringToHex, type Hex } from 'viem';
+import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
-    ERC20_ABI,
-    buildCommitment,
-    buildDomain,
     buildOrderAgreement,
     buildSignedClauseInclusionProof,
-    calculateBonds,
-    generateSalt,
     hashClauseData,
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { keyOf, localPublicClient, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { commitRootOrder, rootCommitment, sendAs } from './devnet-steps';
 
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
 const PAYMENT = 10n ** 18n;
@@ -68,15 +63,8 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const token = config.tokenAddress as Hex;
         expect(coordinator, 'the devnet names its attestation coordinator').toMatch(/^0x[0-9a-fA-F]{40}$/);
         const publicClient = localPublicClient();
-        const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) => {
-            const receipt = await publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            expect(receipt.status, `${String(args.functionName)} succeeded`).toBe('success');
-            return receipt;
-        };
 
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();
@@ -96,35 +84,9 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
                 [COMMERCE]: { lineItems: [{ itemId: `compared-${label}`, name: `Consignment ${label}`, quantity: 1, unitPrice: PAYMENT.toString() }] },
                 [TRANSFER]: { anticipatedEvents: ['Cargo resold in transit'] },
             }, specSource());
-            const { commitment, typedData } = buildCommitment({
-                processId: `0x${'0'.repeat(64)}` as Hex,
-                buyer: BUYER.address,
-                seller: SELLER.address,
-                token: token,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash,
-                salt: generateSalt(),
-                commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
-            }, buildDomain(LOCAL_ANVIL.id, core));
-            const bonds = calculateBonds(PAYMENT, PAYMENT);
-            await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-            await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
-            await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.buyerBond] });
-            await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.sellerBond] });
-            const buyerSig = await BUYER.signTypedData(typedData);
-            const sellerSig = await SELLER.signTypedData(typedData);
-            const receipt = await send(BUYER, { address: core, abi: CORE_ABI, functionName: 'commit', args: [commitment, buyerSig, sellerSig] });
-            const committed = await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-                args: { buyer: BUYER.address }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber,
-            });
-            expect(committed, `OrderCommitted lands for trade ${label}`).toHaveLength(1);
-            return {
-                commitment, agreement,
-                processId: committed[0].args.processId as Hex,
-                orderHash: committed[0].args.orderHash as Hex,
-            };
+            const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
+            const opened = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
+            return { commitment, agreement, ...opened };
         };
         type Trade = Awaited<ReturnType<typeof openTrade>>;
 
@@ -135,7 +97,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
             await pinWitnessBytes(content);
             const entry = trade.agreement.clauses.find((c) => c.clause.toLowerCase() === TRANSFER.toLowerCase())!;
             const { proof } = buildSignedClauseInclusionProof(trade.agreement, entry.clause);
-            await send(who, {
+            await sendAs(who, {
                 address: coordinator, abi: ATTESTATION_COORDINATOR_ABI,
                 functionName: who === BUYER ? 'attestAsBuyer' : 'attestAsSeller',
                 args: [trade.commitment, entry.clause as Hex, STAGE, hashClauseData(entry), proof, contentRef],
@@ -203,7 +165,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
         // ── Close both processes: the buyer resolves, out of band. ──
         for (const trade of [agreeing, parting]) {
-            const receipt = await send(BUYER, {
+            const receipt = await sendAs(BUYER, {
                 address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [trade.processId, [trade.commitment]],
             });
             const resolved = await publicClient.getContractEvents({

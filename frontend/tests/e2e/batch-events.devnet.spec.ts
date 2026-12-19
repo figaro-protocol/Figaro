@@ -58,7 +58,7 @@
  * populate-test-data, as every devnet spec does; needs nothing it seeds.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, maxUint256, parseAbi, parseEther, stringToHex, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, maxUint256, parseEther, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
@@ -80,9 +80,9 @@ import {
 import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
+import { TEST_TOKEN_ABI, tokenBalance } from './devnet-steps';
 
 const RELAY_PORT = 3011;
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 
 // Keys derived from this spec's name and the role: no anvil index, so no
 // other spec moves these balances while this one reads exact differences.
@@ -114,7 +114,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             accounts: [BUYER, SELLER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: BUYER.address,
         });
         const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const chainRoot = () => publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot' }) as Promise<Hex>;
 
         // ── The relay: started with nothing, rebuilt from the chain (`startRelay`). ──
@@ -129,8 +129,8 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             const bonds = calculateBonds(PAYMENT, PAYMENT);
             const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) =>
                 publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-            await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
+            await send(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
+            await send(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
             await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.buyerBond] });
             await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.sellerBond] });
             const buyerBefore = await balanceOf(BUYER.address);

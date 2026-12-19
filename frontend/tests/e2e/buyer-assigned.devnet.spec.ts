@@ -43,8 +43,8 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
@@ -56,16 +56,12 @@ import {
     readLocalDeploymentConfig,
     memberProfileBindings,
     waitForConnected,
-    anchoredProcessDesignHash,
     isBindingOf,
-    acceptOrderAs,
-    RPC_URL,
-    LOCAL_ANVIL,
     publishSealingKeys,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
+import { acceptOrderAs, committedOrders, ensureDesignBound, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -80,31 +76,17 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await page.context().grantPermissions(['geolocation']);
         await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
 
         // ── ENSURE the delivery assembly (shared author-if-absent). ──
         const deliverySlug = await ensureDeliveryAssembly(page);
-        const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
-
         // ── BIND (idempotent): Aurora pins the assembly and designates NOBODY.
         //    The co-seller editor is left untouched — the ABSENCE of a
         //    designation is what makes this adoption buyer-assigned. ──
-        if (!(await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(async () =>
-            (await memberProfileBindings(MERCHANT)).some((b) => isBindingOf(b, deliveryHash)), {
-            timeout: 60000, message: "the merchant's re-pinned profile carries the (undesignated) binding",
-        }).toBe(true);
+        const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
         // The scenario's precondition, verified out-of-band: the binding names
         // NO courier — the node is genuinely unbound.
         const binding = (await memberProfileBindings(MERCHANT)).find((b) => isBindingOf(b, deliveryHash));
@@ -132,9 +114,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         const COURIER = courier!.address;
 
         // ── BASELINES before any commit pulls bonds (deltas, never absolutes). ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
+        const committedBefore = (await committedOrders(BUYER)).length;
         const [buyer0, merchant0, courier0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
@@ -143,14 +123,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [MERCHANT, COURIER]);
         // ── CHECKOUT: the unbound path. The picker is the NEW coverage. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${MERCHANT}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, MERCHANT);
 
         // A multi-binding merchant offers the method choice; a single-binding
         // one preselects. Either way the delivery assembly drives this order.
@@ -183,17 +156,12 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // arrive value-free by construction.
         await fillDeliveryCheckout(page);
 
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + pick made → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in walk order; every amount read from chain events. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
         // order was committed against that seller, both read out of band.
         const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
@@ -230,18 +198,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         expect((await queryCommitted()).length, 'exactly two orders committed').toBe(committedBefore + 2);
 
         // ── RESOLVE: one signature resolves both orders. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── RESOLUTION: each seller net +payment, buyer net −total, escrow at
         //    baseline — every figure from the chain events above. ──

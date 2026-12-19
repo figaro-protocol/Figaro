@@ -78,7 +78,6 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     composeCommerceOn,
-    acceptOrderAs,
     openFreshDesigner,
     RPC_URL,
     LOCAL_ANVIL,
@@ -86,11 +85,13 @@ import {
     latestMemberProfileURI,
     resolveIpfsURI,
     publishSealingKeys,
+    reviewDraft,
+    onboardSeller,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { anchorAgreement, calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
-import type { Page } from '@playwright/test';
+import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
+import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -140,8 +141,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
         let kitSlug = await findDiamondAssembly();
@@ -207,15 +207,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             await composeHandoffProximity();
 
             // Editorial identity + publish.
-            await page.getByTestId('designer-name-input').fill('Kit assembly (diamond)');
-            await page.getByTestId('designer-summary-input').fill('A kit from two component suppliers; the final leg depends on both branches.');
-            await page.getByTestId('designer-description-input').fill('Multi-parent topology: the leaf order carries two parents — the DAG join FigaroCore never sees, committed in the topology leaf.');
-            await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-            await page.getByTestId('designer-review').click();
-            await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-            const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-            expect(handle, 'review navigated to a draft handle').toBeTruthy();
-            return await publishOrAdoptReviewed(page, handle!);
+            const handle = await reviewDraft(page, {
+                name: 'Kit assembly (diamond)',
+                summary: 'A kit from two component suppliers; the final leg depends on both branches.',
+                description: 'Multi-parent topology: the leaf order carries two parents — the DAG join FigaroCore never sees, committed in the topology leaf.',
+            });
+            return await publishOrAdoptReviewed(page, handle);
         };
         const receiptSlug = kitSlug ?? await authorDiamondAssembly();
         kitSlug = await findDiamondAssembly();
@@ -237,56 +234,30 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
                 && designated(DELIVERY_CLAUSES.merchant, SUPPLIER_C)
                 && designated(DELIVERY_CLAUSES.courier, SUPPLIER_D);
         };
-        const onboardLead = async () => {
-            await gotoAsWallet(page, LEAD.address, '/members');
-            await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-            await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30000 });
-            await page.locator('#profile-name').fill(LEAD.name);
-            await page.locator('#profile-specialty').fill(LEAD.specialty);
-            await page.locator('#profile-geohash').fill(LEAD.geohash);
-            await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-            // The radio of the token just accepted, named by its address.
-            await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/processes/);
-
-            const row = page.getByTestId(`seller-assembly-row-${kitSlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            // The bind checkbox sits in the row's label, beside the slug; the
-            // co-seller editor's controls below it are not in that label.
-            await row.getByRole('checkbox', { name: new RegExp(kitSlug!) }).check();
-            // The co-seller editor keys on the sub-orders' PROCESS clauses
-            // (the sovereign-log clause marks which KIND of off-chain seller a
-            // node needs): TWO merchant-process nodes (B, C — the per-clause
-            // cursor hands them out by commit order) and ONE courier-process
-            // node (D).
-            const coSellers = page.getByTestId(`seller-assembly-co-sellers-${kitSlug}`);
-            await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-            await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-0`).fill(SUPPLIER_B);
-            // A second address row appears via the editor's "+ Add another";
-            // ORDER is significant — the per-clause cursor hands B the first
-            // address, C the second, by commit order.
-            await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-add`).click();
-            await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-1`).fill(SUPPLIER_C);
-            await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.courier}-input-0`).fill(SUPPLIER_D);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/buyer/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/catalog/);
-            // The form opens with one empty item row; the product goes in it.
-            const itemNames = page.locator('[id^="item-"][id$="-name"]');
-            await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
-            await itemNames.fill(LEAD.product.name);
-            await page.locator('[id^="item-"][id$="-price"]').fill(LEAD.product.price);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/agents/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/endpoints/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await page.waitForURL(/\/members\/review/, { timeout: 30000 });
-            await page.getByTestId('review-confirm-publish').click();
-            await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
-        };
+        const onboardLead = () => onboardSeller(page, {
+            wallet: LEAD.address,
+            name: LEAD.name,
+            specialty: LEAD.specialty,
+            geohash: LEAD.geohash,
+            slugs: [kitSlug!],
+            product: LEAD.product,
+            onProcesses: async () => {
+                // The co-seller editor keys on the sub-orders' PROCESS clauses
+                // (the sovereign-log clause marks which KIND of off-chain seller a
+                // node needs): TWO merchant-process nodes (B, C — the per-clause
+                // cursor hands them out by commit order) and ONE courier-process
+                // node (D).
+                const coSellers = page.getByTestId(`seller-assembly-co-sellers-${kitSlug}`);
+                await coSellers.waitFor({ state: 'visible', timeout: 30000 });
+                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-0`).fill(SUPPLIER_B);
+                // A second address row appears via the editor's "+ Add another";
+                // ORDER is significant — the per-clause cursor hands B the first
+                // address, C the second, by commit order.
+                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-add`).click();
+                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-1`).fill(SUPPLIER_C);
+                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.courier}-input-0`).fill(SUPPLIER_D);
+            },
+        });
         if (!isConformant(await memberProfileBindings(LEAD.address))) await onboardLead();
         expect(
             isConformant(await memberProfileBindings(LEAD.address)),
@@ -294,26 +265,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         ).toBe(true);
 
         // Each co-seller pins the assembly it participates in (even-surfacing).
-        const ensureBound = async (seller: Hex, label: string) => {
-            if ((await memberProfileBindings(seller)).some((b) => isBindingOf(b, kitHash))) return;
-            await gotoAsWallet(page, seller, '/members/edit/processes?e2e=devnet');
-            const r = page.getByTestId(`seller-assembly-row-${kitSlug}`);
-            await r.waitFor({ state: 'visible', timeout: 30000 });
-            await r.getByRole('checkbox', { name: new RegExp(kitSlug!) }).check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-            await expect.poll(async () =>
-                (await memberProfileBindings(seller)).some((b) => isBindingOf(b, kitHash)), {
-                timeout: 60000, message: `${label}'s re-pinned profile carries the diamond binding`,
-            }).toBe(true);
-        };
-        await ensureBound(SUPPLIER_B, 'supplier B');
-        await ensureBound(SUPPLIER_C, 'supplier C');
-        await ensureBound(SUPPLIER_D, 'supplier D');
+        await ensureDesignBound(page, SUPPLIER_B, kitSlug!);
+        await ensureDesignBound(page, SUPPLIER_C, kitSlug!);
+        await ensureDesignBound(page, SUPPLIER_D, kitSlug!);
 
         // ── BASELINES (deltas, never absolutes). ──
-        const committedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
+        const committedBefore = (await committedOrders(BUYER)).length;
         const [buyer0, lead0, b0, c0, d0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
             balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
@@ -362,17 +319,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await checkAllFields(`-${DELIVERY_CLAUSES.handoff}-handoff-face-to-face`, 2);
         await checkAllFields(`-${DELIVERY_CLAUSES.proximity}-bands-zone-wifi`, 2);
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${EMISSIONS_CLAUSE}-standard"]`).fill('ISO 14064');
-        const place = page.getByTestId('btn-place-order');
-        await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 4);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in walk order (root, B, C, D). Amounts from chain events. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
         // order was committed against that seller, both read out of band.
         const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);

@@ -53,7 +53,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo.
  */
 import { test, expect } from './devnet-multi-test';
-import { concat, createWalletClient, http, keccak256, parseAbi, parseEther, type Hex } from 'viem';
+import { concat, createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
@@ -73,12 +73,8 @@ import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { LOCAL_ANVIL, RPC_URL, chainProfileReader, discoverAnchoredAssemblies, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredAssembly } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function approve(address, uint256) returns (bool)',
-    'function mint(address, uint256) returns ()',
-]);
 
 // ── This spec's DEDICATED wallets (indices 36/37 — see the wallet-allocation
 //    rule; never populate-owned 5-12). A sells the flight and buys the stream;
@@ -133,8 +129,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         const publicClient = localPublicClient();
         const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
         const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] });
 
         const memberA = privateKeyToAccount(MEMBER_A_KEY);
         const memberB = privateKeyToAccount(MEMBER_B_KEY);
@@ -157,7 +152,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         for (const [wallet, member] of [[walletA, memberA], [walletB, memberB]] as const) {
             if ((await balanceOf(member.address)) < parseEther('50')) {
                 await receipt(await wallet.writeContract({
-                    address: token, abi: ERC20_ABI, functionName: 'mint', args: [member.address, parseEther('100')],
+                    address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [member.address, parseEther('100')],
                 }));
             }
         }
@@ -287,10 +282,10 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
                 balanceOf(opts.buyer.address), balanceOf(opts.seller.address), balanceOf(core),
             ]);
             await receipt(await opts.buyerWallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, buyerBond],
             }));
             await receipt(await opts.sellerWallet.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, sellerBond],
             }));
             const commitReceipt = await receipt(await opts.buyerWallet.writeContract({
                 address: core, abi: CORE_ABI, functionName: 'commit', args: [order.commitment, buyerSig, sellerSig],

@@ -77,6 +77,7 @@ import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './prob
 import { KEY_REGISTRY_ABI, AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -371,39 +372,21 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── COMMIT: the designer, as buyer, checks out (its own wallet keeps
         //    the agreement pointer, so its gate verifies the order); the
         //    seller accepts. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(buyer.address);
         const committedBefore = (await queryCommitted()).length;
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [seller.address]);
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, buyer.address, seller.address);
         await expect(page.getByTestId('method-static'), 'the one binding names the probe assembly')
             .toHaveAttribute('data-method', slug, { timeout: 30000 });
         // The probe clause's one field names no filler, so the buyer fills it.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 1);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
-        await gotoAsWallet(page, seller.address, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, seller.address);
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 60000, message: 'the order commits on-chain',
         }).toBe(committedBefore + 1);

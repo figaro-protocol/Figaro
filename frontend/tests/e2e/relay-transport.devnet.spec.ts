@@ -35,7 +35,7 @@
  * ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, stringToHex, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -57,9 +57,9 @@ import { publishProbeAssembly } from './probeAssembly';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance } from './devnet-steps';
 
 const RELAY_PORT = 3012;
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 
 // Keys this spec derives from its own name and the role (no anvil index: every
 // one of 0..46 is some spec's), funded by `fundDevnetWallets` and signed for
@@ -94,7 +94,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             accounts: [designer, seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
         });
 
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const allowanceToVerifier = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [who, verifier] }) as Promise<bigint>;
         const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
         // The one catalog item is priced at 1 token: the order's payment.
@@ -103,7 +103,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
         const funder = createWalletClient({ account: relaySigner, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         for (const who of [buyer.address, seller.address]) {
             await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: MINT_ABI, functionName: 'mint', args: [who, bonds.sellerBond * 2n] }),
+                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, bonds.sellerBond * 2n] }),
             });
         }
 
@@ -169,14 +169,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             // this run sends an order to publishes one first, in this context.
             await publishSealingKeys(page, [seller.address]);
             // ── CHECKOUT: the buyer is offered both paths and picks the batch path. ──
-            await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+            await openCheckout(page, buyer.address, seller.address);
             await expect(page.getByTestId('checkout-path-option-direct'), 'the direct path is offered').toBeVisible({ timeout: 60000 });
             const batchOption = page.getByTestId('checkout-path-option-batch');
             await expect(batchOption, 'the batch path is offered once the profile\'s relay passes the check').toBeEnabled({ timeout: 60000 });
@@ -189,8 +182,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             await expect(place, 'the order is placed only once the path and the relay are read').toBeEnabled({ timeout: 60000 });
             await place.click();
             await confirmAgreementPreviews(page, 1);
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+            await sendSealed(page);
             // CHAIN FACT: the buyer's bond is approved to the verifier, not to FigaroCore.
             // The page approves the exact bond, and an approval replaces the last.
             expect(await allowanceToVerifier(buyer.address), 'the buyer approved exactly its bond to the batch verifier').toBe(bonds.buyerBond);
@@ -205,8 +197,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const accept = page.getByTestId('btn-accept-order').first();
             await expect(accept, 'the accept opens once the order\'s path and the relay are read').toBeEnabled({ timeout: 60000 });
             await accept.click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await confirmPreview(page);
             await expect.poll(async () => (await committedAt(verifier)).length, {
                 timeout: 180_000, message: 'the relay lands the batch that carries the commit',
             }).toBe(committedBefore + 1);

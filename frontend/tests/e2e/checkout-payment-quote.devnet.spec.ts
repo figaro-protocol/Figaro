@@ -28,7 +28,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { formatUnits, keccak256, parseAbi, parseUnits, stringToHex, type Hex } from 'viem';
+import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -49,12 +49,8 @@ import {
     waitForConnected,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 
-const TOKEN_ABI = parseAbi([
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-]);
 
 const keyFor = (role: string) => keccak256(stringToHex(`checkout-payment-quote.devnet.spec.ts:${role}`));
 const BUYER_KEY = keyFor('buyer');
@@ -75,10 +71,10 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
         expect(quoteToken.toLowerCase(), 'the quote token is not the payment\'s token').not.toBe(token.toLowerCase());
         const chain = localPublicClient();
         const [decimals, symbol, quoteDecimals, quoteSymbol] = await Promise.all([
-            chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'decimals' }).then(Number),
-            chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'symbol' }).then(String),
-            chain.readContract({ address: quoteToken, abi: TOKEN_ABI, functionName: 'decimals' }).then(Number),
-            chain.readContract({ address: quoteToken, abi: TOKEN_ABI, functionName: 'symbol' }).then(String),
+            chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }).then(Number),
+            chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }).then(String),
+            chain.readContract({ address: quoteToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }).then(Number),
+            chain.readContract({ address: quoteToken, abi: TEST_TOKEN_ABI, functionName: 'symbol' }).then(String),
         ]);
         // The venue the page reads: the router the coordinator states on the chain.
         const { router } = await swapCoordinatorStated(chain);
@@ -135,7 +131,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
         // A rate that is not one to one, so the figure is a real quote: 3 out per 7 in.
         await setVenueRate(3n, 7n, router);
         try {
-            const allowanceBefore = await chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] });
+            const allowanceBefore = await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] });
 
             // ── NAME the quote token on /endpoints ──
             await gotoAsWallet(page, buyer.address, '/endpoints?e2e=devnet');
@@ -194,7 +190,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
             await expect(quote, 'one quote, of the payment alone').toHaveCount(1);
 
             // A quote sends nothing.
-            expect(await chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }),
+            expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }),
                 'showing the quote moved no allowance').toBe(allowanceBefore);
         } finally {
             await setVenueRate(rateNumBefore, rateDenBefore, router);

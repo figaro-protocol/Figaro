@@ -32,9 +32,7 @@
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseAbi, parseEther, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { createPublicClient, http, parseEther, type Hex } from 'viem';
 import {
     discoverAnchoredAssemblies,
     latestMemberProfileURI,
@@ -48,8 +46,8 @@ import {
     primeRegisteredClauseSpecs,
     publishSealingKeys,
 } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances } from './devnet-steps';
 
 // anvil[0] — the fixture's default buyer.
 const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -247,31 +245,19 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         const { streamSlug, itemIds } = await ensureDataMember(page);
 
         // The data seller's bond funding (dedicated index past the mint range).
-        {
-            const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-            const h = await minter.writeContract({
-                address: token, abi: parseAbi(['function mint(address to, uint256 amount) external']),
-                functionName: 'mint', args: [DATA_SELLER, parseEther('1000')],
-            });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
+        await mintTestTokens([DATA_SELLER], parseEther('1000'));
 
         const queryCommitted = () => publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
             args: { buyer: DATA_BUYER }, fromBlock: 0n,
         });
         const committedBefore = await queryCommitted();
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
-        ]);
+        const balances = await tradeBalances(DATA_BUYER, DATA_SELLER);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -318,9 +304,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         await expect(preview, 'the folded license scope is in the signed agreement')
             .toContainText(LICENSE.licenseScope);
         await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── THE DATA SELLER ACCEPTS on /orders ──
         await gotoAsWallet(page, DATA_SELLER, '/orders?e2e=devnet');
@@ -341,44 +325,22 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         const event = committedAfter[committedAfter.length - 1];
         expect(event.args.seller?.toLowerCase(), 'committed against the data seller')
             .toBe(DATA_SELLER.toLowerCase());
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerMid, sellerMid, coreMid] = await Promise.all([
-            balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerMid, 'buyer locked the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerMid, 'data seller locked the seller bond').toBe(sellerBond);
-        expect(coreMid - coreBefore, 'escrow holds both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
 
         // ── THE BUYER RESOLVES; net positions are the data sale ──
         const processId = event.args.processId!;
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: DATA_BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, DATA_BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn).toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: DATA_BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, DATA_BUYER, processId);
 
         const payment = event.args.payment!;
         expect(payment, 'the commit carries the buyer-posture product\'s catalog price').toBe(parseEther(PRODUCTS[0].price));
-        const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-            balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerFinal, 'buyer net paid exactly the record price').toBe(payment);
-        expect(sellerFinal - sellerBefore, 'the record owner net earned exactly the record price').toBe(payment);
-        expect(coreFinal, 'escrow returned to baseline').toBe(coreBefore);
+        await balances.expectSettled(payment);
 
         // ═══ LEG 2 — the SELLER-posture copy through the SAME UI: both market
         // sides sell. Fresh balance baselines; the cart still carries leg 1's
         // item — the persisted cart is cleared only by the member page, and
         // only on a different seller or a self-view, neither of which holds
         // here — so remove it first. ═══
+        const balances2 = await tradeBalances(DATA_BUYER, DATA_SELLER);
         await gotoAsWallet(page, DATA_BUYER, `/s/view?seller=${DATA_SELLER}&e2e=devnet`);
         await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
@@ -404,17 +366,13 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-schedule')}-windowStart"]`).first().fill('2026-09-01T09:00');
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-schedule')}-windowEnd"]`).first().fill('2026-10-01T09:00');
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-content-handoff')}-contentHandoff-encrypted-transfer"]`).first().check();
-        const place2 = page.getByTestId('btn-place-order');
-        await expect(place2).toHaveText(/Place order/, { timeout: 20000 });
-        await place2.click();
+        await placeOrder(page);
         const preview2 = page.getByTestId('agreement-preview-modal');
         await preview2.waitFor({ state: 'visible', timeout: 30000 });
         await expect(preview2, 'the seller-posture folded scope is in the agreement')
             .toContainText(LICENSE_SELLER.licenseScope);
         await page.getByTestId('preview-confirm').click();
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         await gotoAsWallet(page, DATA_SELLER, '/orders?e2e=devnet');
         await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
@@ -432,27 +390,10 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         const event2 = afterLeg2[afterLeg2.length - 1];
         expect(event2.args.seller?.toLowerCase()).toBe(DATA_SELLER.toLowerCase());
         const processId2 = event2.args.processId!;
-        const resolved2Before = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: DATA_BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, DATA_BUYER, `/orders/view?process=${processId2}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn2 = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn2.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn2).toBeEnabled({ timeout: 30000 });
-        await resolveBtn2.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: DATA_BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'the second ProcessResolved lands on-chain' }).toBe(resolved2Before + 1);
+        await resolveProcess(page, DATA_BUYER, processId2);
 
         const payment2 = event2.args.payment!;
         expect(payment2, 'the commit carries the seller-posture product\'s catalog price').toBe(parseEther(PRODUCTS[1].price));
-        const [buyerEnd, sellerEnd, coreEnd] = await Promise.all([
-            balanceOf(DATA_BUYER), balanceOf(DATA_SELLER), balanceOf(core),
-        ]);
-        expect(buyerFinal - buyerEnd, 'buyer net paid exactly the seller-posture record price').toBe(payment2);
-        expect(sellerEnd - sellerFinal, 'the record owner net earned it — both market sides sell').toBe(payment2);
-        expect(coreEnd, 'escrow returned to baseline again').toBe(coreFinal);
+        await balances2.expectSettled(payment2);
     });
 });

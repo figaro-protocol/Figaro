@@ -54,7 +54,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
@@ -80,6 +80,7 @@ import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -88,11 +89,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
     CONTENT_CLAUSE = keyOf('figaro-content-handoff');
 });
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function transfer(address, uint256) returns (bool)',
-    'function mint(address to, uint256 amount) external',
-]);
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 // Shared-world wallets, re-seeded unconditionally each run (the
 // dispatch-race idempotency style — other specs re-assert their own).
@@ -176,8 +172,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const token = config.tokenAddress as Hex;
         const coordinator = config.attestationCoordinator as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         const slug = await findFreelancerChainAssembly();
         const sellers = CHAIN_SELLERS.map((s) => ({
@@ -196,7 +191,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         });
         for (const who of [BUYER, ...sellers.map((s) => s.address)]) {
             const h = await minter.writeContract({
-                address: token, abi: ERC20_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
             });
             await publicClient.waitForTransactionReceipt({ hash: h });
         }
@@ -210,29 +205,16 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         await publishSealingKeys(page, [...sellers.map((s) => s.address)]);
 
         // ── CHECKOUT: the client signs the three-order chain. ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${lead.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, lead.address);
         await waitForConnected(page);
         await fillFreelancerChainCheckout(page);
         await expect(page.getByTestId('checkout-view')).toContainText('3', { timeout: 20000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'client connected + assembly bound → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 3);
-        await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── ACCEPTS in commit order; exact bond deltas after each. ──
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         let expectedCumulative = 0n;
         let buyerBondSoFar = 0n;
@@ -240,13 +222,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         let processId: `0x${string}` | undefined;
         for (const s of sellers) {
             const before = (await queryCommitted()).length;
-            await gotoAsWallet(page, s.address, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId('preview-confirm').click();
+            await acceptNextOrder(page, s.address);
             await expect.poll(async () => (await queryCommitted()).length, {
                 timeout: 60000, message: `${s.label}'s accept lands OrderCommitted`,
             }).toBe(before + 1);
@@ -394,7 +370,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const { router: venue } = await swapCoordinatorStated();
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (erc20: Hex, who: Hex) =>
-            publicClient.readContract({ address: erc20, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+            publicClient.readContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         const minter = createWalletClient({
             account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
         });
@@ -429,7 +405,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         //    whole bond comes through the venue. The devnet persists, so what
         //    earlier runs left in its wallet is moved out first. ──
         for (const [erc20, who] of [[mockToken, BUYER], [mockToken, lead.address], [mockToken, c2.address], [otherToken, c1.address]] as const) {
-            const h = await minter.writeContract({ address: erc20, abi: ERC20_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)] });
+            const h = await minter.writeContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)] });
             await publicClient.waitForTransactionReceipt({ hash: h });
         }
         const c1Held = await balanceOf(mockToken, c1.address);
@@ -437,7 +413,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             const c1Wallet = createWalletClient({
                 account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: c1.index }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
             });
-            const h = await c1Wallet.writeContract({ address: mockToken, abi: ERC20_ABI, functionName: 'transfer', args: [BUYER, c1Held] });
+            const h = await c1Wallet.writeContract({ address: mockToken, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [BUYER, c1Held] });
             await publicClient.waitForTransactionReceipt({ hash: h });
         }
         expect(await balanceOf(mockToken, c1.address), 'contributor-1 holds none of the denomination before it countersigns').toBe(0n);
@@ -449,9 +425,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         ]);
         await setVenueRate(3n, 7n);
         try {
-            const queryCommitted = () => publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-            });
+            const queryCommitted = () => committedOrders(BUYER);
             const committedBefore = (await queryCommitted()).length;
             const base = new Map<string, bigint>();
             for (const who of [BUYER, core, lead.address, c2.address, c1.address]) {
@@ -464,14 +438,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             await publishSealingKeys(page, [lead.address, c2.address, c1.address]);
             // ── CHECKOUT: the buyer picks MOCK; contributor-1's listed price is
             //    translated into it from the venue's exact-output quote. ──
-            await gotoAsWallet(page, BUYER, `/s/view?seller=${lead.address}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+            await openCheckout(page, BUYER, lead.address);
             await waitForConnected(page);
             await page.getByTestId('payment-token-picker').waitFor({ state: 'visible', timeout: 30000 });
             await page.getByTestId('payment-token-MOCK').check();
@@ -493,13 +460,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
 
             const leadPayment = parseUnits(lead.price, 18);
             const c2Payment = parseUnits(c2.price, 18);
-            const place = page.getByTestId('btn-place-order');
-            await expect(place, 'the buyer connected + the translation stands → "Place order"').toHaveText(/Place order/, { timeout: 20000 });
-            await place.click();
+            await placeOrder(page);
             await confirmAgreementPreviews(page, 3);
-            await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+            await sendSealed(page);
 
             // ── ACCEPTS at /sign in walk order. ──
             const signAs = async (s: ChainSeller, expectListed: { listed: string; signed: string } | null, funded: boolean, bondAtLink = 0n) => {

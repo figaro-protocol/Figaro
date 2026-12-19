@@ -47,25 +47,21 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, parseUnits, toHex, type Hex } from 'viem';
+import { keccak256, parseUnits, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
     ERC20_ABI,
-    buildCommitment,
-    buildDomain,
     buildOrderAgreement,
-    calculateBonds,
-    generateSalt,
     publicForm,
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { LOCAL_ANVIL, RPC_URL, agreementUriKey, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { agreementUriKey, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { TEST_TOKEN_ABI, commitRootOrder, rootCommitment, sendAs, tokenBalance } from './devnet-steps';
 
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
 const PAYMENT = 10n ** 18n;
@@ -80,13 +76,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) => {
-            const receipt = await publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            expect(receipt.status, `${String(args.functionName)} succeeded`).toBe('success');
-            return receipt;
-        };
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
 
         // ── The clauses, located by name over what the chain registered. ──
@@ -101,37 +91,12 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
             [COMMERCE]: { lineItems: [{ itemId: 'party-transfer', name: 'Consignment', quantity: 1, unitPrice: PAYMENT.toString() }] },
             [TRANSFER]: { anticipatedEvents: ['Cargo resold in transit'] },
         }, specSource());
-        const { commitment, typedData } = buildCommitment({
-            processId: `0x${'0'.repeat(64)}` as Hex,
-            buyer: BUYER.address,
-            seller: SELLER.address,
-            token,
-            payment: PAYMENT,
-            runningTotal: PAYMENT,
-            checkoutHash,
-            salt: generateSalt(),
-            commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
-        }, buildDomain(LOCAL_ANVIL.id, core));
-        const bonds = calculateBonds(PAYMENT, PAYMENT);
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
-        await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.buyerBond] });
-        await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.sellerBond] });
-        const commitReceipt = await send(BUYER, {
-            address: core, abi: CORE_ABI, functionName: 'commit',
-            args: [commitment, await BUYER.signTypedData(typedData), await SELLER.signTypedData(typedData)],
-        });
-        const committed = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER.address }, fromBlock: commitReceipt.blockNumber, toBlock: commitReceipt.blockNumber,
-        });
-        expect(committed, 'OrderCommitted lands').toHaveLength(1);
-        const processId = committed[0].args.processId as Hex;
-        const orderHash = committed[0].args.orderHash as Hex;
+        const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
+        const { processId, orderHash, blockNumber } = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
 
         // ── The seller holds tokens beyond its bond, its own to spend. ──
         const AMOUNT = parseUnits('3', decimals);
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, AMOUNT] });
+        await sendAs(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [SELLER.address, AMOUNT] });
 
         const buyerBefore = await balanceOf(BUYER.address);
         const coreBefore = await balanceOf(core);
@@ -165,7 +130,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         // ── CHAIN FACTS, out of band: the token's Transfer event and the balances. ──
         const transfers = await publicClient.getContractEvents({
             address: token, abi: ERC20_ABI, eventName: 'Transfer',
-            args: { from: SELLER.address, to: BUYER.address }, fromBlock: commitReceipt.blockNumber,
+            args: { from: SELLER.address, to: BUYER.address }, fromBlock: blockNumber,
         });
         expect(transfers.map((t) => t.args.value), 'the token emits one Transfer from the seller to the buyer, for the amount').toEqual([AMOUNT]);
         expect(await balanceOf(BUYER.address), 'the buyer\'s balance rose by the amount').toBe(buyerBefore + AMOUNT);
@@ -205,7 +170,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         const coordinator = config.attestationCoordinator as Hex;
         const sellerAttestations = () => publicClient.getContractEvents({
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { orderHash, attester: SELLER.address }, fromBlock: commitReceipt.blockNumber,
+            args: { orderHash, attester: SELLER.address }, fromBlock: blockNumber,
         });
         await expect.poll(async () => (await sellerAttestations()).length, {
             timeout: 60000, message: 'the seller\'s Attestation event lands for the order',
@@ -218,7 +183,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
             .toBe(keccak256(encodeContentFromSpec(transferSpec!, filed, { stage: STAGE })).toLowerCase());
 
         // ── Close: the buyer resolves, out of band. ──
-        const resolveReceipt = await send(BUYER, {
+        const resolveReceipt = await sendAs(BUYER, {
             address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [processId, [commitment]],
         });
         const resolved = await publicClient.getContractEvents({

@@ -32,7 +32,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { keccak256, parseAbi, stringToHex, type Hex } from 'viem';
+import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -53,11 +53,8 @@ import {
 import { attachLocalSigner } from './local-signer';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
+import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed } from './devnet-steps';
 
-const TOKEN_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function symbol() view returns (string)',
-]);
 
 const keyFor = (role: string) => keccak256(stringToHex(`core-refusal-text.devnet.spec.ts:${role}`));
 const BUYER_KEY = keyFor('buyer');
@@ -76,7 +73,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         const token = config.tokenAddress as Hex;
         const emitters = [core, config.batchVerifier].filter((a): a is Hex => !!a);
         const chain = localPublicClient();
-        const symbol = String(await chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'symbol' }));
+        const symbol = String(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
         const refusal = FIGARO_ERROR_MESSAGES.DeadlineExpired;
         expect(refusal, 'the table of texts holds one for DeadlineExpired').toBeTruthy();
 
@@ -134,12 +131,9 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
         await waitForConnected(page);
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 20_000 });
-        await place.click();
+        await placeOrder(page);
         await confirmAgreementPreviews(page, 1);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30_000 });
+        await sendSealed(page);
 
         // ── CLOCK: past the deadline the buyer signed. The deadline is the
         //    latest block's time at signing plus the window, and that time is
@@ -148,16 +142,10 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         await advanceChainClock(DEADLINE_WINDOW_SECONDS + 120n);
         const now = (await chain.getBlock({ blockTag: 'latest' })).timestamp;
         expect(now, 'the chain\'s clock is past every deadline the checkout could have signed').toBeGreaterThan(sentAt + DEADLINE_WINDOW_SECONDS);
-        const sellerBalanceBefore = await chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] });
+        const sellerBalanceBefore = await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] });
 
         // ── ACCEPT: the seller confirms the terms; the commit is refused ──
-        await gotoAsWallet(page, seller.address, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('btn-accept-order').first().click();
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30_000 });
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, seller.address);
 
         const shown = page.getByTestId('orders-your-turn-error');
         await expect(shown, 'the page states the Core\'s refusal in words').toHaveText(refusal, { timeout: 60_000 });
@@ -165,7 +153,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
 
         // ── CHAIN FACTS, out of band ──
         expect(await committedForBuyer(), 'no order of this buyer was committed on either path').toBe(committedBefore);
-        expect(await chain.readContract({ address: token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] }),
+        expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] }),
             'no bond left the seller').toBe(sellerBalanceBefore);
     });
 });

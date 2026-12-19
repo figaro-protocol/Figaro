@@ -26,8 +26,8 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, formatEther, http, keccak256, parseAbi, parseUnits, stringToHex, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { createPublicClient, createWalletClient, formatEther, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -42,13 +42,8 @@ import {
     waitForConnected,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
+import { TEST_TOKEN_ABI, openCheckout } from './devnet-steps';
 
-const ERC20_ABI = parseAbi([
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-]);
 
 const walletKey = (role: string) => keccak256(stringToHex(`checkout-gas-cost.devnet.spec.ts:${role}`));
 const BUYER_KEY = walletKey('buyer');
@@ -62,8 +57,8 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }));
+        const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
+        const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
 
         const buyer = privateKeyToAccount(BUYER_KEY);
         const seller = privateKeyToAccount(SELLER_KEY);
@@ -105,20 +100,13 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         // The approval is owed on every run: the buyer's allowance to
         // FigaroCore is zero on the chain before the checkout opens.
         const buyerClient = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const reset = await buyerClient.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, 0n] });
+        const reset = await buyerClient.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n] });
         await publicClient.waitForTransactionReceipt({ hash: reset });
-        expect(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [buyer.address, core] }))
+        expect(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }))
             .toBe(0n);
 
         // ── CHECKOUT: the buyer adds the item and opens the checkout. ──
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20_000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await openCheckout(page, buyer.address, seller.address);
         await waitForConnected(page);
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
 
@@ -134,7 +122,7 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         // call from the buyer, times the gas price. No block is mined between
         // the page's read and this one, so the gas price is the same.
         const gas = await publicClient.estimateContractGas({
-            address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, lockedTotal], account: buyer.address,
+            address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, lockedTotal], account: buyer.address,
         });
         const price = await publicClient.getGasPrice();
         expect(gas, 'the chain estimates gas for the approval').toBeGreaterThan(0n);
@@ -142,7 +130,7 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         await expect(page.getByTestId('checkout-approval-gas-cost')).toContainText('tokens of the chain’s native token');
 
         // Nothing was sent by showing it: the allowance on the chain is still zero.
-        expect(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [buyer.address, core] }))
+        expect(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }))
             .toBe(0n);
     });
 });

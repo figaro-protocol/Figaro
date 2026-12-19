@@ -20,8 +20,7 @@
  * `--no-deps` once the gate has seeded the chain.
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseAbi, parseEther, maxUint256, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { createPublicClient, http, parseEther, maxUint256, type Hex } from 'viem';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import {
     discoverAnchoredAssemblies,
@@ -42,7 +41,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import type { Page } from '@playwright/test';
+import { TEST_TOKEN_ABI, confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -51,10 +50,6 @@ test.beforeAll(async () => {
 });
 
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function allowance(address owner, address spender) view returns (uint256)',
-]);
 // anvil[0] — the fixture's default buyer (the multi-wallet FIXTURE's own
 // wallet, not world-state — the world's sellers are discovered from chain).
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -134,20 +129,11 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         const token = config.tokenAddress as Hex;
         const SELLER = await ensurePosSeller(token);
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         // The POS seller is a DEDICATED index (31) past Deploy.s.sol's mint range
         // (anvil[0..19]), so it holds no MOCK — mint it enough to lock its 2×
         // bond on accept (permissionless MockERC20.mint). Without this the accept
         // reverts on the bond pull and the order never commits.
-        {
-            const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-            const h = await minter.writeContract({
-                address: token, abi: parseAbi(['function mint(address to, uint256 amount) external']),
-                functionName: 'mint', args: [SELLER, parseEther('1000')],
-            });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
+        await mintTestTokens([SELLER], parseEther('1000'));
         // `seller` is NOT indexed in OrderCommitted (FigaroCore hit the EVM 3-index
         // limit with orderHash/processId/buyer) — filter on the indexed `buyer`.
         const committedBefore = await publicClient.getContractEvents({
@@ -155,9 +141,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             args: { buyer: BUYER }, fromBlock: 0n,
         });
         // Bond escrow baseline — FigaroCore pulls bonds in the payment token.
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
+        const balances = await tradeBalances(BUYER, SELLER);
 
         // ── Buyer (anvil[0], the fixture's DEFAULT) — add to cart → review → checkout ──
         // Plain goto auto-connects the default account via ClientInit (as
@@ -166,16 +150,8 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [SELLER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-
         // ── Checkout → place order (signs + relays the commitment) ──
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER);
         // The pos reference's transaction particulars: the buyer takes the
         // goods at the counter — consume-onsite, origin = destination.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-consume-onsite"]`).first().check();
@@ -191,8 +167,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await place.click();
         // The buyer confirms the agreement in the SAME pre-sign gate the seller's
         // accept uses — there is no checkout-only bypass.
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('preview-confirm').click();
+        await confirmPreview(page);
         // Share panel appears once SIGNED (commitStep = awaiting-seller) — but the
         // root commitment is NOT relayed until the buyer sends it. Click "Send via
         // XMTP" (mock channel in devnet → persisted to localStorage), so the seller's
@@ -223,7 +198,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // sent only after the terms confirm, so a seller who declines on reading
         // the terms has sent no transaction and left no allowance.
         const allowanceOf = () => publicClient.readContract({
-            address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core],
+            address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [SELLER, core],
         }) as Promise<bigint>;
         const allowanceBefore = await allowanceOf();
         await page.getByTestId('btn-accept-order').first().click();
@@ -274,7 +249,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // ── Funds actually moved (the real test): buyer↓ buyerBond, seller↓
         //    sellerBond, FigaroCore escrow↑ both. Exact deltas — gas is paid in ETH,
         //    so the payment-token deltas are the bonds only. ──
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
+        const { sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
         // The approval landed inside the accept flow, after the confirm, and
         // was exactly the seller bond the Core pulled: an allowance that
         // already covered it was spent down by the bond and nothing was
@@ -284,41 +259,19 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
             .toBe(allowanceBefore === maxUint256 ? maxUint256 // an unlimited allowance is never spent down (ERC-20 convention)
                 : allowanceBefore >= sellerBond ? allowanceBefore - sellerBond : 0n);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
 
         const payment = event.args.payment!;
 
         // ── Buyer resolves the process (BUYER DOMINANCE — only the buyer can call
         //    resolveProcess; atomic). Switch back to the buyer, drive the resolve
         //    capability on the process detail, wait for ProcessResolved. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveProcess(page, BUYER, processId);
 
         // ── Full-cycle resolution (the real proof): buyer NET −payment, seller NET
         //    +payment, escrow returns to its baseline. The bonds were the mechanism;
         //    the net is the trade. ──
-        const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerFinal, 'buyer net paid exactly the payment').toBe(payment);
-        expect(sellerFinal - sellerBefore, 'seller net earned exactly the payment').toBe(payment);
-        expect(coreFinal, 'FigaroCore escrow returned to its baseline').toBe(coreBefore);
+        await balances.expectSettled(payment);
 
         // ── The order page after the page's own resolve: it reads the closing. ──
         await page.reload();

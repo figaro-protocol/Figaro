@@ -26,6 +26,7 @@ import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { openCheckout, sendSealed, tradeBalances } from './devnet-steps';
 
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
@@ -42,17 +43,13 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         // `seller` is NOT indexed in OrderCommitted — filter on the indexed `buyer`.
         const queryCommitted = () => publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
             args: { buyer: BUYER }, fromBlock: 0n,
         });
         const committedBefore = await queryCommitted();
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
+        const balances = await tradeBalances(BUYER, SELLER);
         const allowanceOf = () =>
             publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] }) as Promise<bigint>;
         const allowanceBefore = await allowanceOf();
@@ -62,15 +59,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         await publishSealingKeys(page, [SELLER]);
 
         // ── Buyer (anvil[0], the fixture's DEFAULT) — cart → checkout → sign → relay ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER);
         const place = page.getByTestId('btn-place-order');
         await expect(place, 'buyer connected + order ready → "Place order"')
             .toHaveText(/Place order/, { timeout: 20000 });
@@ -90,8 +79,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         await expect(buyerStrip.locator('[aria-current="step"]'), 'signed: the strip moves to sending it to the seller')
             .toContainText('Send it to the seller');
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+        await sendSealed(page);
 
         // ── Seller (anvil[13]) → /sign; the page's channel listener receives ──
         await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
@@ -169,13 +157,8 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the
         //    payment-token deltas are the bonds only. ──
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceOf(BUYER), balanceOf(SELLER), balanceOf(core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller balance decreased by the seller bond').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args);
+        const { sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
         // The authorize step approved exactly the seller bond, or an allowance
         // that already covered it was spent down by the bond.
         expect(await allowanceOf(),

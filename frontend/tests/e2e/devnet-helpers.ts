@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
     createPublicClient,
@@ -36,7 +36,6 @@ import {
     fillDeployTimeCurrency,
     deployTimeCurrencyOf,
     composeAuthoredAgreements,
-    agreementHashOf,
     processDesignHashOf,
     readSwapCoordinatorContracts,
     readUtilityTokenPin,
@@ -53,6 +52,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
+import type { MemberSealingKey } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
@@ -470,6 +470,8 @@ export interface SeedMemberProfile {
      *  makes the wallet an AGENT candidate: race/quote drafts POST there. A
      *  declared `relay` is a relay for the batch path (`profileRelayUrl`). */
     services?: { mcp?: string; a2a?: string; rest?: string; did?: string; ens?: string; relay?: string };
+    /** The key others seal messages to this member with, signed by the member. */
+    handoffSealingKey?: MemberSealingKey;
     /** The buyer's process design SUBSCRIPTIONS — the process designs this member buys
      *  through and monetizes records from (independent of the bindings). */
     buyerProcessDesigns?: Array<{ processDesignHash: `0x${string}` }>;
@@ -1515,50 +1517,6 @@ export async function openFreshDesigner(page: Page): Promise<void> {
 }
 
 /**
- * The seller `seller` accepts the next order waiting on it, in the UI: its
- * orders page, the order's accept, the agreement preview confirmed. Then the
- * CHAIN FACTS, read out of band: `queryCommitted` (the spec's own read of
- * `OrderCommitted`) gains exactly one event, its commit transaction
- * succeeded, and the order was committed against that seller. Returns the
- * event, and notes it on the test. With `whileCommitSent`, the commit's send
- * to `to` is held (`holdWalletSend`) while `check` reads the page.
- */
-export async function acceptOrderAs<E extends {
-    transactionHash: Hex;
-    args: { seller?: string; orderHash?: string; payment?: bigint; runningTotal?: bigint };
-}>(page: Page, seller: Hex, label: string, queryCommitted: () => Promise<readonly E[]>, whileCommitSent?: {
-    /** The contract the commit is sent to. */
-    to: Hex;
-    /** What the page must show while the wallet is asked to send it. */
-    check: () => Promise<void>;
-}): Promise<E> {
-    const before = (await queryCommitted()).length;
-    const held = whileCommitSent ? await holdWalletSend(page, whileCommitSent.to) : null;
-    await gotoAsWallet(page, seller, '/orders?e2e=devnet');
-    await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-    await waitForConnected(page);
-    await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-    await page.getByTestId('btn-accept-order').first().click();
-    await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-    await page.getByTestId('preview-confirm').click();
-    if (held && whileCommitSent) await held.whileHeld(whileCommitSent.check);
-    await expect.poll(async () => (await queryCommitted()).length, {
-        timeout: 60000, message: `${label}'s accept lands OrderCommitted on-chain`,
-    }).toBe(before + 1);
-    const events = await queryCommitted();
-    const event = events[events.length - 1];
-    const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
-    expect(receipt.status, `${label}'s commit transaction succeeded`).toBe('success');
-    expect(event.args.seller?.toLowerCase(), `${label}'s order committed against ${label}`)
-        .toBe(seller.toLowerCase());
-    test.info().annotations.push({
-        type: 'OrderCommitted',
-        description: `${label}: order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${event.transactionHash}`,
-    });
-    return event;
-}
-
-/**
  * PUBLISH OR ADOPT the reviewed composition and return its content slug. Opens
  * the Review screen for the draft `handle` with the publish intent and reads the
  * composition it would anchor from `designer-assembly-hash`'s title. The
@@ -1793,43 +1751,51 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         // particulars — authored by the buyer at checkout, never here.
 
         // Editorial identity + publish (pin assembly → Registered).
-        await page.getByTestId('designer-name-input').fill('Local commerce');
-        await page.getByTestId('designer-summary-input').fill('Merchant delivery: a merchant order plus one co-equal courier order.');
-        await page.getByTestId('designer-description-input').fill('The local-commerce runtime: the buyer orders with the delivery modality; the courier order carries the goods; each transfer is attested; one resolve pays both.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-        const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
-        expect(handle, 'review navigated to a draft handle').toBeTruthy();
-        await page.goto(`/processes/designer/view?slug=${handle}&intent=publish&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        const confirmBtn = page.getByTestId('review-confirm-publish');
-        await confirmBtn.waitFor({ state: 'visible', timeout: 15000 });
-        await waitForConnected(page);
-        await confirmBtn.click();
-        await page.getByTestId('assembly-publish-receipt').waitFor({ timeout: 60000 });
-        const receiptSlug = (await page.getByTestId('receipt-slug').textContent())?.trim();
-        expect(receiptSlug, 'publish receipt shows the content slug').toMatch(/^asm-/);
+        const handle = await reviewDraft(page, {
+            name: 'Local commerce',
+            summary: 'Merchant delivery: a merchant order plus one co-equal courier order.',
+            description: 'The local-commerce runtime: the buyer orders with the delivery modality; the courier order carries the goods; each transfer is attested; one resolve pays both.',
+        });
+        const published = await publishOrAdoptReviewed(page, handle);
 
         deliverySlug = await findDeliveryAssembly();
-        expect(deliverySlug, 'the published delivery assembly is discoverable by shape').toBe(receiptSlug);
+        expect(deliverySlug, 'the published delivery assembly is discoverable by shape').toBe(published);
     }
     return deliverySlug!;
 }
 
+/** Names and describes the design on the canvas, opens its review and returns
+ *  the draft's handle, which the review's URL carries. */
+export async function reviewDraft(page: Page, text: { name: string; summary: string; description: string }): Promise<string> {
+    await page.getByTestId('designer-name-input').fill(text.name);
+    await page.getByTestId('designer-summary-input').fill(text.summary);
+    await page.getByTestId('designer-description-input').fill(text.description);
+    await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
+    await page.getByTestId('designer-review').click();
+    await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+    const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
+    expect(handle, 'review navigated to a draft handle').toBeTruthy();
+    return handle!;
+}
+
 /** Walk the registration wizard for a seller wallet: profile, the local token
- *  accepted as default, the process design bound (with a co-seller designated
- *  when `designate` is set), one catalog item, and publish. When
+ *  accepted as default, each process design of `slugs` bound (with a co-seller
+ *  designated when `designate` is set), one catalog item, and publish. With
+ *  `only`, every design an earlier run left bound is unbound first. When
  *  `product.rate` is set, the item is priced by rate per unit, with the
- *  quantity read from the declared source. Callers gate on a conformance
- *  check, so a wallet already registered is not walked again. */
+ *  quantity read from the declared source. `onProcesses` and `onCatalog` run
+ *  on their step before it is left, for what one test fills there. */
 export async function onboardSeller(page: Page, opts: {
     wallet: Hex;
     name: string;
     specialty: string;
     geohash: string;
-    slug: string;
+    slugs: readonly string[];
+    only?: boolean;
     product: { name: string; price: string; rate?: { unit: string; source: string } };
     designate?: { clauseKey: Hex; coSeller: Hex };
+    onProcesses?: () => Promise<void> | undefined;
+    onCatalog?: () => Promise<void> | undefined;
 }): Promise<void> {
     const token = readLocalDeploymentConfig().tokenAddress as Hex;
     await gotoAsWallet(page, opts.wallet, '/members/identity?e2e=devnet');
@@ -1843,16 +1809,26 @@ export async function onboardSeller(page: Page, opts: {
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/processes/);
 
-    const row = page.getByTestId(`seller-assembly-row-${opts.slug}`);
-    await row.waitFor({ state: 'visible', timeout: 30000 });
-    await row.getByRole('checkbox', { name: new RegExp(opts.slug) }).check();
+    await page.locator('[data-testid^="seller-assembly-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
+    if (opts.only) {
+        const bound = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
+        while ((await bound.count()) > 0) await bound.first().uncheck();
+    }
+    for (const slug of opts.slugs) {
+        const row = page.getByTestId(`seller-assembly-row-${slug}`);
+        await row.waitFor({ state: 'visible', timeout: 30000 });
+        // The bind checkbox sits in the row's label, beside the slug; the
+        // co-seller editor's controls below it are not in that label.
+        await row.getByRole('checkbox', { name: new RegExp(slug) }).check();
+    }
     if (opts.designate) {
-        const coSellers = page.getByTestId(`seller-assembly-co-sellers-${opts.slug}`);
+        const coSellers = page.getByTestId(`seller-assembly-co-sellers-${opts.slugs[0]}`);
         await coSellers.waitFor({ state: 'visible', timeout: 30000 });
         await coSellers
             .getByTestId(`co-seller-${opts.designate.clauseKey}-input-0`)
             .fill(opts.designate.coSeller);
     }
+    await opts.onProcesses?.();
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/buyer/);
     await page.getByRole('button', { name: /^Next/ }).click();
@@ -1868,12 +1844,14 @@ export async function onboardSeller(page: Page, opts: {
         await page.locator('[data-testid^="item-"][data-testid$="-rate-unit"]').fill(opts.product.rate.unit);
         await page.locator('[data-testid^="item-"][data-testid$="-rate-source"]').selectOption(opts.product.rate.source);
     }
+    await opts.onCatalog?.();
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/agents/);
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/endpoints/);
     await page.getByRole('button', { name: /^Next/ }).click();
     await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await expect(page.getByText(opts.name).first(), 'the review names the member').toBeVisible({ timeout: 30000 });
     await page.getByTestId('review-confirm-publish').click();
     await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
         .toBeVisible({ timeout: 60000 });

@@ -36,7 +36,7 @@
  * devnet-authoring gate.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, formatUnits, http, keccak256, parseAbi, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
+import { createWalletClient, formatUnits, http, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     MEMBERS_REGISTRY_ABI,
@@ -53,13 +53,9 @@ import {
 import { advanceChainClock, expectedClaimShare, localPublicClient, readLocalDeploymentConfig, LOCAL_ANVIL, RPC_URL, keyOf, primeRegisteredClauseSpecs, waitForConnected } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { TEST_TOKEN_ABI } from './devnet-steps';
 import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI } from "@figaro-protocol/sdk";
 
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function approve(address, uint256) returns (bool)',
-    'function mint(address, uint256) returns ()',
-]);
 const ZERO = `0x${'0'.repeat(64)}` as Hex;
 
 // The designer of record: anvil[0] registers this run's process design, so
@@ -178,15 +174,15 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
             const sellerSig = await sellerWallet.signTypedData(typedData);
             const { buyerBond, sellerBond } = calculateBonds(payment, payment);
             const sellerFunds = (await publicClient.readContract({
-                address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [sellerAccount.address],
+                address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [sellerAccount.address],
             })) as bigint;
             if (sellerFunds < sellerBond) {
                 await receipt(await sellerWallet.writeContract({
-                    address: token, abi: ERC20_ABI, functionName: 'mint', args: [sellerAccount.address, sellerBond * 10n],
+                    address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [sellerAccount.address, sellerBond * 10n],
                 }));
             }
-            await receipt(await buyerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond] }));
-            await receipt(await sellerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond] }));
+            await receipt(await buyerWallet.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, buyerBond] }));
+            await receipt(await sellerWallet.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, sellerBond] }));
             const commitReceipt = await receipt(await buyerWallet.writeContract({
                 address: core, abi: CORE_ABI, functionName: 'commit', args: [commitment, buyerSig, sellerSig],
             }));
@@ -338,7 +334,7 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         // ── Claim, and assert the florins actually arrive ─────────────────
         const florin = config.florinToken as Hex;
         const before = (await publicClient.readContract({
-            address: florin, abi: ERC20_ABI, functionName: 'balanceOf', args: [AUTHOR],
+            address: florin, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [AUTHOR],
         })) as bigint;
 
         // The UI claims EVERY process design this wallet registered that accrued
@@ -355,12 +351,12 @@ test.describe('designer rewards — usage accrues, the UI reads it (devnet)', ()
         await claimButton.click();
         await expect
             .poll(async () => (await publicClient.readContract({
-                address: florin, abi: ERC20_ABI, functionName: 'balanceOf', args: [AUTHOR],
+                address: florin, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [AUTHOR],
             })) as bigint, { timeout: 60_000, message: 'the claim must move real florins' })
             .toBeGreaterThan(before);
 
         const after = (await publicClient.readContract({
-            address: florin, abi: ERC20_ABI, functionName: 'balanceOf', args: [AUTHOR],
+            address: florin, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [AUTHOR],
         })) as bigint;
         expect(after - before, 'the payout matches what the UI promised').toBe(promised);
         expect(after - before, 'the payout is the share the release rule gives, computed out of band').toBe(share);

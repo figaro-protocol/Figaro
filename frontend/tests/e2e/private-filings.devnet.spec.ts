@@ -40,30 +40,25 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseAbi, type Hex } from 'viem';
+import { keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import {
     ATTESTATION_COORDINATOR_ABI,
-    ERC20_ABI,
-    buildCommitment,
-    buildDomain,
     buildOrderAgreement,
-    calculateBonds,
-    generateSalt,
 } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    LOCAL_ANVIL, RPC_URL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
+    keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
     readLocalDeploymentConfig, waitForConnected,
     agreementUriKey,
 } from './devnet-helpers';
 import { registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { commitRootOrder, rootCommitment, sendAs } from './devnet-steps';
 
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
 const PAYMENT = 10n ** 18n;
@@ -122,14 +117,7 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) => {
-            const receipt = await publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            expect(receipt.status, `${String(args.functionName)} succeeded`).toBe('success');
-            return receipt;
-        };
 
         // ── REGISTER the private-stage clause, then read it back as every
         //    consumer does (Registered → IPFS). ──
@@ -146,33 +134,8 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
             [COMMERCE]: { lineItems: [{ itemId: `private-filings-${nonce}`, name: 'Calibrated reading', quantity: 1, unitPrice: PAYMENT.toString() }] },
             [PRIVATE]: { probePolicy: 'reading-on-delivery' },
         }, specSource());
-        const { commitment, typedData } = buildCommitment({
-            processId: `0x${'0'.repeat(64)}` as Hex,
-            buyer: BUYER.address,
-            seller: SELLER.address,
-            token: token,
-            payment: PAYMENT,
-            runningTotal: PAYMENT,
-            checkoutHash,
-            salt: generateSalt(),
-            commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
-        }, buildDomain(LOCAL_ANVIL.id, core));
-        const bonds = calculateBonds(PAYMENT, PAYMENT);
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-        await send(BUYER, { address: token, abi: MINT_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
-        await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.buyerBond] });
-        await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, bonds.sellerBond] });
-        const receipt = await send(BUYER, {
-            address: core, abi: CORE_ABI, functionName: 'commit',
-            args: [commitment, await BUYER.signTypedData(typedData), await SELLER.signTypedData(typedData)],
-        });
-        const committed = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER.address }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber,
-        });
-        expect(committed, 'OrderCommitted lands').toHaveLength(1);
-        const processId = committed[0].args.processId as Hex;
-        const orderHash = committed[0].args.orderHash as Hex;
+        const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
+        const { processId, orderHash } = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
 
         // Both parties witnessed the agreement: its locator is in their browser.
         const { uri } = await pinJSONToIPFS(agreement);
@@ -247,7 +210,7 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         expect((await page.content()).toLowerCase(), 'the blinding value is printed nowhere on the page').not.toContain(blinding.slice(2));
 
         // ── CLOSE: the buyer resolves, out of band. ──
-        const resolveReceipt = await send(BUYER, {
+        const resolveReceipt = await sendAs(BUYER, {
             address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [processId, [commitment]],
         });
         const resolved = await publicClient.getContractEvents({
