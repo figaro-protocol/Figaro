@@ -3,7 +3,9 @@ title: The bond
 description: What each party locks at commit, what resolution pays and refunds, and why each bond is twice the value its party could hold — with the worked numbers of a three-order process and the code each figure comes from.
 ---
 
-A process moves value two ways. The work, the goods or the service pass off the chain, from each seller onward and at the end to the buyer; the payment passes on the chain, at resolution. No contract sees the work. What the chain does is make each party lock, at commit, a bond of twice the off-chain value it could walk away with, and refund every bond at the one resolution. This page states the amounts, the outcomes they produce and the code that fixes them. The theorem and its proof are in [Asymmetric Bonding and Buyer Dominance](https://figaroprotocol.com/papers/asymmetric-bonding); its best responses are machine-checked in `formal/lean/FigaroEquilibrium.lean`.
+A process moves value two ways. The work, the goods or the service pass off the chain, from each seller onward and at the end to the buyer; the payment passes on the chain, at resolution. No contract sees the work. What the chain does is make each party lock, at commit, a bond of twice the off-chain value it could walk away with, and refund every bond at the one resolution. This page states the amounts, the outcomes they produce and the code that fixes them.
+
+Two mechanisms hold a process together, and each has its own Nash equilibrium: a set of plans in which each party's is its best reply to the others'. The bonds work between the buyer and each seller ([Why twice](#why-twice)). The single resolution works among the sellers ([The second Nash equilibrium](#the-second-nash-equilibrium)). Both are proved in [Asymmetric Bonding and Buyer Dominance](https://figaroprotocol.com/papers/asymmetric-bonding); the main comparisons behind them are machine-checked in `formal/lean/FigaroEquilibrium.lean`.
 
 ## The amounts
 
@@ -34,6 +36,8 @@ Three orders, payments 100, 50 and 30 of the process's token, committed in that 
 
 ## Why twice
 
+This is the first Nash equilibrium, between the buyer and the seller of each order.
+
 Each bond is twice the off-chain value its party could hold: the buyer, once a seller has delivered, holds work worth `P`; a seller holds at most `G`, everything accumulated through its order. The outcomes, from the state where both bonds of an order are locked, counting the Core's transfers plus what each party holds at the value the parties signed:
 
 | | the buyer resolves | nobody resolves |
@@ -47,15 +51,23 @@ Three comparisons follow, and none needs a clock or a third party:
 2. **Given that, the seller performs.** Performing ends at `+P`; holding out, keeping what it holds, ends at most at `−G`. The gap is `P + G`, at least `2P`, and it grows with every payment ahead of the seller's own.
 3. **Before the work, the buyer waits.** Resolution is final, so resolving early ends at `−P`.
 
-Steps 2 and 3 hold given the other side's plan: the result is an equilibrium, not a dominance result, and it is proved for parties beyond each other's coercive reach.
+Steps 2 and 3 hold given the other side's plan: the result is a Nash equilibrium, not a dominance result, and it is proved for parties beyond each other's coercive reach.
+
+## The second Nash equilibrium
+
+Only the buyer resolves, and `resolveProcess` takes the complete list of open orders or reverts (`IncompleteOrderList`). So nobody is paid until everybody is, and that creates a second Nash equilibrium, among the sellers themselves: each performs because the others do.
+
+Take the three sellers above. If the third holds out, the first has delivered its work, is unpaid, and still has 200 locked; the second has 300. Each has signed only with the buyer, and each now has a stake in the third performing. The same holds toward the buyer: if it does not resolve after the work is done, all three are waiting on it.
+
+They act on that stake. They can press the party that is late, help it finish, replace its work or agree on a remedy. It is the same stake for a person and for an agent operating a wallet for a person, a machine or software. Lending groups such as Grameen Bank's work this way among neighbors; here it works among strangers, for the life of one process.
+
+A process can also get stuck: while one seller holds out, the others do better to hold on to their own work too. The process stays open, no clock runs, and a seller that performs late is paid, once the buyer resolves, exactly what it would have been paid at first.
 
 ## Why nothing else moves a bond
 
 The comparisons weigh two continuations at each step: doing, and never doing. A third operation would add a third continuation — a timeout, a cancellation, a split exit — and seat the decision with a party the bonds do not constrain. So `FigaroCore` has two state-changing functions, `commit` and `resolveProcess`, and no other: no admin, no pause, no upgrade, no clock that releases a bond (`src/core/kernel/FigaroCore.sol`). A process nobody resolves keeps every bond locked, the buyer's own included; that standoff is the deterrent. A remedy the parties want is made with the same primitives before the buyer resolves: a transfer between their own wallets, or a further commitment under the same schedule.
 
 The same holds for a lost key. `resolveProcess` checks only that the caller is the process's buyer, so code the buyer's account installed while it held its key (an EIP-7702 delegation with a recovery rule of the wallet's own) can still resolve; a buyer key lost with no such code leaves every bond of the process locked (`resolveProcess`, `src/core/kernel/FigaroCore.sol`).
-
-Resolution is atomic: `resolveProcess` takes the complete list of open orders or reverts (`IncompleteOrderList`), so nobody is paid until everybody is, and each seller has an interest in every other seller's performance.
 
 ## Where the arithmetic sits in the code
 

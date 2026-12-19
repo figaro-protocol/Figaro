@@ -285,7 +285,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's, with its clause when it was addressed to one), `unread` (each composed clause whose spec was not fetched) and `ambiguous` (each bare field name that more than one clause of an order makes the buyer's, with those clauses, when not every one of them is addressed by key). |
 | `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
 | `calculateBonds` | root | `sellerBond = 2 × runningTotal`, `buyerBond = 2 × payment`. |
-| `KERNEL_EQUILIBRIUM` | root | `FigaroCore`'s equilibrium stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorem. |
+| `KERNEL_EQUILIBRIUM` | root | The two mechanisms and the Nash equilibrium of each (`mechanisms`), stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorems. |
 | `calculateRootApproval` | root | The ERC-20 approval each party needs before a ROOT commit. |
 | `calculateResolution` | root | What each party receives after `resolveProcess`: its bond back, and exactly `payment` crossing. |
 | `calculateSubOrderApproval` | root | The approval before a SUB-order commit — the FULL bond, never the increment. |

@@ -536,7 +536,7 @@ export type {
     MemberCatalogMetadata,
 } from "./memberCatalog.js";
 
-// THE MECHANISM'S EQUILIBRIUM, stated once — sdk/src/equilibrium.json: the bonds,
+// THE TWO MECHANISMS AND THEIR NASH EQUILIBRIA, stated once — sdk/src/equilibrium.json: the bonds,
 // the payoffs, the outcome table, the deterrent gap, and the hypotheses every
 // comparison carries. The paper owns the theorem; THEORY.md binds these
 // figures to the Core's transfers; the Lean file proves the inequalities

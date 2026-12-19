@@ -366,7 +366,7 @@ ResolutionAlwaysPossible ==
 
 
 \* ── The equilibrium proof's payoff table ─────────────────────
-\* `docs/THEORY.md` § "Nash Equilibrium Analysis" reasons over two
+\* `docs/THEORY.md` § "The outcome table" reasons over two
 \* numbers: while a process is unresolved each side stands to lose its
 \* whole bond (buyer 2×payment, seller 2×runningTotal), and resolving
 \* moves exactly `payment` from buyer to seller with both bonds refunded

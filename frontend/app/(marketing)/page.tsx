@@ -91,7 +91,7 @@ export default function Home() {
                 <div className="border-t border-default pt-10">
                     <h2 className="text-heading-h2 text-ink-heading mb-5">What changes for you</h2>
                     <p className="text-base text-ink-body leading-relaxed">
-                        Figaro removes the reason for the middle. Three things do the work someone in the middle does today, and none does it alone: the terms, signed before the work by the buyer and each seller; one closing that pays every seller at once, so nobody is paid until everybody is; and a bond each side locks before the work. Together they make keeping your word the better move. So you keep three things others hold for you today.
+                        Figaro removes the reason for the middle. Three things do the work someone in the middle does today, and none does it alone: the terms, signed before the work by the buyer and each seller; one closing that pays every seller at once, so nobody is paid until everybody is; and a bond each side locks before the work. Together they make keeping your word the better move, and give everyone in the trade a stake in the others keeping theirs. So you keep three things others hold for you today.
                     </p>
                     <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-6">
                         {KEEPS.map((k) => (
@@ -147,7 +147,7 @@ export default function Home() {
                         <Link href="/about" className={LINK}>
                             who stands behind Figaro
                         </Link>{" "}
-                        does not matter; only the proof does. Why keeping its word is each party&rsquo;s better move is a theorem, proved in{" "}
+                        does not matter; only the proof does. Two Nash equilibria, one between the buyer and each seller and one among the sellers, make keeping one&rsquo;s word each party&rsquo;s better move. They are proved in{" "}
                         <Link href="/papers/asymmetric-bonding" className={LINK}>
                             Asymmetric Bonding and Buyer Dominance
                         </Link>{" "}
@@ -155,7 +155,7 @@ export default function Home() {
                         <Link href="/kernel" className={LINK}>
                             told step by step
                         </Link>
-                        , and its best replies are machine-checked in Lean 4. The Core&rsquo;s invariants are checked by Certora, Halmos and a TLA+ model; what each covers, and what none covers, is on{" "}
+                        , and the main comparisons behind them are machine-checked in Lean 4. The Core&rsquo;s invariants are checked by Certora, Halmos and a TLA+ model; what each covers, and what none covers, is on{" "}
                         <Link href="/security" className={LINK}>
                             Security
                         </Link>

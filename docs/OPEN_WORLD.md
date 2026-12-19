@@ -233,7 +233,7 @@ NEVER a signature.**
 A contract stands in one of the four placements only if all five hold. Together they keep
 every invariant of the Core true under composition and open no second route to the bonded
 tokens or to a payoff indexed on how they resolve; what they do NOT do is re-derive the
-equilibrium — that is `THEORY.md`'s, and a contract meeting the five inherits it.
+two Nash equilibria — those are `THEORY.md`'s, and a contract meeting the five inherits them.
 
 1. **It writes no Core state on its own account.** It may read everything: the mappings,
    the Core's token balance, the events. `commit` admits a relay — the call may carry both

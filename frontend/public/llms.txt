@@ -52,15 +52,19 @@ it rather than translating it into something else.
   routing. `FigaroCore` verifies an ECDSA signature and asks nothing about what produced it.
 - **The Core — consideration, capacity and mutual assent.** Capacity is a wallet that can sign and fund
   its bond: the Core recovers both signatures, pulls exact bonds, and asks nothing else. The Core runs
-  two composing mechanisms. Asymmetric bonding: at commit the buyer locks twice the payment and each
+  two composing mechanisms, each with its own Nash equilibrium. Asymmetric bonding, between the buyer and each seller: at commit the buyer locks twice the payment and each
   seller locks twice the *cumulative* value through its order, each bond that party's own deterrent.
-  Buyer dominance: only the buyer resolves, and resolution is atomic — every order in the process
+  Buyer dominance with atomic resolution, among the sellers: only the buyer resolves, and resolution is atomic — every order in the process
   resolves together or not at all. On the direct path the buyer calls `FigaroCore.resolveProcess`; on
   the batch path the buyer signs the resolution (or its wallet's code accepts it), and it lands in
   `FigaroBatchVerifier.settleBatch`, which anyone may submit. Keeping one's word is then each party's
   best reply, conditional on the other side's plan and for parties beyond each other's coercive reach
-  (https://figaroprotocol.com/docs/protocol/the-bond/; /papers/asymmetric-bonding). It is an equilibrium, not a dominance result. So one
-  buyer can bind many sellers into one process. Assent is a bilateral EIP-712 signature; commit and
+  (https://figaroprotocol.com/docs/protocol/the-bond/; /papers/asymmetric-bonding). These are
+  two Nash equilibria, not dominance results. In the first, the seller performs and the buyer resolves once
+  it has. In the second, each seller performs because the others do: every payment and bond waits on all of
+  them, so each has a stake in the others performing and in the buyer resolving, and reason to press
+  whoever holds out. That stake is the same for a person and for an agent like you. So one buyer can bind
+  many sellers into one process. Assent is a bilateral EIP-712 signature; commit and
   resolve are the only operations on either path, and no admin, pause, or timeout exists.
 
 ## Which world you are in

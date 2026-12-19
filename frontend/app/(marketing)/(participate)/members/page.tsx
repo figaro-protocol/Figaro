@@ -57,7 +57,7 @@ export default function Join() {
 
             <MarketingSection title="Joining." bottomPad="wide">
                 <p className="text-base text-ink-body leading-relaxed mb-6">
-                    You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Any standard EVM wallet whose address has its own private key works, and there is no Figaro-specific one to install. A contract&apos;s address cannot sign an order.
+                    You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Wallets such as MetaMask and Ledger work, and there is no Figaro wallet to install. A multisig such as a Safe trades through an operator account: an account with its own key, which signs the orders, carrying EIP-7702 code that lets the multisig act through it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-6">
                     Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond, refunded when the buyer closes (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).

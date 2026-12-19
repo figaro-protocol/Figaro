@@ -22,7 +22,7 @@ MAINNET_RPC_URL=… SEPOLIA_RPC_URL=… forge test --via-ir --match-path test/co
 ./scripts/test-halmos.sh       # Halmos symbolic execution. Prereq: brew install z3 && pipx install halmos
 ./scripts/test-echidna.sh      # Echidna property fuzzing. Prereq: brew install echidna
 ./scripts/test-tla.sh          # TLA+ models (formal/README.md). Prereq: Java 11+ and tla2tools.jar in formal/ (the script prints the download and exits if absent; TLA2TOOLS=<path> names another)
-(cd formal/lean && lake build) # Lean 4 equilibrium proof. Prereq: elan; the toolchain is pinned in formal/lean/
+(cd formal/lean && lake build) # Lean 4: the comparisons behind the two Nash equilibria. Prereq: elan; the toolchain is pinned in formal/lean/
 ./scripts/test-certora.sh      # Certora (paid cloud). Prereq: pip install certora-cli; export CERTORAKEY=...
 ./scripts/test-certora-mutants.sh  # the mutation check of the two batch-verifier specs (cloud; same prereqs)
 ./scripts/test-formal-mutants.py   # the mutation check of every Halmos and Echidna property and of the Core model's invariants, each run on a scratch copy (--list, --tool halmos|echidna|tla, --make-only)

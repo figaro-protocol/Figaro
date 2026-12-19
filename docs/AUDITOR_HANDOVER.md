@@ -166,7 +166,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 10 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property holds on both harnesses (Core, FlorinToken) |
 | `./scripts/test-tla.sh` | all five models verify every invariant in their nine configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s two named assumptions set FALSE is an experiment expected to fail) |
-| `(cd formal/lean && lake build)` | the equilibrium proof builds with no error |
+| `(cd formal/lean && lake build)` | the payoff comparisons behind the two Nash equilibria build with no error |
 | `cd prover && cargo test --locked` | 0 failed, none ignored. The differential fuzz's Rust half (`prover/lib/tests/fuzz_stream.rs`) needs the `cross-impl-fuzz` feature and runs in the next row. Without SP1, `cargo test --locked -p figaro-kernel` runs the guest's crate |
 | `./scripts/test-cross-impl-fuzz.sh [seed]` | `✅ The implementations agree on every operation and agreement`, with the rounds and the seed; the same seed reproduces a run |
 | `scripts/prover-box/build-guest.sh` on a host prepared by `scripts/prover-box/provision.sh` | the ELF's SHA-256 and the verification key |
@@ -175,7 +175,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 ## The system on one page
 
 Figaro is a bonded-commitment protocol: two parties who have never met trade
-under a contract whose performance and resolution are each party's best reply,
+under two mechanisms, each with its own Nash equilibrium (`docs/THEORY.md`),
 with no arbitrator, no timeout and no administrator. `docs/LEXICON.md` defines
 every noun; the ones this document uses:
 
@@ -295,7 +295,7 @@ have refused.
 
 **Areas of concern, in order.**
 
-1. The payoff table the equilibrium rests on: signature or domain-separator replay, accumulator manipulation, reentrancy through the token, an order that resolves a process it does not belong to. The Core is two functions; everything below composes with it.
+1. The payoff table both Nash equilibria rest on: signature or domain-separator replay, accumulator manipulation, reentrancy through the token, an order that resolves a process it does not belong to. The Core is two functions; everything below composes with it.
 2. The batch path's seam between languages. `settleBatch` is the largest function in scope and the guest decides what it moves: a forged or mis-bound proof, public values the Core would refuse, the verifier's one write into `UsageCounter` doing more than accrue, the off-chain state the root commits to. Where two implementations of one rule meet (Core and mirror, relay and its readers) is where this codebase has broken.
 3. Reward and stake economics: inflation or Sybil accrual through `UsageCounter` and `RpgfMinter`, an attribution a stranger can steer or race, seasoning read against another time than the count's, a finalization out of order or twice, a release that passes the reserve left; the registries' withdrawal accounting.
 4. The token boundary: the Permit2 witness digest and the SwapRouter02 call in `WitnessSwapAndCommitCoordinator`; non-standard ERC-20s beyond the fee-on-transfer rejection.

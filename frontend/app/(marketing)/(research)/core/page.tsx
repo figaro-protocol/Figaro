@@ -35,7 +35,7 @@ const SUBJECTS: Subject[] = [
                 <Link href="/working-groups" className="text-ink-heading font-medium hover:underline">
                     the discipline that designs and characterizes the protocols governing the production, distribution and consumption of goods and services in a decentralized digital economy
                 </Link>
-                ; Figaro is one such protocol. Why the bond makes keeping the agreement each party&apos;s better move is on{" "}
+                ; Figaro is one such protocol. How two mechanisms, each with its own Nash equilibrium, make keeping the agreement each party&apos;s better move is on{" "}
                 <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
                     Mechanism
                 </Link>
@@ -51,7 +51,7 @@ const SUBJECTS: Subject[] = [
     },
     {
         line: "The contracts are proven and checked.",
-        body: "The equilibrium's best replies are machine-checked in Lean 4, and further benches check the contracts. What each covers is on Security.",
+        body: "The main comparisons behind the two Nash equilibria are machine-checked in Lean 4, and further benches check the contracts. What each covers is on Security.",
         cta: "Security",
         href: "/security",
     },
