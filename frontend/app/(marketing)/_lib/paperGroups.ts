@@ -180,7 +180,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "What Formal Verification Transfers to a Bonded Contract: The Payoff Table as the Specification, and What No Check Reaches",
                 href: "/papers/verified-resolution-kernel",
-                summary: "For a contract whose security is an equilibrium, machine verification transfers the theorem only through a specification that pins the payoff table, or narrows it to a family of tables over which an equilibrium has been proved: conservation and solvency do neither, two variants that conserve and stay solvent break the equilibrium, and \"formally verified\" can mean only the conjunction of checks that the code realizes the table and a proof of the equilibrium over it, with the residue no check reaches named.",
+                summary: "For a contract whose security is a Nash equilibrium, machine verification transfers the theorem only through a specification that pins the payoff table, or narrows it to a family of tables over which a Nash equilibrium has been proved: conservation and solvency do neither, two variants that conserve and stay solvent break the Nash equilibria, and \"formally verified\" can mean only the conjunction of checks that the code realizes the table and a proof of the Nash equilibria over it, with the residue no check reaches named.",
                 keywords: ["smart contracts", "formal verification", "mechanized proof", "mechanism design", "specification", "verification scope"],
                 industries: ["Security and audit"],
             },
@@ -323,7 +323,7 @@ export const PAPER_GROUPS: PaperGroup[] = [
             {
                 title: "Behavioral Game Theory of the Two-Mechanism Bonded Commitment",
                 href: "/papers/behavioral-game-theory",
-                summary: "How the equilibrium argument fares with loss-averse, boundedly rational, stranger-wary people: the payoffs straddle the reference point, so loss aversion weights defection alone, and the coordination-failure condition is conceded: pessimism buys duration, not a worse outcome.",
+                summary: "How the two Nash equilibria, between the buyer and each seller and among the sellers, fare with loss-averse, boundedly rational, stranger-wary people: the payoffs straddle the reference point, so loss aversion weights defection alone, and the coordination-failure condition is conceded: pessimism buys duration, not a worse outcome.",
                 keywords: ["behavioral game theory", "loss aversion", "prospect theory", "weakest-link coordination", "peer pressure", "incentive legibility", "mechanism design", "experimental economics", "interface cognition"],
                 industries: [],
             },
