@@ -61,7 +61,7 @@ export function RpgfValueLoopFigure({
                     trade that runs your design drives demand for the currency you staked.
                     The full derivation is in{" "}
                     <Link href="/papers/substrate-broadening-rpgf" className="underline hover:no-underline">
-                        the paper Substrate-Broadening Retroactive Public-Goods Funding
+                        the paper Rewarding Public Designs by Counted Use
                     </Link>
                     .
                 </>

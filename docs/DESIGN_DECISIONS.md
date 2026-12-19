@@ -648,6 +648,18 @@ revenue coupled to use, which the florin's design refuses (`FLORIN_TOKEN.md`
 § "What the token is not"), and turns permissionless recording into a charge
 paid to an entity.
 
+A charge large enough to stop fabricated counts ends the reward as a subsidy.
+Gas left out, a holder that adds `f` fabricated counts to `h` others receives
+`alloc · f / (f + h)` florins and pays `x · f`, so it gains nothing exactly when
+`alloc <= x · (f + h)`: when the half-year's charges are at least equal to its
+release. At the first release, 18,750,000 florins, that is 18.75 florins a count
+at a million counts and 18,750 at a thousand. A smaller charge only moves the
+point at which fabrication stops paying. No token suits it either: in florins,
+every trader holds one more token and the charge grows dearer with the florin;
+in the chain's own currency, it must be set against a florin price no contract
+knows; in the process's own token, a fabricator pays in a token it made. And a
+charge on counted trades alone is avoided by leaving the process design unnamed.
+
 So the only cost of a recording that is never returned is the network's own
 base-fee burn, in the chain's own currency, which scales with fabricated counts
 exactly as with real ones. Beside it stand the live, seasoned stakes a count
