@@ -416,7 +416,12 @@ jobs:
                   rustup toolchain install __RUST_PIN__ --profile minimal
                   # guest toolchain — supplies cargo prove and the succinct rustc
                   curl -L https://sp1up.succinct.xyz | bash && sp1up --version __SP1__
-                  cd prover && cargo build --release --locked -p figaro-sequencer --bin sequencer
+                  # the guest, in SP1's docker image: a guest built on the host can have another key
+                  cd prover && (cd program && cargo prove build --docker --tag __SP1__)
+                  mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
+                  cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
+                     target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
+                  SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
                   ```
 
                   | field | value |
@@ -424,7 +429,7 @@ jobs:
                   | commit | `__COMMIT__` |
                   | host toolchain | `__RUST_FULL__` (pinned `__RUST_PIN__`) |
                   | SP1 version | `__SP1__` |
-                  | build | `cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
+                  | build | the guest in docker, then `SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
 
                   Built without a cargo cache, from the committed `prover/Cargo.lock`.
 

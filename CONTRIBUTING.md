@@ -45,14 +45,14 @@ perspective.
 2. Common dev commands
 
 ```bash
-# Deploy contracts to local Anvil
-./scripts/deploy-local.sh
+# Start the local chain and IPFS node, and deploy the contracts
+./scripts/devup.sh
 
 # Start frontend (port 3000)
 cd frontend && npm run dev
 
-# Run Foundry tests
-forge test --via-ir
+# Run Foundry tests (the fork tests need two RPC URLs: docs/LOCAL_DEV.md)
+forge test --via-ir --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
 
 # Run SDK tests
 cd sdk && npm test
@@ -67,7 +67,7 @@ cd prover && cargo test
 ## Scripts layout
 
 Two distinct folders:
-- `script/` (singular, Foundry-reserved) — `.s.sol` deploy scripts (`DeployBase.s.sol`, which the others share, `Deploy.s.sol`, `DeployMainnet.s.sol`, `DeploySepolia.s.sol`, `MintTokens.s.sol`).
+- `script/` (singular, Foundry-reserved) — `.s.sol` deploy scripts (`DeployBase.s.sol`, which the others share, `Deploy.s.sol`, `DeployMainnet.s.sol`, `DeploySepolia.s.sol`, `DeploySepoliaPair.s.sol`, `DeploySwapCoordinator.s.sol`, `MintTokens.s.sol`).
 - `scripts/` (plural) — shell automation (`deploy-*.sh`, `test-*.sh`, `devup.sh`, `mythril-docker.sh`, `coverage.sh`, `setup-local.sh`).
 
 When adding new tooling, pick the folder that matches the file type. Update `README.md` if you add a new entry-point command.
@@ -75,7 +75,7 @@ When adding new tooling, pick the folder that matches the file type. Update `REA
 ## Tests and CI
 
 - Always run the relevant test suite for changes you make:
-  - Solidity changes → `forge test --via-ir`
+  - Solidity changes → `forge test --via-ir --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol`
   - Frontend changes → `cd frontend && npx vitest run`
   - SDK changes → `cd sdk && npm test`
   - Prover changes → `cd prover && cargo test`

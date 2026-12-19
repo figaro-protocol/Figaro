@@ -312,10 +312,12 @@ Launch shape (the whole thing inside the sandbox wrapper; no signer, because not
 
 ```sh
 cd ecosystem-agents/runtime && npm install       # once
+mkdir -p ~/analyst-workspace ~/.figaro-signer       # the wrapper needs both folders, though nothing signs
 RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json \
 IPFS_GATEWAY_URL=… FIGARO_ANALYST_PORT=8620 \
 npx figaro-run-sandboxed --policy …/deployments/signer-policy.<chainId>.json \
-  --workspace ~/analyst-workspace -- npx figaro-analyst
+  --workspace ~/analyst-workspace --allow-read …/deployments \
+  -- node "$PWD/figaro-analyst.mjs"
 ```
 
 The deployment record decides which list of keys the analyst reads clause specs, agreements and

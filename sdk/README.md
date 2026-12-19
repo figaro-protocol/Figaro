@@ -162,7 +162,9 @@ import { proposeActions, executeAction, recordProcessUsage } from "@figaro-proto
 await ctx.sync();
 const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
   .filter((a) => a.type === "resolve-process");
-await executeAction(buyerWallet, pub, addresses, resolve);   // restores each root's signed processId
+const closed = await executeAction(buyerWallet, pub, addresses, resolve);   // restores each root's signed processId
+if (closed.sent !== "transaction") throw new Error("not a direct-path resolve");
+await pub.waitForTransactionReceipt({ hash: closed.hash });  // the counter refuses an order that is not resolved yet
 
 const agreement = sent[0].agreement;                         // from the offer the buyer kept
 const report = await recordProcessUsage(buyerWallet, pub, addresses.usageCounter!, [
@@ -389,7 +391,7 @@ definition) and `RPGF_*` constant is a **root** export.
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
-| `profileValuesFor` | root | The profile-filled clause values a given seller publishes, read from its catalog. |
+| `profileValuesFor` | root | The profile-filled clause values of one seller, found by its address in the `PricingCatalog` entries the caller assembled (`profileClauseValues`). |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
 | `projectProcessGraph` | `/derive` | The process graph, labeled protocol-enforced — `reconstruct()`'s topology as a first-class object. |
 | `projectResolutionGraph` | `/derive` | Per-order bonds locked and payouts at resolve, grouped into `FigaroCore`'s LINEAR per-process chains. |
@@ -2275,9 +2277,9 @@ import { buildOrderAgreement, assertAgreementSignable, readPricedLines } from "@
 // reads the spec its key names.
 const { agreement, checkoutHash } = buildOrderAgreement(buyer, seller, clauses, specs);
 // The 4th argument is the commitment being signed (the gate reads its token
-// against any composed denomination pin). The 5th is the hydrated process design the agreement's provenance names (null
-// for an agreement naming none). The last argument is the label used in the error.
-assertAgreementSignable(agreement, checkoutHash, specs, commitment, hydrated, "checkout"); // throws on any validation issue
+// against any composed denomination pin). The 5th is the hydrated process design the agreement's provenance names, null
+// here because buildOrderAgreement names none. The last argument is the label used in the error.
+assertAgreementSignable(agreement, checkoutHash, specs, commitment, null, "checkout"); // throws on any validation issue
 
 // Read the committed lines by the spec's MARK (`block.checkout.pricedLines`),
 // never by clause id or field name — any registered clause whose spec marks
@@ -2533,7 +2535,7 @@ the map:
   [`SubOrderPricing`](https://figaroprotocol.com/sdk-api/interfaces/index.SubOrderPricing.html),
   whose `issue` says why a payment is `0n`;
   [`profileValuesFor`](https://figaroprotocol.com/sdk-api/functions/index.profileValuesFor.html) looks up a seller's
-  profile-filled clause values for the profile fold.
+  profile-filled clause values, by its address, in the same catalog entries, for the profile fold.
 - **Open rate-quantity registry**:
   [`registerRateQuantitySource`](https://figaroprotocol.com/sdk-api/functions/index.registerRateQuantitySource.html) /
   [`getRateQuantityResolver`](https://figaroprotocol.com/sdk-api/functions/index.getRateQuantityResolver.html) — a
@@ -2822,7 +2824,7 @@ const clauses = fillPricedLines({
   [handoffKey]:  { contentHandoff: ["encrypted-transfer"] },
 }, specs, lineItems);
 const { agreement, checkoutHash } = buildOrderAgreement(buyer, seller, clauses, specs);
-assertAgreementSignable(agreement, checkoutHash, specs, commitment, hydrated, "data sale");
+assertAgreementSignable(agreement, checkoutHash, specs, commitment, null, "data sale");
 
 // The buyer signs only over sources that have RESOLVED: the leaf authenticates
 // only against a resolved source, since a source still open can take

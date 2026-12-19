@@ -62,6 +62,6 @@ recipe that ships with every tagged release.
 ## Architecture
 
 `docs/SCALING_STRATEGY.md` owns the proof-based batch-scaling design: what
-the sequencer is trusted for (transport, never authority — resolution is
-permissionless), the mempool → assemble → prove → submit pipeline, and how
+the sequencer is trusted for (transport, never authority — anyone may submit a
+batch, and only the buyer's signature resolves a process), the mempool → assemble → prove → submit pipeline, and how
 this composes with the direct `FigaroCore` path.

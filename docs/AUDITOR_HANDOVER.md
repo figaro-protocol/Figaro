@@ -36,9 +36,10 @@ stands at the revision its row names, and for that revision alone. Whether a
 change from one revision to another moves the scope's code is decided by one
 rule: the full gate runs again when a scope file's code, comments stripped, or
 a build configuration moved; only the quick layers run again otherwise. NatSpec enters the compiler's metadata (`foundry.toml` sets no
-`bytecode_hash`), so a review builds at the commit it reviews. The benches
-last ran at `927013e75`, the revision most rows of § "Verification evidence"
-name; it is neither a baseline nor a tag.
+`bytecode_hash`), so a review builds at the commit it reviews. Most rows
+of § "Verification evidence" name `927013e75`; it is neither a baseline nor a tag.
+The benches have run since at `78b87a85d`, the release commit, and
+`docs/VERIFICATION_MAP.md` § 14 holds those results.
 
 ## Scope
 
@@ -345,19 +346,19 @@ neither covers:
 | 8 | No contract and no proof validates an attestation's content: a batched attestation binds what the coordinator binds, and a reader checks a disclosed content against the spec its clause key names | `DESIGN_DECISIONS.md` #26 |
 | 9 | The batch path's resolve authorization carries no nonce and no deadline | `DESIGN_DECISIONS.md` #21 |
 | 10 | A state-neutral batch's proof can land again at any time until the root moves; a repeat moves no token and counts no use a fresh proof could not | `DESIGN_DECISIONS.md` #27 |
-| 11 | The Rust carries no formal proof: the mirror is held to the Core by vectors and the differential fuzz, not by a proof of equivalence; the batch state tree (`prover/lib/src/state_tree.rs`), new, is held by hand-computed vectors, a refusal test per check and two property tests (random histories, and honest witnesses mutated at random), not by a proof | `docs/VERIFICATION_MAP.md` § 14 |
-| 12 | The relay is not mutation-tested; mutation testing covers the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
+| 11 | No proof shows that the Rust implements the Core: six Kani harnesses prove the bond and payout arithmetic alone, and the mirror is held to the Core by vectors and the differential fuzz, not by a proof of equivalence; the batch state tree (`prover/lib/src/state_tree.rs`), new, is held by hand-computed vectors, a refusal test per check and two property tests (random histories, and honest witnesses mutated at random), not by a proof | `docs/VERIFICATION_MAP.md` § 14 |
+| 12 | The relay is mutation-tested in part, by a sample over `rebuild.rs` and `state.rs`; mutation testing covers the whole of the guest's crate | `docs/VERIFICATION_MAP.md` § 14 |
 | 13 | The Sepolia verifier pins an earlier guest's key; this tree's guest is not deployed | `docs/VERIFICATION_MAP.md` § 14 |
 | 14 | A verifier deployed after the florin's deploy earns no florins for its uses: the counter names one batch verifier, the minter one counter, and the florin's minter list is closed, each for good. A change to the guest therefore ends the batch path's rewards on that deployment; the direct path keeps counting | `DESIGN_DECISIONS.md` #15 |
 | 15 | A first order built outside the SDK with two provenance leaves attributes its process to whichever is presented first, once | `DESIGN_DECISIONS.md` #47 |
 
 ## Verification evidence
 
-Each result stands at the revision its row names; most name `927013e75`, where
-the benches last ran (§ "The baseline commit"). The designer-rewards change is
-in this tree at no commit: for `UsageCounter`, `RpgfMinter`, `MembersRegistry`,
+Each result stands at the revision its row names; most name `927013e75`
+(§ "The baseline commit"). The designer-rewards change came after it: for `UsageCounter`, `RpgfMinter`, `MembersRegistry`,
 `FigaroBatchVerifier`, the guest and the relay, a row naming `927013e75` is of
-other code, and `docs/VERIFICATION_MAP.md` § 14 says what ran on this tree. Which invariant each bench
+other code, and `docs/VERIFICATION_MAP.md` § 14 has the runs at the release
+commit, `78b87a85d`, which holds that change. Which invariant each bench
 carries is `docs/VERIFICATION_MAP.md`; its § 14 is the per-component matrix
 these rows summarize, with every run's id and job.
 
@@ -377,7 +378,7 @@ these rows summarize, with every run's id and job.
 | Coverage, `scripts/coverage.sh` (legacy pipeline) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list) | lines 697 of 698 (99.86%), statements 934 of 937 (99.68%), branches 186 of 189 (98.41%), functions 90 of 90; what is left uncovered is in `FigaroCore` (one line, two statements, two branches) and `FlorinToken` (one statement, one branch) | `927013e75` |
 | Mutation, `mewt` (`.github/workflows/mewt-dispatch.yml`) | the twelve contracts then in scope that hold code (ten in this tree: the three registries are one list), every mutation type | 1,176 mutants, 1,166 caught, 10 uncaught, none timed out; the ten are the `DuplicateCommitment` guard (2) and the `RunningTotalOverflow` guard in `FigaroCore`, the genesis root's write and return in `FigaroBatchVerifier` (2), `UsageCounter`'s seller-seen write, `RpgfMinter`'s `score == 0` return (2) and `FlorinToken.mint`'s `MAX_SUPPLY` check (2), each read as unreachable or equivalent in § 14 | `927013e75` |
 | Mutation, `cargo-mutants` (`.github/workflows/mutation-dispatch.yml`) | `figaro-kernel` | 309 mutants: 270 caught, 30 unviable, 9 missed, none timed out; the nine, a buffer's capacity (7), `2 * 2` for `2 + 2` (1) and an error's text (1), each read as equivalent in § 14 | `927013e75` |
-| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside at `927013e75` (the tree now sets six aside, below) | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
+| Static analysis | Slither 0.11.3, Semgrep (`p/smart-contracts`, `p/rust`), Clippy, `cargo audit` | Slither's High and Medium results equal the triaged set below; Semgrep no WARNING or ERROR; Clippy clean; `cargo audit` fails on no advisory but the five set aside at `927013e75` (the tree now sets three aside, below) | every push (`foundry-ci`, `prover-ci`, and `guards-ci`, the Dependency Audit CI); passed at `927013e75` |
 | Real proof | two Groth16 proofs through Succinct's gateway, resolved by a `FigaroBatchVerifier` deployed with the guest's key | both accepted; bonds, payouts, re-emitted attestation and state root read from the chain | `cf6ba4ab`, on a Sepolia fork |
 | Batch gas anchors against live receipts | the relay's plan (`prover/sequencer/src/gas.rs` `settle_gas_estimate`, from each transaction's own calldata) against the receipts of the seven `settleBatch` transactions on `FigaroBatchVerifier` `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`, Sepolia blocks 12106569 to 12107150 | under `1ce96ade`'s anchors the first `settleBatch` (690,760) exceeded its plan (594,600) and the use's 270,000 sat under its live cost of about 366,000, both from EIP-8037's state-creation price; with a position at 120,000 and a use at 500,000 (`BatchGasCeilingTest`) every plan covers its receipt, the thinnest by 23,840 | `1ce96ade`, blocks 12106569–12107150 |
 | Guest build, `scripts/prover-box/build-guest.sh` | the ELF and key the Sepolia verifier pins | ELF `36de7f99f3c06cb807316ad0c295e21e0e46fe2e84aa4cc55dd97885e4846de4`, key `0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9` | `2fd6a376` |

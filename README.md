@@ -97,10 +97,11 @@ docs/                       the documents
 
 ## Running it
 
-Prerequisites: Foundry, Node.js 18+.
+Prerequisites: Foundry, Node.js 22 (`.nvmrc`), and Kubo (`ipfs`).
 
 ```bash
-./scripts/deploy-local.sh                  # deploy to a local Anvil (chain id 31337)
+npm install                                # once, at the root: the SDK's packages
+./scripts/devup.sh                         # start Anvil (chain id 31337) and Kubo, and deploy
 cd frontend && npm install && npm run dev  # the site on port 3000
 ```
 
@@ -110,7 +111,8 @@ deploy script.
 ## Testing
 
 ```bash
-forge test --via-ir                         # Foundry
+# Foundry, without the fork tests, which need two RPC URLs (docs/LOCAL_DEV.md)
+forge test --via-ir --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
 cd sdk && npm test                          # SDK
 cd frontend && npx vitest run               # site, unit
 cd frontend && npm run test:e2e:devnet      # site, end to end against Anvil

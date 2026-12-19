@@ -78,8 +78,9 @@ Etherscan-verified, the site and the e2e suites read from it, and both
 resolution universes have resolved on the public chain (the direct-path specs
 and real Groth16 batches through `FigaroBatchVerifier`). The site serves this
 deployment from this record (§ "Who reads the records"), and the builders'
-manual names the record (`/docs/protocol/contracts`). Ethereum mainnet remains
-"Pending external audit" — no mainnet record exists yet.
+manual names the record (`/docs/protocol/contracts`). Nothing is
+deployed on Ethereum mainnet, so no mainnet record exists; what stands before
+that deploy is in `docs/RELEASE_READINESS.md`.
 
 ## Verifying the record independently
 
@@ -108,8 +109,8 @@ each clause (the genesis registration plan). The plan names clauses by the
 derives each clause's key from `clauses/<name>.json` with the SDK's
 `computeClauseKey`, the hash of the canonical spec without its top-level
 `block` (from `sdk/dist`, so `npm run build` in
-`sdk/` first when it is stale) and reads `registered(key)` and `depositOf(key)`
-on the list of keys under the clause kind. `scripts/check-deployment.mjs`
+`sdk/` first when it is stale) and reads `bindings(kind, key)`
+on the list of keys, under the clause kind. `scripts/check-deployment.mjs`
 reads a chain against it — and against the contracts as compiled, with
 `--artifacts` from a `forge build --via-ir` at the audit tag — and fails on
 every value that differs. A value not yet decided is written `null`, and the
@@ -152,8 +153,8 @@ refuse a `SWAP_ROUTER` or a `PERMIT2` that differs from those two values, and
 a file that leaves either `null` where a coordinator is to be deployed
 (`guard_swap_venue`, `scripts/deploy-common.sh`).
 
-- `1.expected.json` — mainnet. The deposits, the cooldown, the wallets,
-  `treasurySafe` and the coordinator's router are `null` today.
+- `1.expected.json` — mainnet. The wallets, `treasurySafe`, the coordinator's
+  router, the guest key and `processDesignToken` are `null` today.
 - `560048.expected.json` — Hoodi, deployed by `scripts/deploy-sepolia.sh`
   with `DEPLOY_CHAIN_ID=560048`. The wallets, `treasurySafe`, the guest key and
   `processDesignToken` are `null` today. No Uniswap SwapRouter02 stands on Hoodi,
