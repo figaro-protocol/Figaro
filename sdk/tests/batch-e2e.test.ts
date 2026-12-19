@@ -80,16 +80,18 @@ import { proveAndSettle } from "../src/relay/index.js";
 
 import {
     ANVIL_URL,
-    MOCK_ERC20_ABI,
     attachLogs,
     computeGenesisRoot,
     deployBatchStack,
+    fundBonds,
     loadSpecJson,
+    removeRelayState,
     requireAnvil,
     requireSequencerBinary,
     sequencerBinaryPath,
     startSequencer,
     stopSequencer,
+    tokenBalances,
     waitForBatchCount,
     waitForSequencer,
     type RelayConfig,
@@ -222,41 +224,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         // ── Mint tokens and approve to batch verifier ───────────
 
-        await deployerWallet
-            .writeContract({
-                address: tokenAddress,
-                abi: MOCK_ERC20_ABI,
-                functionName: "mint",
-                args: [buyerAccount.address, bonds.buyerBond],
-            })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        await deployerWallet
-            .writeContract({
-                address: tokenAddress,
-                abi: MOCK_ERC20_ABI,
-                functionName: "mint",
-                args: [sellerAccount.address, bonds.sellerBond],
-            })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        await buyerWallet
-            .writeContract({
-                address: tokenAddress,
-                abi: MOCK_ERC20_ABI,
-                functionName: "approve",
-                args: [batchVerifierAddress, bonds.buyerBond],
-            })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        await sellerWallet
-            .writeContract({
-                address: tokenAddress,
-                abi: MOCK_ERC20_ABI,
-                functionName: "approve",
-                args: [batchVerifierAddress, bonds.sellerBond],
-            })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
+        await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
         // ── Start sequencer ─────────────────────────────────────
 
@@ -282,21 +250,14 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
     afterAll(async () => {
         if (sequencerProcess) {
-            sequencerProcess.kill("SIGTERM");
-            await new Promise((r) => setTimeout(r, 500));
-            if (!sequencerProcess.killed) {
-                sequencerProcess.kill("SIGKILL");
-            }
+            await stopSequencer(sequencerProcess);
             sequencerProcess = null;
         }
         if (secondProcess) {
             await stopSequencer(secondProcess);
             secondProcess = null;
         }
-        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-            fs.rmSync(STATE_PATH + suffix, { force: true });
-            fs.rmSync(SECOND_STATE_PATH + suffix, { force: true });
-        }
+        removeRelayState(STATE_PATH, SECOND_STATE_PATH);
     });
 
     it("full batch lifecycle: commit + attest land in a batch, then resolve pays out", async () => {
@@ -368,20 +329,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         await waitForBatchCount(sequencerClient, 1);
 
         const [buyerBalAfterCommit, sellerBalAfterCommit, verifierBalAfterCommit] =
-            await Promise.all([
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [buyerAccount.address],
-                }) as Promise<bigint>,
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [sellerAccount.address],
-                }) as Promise<bigint>,
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [batchVerifierAddress],
-                }) as Promise<bigint>,
-            ]);
+            await tokenBalances(publicClient, tokenAddress, buyerAccount.address, sellerAccount.address, batchVerifierAddress);
 
         expect(buyerBalAfterCommit).toBe(0n);
         expect(sellerBalAfterCommit).toBe(0n);
@@ -529,20 +477,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         // ── 6. Verify final token balances ──────────────────────
 
-        const [buyerFinal, sellerFinal, verifierFinal] = await Promise.all([
-            publicClient.readContract({
-                address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                args: [buyerAccount.address],
-            }) as Promise<bigint>,
-            publicClient.readContract({
-                address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                args: [sellerAccount.address],
-            }) as Promise<bigint>,
-            publicClient.readContract({
-                address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                args: [batchVerifierAddress],
-            }) as Promise<bigint>,
-        ]);
+        const [buyerFinal, sellerFinal, verifierFinal] = await tokenBalances(publicClient, tokenAddress, buyerAccount.address, sellerAccount.address, batchVerifierAddress);
 
         // Buyer gets payment back (bond was 2×payment, net payout = payment);
         // seller gets 3×payment; the verifier retains nothing.
@@ -635,23 +570,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             // The second relay settled batch 2, so it holds the verifier's
             // root; the first relay is out of step and builds nothing.
             const inStep = new SequencerClient({ url: `http://127.0.0.1:${SEQUENCER_PORT + 2}` });
-            for (const [wallet, who, amount] of [
-                [buyerWallet, buyerAccount.address, bonds.buyerBond],
-                [sellerWallet, sellerAccount.address, bonds.sellerBond],
-            ] as const) {
-                await deployerWallet
-                    .writeContract({
-                        address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint",
-                        args: [who, amount],
-                    })
-                    .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-                await wallet
-                    .writeContract({
-                        address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve",
-                        args: [batchVerifierAddress, amount],
-                    })
-                    .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-            }
+            await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
             const domain = buildDomain(31337, batchVerifierAddress);
             const { commitment, typedData } = buildCommitment(
@@ -705,10 +624,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                 await stopSequencer(secondProcess);
                 secondProcess = null;
             }
-            for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-                fs.rmSync(STATE_PATH + suffix, { force: true });
-                fs.rmSync(SECOND_STATE_PATH + suffix, { force: true });
-            }
+            removeRelayState(STATE_PATH, SECOND_STATE_PATH);
     
             // ── 4. The buyer proves and settles its own resolve ──
             // `proveAndSettle` starts the relay program on the buyer's machine
@@ -753,20 +669,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             ).not.toBe(rootAfterCommit.toLowerCase());
 
             // ── 6. Paid out: the chain's facts ──
-            const [buyerFinal, sellerFinal, verifierFinal] = await Promise.all([
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [buyerAccount.address],
-                }) as Promise<bigint>,
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [sellerAccount.address],
-                }) as Promise<bigint>,
-                publicClient.readContract({
-                    address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                    args: [batchVerifierAddress],
-                }) as Promise<bigint>,
-            ]);
+            const [buyerFinal, sellerFinal, verifierFinal] = await tokenBalances(publicClient, tokenAddress, buyerAccount.address, sellerAccount.address, batchVerifierAddress);
             // The first order left the buyer P and the seller 3P; this one adds the same.
             expect(buyerFinal).toBe(2n * PAYMENT);
             expect(sellerFinal).toBe(6n * PAYMENT);

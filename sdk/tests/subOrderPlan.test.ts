@@ -249,19 +249,30 @@ const rateCatalog = (item: Record<string, unknown>): PricingCatalog[] =>
 const nodeWithClauses = (clauses: Record<string, Record<string, unknown>>) =>
     ({ clauses: { ...clauses } });
 
+/** A rate item per quantity source: 0.5 per hour, or 0.01 per km. */
+const RATE_ITEMS = {
+    "checkout-quantity": { id: "consulting", name: "Consulting", price: "0.5", rateUnit: "hour" },
+    "booking-window": { id: "consulting", name: "Consulting", price: "0.5", rateUnit: "hour" },
+    "order-geodistance": { id: "haul", name: "Haul", price: "0.01", rateUnit: "km" },
+};
+
+/** The price of one order carrying `clauses`, for the rate item that reads `source`. */
+const priceRate = (
+    source: keyof typeof RATE_ITEMS,
+    clauses: Record<string, Record<string, unknown>>,
+    over: Partial<Parameters<typeof resolveSubOrderPricing>[0]> = {},
+) => resolveSubOrderPricing({
+    node: nodeWithClauses(clauses),
+    seller: SWIFT,
+    sellerCatalogs: rateCatalog({ ...RATE_ITEMS[source], available: true, pricingPolicy: "rate", rateQuantitySource: source }),
+    tokenDecimals: 18,
+    specs: source === "booking-window" ? SCHEDULE_SPECS : GEO_SPECS,
+    ...over,
+});
+
 describe("resolveSubOrderPricing — rate items", () => {
     it("checkout-quantity: payment = rate × the buyer's entered units", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({}),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "consulting", name: "Consulting", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "checkout-quantity",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-            checkoutQuantity: 16,
-        });
+        const p = priceRate("checkout-quantity", {}, { checkoutQuantity: 16 });
         expect(p.billedQuantity).toBe(16);
         expect(p.unitPrice).toBe(500000000000000000n);
         expect(p.payment).toBe(8000000000000000000n); // 0.5 × 16 = 8
@@ -269,31 +280,13 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("checkout-quantity without an entered value is unresolvable, never defaulted", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({}),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "consulting", name: "Consulting", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "checkout-quantity",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-        });
+        const p = priceRate("checkout-quantity", {});
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });
 
     it("order-geodistance: payment = rate × ceil(centroid km), from the order's own committed endpoints", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [GEO]: { geocodeStandard: "geohash", origin: SF, destination: LA } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-        });
+        const p = priceRate("order-geodistance", { [GEO]: { geocodeStandard: "geohash", origin: SF, destination: LA } });
         expect(p.resolvedUnits).toBeCloseTo(SF_LA_KM, 6);
         expect(p.billedQuantity).toBe(561); // per started unit: ceil(560.14…)
         expect(p.unitPrice).toBe(10000000000000000n);
@@ -301,16 +294,7 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("order-geodistance bills min 1 unit for a same-cell (zero-distance) order", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [GEO]: { geocodeStandard: "geohash", origin: SF, destination: SF } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-        });
+        const p = priceRate("order-geodistance", { [GEO]: { geocodeStandard: "geohash", origin: SF, destination: SF } });
         expect(p.billedQuantity).toBe(1);
         expect(p.payment).toBe(10000000000000000n);
     });
@@ -319,16 +303,7 @@ describe("resolveSubOrderPricing — rate items", () => {
         ["absent, under a spec that declares no default,", {}, GEO_SPECS_NO_DEFAULT],
         ["empty", { geocodeStandard: "" }, GEO_SPECS],
     ])("order-geodistance with an %s geocodeStandard prices nothing, never reads the codes as geohash", (_label, standard, specs) => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [GEO]: { ...standard, origin: SF, destination: LA } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs,
-        });
+        const p = priceRate("order-geodistance", { [GEO]: { ...standard, origin: SF, destination: LA } }, { specs });
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });
@@ -338,16 +313,7 @@ describe("resolveSubOrderPricing — rate items", () => {
         // projection fills that default into what is signed, so the price
         // is read from the same values.
         const clauses = { [GEO]: { origin: SF, destination: LA } };
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses(clauses),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-        });
+        const p = priceRate("order-geodistance", clauses);
         const committed = buildOrderAgreement(ROSSO, SWIFT, clauses, GEO_SPECS);
         expect(committed.agreement.clauses.find((c) => c.clause === GEO)?.data?.geocodeStandard).toBe("geohash");
         expect(p.issue).toBeUndefined();
@@ -355,34 +321,14 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("order-geodistance on an order without committed endpoints is unresolvable", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({}),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
-        });
+        const p = priceRate("order-geodistance", {});
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });
 
     it("booking-window: payment = rate × ceil(hours), from the order's committed window", () => {
         // A 3.5-hour window (09:00 → 12:30) bills 4 started hours.
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({
-                [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T12:30:00Z" },
-            }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "consulting", name: "Consulting", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-            }),
-            tokenDecimals: 18,
-            specs: SCHEDULE_SPECS,
-        });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T12:30:00Z" } });
         expect(p.resolvedUnits).toBeCloseTo(3.5, 6);
         expect(p.billedQuantity).toBe(4); // per started hour
         expect(p.unitPrice).toBe(500000000000000000n);
@@ -390,18 +336,7 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("booking-window bills min 1 hour for a sub-hour window", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({
-                [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T09:20:00Z" },
-            }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "consulting", name: "Consulting", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-            }),
-            tokenDecimals: 18,
-            specs: SCHEDULE_SPECS,
-        });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T09:20:00Z" } });
         expect(p.billedQuantity).toBe(1);
         expect(p.payment).toBe(500000000000000000n);
     });
@@ -412,16 +347,7 @@ describe("resolveSubOrderPricing — rate items", () => {
             { windowStart: "not-a-date", windowEnd: "2026-07-22T12:00:00Z" },            // malformed
             {},                                                                          // no window
         ]) {
-            const p = resolveSubOrderPricing({
-                node: nodeWithClauses({ [SCHEDULE]: window }),
-                seller: SWIFT,
-                sellerCatalogs: rateCatalog({
-                    id: "consulting", name: "Consulting", price: "0.5", available: true,
-                    pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-                }),
-                tokenDecimals: 18,
-                specs: SCHEDULE_SPECS,
-            });
+            const p = priceRate("booking-window", { [SCHEDULE]: window });
             expect(p.payment).toBe(0n);
             expect(p.issue).toBe("unresolvable-quantity");
         }
@@ -523,16 +449,7 @@ describe("order-geodistance — the endpoints the spec marks", () => {
         const specs = specSourceOf([ROUTE]);
         const km = geodistance({ [ROUTE.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA } }, specs);
         expect(km).toBeCloseTo(SF_LA_KM, 6);
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [ROUTE.clauseKey]: { pickupCell: SF, dropoffCell: LA } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs,
-        });
+        const p = priceRate("order-geodistance", { [ROUTE.clauseKey]: { pickupCell: SF, dropoffCell: LA } }, { specs });
         // The standard left at the spec's default prices as it is signed.
         expect(p.issue).toBeUndefined();
         expect(p.billedQuantity).toBe(561);
@@ -669,16 +586,7 @@ describe("booking-window — the window the spec marks", () => {
         const certificate = strangerView("acme-certificate", [instantField("issuedAt"), instantField("expiresAt")]);
         const specs = specSourceOf([certificate]);
         expect(bookingHours({ [certificate.clauseKey]: { issuedAt: NINE, expiresAt: HALF_PAST_TWELVE } }, specs)).toBeNull();
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [certificate.clauseKey]: { issuedAt: NINE, expiresAt: HALF_PAST_TWELVE } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "consulting", name: "Consulting", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-            }),
-            tokenDecimals: 18,
-            specs,
-        });
+        const p = priceRate("booking-window", { [certificate.clauseKey]: { issuedAt: NINE, expiresAt: HALF_PAST_TWELVE } }, { specs });
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });

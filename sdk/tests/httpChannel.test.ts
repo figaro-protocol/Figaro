@@ -1,106 +1,16 @@
 import { generateOrderKeypair } from "../src/handoff/index.js";
-import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { describe, it, expect } from "vitest";
-import type { MemberProfileReader } from "../src/memberProfile.js";
 import { createServer, type Server } from "node:http";
-import { privateKeyToAccount } from "viem/accounts";
-import { createWalletClient, http, verifyTypedData } from "viem";
-import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
+import { verifyTypedData } from "viem";
 import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver, postOffer } from "../src/agent/httpChannel.js";
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
-import { prepareOffer, type OfferResponderOptions } from "../src/agent/sealedOffer.js";
+import { prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
 
 // ── Fixtures (no chain — signing is local; the socket is real) ────────────────
-
-const CHAIN_ID = 31337;
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
-const PAYMENT = 1000n;
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-
-/** Both wallets publish a sealing key in their member profiles: the offer
- *  goes sealed to the seller's key and the answer to the reply key the
- *  buyer signs. No offer and no answer ever goes unsealed. The exchange's
- *  refusals are tests/agentSealedOffer.test.ts. */
-const SELLER_KEY = generateOrderKeypair();
-const BUYER_KEY = generateOrderKeypair();
-const PUBLISHED: MemberProfileReader = async (member) => {
-    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
-        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
-        : null;
-    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
-};
-const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
-const SEALED_SEND = {
-    sealing: {
-        readProfile: PUBLISHED,
-        deployment: DEPLOYMENT,
-        signReplyKey: (td: Parameters<typeof BUYER.signTypedData>[0]) => BUYER.signTypedData(td),
-    },
-};
-const SEALED_ANSWER: OfferResponderOptions = {
-    sealing: { address: SELLER.address, sealingPrivateKeyHex: SELLER_KEY.privateKeyHex, deployment: DEPLOYMENT },
-    readProfile: PUBLISHED,
-};
-
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
-
-const assembly = hydrateAuthored({
-    agreements: [{
-        id: "root",
-        clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } },
-    }],
-});
-
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
-
-
-async function buildOffer(): Promise<CommitmentPayload> {
-    return buildBuyerOffer(buyerW, {
-        assembly: assembly, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
-        specs: SPECS,
-    });
-}
-
-/** A pure seller handler: verifies the buyer sig and counter-signs (no chain).
- *  Supplies both floors — an accept rule AND an economic policy (root offer, the
- *  test currency, a cap above the payment). */
-const sellerHandler: OfferHandler = (offer) => counterSignOffer(
-    sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
-    assembly, profileBinding(assembly),
-);
-
-/** Stand up a real node:http server running `responder`; returns its URL + a stop. */
-async function startSellerServer(
-    responder: (body: string) => Promise<{ status: number; body: string }>,
-): Promise<{ url: string; stop: () => Promise<void> }> {
-    const server: Server = createServer((req, res) => {
-        let body = "";
-        req.on("data", (c) => (body += c));
-        req.on("end", async () => {
-            const out = await responder(body);
-            res.writeHead(out.status, { "content-type": "application/json" });
-            res.end(out.body);
-        });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const addr = server.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    return {
-        url: `http://127.0.0.1:${port}/offer`,
-        stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
-    };
-}
 
 // ── HttpChannel over a real socket ────────────────────────────────────────────
 
@@ -257,17 +167,7 @@ describe("makeHttpOfferResponder", () => {
 // ── didWebEndpointResolver — the discovery→handshake loop-closer ───────────────
 
 describe("didWebEndpointResolver", () => {
-    const didDoc: DIDDocument = {
-        "@context": ["https://www.w3.org/ns/did/v1"],
-        id: "did:web:seller.example.com",
-        verificationMethod: [{
-            id: "did:web:seller.example.com#controller",
-            type: "EcdsaSecp256k1RecoveryMethod2020",
-            controller: "did:web:seller.example.com",
-            blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
-        }],
-        service: [{ id: "did:web:seller.example.com#mcp", type: "MCPEndpoint", serviceEndpoint: "https://seller.example.com/mcp" }],
-    };
+    const didDoc = sellerDidDocument("mcp", "MCPEndpoint", "https://seller.example.com/mcp");
     const fetchFn = (async () => new Response(JSON.stringify(didDoc), { status: 200 })) as unknown as typeof fetch;
 
     it("resolves a bound seller's DID to its coordination endpoint", async () => {
@@ -296,17 +196,7 @@ describe("didWebEndpointResolver", () => {
 });
 
 describe("the HTTP channel — the edges of each check", () => {
-    const didDoc = (service: unknown[]): DIDDocument => ({
-        "@context": ["https://www.w3.org/ns/did/v1"],
-        id: "did:web:seller.example.com",
-        verificationMethod: [{
-            id: "did:web:seller.example.com#controller",
-            type: "EcdsaSecp256k1RecoveryMethod2020",
-            controller: "did:web:seller.example.com",
-            blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
-        }],
-        service,
-    } as DIDDocument);
+    const didDoc = (service: unknown[]) => ({ ...sellerDidDocument("", "", ""), service }) as DIDDocument;
     const serving = (doc: unknown, status = 200) => (async () => new Response(JSON.stringify(doc), { status })) as unknown as typeof fetch;
     const mcp = { id: "did:web:seller.example.com#mcp", type: "MCPEndpoint", serviceEndpoint: "https://seller.example.com/mcp" };
 
