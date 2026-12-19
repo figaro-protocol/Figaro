@@ -648,6 +648,18 @@ revenue coupled to use, which the florin's design refuses (`FLORIN_TOKEN.md`
 § "What the token is not"), and turns permissionless recording into a charge
 paid to an entity.
 
+A charge large enough to stop fabricated counts ends the reward as a subsidy.
+Gas left out, a holder that adds `f` fabricated counts to `h` others receives
+`alloc · f / (f + h)` florins and pays `x · f`, so it gains nothing exactly when
+`alloc <= x · (f + h)`: when the half-year's charges are at least equal to its
+release. At the first release, 18,750,000 florins, that is 18.75 florins a count
+at a million counts and 18,750 at a thousand. A smaller charge only moves the
+point at which fabrication stops paying. No token suits it either: in florins,
+every trader holds one more token and the charge grows dearer with the florin;
+in the chain's own currency, it must be set against a florin price no contract
+knows; in the process's own token, a fabricator pays in a token it made. And a
+charge on counted trades alone is avoided by leaving the process design unnamed.
+
 So the only cost of a recording that is never returned is the network's own
 base-fee burn, in the chain's own currency, which scales with fabricated counts
 exactly as with real ones. Beside it stand the live, seasoned stakes a count
@@ -1806,7 +1818,7 @@ keys returning an entry's stake at once looks like a missing guard.
 
 **Why it is correct**: the forfeit is the claim-time half of the live-stake
 check, and the check runs at both ends: at the count (§ 18) and at the claim.
-The paper at `/papers/substrate-broadening-rpgf` grounds it: the stake that
+The paper at `/papers/rewarding-public-designs` grounds it: the stake that
 prices a registration cannot be recovered while the registration still earns.
 The check stops no fabricated count (§ 16); it sets what one costs. A
 check at the count alone would let a designer withdraw as soon as its last use
@@ -2976,7 +2988,7 @@ Foundry test deploys these contracts with the values above.
 | 38 | `RpgfMinter.claim` checks the period's allocation although consistent counter data already bounds it | reward-path | A check that cannot fire reads as dead code | A backstop like § 28: it states the allocation in the minter, so a fault in the counter's tally is refused rather than minted from other designers' share |
 | 39 | `AttestBuyer` signs `processId` beside `orderHash`; `AttestSeller` does not | batch-path/evidence | The seller's message looks one field short | `orderHash = keccak256(processId ‖ structHash)` binds the process on every path, and both ids derive from the one target commitment; the buyer's extra field adds nothing to what is bound, and changing a type changes every signature and the verification key |
 | 40 | The reference frontend reads a clause spec only when its bytes hash to the CID in the registered URI | frontend/reader | The key already anchors everything a party signs, and the registry accepts any URI | The key leaves the `block` out, so without the CID the `block` read is the transport's choice; with it, the registrant's; a URI form the frontend cannot recompute is the unchecked transport, so it is refused |
-| 41 | A withdrawn process design forfeits its unclaimed periods; the list of keys returns a stake in one call | registry/reward-path | A period scored under a live stake and lost at a later withdrawal looks like earned rewards taken back; no wait beside the members' cooldown looks like a missing guard | The live-stake check runs at the count and at the claim, so the stake stays held through the period and its claim (`/papers/substrate-broadening-rpgf`); a designer claims first, then withdraws. A key holds no identity and no name, only bytes (§ 7); a process design's stake prices it through the reward, a clause's or an agreement's is its listing price, and a wait would hold a second stake on every new version. Accepted residual: a rival can register a key and withdraw it in one transaction for gas, burning it, once per key tried; nothing on the chain bounds it; the reference frontend pins and registers in one act, by its own choice |
+| 41 | A withdrawn process design forfeits its unclaimed periods; the list of keys returns a stake in one call | registry/reward-path | A period scored under a live stake and lost at a later withdrawal looks like earned rewards taken back; no wait beside the members' cooldown looks like a missing guard | The live-stake check runs at the count and at the claim, so the stake stays held through the period and its claim (`/papers/rewarding-public-designs`); a designer claims first, then withdraws. A key holds no identity and no name, only bytes (§ 7); a process design's stake prices it through the reward, a clause's or an agreement's is its listing price, and a wait would hold a second stake on every new version. Accepted residual: a rival can register a key and withdraw it in one transaction for gas, burning it, once per key tried; nothing on the chain bounds it; the reference frontend pins and registers in one act, by its own choice |
 | 42 | A pattern past a size is refused at parse, and long values are refused rather than run | spec format/clause validation | The SDK is linear in the value, so a limit looks like a skip; a matching value or list can be refused; the fuller count refuses patterns a narrower count would admit | Linear is not cheap: the cost per character is the automaton's size, which the fuller count measures; a skip leaves a signed term unchecked, a refusal keeps every admitted term checked; the budgets bound the checking tool's own work on any spec, and the published format states them so every tool gives one verdict |
 | 43 | Each seller of a process is one count of the one process design its first order names, counted once | reward-path | A chain of three sellers counts three times one seller; a seller presented after the period's end adds nothing | Each seller is gated by its own seasoned stake; the seller stays in the key of `sellerCounted`, so the tally is the same in any sequence and however the pairs are split; a process belongs whole to the period of its first counted seller |
 | 44 | A pattern-checked value is printable ASCII | spec format/clause validation | A designer writing in another script cannot pattern-check a value, which reads as a Latin bias | Regex libraries in different languages classify and count characters differently outside ASCII, and every tool that applies the published format must give one verdict; a pattern is for a code, free text is bounded by `maxLength` and takes any script |

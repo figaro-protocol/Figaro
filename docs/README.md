@@ -117,7 +117,7 @@ Each is one argument for a scholar or a professional of its discipline, at `/pap
 | `the-graph-layer` | The Graph Layer | What economic form can a reader derive from the signed data alone? |
 | `self-closing-ledger-periods` | Bookkeeping as Protocol Byproduct | How do the books of a process derive from its own data? |
 | `florin-schelling-point-token` | The Florin: A Schelling-Point Token Issued at Zero | What is a token that is issued at zero and carries no right? |
-| `substrate-broadening-rpgf` | Substrate-Broadening Retroactive Public-Goods Funding | How is a fixed reserve allocated on use counted from resolved trade? |
+| `rewarding-public-designs` | Rewarding Public Designs by Counted Use | What can a fixed rule count of the use of a design, and what can only people judge? |
 | `actor-neutral-coordination` | What a Trust Layer for Agents Acting for Principals Needs | What makes a software agent's promise believable to a stranger? |
 | `after-tradelens` | After TradeLens | How does container shipping run as a process with no platform one participant controls? |
 | `air-service-coordination` | Air Service as Coordinated Resource Markets | How does an air journey run as a process among its resource providers? |
