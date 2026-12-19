@@ -35,7 +35,7 @@ import { test, expect } from '@playwright/test';
 import { domainSeparator, keccak256, parseAbi, type Address, type Hex } from 'viem';
 import { UPGRADE_STORAGE_KEYS } from '@figaro-protocol/sdk';
 import { localPublicClient, readLocalDeploymentConfig } from './devnet-helpers';
-import { masked } from '../../../scripts/release-code-lib.mjs';
+import { maskImmutables } from '@figaro-protocol/sdk';
 import expected31337 from '../../../deployments/31337.expected.json';
 
 const repo = path.resolve(__dirname, '../../..');
@@ -85,8 +85,7 @@ const deployment = readLocalDeploymentConfig() as Record<string, Address | undef
 async function maskedKeccakAt(address: Address, entry: ReleaseFile['contracts'][string]): Promise<Hex> {
     const code = await pub.getCode({ address });
     if (!code) throw new Error(`no code at ${address}`);
-    const refs = Object.fromEntries(entry.immutables.map((im, i) => [String(i), im.ranges]));
-    return keccak256(`0x${masked(code, refs)}`);
+    return keccak256(maskImmutables(code, entry.immutables.flatMap((im) => im.ranges)));
 }
 
 async function openWith(page: import('@playwright/test').Page, file: ReleaseFile) {

@@ -9,14 +9,13 @@
 import { describe, expect, it } from "vitest";
 import { getAddress, type Address, type Hex } from "viem";
 import {
-    LINKS, NO_CONSTANT_READS, compareCode, constantLines, constantWords, deploymentInputOf, entriesFor, expectedValuesOf,
+    NO_CONSTANT_READS, compareCode, constantLines, constantWords, deploymentInputOf, entriesFor, expectedValuesOf,
     keysOutsideRelease, noAddressOf, releaseKeys, type DeploymentInput, type ReleaseCandidate,
 } from "@/lib/shared/compareRelease";
 import type { ReleaseCodeFile } from "@/lib/shared/releaseCodeFile";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
-import { LINKS as SCRIPT_LINKS } from "../../../scripts/release-code-lib.mjs";
 import { contractEntry } from "../../../scripts/emit-release-code.mjs";
-import fixture from "./__fixtures__/releaseCodeArtifact.json";
+import fixture from "../../../test/fixtures/release-code-artifact.json";
 
 const built = fixture.deployedBytecode.object as Hex;
 const refs = fixture.deployedBytecode.immutableReferences;
@@ -226,12 +225,5 @@ describe("the swap coordinator's outside contracts", () => {
         expect(stated[0]).toMatchObject({ name: "router" });
         expect(stated[0].comparisons).toEqual([{ against: "the expected-values file's witnessSwapAndCommitCoordinator.router", value: CORE, result: "same" }]);
         expect(routerLines({ swapRouter: CORE }, {})[0].comparisons).toEqual([]);
-    });
-});
-
-describe("the wired links", () => {
-    // Fails if the page's table and the scripts' drift apart.
-    it("are the table scripts/check-deployment.mjs reads", () => {
-        expect(LINKS).toEqual(SCRIPT_LINKS);
     });
 });

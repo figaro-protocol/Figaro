@@ -249,6 +249,9 @@ give the detail of each change.
 - **SDK: `PROOF_GATEWAY_ABI`**, the one getter read from SP1's verifier gateway, and the types
   `AttestationArgs` and `DraftHandlerOpts` (`/agent`) are exported. The bonds' "twice" is written once,
   in `calculateBonds`. No behavior changes.
+- **SDK: reading a deployed contract's code.** `maskImmutables`, `splitMetadata` and
+  `DEPLOYMENT_LINKS`, with `CodeRange` and `MetadataSplit`, are exported. The scripts and the website
+  each had their own copy, with the same answers. No behavior changes.
 - **SDK: `isKnownCombine`** is exported, and `clause-spec.schema.json` takes any non-empty `combine`,
   as the parser does.
 - **An agreement's fingerprint no longer depends on the machine's language.** `sortLeaves` ordered a

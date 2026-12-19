@@ -43,7 +43,8 @@ import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { CONTRACTS, masked, splitMetadata } from "./release-code-lib.mjs";
+import { maskImmutables, splitMetadata } from "../sdk/src/releaseCode.ts";
+import { CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 
 const BYTES32 = /^0x[0-9a-f]{64}$/;
@@ -101,7 +102,7 @@ function buildOf(artifact) {
 export function contractEntry(artifact, declarations) {
     const code = artifact.deployedBytecode.object;
     const refs = artifact.deployedBytecode.immutableReferences ?? {};
-    const zeroed = `0x${masked(code, refs)}`;
+    const zeroed = maskImmutables(code.toLowerCase(), Object.values(refs).flat());
     const split = splitMetadata(zeroed);
     if (!split) return { problem: "its runtime code does not end in the metadata tail of an ipfs/solc build" };
     const unnamed = [];

@@ -22,7 +22,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { LINKS } from "./release-code-lib.mjs";
+import { DEPLOYMENT_LINKS } from "../sdk/src/releaseCode.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wrapper = path.join(root, "scripts/deploy-sepolia.sh");
@@ -193,8 +193,8 @@ const ADDRESS_VARIABLE = {
 
 test("the wiring read-back after a deploy reads every link between the release's contracts", () => {
     const common = fs.readFileSync(path.join(root, "scripts/deploy-common.sh"), "utf8");
-    assert.ok(LINKS.length > 0);
-    for (const [from, getter, to] of LINKS) {
+    assert.ok(DEPLOYMENT_LINKS.length > 0);
+    for (const [from, getter, to] of DEPLOYMENT_LINKS) {
         const holder = ADDRESS_VARIABLE[from];
         const held = ADDRESS_VARIABLE[to];
         assert.ok(holder && held, `${from}.${getter}() → ${to}: a variable for each end`);

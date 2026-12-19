@@ -38,6 +38,10 @@ export {
     COMMITMENT_TUPLE,
 } from "./abis.js";
 
+// A deployed contract's code against a release's build
+export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS } from "./releaseCode.js";
+export type { CodeRange, MetadataSplit } from "./releaseCode.js";
+
 // Swap-funded bond legs (WitnessSwapAndCommitCoordinator's off-chain half)
 export {
     DISABLED_SWAP_FUNDING_LEG,

@@ -11,6 +11,7 @@ on:
       # reference agreements and assemblies, the builder docs, and the devnet
       # swap venue's source (tests/support/mockSwapVenueAbi.ts).
       - "clauses/**"
+      - "test/fixtures/**"
       - "abi/**"
       - "sdk/src/**"
       - "deployments/**"

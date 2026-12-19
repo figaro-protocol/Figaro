@@ -90,7 +90,8 @@ import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.m
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { CONTRACTS, LINKS, masked } from "./release-code-lib.mjs";
+import { DEPLOYMENT_LINKS, maskImmutables } from "../sdk/src/releaseCode.ts";
+import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
 import { clauseRegistrant } from "./seed/plan.mjs";
@@ -150,7 +151,8 @@ async function holdsCode(address, name) {
     if (onChain.length !== compiled.object.length) {
         return `the code is ${(onChain.length - 2) / 2} bytes; ${name} as compiled is ${(compiled.object.length - 2) / 2}`;
     }
-    if (masked(onChain, compiled.immutableReferences) !== masked(compiled.object, compiled.immutableReferences)) {
+    const immutables = Object.values(compiled.immutableReferences ?? {}).flat();
+    if (maskImmutables(onChain.toLowerCase(), immutables) !== maskImmutables(compiled.object.toLowerCase(), immutables)) {
         return `the code is not ${name} as compiled under ${artifactsDir}`;
     }
     return null;
@@ -269,7 +271,7 @@ async function main() {
     else if (fingerprintFailures.length === 0) ok("every field the fingerprint hashes that the record holds is an address");
 
     console.log("\nThe links the deploy wires");
-    const links = LINKS;
+    const links = DEPLOYMENT_LINKS;
     // A link the expectations file lists under "links" must read as that
     // literal instead of the record's address — the stated divergence (on
     // Sepolia, rpgfMinter.counter keeps the counter it was deployed with

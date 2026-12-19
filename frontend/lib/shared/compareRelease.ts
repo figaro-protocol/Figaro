@@ -21,7 +21,7 @@
  *      it does not, they are read from the contract's public getters.
  */
 
-import { isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
+import { DEPLOYMENT_LINKS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
 import type { ReleaseCodeFile, ReleaseContract } from "./releaseCodeFile";
@@ -174,25 +174,6 @@ export function compareCode(code: NetworkRead<Hex>, entries: readonly ReleaseEnt
 const e = (h: Hex): Hex => h.toLowerCase() as Hex;
 
 // ── The constants ──────────────────────────────────────────────────────────
-
-/** The links the deploy wires: [record key, public immutable, record key it
- *  must hold]. `scripts/release-code-lib.mjs` `LINKS` holds the same table for
- *  `scripts/check-deployment.mjs`; `tests/lib/compareRelease.test.ts` holds
- *  the two equal.
- *  @public Exported for that test; the comparison here reads it. */
-export const LINKS: readonly (readonly [string, string, string])[] = [
-    ["attestationCoordinator", "core", "figaroCore"],
-    ["usageCounter", "core", "figaroCore"],
-    ["usageCounter", "members", "membersRegistry"],
-    ["usageCounter", "processDesigns", "keyRegistry"],
-    ["usageCounter", "batchVerifier", "batchVerifier"],
-    ["batchVerifier", "usageCounter", "usageCounter"],
-    ["rpgfMinter", "florin", "florinToken"],
-    ["rpgfMinter", "counter", "usageCounter"],
-    ["rpgfMinter", "members", "membersRegistry"],
-    ["rpgfMinter", "processDesigns", "keyRegistry"],
-    ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
-];
 
 /** The fixed parameters the expected-values file states: [record key,
  *  public immutable, the path of its value in the file]. The same fields
@@ -364,7 +345,7 @@ function comparisonsOf(
         return out;
     }
 
-    const link = LINKS.find(([from, getter]) => from === key && getter === name);
+    const link = DEPLOYMENT_LINKS.find(([from, getter]) => from === key && getter === name);
     if (link) {
         const override: unknown = expected ? at(expected.raw, ["links", `${key}.${name}`]) : undefined;
         if (override === "absent") {

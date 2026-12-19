@@ -2917,7 +2917,7 @@ genesis whose first period has already ended
 florin for `RPGF_ALLOC`, the same value it passes as `reserve`.
 `scripts/check-deployment.mjs` reads back both stakes, the cooldown, the
 seasoning, the period length, the reserve and the minter's cap on the florin,
-and each link between the contracts (`LINKS`, `scripts/release-code-lib.mjs`).
+and each link between the contracts (`DEPLOYMENT_LINKS`, `sdk/src/releaseCode.ts`).
 Another deployer checks its own.
 
 **Tests**: `scripts/check-deployment.mjs` against each deployment record. No
