@@ -97,23 +97,20 @@ export async function sendCeremonyBlob(
     },
 ): Promise<{ blobB64: string }> {
     return withCeremonyKeypair(params.myAddress, params.ceremonyId, async (keypair) => {
-        const answer = await answerExchange(params.plain, params.recipientPubKeyHex);
-        const blobB64 = answer.wrappedKeyB64;
+        const blobB64 = await answerExchange(params.plain, params.recipientPubKeyHex);
         // Our own key travels with the answer, so the counterparty can send
-        // content back; an older requester derives the secret from the
-        // temporary key the answer names instead.
-        const pubKeyHex = answer.senderPublicKeyHex ?? keypair.publicKeyHex;
+        // content back.
         const sender = params.myAddress as `0x${string}`;
         const recipient = params.recipientAddress as `0x${string}`;
         const pubkeyTs = Date.now();
         const pubkeySig = await params.signAuth({
             kind: "ECDH_PUBKEY", ceremony: params.ceremonyId, sender, recipient,
-            ts: pubkeyTs, body: pubKeyHex,
+            ts: pubkeyTs, body: keypair.publicKeyHex,
         });
         await channel.sendEcdhPubkey({
             recipientAddress: params.recipientAddress,
             orderId: params.ceremonyId,
-            pubKeyHex,
+            pubKeyHex: keypair.publicKeyHex,
             senderAddress: params.myAddress,
             sig: pubkeySig,
             ts: pubkeyTs,
@@ -135,13 +132,12 @@ export async function sendCeremonyBlob(
     });
 }
 
-/** Step 3 — decrypt a received blob with the SENDER's public key. Returns
+/** Step 3 — decrypt a received blob with this ceremony's own key. Returns
  *  null when the blob doesn't decrypt — a wrong-key or corrupted payload is
  *  absence, not an exception. */
 export async function decryptCeremonyBlob(params: {
     myAddress: string;
     ceremonyId: string;
-    senderPubKeyHex: string;
     blobB64: string;
 }): Promise<string | null> {
     // Read, never create: a blob was sealed to a key this wallet already sent.
@@ -149,7 +145,7 @@ export async function decryptCeremonyBlob(params: {
     const keypair = getOrderEcdhKeypair(params.myAddress, params.ceremonyId);
     if (!keypair) return null;
     try {
-        return await openExchange({ keypair, wrappedKeyB64: params.blobB64, senderPublicKeyHex: params.senderPubKeyHex });
+        return await openExchange(params.blobB64, keypair.privateKeyHex);
     } catch {
         return null;
     }
@@ -159,14 +155,13 @@ export async function decryptCeremonyBlob(params: {
  *  the plain text with `decode`. Null where the blob does not decrypt or
  *  `decode` refuses it. */
 export async function openCeremonyBlob<T>(
-    params: { myAddress: string; senderPubKeyHex: string; blobB64: string },
+    params: { myAddress: string; blobB64: string },
     ceremonyId: string,
     decode: (plain: string) => T | null,
 ): Promise<T | null> {
     const plain = await decryptCeremonyBlob({
         myAddress: params.myAddress,
         ceremonyId,
-        senderPubKeyHex: params.senderPubKeyHex,
         blobB64: params.blobB64,
     });
     return plain === null ? null : decode(plain);

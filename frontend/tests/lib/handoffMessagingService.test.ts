@@ -126,7 +126,7 @@ describe("handoffMessagingService", () => {
             address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", callback: vi.fn(), onSealedUnopened, chainId: () => undefined,
         });
         const threadId = `0x${"ab".repeat(32)}`;
-        deliver({ type: "SEALED_COMMITMENT_PAYLOAD", threadId, ephemeralPublicKeyHex: generateOrderKeypair().publicKeyHex, sealedB64: "AAAA" });
+        deliver({ type: "SEALED_COMMITMENT_PAYLOAD", threadId, encapsulatedKeyHex: generateOrderKeypair().publicKeyHex, sealedB64: "AAAA" });
         expect(onSealedUnopened).toHaveBeenCalledWith(threadId, "no-chain");
     });
 

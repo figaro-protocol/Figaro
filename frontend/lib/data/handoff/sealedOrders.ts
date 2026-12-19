@@ -65,8 +65,6 @@ import {
     sealAnswer,
     SealedOpenError,
     sealedReplyKeyTypedData,
-    SEALING_KEY_SCHEME,
-    sealingKeySchemeOf,
     serializeSealedOrderMessage,
     UnboundSealingKeyError,
     verifyPublishedSealingKey,
@@ -120,7 +118,7 @@ export function checkedSealedMessage(value: unknown): SealedCommitmentPayloadMes
         return parseSealedOrderMessage(JSON.stringify({
             type: m.type,
             threadId: m.threadId,
-            ephemeralPublicKeyHex: m.ephemeralPublicKeyHex,
+            encapsulatedKeyHex: m.encapsulatedKeyHex,
             sealedB64: m.sealedB64,
         }));
     } catch {
@@ -220,14 +218,13 @@ export function sealingDeployment(chainId: number): HandoffDeployment {
 // ── The wallet's own sealing key ─────────────────────────────────────────────
 
 /** The current sealing key this browser keeps for `holder`, made, kept and
- *  marked current now when none is current, or when the current one is of the
- *  scheme a quantum computer opens (`SECP256K1_SEALING_KEY_SCHEME`). The keys kept before stay kept.
+ *  marked current now when none is current. The keys kept before stay kept.
  *  A key made and kept whose current mark the browser refused is returned
  *  too: it is kept, so it opens the answer sealed to it. Null when no wallet
  *  is connected or the browser refuses to keep the key. */
 export function ensureSealingKey(holder: WitnessHolder): HeldSealingKey | null {
     const held = heldSealingKey(holder);
-    if (held && sealingKeySchemeOf(held.publicKeyHex) === SEALING_KEY_SCHEME) return held;
+    if (held) return held;
     const keypair = generateOrderKeypair();
     const made = { publicKeyHex: keypair.publicKeyHex, privateKeyHex: keypair.privateKeyHex };
     return keepSealingKey(holder, made) === "not-kept" ? null : made;
@@ -368,7 +365,7 @@ async function tryOpen(message: SealedCommitmentPayloadMessage, holder: WitnessH
  * again next time, since the holder may import its key meanwhile.
  */
 export function openInbound(message: SealedCommitmentPayloadMessage, holder: WitnessHolder): Promise<InboundOpening> {
-    const cacheKey = `${holder.chainId}:${holder.address.toLowerCase()}:${message.threadId}:${message.ephemeralPublicKeyHex}`;
+    const cacheKey = `${holder.chainId}:${holder.address.toLowerCase()}:${message.threadId}:${message.encapsulatedKeyHex}`;
     const cached = openings.get(cacheKey);
     if (cached) return cached;
     const opening = tryOpen(message, holder);
@@ -544,7 +541,7 @@ export async function prepareOrder(params: PrepareOrderParams): Promise<OrderFor
     const message: SealedCommitmentPayloadMessage = {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId,
-        ephemeralPublicKeyHex: form.sealed.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: form.sealed.encapsulatedKeyHex,
         sealedB64: form.sealed.sealedB64,
     };
     // The bound a receiver checks first; a message past it is never sent.

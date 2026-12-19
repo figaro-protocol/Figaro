@@ -10,7 +10,7 @@
  * order is dropped and the others are kept; a payload over the bound is
  * refused by the sender and by the receiver.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { keccak256, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
@@ -89,7 +89,6 @@ function filingAt(stage: number, reading: string, orderHash: Hex = ORDER): Priva
     return { orderHash, clauseId: PRIVATE.clauseKey, stage, contentRef: keccak256(content), content };
 }
 
-
 /** The buyer asks; returns its key and the channel. */
 async function buyerAsks() {
     const rec = recordingChannel();
@@ -100,13 +99,12 @@ async function buyerAsks() {
 /** Seal any plain text to the buyer under the filings ceremony, as a
  *  hostile or faulty sender could. */
 async function sealRaw(plain: string) {
-    const { channel, sent, buyerPub } = await buyerAsks();
+    const { channel, buyerPub } = await buyerAsks();
     const { blobB64 } = await sendCeremonyBlob(channel, {
         myAddress: SELLER, recipientAddress: BUYER, ceremonyId: filingsCeremonyId(ORDER),
         recipientPubKeyHex: buyerPub, plain, signAuth: sellerSign,
     });
-    const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
-    return decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64 });
+    return decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, blobB64 });
 }
 
 const clearKept = () => {
@@ -189,8 +187,7 @@ describe("the private-filings ceremony", () => {
         expect(new Set(sent.map((m) => m.orderId))).toEqual(new Set([filingsCeremonyId(ORDER)]));
         expect(blobB64).not.toContain(filings[0].content.slice(2, 40));
 
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
-        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64 });
+        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, blobB64 });
         expect(received).not.toBeNull();
         expect(received!.refusal).toBeNull();
         expect(received!.dropped).toBe(0);
@@ -223,14 +220,13 @@ describe("the private-filings ceremony", () => {
     });
 
     it("never sends an entry kept for another order", async () => {
-        const { channel, sent, buyerPub } = await buyerAsks();
+        const { channel, buyerPub } = await buyerAsks();
         const { count, blobB64 } = await sendPrivateFilings(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub,
             filings: [filingAt(1, "41.2"), filingAt(1, "12.0", OTHER_ORDER)], signAuth: sellerSign,
         });
         expect(count).toBe(1);
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
-        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64 });
+        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, blobB64 });
         expect(received!.filings.map((f) => f.orderHash)).toEqual([ORDER]);
     });
 
@@ -285,15 +281,15 @@ describe("the private-filings ceremony", () => {
         // Not even ciphertext: a blob that would not decrypt reads as absence
         // once opened, so a refusal here proves it was never opened.
         const oversized = "A".repeat(PRIVATE_FILINGS_MAX_BLOB_CHARS + 1);
-        const { buyerPub } = await buyerAsks();
-        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: buyerPub, blobB64: oversized });
+        await buyerAsks();
+        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, blobB64: oversized });
         expect(received).not.toBeNull();
         expect(received!.filings).toEqual([]);
         expect(received!.refusal).toMatch(/larger than any such delivery, so it was not opened/);
     });
 
     it("a delivery at the bound, the most filings and nearly the most content, seals under the length the receiver opens", async () => {
-        const { channel, sent, buyerPub } = await buyerAsks();
+        const { channel, buyerPub } = await buyerAsks();
         // 64 filings of 2016 encoded bytes each: 126 KiB of content in all.
         const full = Array.from({ length: PRIVATE_FILINGS_MAX_COUNT }, (_, i) => filingAt(1, `${i}`.padEnd(1920, "x")));
         expect(full.reduce((n, f) => n + (f.content.length - 2) / 2, 0)).toBeLessThanOrEqual(PRIVATE_FILINGS_MAX_BYTES);
@@ -301,8 +297,7 @@ describe("the private-filings ceremony", () => {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub, filings: full, signAuth: sellerSign,
         });
         expect(blobB64.length).toBeLessThanOrEqual(PRIVATE_FILINGS_MAX_BLOB_CHARS);
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
-        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64 });
+        const received = await decryptPrivateFilings({ myAddress: BUYER, orderId: ORDER, blobB64 });
         expect(received!.refusal).toBeNull();
         expect(received!.filings).toHaveLength(PRIVATE_FILINGS_MAX_COUNT);
     });
@@ -360,13 +355,12 @@ describe("the private-filings ceremony", () => {
 
     it("a wrong key or a payload that does not parse unseals to absence", async () => {
         expect(await sealRaw("not json")).toBeNull();
-        const { channel, sent, buyerPub } = await buyerAsks();
+        const { channel, buyerPub } = await buyerAsks();
         const { blobB64 } = await sendPrivateFilings(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub, filings: [filingAt(1, "41.2")], signAuth: sellerSign,
         });
-        const sellerPub = sent.find((m) => m.kind === "pubkey" && m.value !== buyerPub)!.value;
         const eavesdropper = await decryptPrivateFilings({
-            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER, senderPubKeyHex: sellerPub, blobB64,
+            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER, blobB64,
         });
         expect(eavesdropper).toBeNull();
     });

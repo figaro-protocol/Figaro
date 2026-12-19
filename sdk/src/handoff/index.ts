@@ -2,7 +2,7 @@
  * @figaro-protocol/sdk/handoff — the runtime handoff wire protocol.
  *
  * Message shapes + the `HandoffChannel` transport seam (`./messages.js`) and
- * the ECDH key agreement + AES-GCM wrapping they carry, with sealing to a
+ * the key agreement + AES-GCM wrapping they carry, with sealing to a
  * recipient's published key (`./ecdh.js`) and the sealed order with its
  * signed reply key (`./sealedOrder.js`, `./auth.js`). A second frontend
  * implements a transport against `HandoffChannel` and reproduces the exact
@@ -44,8 +44,6 @@ export {
 
 export {
     answerExchange,
-    deriveSharedSecretAsReceiver,
-    deriveSharedSecretAsSender,
     generateOrderKeypair,
     NoSealingKeyError,
     openExchange,
@@ -59,7 +57,6 @@ export {
     wrapWithSharedSecret,
     type CarrierForm,
     type EphemeralKeypair,
-    type ExchangeAnswer,
     type SealedContents,
     type SealedMessage,
     type SealedOpenRefusal,
@@ -70,9 +67,6 @@ export {
     isCanonicalPublicKey,
     isSealingKeyPair,
     SEALING_KEY_SCHEME,
-    sealingKeySchemeOf,
-    SECP256K1_SEALING_KEY_SCHEME,
-    type SealingKeyScheme,
 } from "./sealingKey.js";
 
 export {

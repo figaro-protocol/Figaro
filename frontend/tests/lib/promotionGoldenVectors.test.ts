@@ -1,20 +1,17 @@
 /**
- * The frozen bytes of four hash and serialization surfaces, reproduced
+ * The frozen bytes of three hash and serialization surfaces, reproduced
  * through the SDK build this frontend imports and the frontend's own spec
  * source (`specSource()` over the repository's clause specs):
  *
- *   1. the key-exchange shared secrets and the sealed blob (direction
- *      matters; the blob is frozen once and proven through its opening,
- *      since sealing draws a random IV),
- *   2. the `CommitmentPayload` envelope (bigint to hex, and the keys a
+ *   1. the `CommitmentPayload` envelope (bigint to hex, and the keys a
  *      deserialize strips),
- *   3. an agreement's projection to its `checkoutHash` (a spec's default
+ *   2. an agreement's projection to its `checkoutHash` (a spec's default
  *      written in, the empty process log, the clause order),
- *   4. a process design's composition to its `processDesignHash`.
+ *   3. a process design's composition to its `processDesignHash`.
  *
  * The fixture is `sdk/tests/fixtures/promotion-golden-vectors.json`, and
  * the SDK's own tests read the same file (`sdk/tests/commitmentPayload.test.ts`,
- * `handoff.test.ts`, `projection.test.ts`). This file is its one producer:
+ * `projection.test.ts`). This file is its one producer:
  * `HARVEST_GOLDEN_VECTORS=1` records it. A run without that flag asserts
  * the fixture and never rewrites it; recording over a mismatch hides it.
  *
@@ -26,12 +23,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Agreement, Commitment } from "@figaro-protocol/sdk";
-import {
-    deriveSharedSecretAsReceiver,
-    deriveSharedSecretAsSender,
-    unwrapWithSharedSecret,
-    wrapWithSharedSecret,
-} from "@figaro-protocol/sdk/handoff";
 import {
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
@@ -61,10 +52,7 @@ const BUYER = ANVIL_ACCOUNTS[0];
 const SELLER = ANVIL_ACCOUNTS[16];
 
 // Deterministic secp256k1 private keys (test-only, well below the curve order).
-const PRIV_A = `0x${"11".repeat(32)}` as const;
-const PRIV_B = `0x${"22".repeat(32)}` as const;
 // A base64url plaintext of the shape the handoff wraps (an AES key).
-const PLAINTEXT_KEY_B64 = "Zml4ZWQtaGFuZG9mZi1rZXktZm9yLXZlY3RvcnM";
 
 function commerceData() {
     return {
@@ -132,19 +120,6 @@ function payloadCase(agreement: Agreement, checkoutHash: `0x${string}`): Commitm
 }
 
 interface GoldenVectors {
-    ecdh: {
-        privA: string;
-        privB: string;
-        pubA: string;
-        pubB: string;
-        /** A→B: A encapsulates toward B's pub; B decapsulates from A's pub. */
-        sharedSecretAtoB: string;
-        /** B→A: the REVERSE direction — must differ (sender pub enters the KDF). */
-        sharedSecretBtoA: string;
-        plaintextKeyB64: string;
-        /** Frozen once (random IV); proven through unwrap forever after. */
-        wrappedBlobB64: string;
-    };
     commitmentPayload: { serialized: string };
     agreementProjection: {
         defaults: { canonicalAgreement: string; checkoutHash: string };
@@ -161,28 +136,9 @@ beforeAll(async () => {
     ]);
 
     if (HARVEST) {
-        // The ECDH vectors were originally recorded from eciesjs (see the
-        // handoff.test.ts fixture note); since Phase 2 the SDK owns the
-        // implementation, so a re-harvest derives from it.
-        const { secp256k1 } = await import("@noble/curves/secp256k1");
-        const { bytesToHex, hexToBytes } = await import("viem");
-        // The fixture records public keys without the `0x` prefix viem adds.
-        const pubA = bytesToHex(secp256k1.getPublicKey(hexToBytes(PRIV_A), true)).slice(2);
-        const pubB = bytesToHex(secp256k1.getPublicKey(hexToBytes(PRIV_B), true)).slice(2);
-        const sharedSecretAtoB = deriveSharedSecretAsSender(PRIV_A, pubB);
         const { defaults, processLog } = projectionCases();
         const assembly = assemblyCase();
         const vectors: GoldenVectors = {
-            ecdh: {
-                privA: PRIV_A,
-                privB: PRIV_B,
-                pubA,
-                pubB,
-                sharedSecretAtoB,
-                sharedSecretBtoA: deriveSharedSecretAsSender(PRIV_B, pubA),
-                plaintextKeyB64: PLAINTEXT_KEY_B64,
-                wrappedBlobB64: await wrapWithSharedSecret(PLAINTEXT_KEY_B64, sharedSecretAtoB),
-            },
             commitmentPayload: {
                 serialized: serializeCommitmentPayload(
                     payloadCase(defaults.agreement, defaults.checkoutHash),
@@ -218,25 +174,6 @@ function loadVectors(): GoldenVectors {
 }
 
 describe("SDK-promotion golden vectors — the live bytes, frozen", () => {
-    it("ECDH: both directions reproduce the frozen shared secrets", () => {
-        const v = loadVectors().ecdh;
-        expect(deriveSharedSecretAsSender(v.privA, v.pubB)).toBe(v.sharedSecretAtoB);
-        expect(deriveSharedSecretAsReceiver(v.pubA, v.privB)).toBe(v.sharedSecretAtoB);
-        // Direction-sensitivity pin: the sender's pub enters the KDF, so the
-        // reverse pairing derives a DIFFERENT secret (the past symmetric-call bug).
-        expect(deriveSharedSecretAsSender(v.privB, v.pubA)).toBe(v.sharedSecretBtoA);
-        expect(v.sharedSecretBtoA).not.toBe(v.sharedSecretAtoB);
-    });
-
-    it("ECDH: the frozen wrapped blob unwraps to the plaintext, and a fresh wrap round-trips", async () => {
-        const v = loadVectors().ecdh;
-        expect(await unwrapWithSharedSecret(v.wrappedBlobB64, v.sharedSecretAtoB)).toBe(
-            v.plaintextKeyB64,
-        );
-        const fresh = await wrapWithSharedSecret(v.plaintextKeyB64, v.sharedSecretAtoB);
-        expect(await unwrapWithSharedSecret(fresh, v.sharedSecretAtoB)).toBe(v.plaintextKeyB64);
-    });
-
     it("CommitmentPayload: serialization reproduces the frozen envelope and round-trips", () => {
         const v = loadVectors();
         const { defaults } = projectionCases();

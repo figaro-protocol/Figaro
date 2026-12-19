@@ -192,14 +192,10 @@ give the detail of each change.
   `HandoffMessage`), and the recipient answers only to one the order's other party signed for that
   order and that recipient. Also `isCanonicalPublicKey`, `SEALING_KEY_SCHEME` and the types
   `HandoffMessageKind` and `SealedReplyKeyFields`.
-- In `/handoff`, sealing that holds against a quantum computer. `generateOrderKeypair` now makes an
-  X-Wing key (X25519 with ML-KEM-768), and `SEALING_KEY_SCHEME` is `figaro:sealed-message:v2`. A key of
-  the earlier scheme, `SECP256K1_SEALING_KEY_SCHEME` (`figaro:sealed-message:v1`), is still sealed to
-  and opened; `sealingKeySchemeOf` tells which a key is. `answerExchange` and `openExchange` (with
-  `ExchangeAnswer`) carry the two-message exchange under either. **Breaking:** `generateOrderKeypair`
-  no longer makes a key for `deriveSharedSecretAsSender` and `deriveSharedSecretAsReceiver`, and an SDK
-  without this change cannot seal to, answer or open a message made with a new key. Adds the dependency
-  `@noble/post-quantum`, and Node 20.19 is now the lowest version.
+- In `/handoff`, the key agreement is X-Wing (X25519 with ML-KEM-768), made to hold against a quantum
+  computer, for sealed messages and for the two-message exchange. `generateOrderKeypair` makes such a
+  key. `answerExchange` and `openExchange` replace `deriveSharedSecretAsSender` and
+  `deriveSharedSecretAsReceiver`. Adds the dependency `@noble/post-quantum`; the lowest Node version is 20.19.
 - At the package root, the member profile's sealing key: the field `handoffSealingKey`
   (`MemberSealingKey`), parsed strictly, and its reader `profileSealingKey`, which takes the key for a
   member and a chain only under that member wallet's signature. In `/handoff`, that signature:

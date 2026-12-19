@@ -108,7 +108,7 @@ describe("sealed order — the round trip", () => {
             reply: await signedReply(buyer, replyKey.publicKeyHex),
         });
         const wire = serializeSealedOrderMessage(message);
-        expect(Object.keys(JSON.parse(wire)).sort()).toEqual(["ephemeralPublicKeyHex", "sealedB64", "threadId", "type"]);
+        expect(Object.keys(JSON.parse(wire)).sort()).toEqual(["encapsulatedKeyHex", "sealedB64", "threadId", "type"]);
         expect(wire).not.toContain(PRIVATE_ADDRESS);
         expect(wire.toLowerCase()).not.toContain(buyer.address.slice(2).toLowerCase());
         expect(wire.toLowerCase()).not.toContain(seller.address.slice(2).toLowerCase());
@@ -300,7 +300,7 @@ describe("sealed order — the recipient refuses", () => {
             { ...good, threadId: good.threadId.toUpperCase().replace("0X", "0x") },
             { ...good, threadId: good.threadId.slice(2) },
             { ...good, threadId: orderHashOf(order()).slice(0, 10) },
-            { ...good, ephemeralPublicKeyHex: "0x" + good.ephemeralPublicKeyHex },
+            { ...good, encapsulatedKeyHex: "0x" + good.encapsulatedKeyHex },
             { ...good, type: "COMMITMENT_PAYLOAD" },
             { ...good, sealedB64: good.sealedB64 + "=" },
         ];

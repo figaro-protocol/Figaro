@@ -50,8 +50,7 @@ export interface EcdhPubkeyMessage {
     type: "ECDH_PUBKEY";
     /** The ceremony's correlation id (signed as `ceremony`). */
     orderId: string;
-    /** The sender's public key in its one spelling (`isCanonicalPublicKey`):
-     *  X-Wing, or secp256k1 from an older tool. */
+    /** The sender's public key in its one spelling (`isCanonicalPublicKey`). */
     pubKeyHex: string;
     /** Sender's wallet address — the identity the signature proves. */
     senderAddress: string;
@@ -67,9 +66,8 @@ export interface EcdhPubkeyMessage {
 export interface EcdhWrappedKeyMessage {
     type: "ECDH_WRAPPED_KEY";
     orderId: string;
-    /** Base64url blob: 12-byte IV || AES-256-GCM ciphertext, behind the
-     *  X-Wing ciphertext when the request named an X-Wing key
-     *  (`answerExchange`). Safe to expose publicly. */
+    /** Base64url blob: X-Wing ciphertext || 12-byte IV || AES-256-GCM
+     *  ciphertext (`answerExchange`). Safe to expose publicly. */
     wrappedKeyB64: string;
     /** Sender's wallet address — the identity the signature proves. */
     senderAddress: string;
@@ -106,7 +104,7 @@ export interface SealedCommitmentPayloadMessage {
      *  events on the chain. */
     threadId: string;
     /** What the recipient derives the secret from (`SealedMessage`). */
-    ephemeralPublicKeyHex: string;
+    encapsulatedKeyHex: string;
     /** Base64url: 12-byte IV || AES-256-GCM ciphertext of the padded sealed format. */
     sealedB64: string;
 }

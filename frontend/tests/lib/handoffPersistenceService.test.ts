@@ -17,7 +17,6 @@ import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/han
 import { decryptCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { contentCeremonyId } from "@/lib/data/handoff/contentDelivery";
 import { filingsCeremonyId } from "@/lib/data/handoff/privateFilings";
-import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
 const ADDR = "0xAbC0000000000000000000000000000000000001";
 
@@ -59,12 +58,11 @@ describe("the resolution-path purge", () => {
     });
 
     it("opening a blob after the purge writes no new key", async () => {
-        const peer = generateOrderKeypair();
         getOrCreateOrderEcdhKeypair(ADDR, "order-1");
         DEFAULT_HANDOFF_PERSISTENCE_SERVICE.purgeHandoffArtifacts(ADDR, "process-1", "order-1");
 
         const plain = await decryptCeremonyBlob({
-            myAddress: ADDR, ceremonyId: "order-1", senderPubKeyHex: peer.publicKeyHex, blobB64: "AAAA",
+            myAddress: ADDR, ceremonyId: "order-1", blobB64: "AAAA",
         });
 
         expect(plain).toBeNull();

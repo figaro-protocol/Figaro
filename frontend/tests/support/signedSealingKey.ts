@@ -29,17 +29,3 @@ export async function signedKeyFor(member: string, publicKeyHex: string, chainId
 export async function signedKeyRead(member: string, publicKeyHex: string, chainId = 31337) {
     return { status: "present" as const, value: await signedKeyFor(member, publicKeyHex, chainId) };
 }
-
-/** A sealing keypair of the first scheme (secp256k1), as a member that made
- *  one before X-Wing still keeps it: the private keys 1 and 10. The SDK makes
- *  none now. */
-export const SECP256K1_KEYPAIRS = [
-    {
-        privateKeyHex: `${"0".repeat(63)}1`,
-        publicKeyHex: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
-    },
-    {
-        privateKeyHex: `${"0".repeat(63)}a`,
-        publicKeyHex: "03a0434d9e47f3c86235477c7b1ae6ae5d3442d49b1943c2b752a68e2a47e247c7",
-    },
-] as const;

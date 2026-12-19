@@ -154,19 +154,17 @@ export async function sendAddressDetail(
     });
 }
 
-/** Step 3 — the receiving party decrypts a received blob with the SENDER's
- *  public key. Returns null when the blob doesn't decrypt or doesn't parse —
+/** Step 3 — the receiving party decrypts a received blob with its own
+ *  key. Returns null when the blob doesn't decrypt or doesn't parse —
  *  a wrong-key or corrupted payload is absence, not an exception. */
 export async function decryptAddressDetail(params: {
     myAddress: string;
     orderId: string;
-    senderPubKeyHex: string;
     blobB64: string;
 }): Promise<AddresseeBlock | null> {
     const plain = await decryptCeremonyBlob({
         myAddress: params.myAddress,
         ceremonyId: params.orderId,
-        senderPubKeyHex: params.senderPubKeyHex,
         blobB64: params.blobB64,
     });
     return plain === null ? null : tryDecodeAddresseeBlock(plain);

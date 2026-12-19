@@ -66,16 +66,17 @@ const BUYER = BUYER_ACCOUNT.address;
 const CEREMONY = `0x${"cd".repeat(32)}`;
 const PLAIN = "the gate code is 4417";
 
-const decrypt = (args: { myAddress: `0x${string}`; senderPubKeyHex: string; blobB64: string }) =>
+const decrypt = (args: { myAddress: `0x${string}`; blobB64: string }) =>
     decryptCeremonyBlob({ ...args, ceremonyId: CEREMONY });
 const expectedAnchor = () => null;
 
 /** The buyer asks and the seller answers, each through the ceremony's own
- *  send. Returns the seller's two recorded messages. */
+ *  send. Returns the key the buyer asked with and the seller's two recorded
+ *  messages. */
 async function sellerAnswers(
     plain = PLAIN,
     answer: { recipient?: `0x${string}`; deployment?: HandoffDeployment } = {},
-): Promise<{ key: SentMessage; blob: SentMessage }> {
+): Promise<{ buyerPub: string; key: SentMessage; blob: SentMessage }> {
     const asked = recordingChannel();
     const buyerPub = await requestCeremonyKey(asked.channel, {
         myAddress: BUYER, recipientAddress: SELLER, ceremonyId: CEREMONY,
@@ -87,6 +88,7 @@ async function sellerAnswers(
         signAuth: channelSigner(SELLER_ACCOUNT, answer.deployment),
     });
     return {
+        buyerPub,
         key: answered.sent.find((m) => m.kind === "pubkey")!,
         blob: answered.sent.find((m) => m.kind === "blob")!,
     };
@@ -130,11 +132,13 @@ describe("useCeremonyChannel over messages the ceremony's own send signed and se
     });
 
     it("a key signed by a third wallet under the counterparty's name sets nothing", async () => {
-        const { key, blob } = await sellerAnswers();
-        // The third wallet signs its own send of the same key, then the message is relabeled.
+        const { buyerPub, blob } = await sellerAnswers();
+        // The third wallet seals to the buyer's own key, so the buyer could
+        // open its blob: the signature alone refuses it. Then both messages
+        // are relabeled.
         const forged = recordingChannel();
         await sendCeremonyBlob(forged.channel, {
-            myAddress: THIRD_ACCOUNT.address, recipientAddress: BUYER, ceremonyId: CEREMONY, recipientPubKeyHex: key.value, plain: PLAIN,
+            myAddress: THIRD_ACCOUNT.address, recipientAddress: BUYER, ceremonyId: CEREMONY, recipientPubKeyHex: buyerPub, plain: PLAIN,
             signAuth: channelSigner(THIRD_ACCOUNT),
         });
         const thirdKey = forged.sent.find((m) => m.kind === "pubkey")!;
@@ -147,10 +151,12 @@ describe("useCeremonyChannel over messages the ceremony's own send signed and se
         await settled();
         expect(result.current.peerPubKey).toBeNull();
         expect(result.current.received).toBeNull();
-        // The seller's real blob alone, without its key, opens nothing either.
+        // The seller's own blob opens without its key message: the blob is
+        // signed, and carries all the buyer's key needs.
         for (const cb of h.wrapped) cb(asWireMessage(blob));
         await settled();
-        expect(result.current.received).toBeNull();
+        expect(result.current.received).toBe(PLAIN);
+        expect(result.current.peerPubKey).toBeNull();
     });
 
     it("the counterparty's messages signed for another recipient set nothing", async () => {

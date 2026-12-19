@@ -9,7 +9,7 @@
  * sender or tampered body fails; a wrong key or corrupted blob decrypts to
  * ABSENCE (null), never an exception.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
     addressDetailAnchorRef,
     addressDetailBlobHash,
@@ -55,9 +55,6 @@ const BLOCK: AddresseeBlock = {
     handling: "Fragile — keep level",
 };
 
-
-
-
 beforeEach(() => {
     window.sessionStorage.clear();
 });
@@ -75,7 +72,6 @@ describe("the private-address ceremony", () => {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
             recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
         });
-        const buyerPub = sent.find((m) => m.kind === "pubkey" && m.value !== sellerPub)!.value;
         expect(sent.find((m) => m.kind === "blob")!.value).toBe(blobB64);
         // The blob is ciphertext — the plaintext never crosses the channel,
         // the notify party's PII included.
@@ -83,7 +79,7 @@ describe("the private-address ceremony", () => {
         expect(blobB64).not.toContain("Nonna Lucia");
 
         const decrypted = await decryptAddressDetail({
-            myAddress: SELLER, orderId: ORDER, senderPubKeyHex: buyerPub, blobB64,
+            myAddress: SELLER, orderId: ORDER, blobB64,
         });
         expect(decrypted).toEqual(BLOCK);
     });
@@ -151,12 +147,12 @@ describe("the private-address ceremony", () => {
         // An eavesdropper (fresh keypair, different address) gets nothing.
         const eavesdropper = await decryptAddressDetail({
             myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
-            senderPubKeyHex: sellerPub, blobB64,
+            blobB64,
         });
         expect(eavesdropper).toBeNull();
         // A corrupted blob is absence too.
         const corrupted = await decryptAddressDetail({
-            myAddress: SELLER, orderId: ORDER, senderPubKeyHex: sellerPub,
+            myAddress: SELLER, orderId: ORDER,
             blobB64: blobB64.slice(0, -4) + "AAAA",
         });
         expect(corrupted).toBeNull();
@@ -180,7 +176,7 @@ describe("the private-address ceremony", () => {
             recipientPubKeyHex: buyerPub, block: pickup, signAuth: sellerSign,
         });
         const decrypted = await decryptAddressDetail({
-            myAddress: BUYER, orderId: ORDER, senderPubKeyHex: sellerPub, blobB64: pickupBlob,
+            myAddress: BUYER, orderId: ORDER, blobB64: pickupBlob,
         });
         expect(decrypted).toEqual(pickup);
         // Directions do not cross: the buyer's inbound blob is not the seller's.

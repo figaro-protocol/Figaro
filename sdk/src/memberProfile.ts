@@ -44,7 +44,7 @@ import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 import type { Agreement } from "./agreement.js";
 import { deriveProcessDesignSlug } from "./process.js";
-import { SEALING_KEY_SCHEME, sealingKeySchemeOf, SECP256K1_SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/auth.js";
 
 // ── Dependent identity types ──────────────────────────────────────────────────
@@ -108,11 +108,9 @@ export interface MemberAssetReferences {
  */
 // lint-allow-duplicate-symbol: the profile's field type; MemberSealingKeyPanel is the frontend panel that publishes one
 export interface MemberSealingKey {
-    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`, or
-     *  `SECP256K1_SEALING_KEY_SCHEME` for a key published before it. */
+    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`. */
     scheme: string;
-    /** Lowercase hex, no `0x`: an X-Wing key (2,432 characters), or a
-     *  compressed secp256k1 point (66). */
+    /** X-Wing key: 2,432 lowercase hex characters, no `0x`. */
     publicKeyHex: string;
     /** The member's EIP-712 signature over `sealingKeyTypedData` for this key
      *  and chain: 65 bytes as `0x` hex. A key without one is parsed and never
@@ -440,15 +438,15 @@ function parseAgentServicesField(value: unknown, path: string): MemberAgentServi
 
 /** The published sealing key. A key under a scheme this reader does not know
  *  is left out, so a profile written for a later reader still parses. Under
- *  a scheme it knows, a key in any spelling but the scheme's one
- *  (`sealingKeySchemeOf`) is refused, never rewritten. */
+ *  `SEALING_KEY_SCHEME`, a key in any spelling but its one
+ *  (`isCanonicalPublicKey`) is refused, never rewritten. */
 function parseSealingKeyField(value: unknown, path: string): MemberSealingKey | undefined {
     if (value === undefined) return undefined;
     const record = asRecord(value, path);
     const scheme = asString(record.scheme, `${path}.scheme`);
-    if (scheme !== SEALING_KEY_SCHEME && scheme !== SECP256K1_SEALING_KEY_SCHEME) return undefined;
+    if (scheme !== SEALING_KEY_SCHEME) return undefined;
     const publicKeyHex = record.publicKeyHex;
-    if (typeof publicKeyHex !== "string" || sealingKeySchemeOf(publicKeyHex) !== scheme) {
+    if (!isCanonicalPublicKey(publicKeyHex)) {
         throw new Error(`${path}.publicKeyHex must be a public key of ${scheme}, in lowercase hex with no 0x prefix.`);
     }
     if (record.signature === undefined) return { scheme, publicKeyHex };

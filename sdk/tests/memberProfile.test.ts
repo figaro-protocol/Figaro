@@ -11,8 +11,7 @@ import {
     type MemberProfileMetadata,
 } from "../src/memberProfile.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { bytesToHex } from "@noble/hashes/utils";
+import { generateOrderKeypair } from "../src/handoff/index.js";
 import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -262,13 +261,11 @@ describe("member profile metadata parser", () => {
 
     describe("the published sealing key", () => {
         const SCHEME = "figaro:sealed-message:v1";
-        // A key computed outside the module: the compressed public key of private key 1.
-        const KEY = bytesToHex(secp256k1.getPublicKey(new Uint8Array(32).fill(0).map((_, i) => (i === 31 ? 1 : 0)), true));
+        const KEY = generateOrderKeypair().publicKeyHex;
         const withKey = (handoffSealingKey: unknown) => ({ name: "Bob", handoffSealingKey });
         const EXPECT = { member: ANVIL_ACCOUNTS[0], chainId: 31337 };
 
-        it("a compressed key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
-            expect(KEY).toBe("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
+        it("a key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
             const profile = parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY }));
             expect(profile.handoffSealingKey).toEqual({ scheme: SCHEME, publicKeyHex: KEY });
             expect(await profileSealingKey(profile, EXPECT)).toEqual({ status: "unbound", reason: "unsigned" });
@@ -281,9 +278,8 @@ describe("member profile metadata parser", () => {
         });
 
         it("any other spelling of the key is refused, never rewritten", async () => {
-            const uncompressed = bytesToHex(secp256k1.ProjectivePoint.fromHex(KEY).toRawBytes(false));
-            const offCurve = "02" + "00".repeat(32);
-            for (const spelling of ["0x" + KEY, KEY.toUpperCase(), uncompressed, offCurve, KEY.slice(0, 64), 7, undefined]) {
+            const coefficientTooLarge = "ffffff" + KEY.slice(6);
+            for (const spelling of ["0x" + KEY, KEY.toUpperCase(), coefficientTooLarge, KEY.slice(0, 64), 7, undefined]) {
                 expect(() => parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toThrow(/handoffSealingKey\.publicKeyHex/);
                 expect(tryParseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toBeNull();
                 // A profile built by hand with that spelling yields no key.
@@ -616,7 +612,7 @@ describe("member profile — the edges of each check", () => {
         for (const scheme of ["!", "~"]) {
             expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { scheme, publicKeyHex: "not a key" } }).handoffSealingKey).toBeUndefined();
         }
-        const publicKeyHex = bytesToHex(secp256k1.getPublicKey(secp256k1.utils.randomPrivateKey(), true));
+        const { publicKeyHex } = generateOrderKeypair();
         const key = { scheme: "figaro:sealed-message:v1", publicKeyHex };
         expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: key }).handoffSealingKey).toEqual(key);
         expect(() => parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { ...key, signature: null } })).toThrow(/signature must be a 65-byte signature/);

@@ -29,8 +29,8 @@ import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, payloadOver
 import { computeOrderHash } from "../commitments.js";
 import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
+    isEncapsulatedKey,
     openSealed,
-    sealedMessageSchemeOf,
     SealedOpenError,
     sealToKey,
     type SealedReplyKey,
@@ -76,11 +76,11 @@ function checkShape(value: unknown): SealedCommitmentPayloadMessage {
     if (m.sealedB64.length > MAX_SEALED_ORDER_MESSAGE_BYTES) throw new SealedOpenError("too-large");
     if (!BASE64URL_RE.test(m.sealedB64)) throw new SealedOpenError("malformed");
     if (typeof m.threadId !== "string" || !THREAD_ID_RE.test(m.threadId)) throw new SealedOpenError("malformed");
-    if (typeof m.ephemeralPublicKeyHex !== "string" || sealedMessageSchemeOf(m.ephemeralPublicKeyHex) === null) throw new SealedOpenError("malformed");
+    if (!isEncapsulatedKey(m.encapsulatedKeyHex)) throw new SealedOpenError("malformed");
     return {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId: m.threadId,
-        ephemeralPublicKeyHex: m.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: m.encapsulatedKeyHex,
         sealedB64: m.sealedB64,
     };
 }
@@ -155,7 +155,7 @@ export async function sealOrder(params: {
     const message: SealedCommitmentPayloadMessage = {
         type: "SEALED_COMMITMENT_PAYLOAD",
         threadId,
-        ephemeralPublicKeyHex: sealed.ephemeralPublicKeyHex,
+        encapsulatedKeyHex: sealed.encapsulatedKeyHex,
         sealedB64: sealed.sealedB64,
     };
     if (new TextEncoder().encode(serializeSealedOrderMessage(message)).byteLength > MAX_SEALED_ORDER_MESSAGE_BYTES) {
@@ -201,7 +201,7 @@ export async function openSealedOrder(params: {
     const message = checkShape(params.message);
     if (!isAddressHex(params.recipientAddress)) throw new Error(`Not an address: ${params.recipientAddress}`);
     const contents = await openSealed({
-        sealed: { ephemeralPublicKeyHex: message.ephemeralPublicKeyHex, sealedB64: message.sealedB64 },
+        sealed: { encapsulatedKeyHex: message.encapsulatedKeyHex, sealedB64: message.sealedB64 },
         recipientAddress: params.recipientAddress,
         recipientPrivateKeyHex: params.recipientPrivateKeyHex,
         threadId: message.threadId,

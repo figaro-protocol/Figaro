@@ -32,7 +32,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useChainId } from "wagmi";
 import { useSealingKeySigner } from "@/lib/data/handoff/useCeremonyChannel";
-import { generateOrderKeypair, SEALING_KEY_SCHEME, sealingKeySchemeOf, signedSealingKey, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
+import { generateOrderKeypair, signedSealingKey, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
@@ -267,13 +267,6 @@ export function MemberSealingKeyPanel({
                 <p className="text-xs text-ink-body" data-testid="member-sealing-key-standing" data-standing={standing}>
                     {STANDING_LINE[standing]}
                 </p>
-                {published !== null && sealingKeySchemeOf(published) !== SEALING_KEY_SCHEME && (
-                    <p className="text-xs text-warning-fg" data-testid="member-sealing-key-older-kind">
-                        Your profile publishes a key of the older kind. A quantum computer, if one is built, could open every copy
-                        kept of an order sealed to it. Make a new key and publish it: new keys are of a kind made to hold against one.
-                        Keep the old key to open the orders already sealed to it.
-                    </p>
-                )}
                 <p className="text-xs text-ink-body" data-testid="member-sealing-key-signature">
                     Publishing a key asks your wallet for one signature, over the key, this chain and your address. It moves no
                     tokens. A party that seals an order to you checks that signature, so a copy of your profile served by anyone

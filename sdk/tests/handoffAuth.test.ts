@@ -209,7 +209,7 @@ describe("handoff auth — a published sealing key", () => {
 
     it("builds no typed data for a key that is not in the canonical spelling", () => {
         expect(() => sealingKeyTypedData({ member: seller.address, chainId: CHAIN, publicKeyHex: key.toUpperCase() }))
-            .toThrow("The sealing key is not a public key of a known sealing scheme in its one spelling.");
+            .toThrow("The sealing key is not a public key in its one spelling.");
     });
 
     it("reads a key under a scheme that sorts before this one as absent, whatever its signature", async () => {

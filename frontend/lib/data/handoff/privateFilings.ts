@@ -241,7 +241,7 @@ function readFilingsList(plain: string): unknown[] | null {
     }
 }
 
-/** Step 3 — the receiver unseals with the sender's public key and checks
+/** Step 3 — the receiver unseals with its own key and checks
  *  each entry alone: the order it names, and its bytes against its
  *  reference. Null where the blob does not unseal or the payload does not
  *  parse — absence, not an exception. The chain check is
@@ -249,7 +249,6 @@ function readFilingsList(plain: string): unknown[] | null {
 export async function decryptPrivateFilings(params: {
     myAddress: string;
     orderId: string;
-    senderPubKeyHex: string;
     blobB64: string;
 }): Promise<ReceivedPrivateFilings | null> {
     // A blob longer than any payload within the bound can make is refused

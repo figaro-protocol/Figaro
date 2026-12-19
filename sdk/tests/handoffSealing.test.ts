@@ -6,8 +6,8 @@
  * never holds the agreement's text, a private value or its blinding value
  * when the order travels sealed, and that the recipient opens the order
  * whole. It then checks each refusal: a wrong private key, a message sealed
- * for another wallet, a changed byte of the sealed bytes, a swapped temporary
- * key, and a recipient with no published key, which is sent nothing: no
+ * for another wallet, a changed byte of the sealed bytes, a swapped X-Wing
+ * ciphertext, and a recipient with no published key, which is sent nothing: no
  * option sends the order unsealed.
  */
 import { readFileSync } from "node:fs";
@@ -15,14 +15,13 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { x25519 } from "@noble/curves/ed25519";
-import { secp256k1 } from "@noble/curves/secp256k1";
 import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
-import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import {
     answerExchange,
-    deriveSharedSecretAsSender,
     generateOrderKeypair,
     NoSealingKeyError,
     openSealed,
@@ -33,13 +32,12 @@ import {
     type SealedMessage,
     SEALING_KEY_SCHEME,
     sealingKeyTypedData,
-    SECP256K1_SEALING_KEY_SCHEME,
     UnboundSealingKeyError,
     unwrapWithSharedSecret,
     wrapWithSharedSecret,
 } from "../src/handoff/index.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { secp256k1Keypair, signedKeyField } from "./sealingKeyFixtures.js";
+import { signedKeyField } from "./sealingKeyFixtures.js";
 import {
     deserializeCommitmentPayload,
     serializeCommitmentPayload,
@@ -49,11 +47,6 @@ import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js
 const vectors = JSON.parse(
     readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
 ) as { commitmentPayload: { serialized: string } };
-
-interface RecordedMessage { privateKeyHex: string; sealed: SealedMessage }
-const recorded = JSON.parse(
-    readFileSync(path.resolve(__dirname, "fixtures/sealed-message-vectors.json"), "utf8"),
-) as { threadId: string; recipientAddress: string; payload: string } & Record<typeof SEALING_KEY_SCHEME | typeof SECP256K1_SEALING_KEY_SCHEME, RecordedMessage>;
 
 const SELLER = ANVIL_ACCOUNTS[16];
 /** The seller's wallet, which signs its published sealing key. */
@@ -155,11 +148,11 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
         });
     });
 
-    it("each message uses a fresh temporary key, so two seals of one order differ", async () => {
+    it("each message uses a fresh secret, so two seals of one order differ", async () => {
         const recipient = generateOrderKeypair();
         const a = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "x" });
         const b = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "x" });
-        expect(a.ephemeralPublicKeyHex).not.toBe(b.ephemeralPublicKeyHex);
+        expect(a.encapsulatedKeyHex).not.toBe(b.encapsulatedKeyHex);
         expect(a.sealedB64).not.toBe(b.sealedB64);
     });
 
@@ -180,18 +173,15 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
         expect((await openSealed({ threadId: THREAD, sealed: answer, recipientAddress: OTHER, recipientPrivateKeyHex: replyKp.privateKeyHex })).payload).toBe("signed");
     });
 
-    it("pads the plaintext to a power-of-two length of at least 1 KiB", async () => {
+    it("pads the plaintext to a power-of-two length", async () => {
         const recipient = generateOrderKeypair();
-        const sealedLength = async (payload: string, key = recipient.publicKeyHex) =>
+        const sealedLength = async (payload: string) =>
             Buffer.from(
-                (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: key, payload })).sealedB64,
+                (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload })).sealedB64,
                 "base64url",
             ).byteLength;
         // 12-byte IV + padded plaintext + 16-byte GCM tag. The recipient's
-        // key is sealed inside: 66 characters of secp256k1, 2,432 of X-Wing.
-        expect(await sealedLength("a", secp256k1Keypair().publicKeyHex)).toBe(12 + 1024 + 16);
-        expect(await sealedLength("a".repeat(700), secp256k1Keypair().publicKeyHex)).toBe(12 + 1024 + 16);
-        expect(await sealedLength("a".repeat(1100), secp256k1Keypair().publicKeyHex)).toBe(12 + 2048 + 16);
+        // key, 2,432 characters, is sealed inside.
         expect(await sealedLength("a")).toBe(12 + 4096 + 16);
         expect(await sealedLength("a".repeat(3000))).toBe(12 + 8192 + 16);
     });
@@ -225,14 +215,14 @@ describe("handoff sealing — refusals", () => {
         expect((await openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex })).payload).toBe("order");
     });
 
-    it.each([["X-Wing", generateOrderKeypair], ["secp256k1", secp256k1Keypair]])("a swapped %s secret carrier is refused", async (_, keypair) => {
-        const recipient = keypair();
+    it("the ciphertext of another message in its place is refused", async () => {
+        const recipient = generateOrderKeypair();
         const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        const swapped = { ...sealed, ephemeralPublicKeyHex: (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" })).ephemeralPublicKeyHex };
+        const swapped = { ...sealed, encapsulatedKeyHex: (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" })).encapsulatedKeyHex };
         expect(await refusalOf(openSealed({ threadId: THREAD, sealed: swapped, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
     });
 
-    it("a published key that is not a point of the curve sends nothing", async () => {
+    it("a published key that is no X-Wing key sends nothing", async () => {
         const carrier = recordingCarrier();
         await expect(
             prepareForCarrier({ threadId: THREAD,
@@ -308,76 +298,72 @@ describe("handoff sealing — a key the recipient's wallet did not sign", () => 
     });
 });
 
-/** The sealing secret, written here from the noble primitives and not from
- *  the module: HKDF-SHA256 over the temporary public key (uncompressed) and
- *  the shared point (uncompressed), info `figaro:sealed-message:v1`. */
-function sealingSecret(tempPriv: Uint8Array, recipientPubHex: string): string {
-    return bytesToHex(
-        hkdf(
-            sha256,
-            concatBytes(
-                secp256k1.getPublicKey(tempPriv, false),
-                secp256k1.getSharedSecret(tempPriv, hexToBytes(recipientPubHex), false),
-            ),
-            undefined,
-            new TextEncoder().encode("figaro:sealed-message:v1"),
-            32,
-        ),
-    );
-}
-
 /** Seal any inner text under the sealing construction, for the refusals an
- *  honest `sealToKey` never produces. */
-async function sealRaw(recipientPubHex: string, innerText: string): Promise<SealedMessage> {
-    const temp = secp256k1Keypair();
-    const secret = sealingSecret(hexToBytes(temp.privateKeyHex), recipientPubHex);
-    return { ephemeralPublicKeyHex: temp.publicKeyHex, sealedB64: await wrapWithSharedSecret(innerText, secret) };
+ *  honest `sealToKey` never produces. Written here from X-Wing and HKDF, not
+ *  from the module. */
+async function sealRaw(recipientPublicKeyHex: string, innerText: string): Promise<SealedMessage> {
+    const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(hexToBytes(recipientPublicKeyHex));
+    const secret = bytesToHex(hkdf(sha256, sharedSecret, undefined, new TextEncoder().encode("figaro:sealed-message:v1"), 32));
+    return { encapsulatedKeyHex: bytesToHex(cipherText), sealedB64: await wrapWithSharedSecret(innerText, secret) };
 }
 
-describe("handoff sealing — the secp256k1 construction", () => {
-    it("the recipient side opens with the stated KDF, written independently of the module", async () => {
-        const recipient = secp256k1Keypair();
+describe("handoff sealing — the construction", () => {
+    /** The sealing secret from its parts, by the X-Wing draft (§ 5.2 to 5.5)
+     *  and not by the module: the 32-byte private key expands under SHAKE-256
+     *  into an ML-KEM-768 seed and an X25519 key; SHA3-256 combines the two
+     *  shared secrets with the X25519 ciphertext, public key and label. */
+    function xwingSealingSecret(privateKeyHex: string, ciphertextHex: string): string {
+        const expanded = createHash("shake256", { outputLength: 96 }).update(hexToBytes(privateKeyHex)).digest();
+        const curveKey = new Uint8Array(expanded.subarray(64));
+        const ciphertext = hexToBytes(ciphertextHex);
+        const curveCiphertext = ciphertext.slice(1088);
+        const shared = createHash("sha3-256")
+            .update(ml_kem768.decapsulate(ciphertext.slice(0, 1088), ml_kem768.keygen(new Uint8Array(expanded.subarray(0, 64))).secretKey))
+            .update(x25519.getSharedSecret(curveKey, curveCiphertext))
+            .update(curveCiphertext)
+            .update(x25519.getPublicKey(curveKey))
+            .update("\\.//^\\")
+            .digest();
+        return bytesToHex(hkdf(sha256, new Uint8Array(shared), undefined, new TextEncoder().encode("figaro:sealed-message:v1"), 32));
+    }
+
+    it("opens with the stated construction, written independently of the module", async () => {
+        const recipient = generateOrderKeypair();
         const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        const shared = secp256k1.getSharedSecret(hexToBytes(recipient.privateKeyHex), hexToBytes(sealed.ephemeralPublicKeyHex), false);
-        const secret = bytesToHex(
-            hkdf(
-                sha256,
-                concatBytes(secp256k1.ProjectivePoint.fromHex(sealed.ephemeralPublicKeyHex).toRawBytes(false), shared),
-                undefined,
-                new TextEncoder().encode("figaro:sealed-message:v1"),
-                32,
-            ),
-        );
-        const inner = JSON.parse(await unwrapWithSharedSecret(sealed.sealedB64, secret));
-        expect(inner).toMatchObject({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
+        const secret = xwingSealingSecret(recipient.privateKeyHex, sealed.encapsulatedKeyHex);
+        expect(JSON.parse(await unwrapWithSharedSecret(sealed.sealedB64, secret)))
+            .toMatchObject({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
     });
 
-    it("a message built with the per-order exchange's secret does not open as a sealed message", async () => {
-        const recipient = secp256k1Keypair();
-        const temp = secp256k1Keypair();
+    it("a sealing secret is never the secret of the per-order exchange", async () => {
+        const recipient = generateOrderKeypair();
         const inner = JSON.stringify({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
-        const sealed = {
-            ephemeralPublicKeyHex: temp.publicKeyHex,
-            sealedB64: await wrapWithSharedSecret(inner, deriveSharedSecretAsSender(temp.privateKeyHex, recipient.publicKeyHex)),
-        };
+        const answer = Buffer.from(await answerExchange(inner, recipient.publicKeyHex), "base64url");
+        const sealed = { encapsulatedKeyHex: answer.subarray(0, 1120).toString("hex"), sealedB64: answer.subarray(1120).toString("base64url") };
         expect(await refusalOf(openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
     });
 
-    it("the temporary key travels in one spelling: uncompressed, prefixed or upper-case forms of it are refused", async () => {
-        const recipient = secp256k1Keypair();
+    it("refuses every other spelling of the ciphertext, and a key in its place", async () => {
+        const recipient = generateOrderKeypair();
         const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        const uncompressed = bytesToHex(secp256k1.ProjectivePoint.fromHex(sealed.ephemeralPublicKeyHex).toRawBytes(false));
-        for (const spelling of [uncompressed, "0x" + sealed.ephemeralPublicKeyHex, sealed.ephemeralPublicKeyHex.toUpperCase()]) {
-            const respelled = { ...sealed, ephemeralPublicKeyHex: spelling };
-            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: respelled, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("malformed");
+        for (const spelling of ["0x" + sealed.encapsulatedKeyHex, sealed.encapsulatedKeyHex.toUpperCase(), sealed.encapsulatedKeyHex.slice(2), recipient.publicKeyHex]) {
+            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, encapsulatedKeyHex: spelling }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("malformed");
         }
-        // The spelling sealToKey produces opens.
-        expect((await openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex })).payload).toBe("order");
+    });
+
+    it("a changed byte of either half of the ciphertext is refused", async () => {
+        const recipient = generateOrderKeypair();
+        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
+        for (const at of [0, 1087, 1088, 1110]) {
+            const bytes = hexToBytes(sealed.encapsulatedKeyHex);
+            bytes[at] ^= 1;
+            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, encapsulatedKeyHex: bytesToHex(bytes) }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
+        }
     });
 
     it("each inner refusal: another key named, another version, not the format", async () => {
-        const recipient = secp256k1Keypair();
-        const other = secp256k1Keypair();
+        const recipient = generateOrderKeypair();
+        const other = generateOrderKeypair();
         const base = { v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" };
         const open = async (innerText: string) =>
             refusalOf(openSealed({ threadId: THREAD, sealed: await sealRaw(recipient.publicKeyHex, innerText), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }));
@@ -401,86 +387,5 @@ describe("handoff sealing — the secp256k1 construction", () => {
         // The same raw sealer with the honest inner opens, so each refusal above is the field's.
         const opened = await openSealed({ threadId: THREAD, sealed: await sealRaw(recipient.publicKeyHex, JSON.stringify(base)), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex });
         expect(opened.payload).toBe("order");
-    });
-});
-
-describe("handoff sealing — the X-Wing construction", () => {
-    /** The sealing secret from its parts, by the X-Wing draft (§ 5.2 to 5.5)
-     *  and not by the module: the 32-byte private key expands under SHAKE-256
-     *  into an ML-KEM-768 seed and an X25519 key; SHA3-256 combines the two
-     *  shared secrets with the X25519 ciphertext, public key and label. */
-    function xwingSealingSecret(privateKeyHex: string, ciphertextHex: string): string {
-        const expanded = createHash("shake256", { outputLength: 96 }).update(hexToBytes(privateKeyHex)).digest();
-        const curveKey = new Uint8Array(expanded.subarray(64));
-        const ciphertext = hexToBytes(ciphertextHex);
-        const curveCiphertext = ciphertext.slice(1088);
-        const shared = createHash("sha3-256")
-            .update(ml_kem768.decapsulate(ciphertext.slice(0, 1088), ml_kem768.keygen(new Uint8Array(expanded.subarray(0, 64))).secretKey))
-            .update(x25519.getSharedSecret(curveKey, curveCiphertext))
-            .update(curveCiphertext)
-            .update(x25519.getPublicKey(curveKey))
-            .update("\\.//^\\")
-            .digest();
-        return bytesToHex(hkdf(sha256, new Uint8Array(shared), undefined, new TextEncoder().encode("figaro:sealed-message:v2"), 32));
-    }
-
-    it("opens with the stated construction, written independently of the module", async () => {
-        const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        const secret = xwingSealingSecret(recipient.privateKeyHex, sealed.ephemeralPublicKeyHex);
-        expect(JSON.parse(await unwrapWithSharedSecret(sealed.sealedB64, secret)))
-            .toMatchObject({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
-    });
-
-    it("a sealing secret is never the secret of the per-order exchange", async () => {
-        const recipient = generateOrderKeypair();
-        const inner = JSON.stringify({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
-        const answer = Buffer.from((await answerExchange(inner, recipient.publicKeyHex)).wrappedKeyB64, "base64url");
-        const sealed = { ephemeralPublicKeyHex: answer.subarray(0, 1120).toString("hex"), sealedB64: answer.subarray(1120).toString("base64url") };
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
-    });
-
-    it("refuses every other spelling of the ciphertext, and a key in its place", async () => {
-        const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        for (const spelling of ["0x" + sealed.ephemeralPublicKeyHex, sealed.ephemeralPublicKeyHex.toUpperCase(), sealed.ephemeralPublicKeyHex.slice(2), recipient.publicKeyHex]) {
-            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, ephemeralPublicKeyHex: spelling }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("malformed");
-        }
-    });
-
-    it("a changed byte of either half of the ciphertext is refused", async () => {
-        const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        for (const at of [0, 1087, 1088, 1110]) {
-            const bytes = hexToBytes(sealed.ephemeralPublicKeyHex);
-            bytes[at] ^= 1;
-            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, ephemeralPublicKeyHex: bytesToHex(bytes) }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
-        }
-    });
-});
-
-describe("handoff sealing — the two schemes side by side", () => {
-    it.each([SECP256K1_SEALING_KEY_SCHEME, SEALING_KEY_SCHEME] as const)("a message recorded under %s opens", async (scheme) => {
-        const { privateKeyHex, sealed } = recorded[scheme];
-        const opened = await openSealed({ sealed, threadId: recorded.threadId, recipientAddress: recorded.recipientAddress, recipientPrivateKeyHex: privateKeyHex });
-        expect(opened.payload).toBe(recorded.payload);
-    });
-
-    it("the recipient's signed key decides the scheme, and a carrier still reads nothing", async () => {
-        for (const [keypair, scheme, carried] of [[generateOrderKeypair(), SEALING_KEY_SCHEME, 2240], [secp256k1Keypair(), SECP256K1_SEALING_KEY_SCHEME, 66]] as const) {
-            const field = await signedKeyField(SELLER_ACCOUNT, keypair.publicKeyHex);
-            expect(field.scheme).toBe(scheme);
-            const { sealed } = await prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, chainId: 31337, recipientKey: field, payload: orderWithPrivateTerms() });
-            expect(sealed.ephemeralPublicKeyHex).toHaveLength(carried);
-            expect(JSON.stringify(sealed)).not.toContain(PRIVATE_ADDRESS);
-            expect((await openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: keypair.privateKeyHex })).payload).toBe(orderWithPrivateTerms());
-        }
-    });
-
-    it("a key published under the other scheme's name is not sealed to", async () => {
-        for (const [keypair, scheme] of [[generateOrderKeypair(), SECP256K1_SEALING_KEY_SCHEME], [secp256k1Keypair(), SEALING_KEY_SCHEME]] as const) {
-            const field = { ...(await signedKeyField(SELLER_ACCOUNT, keypair.publicKeyHex)), scheme };
-            await expect(prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, chainId: 31337, recipientKey: field, payload: "order" })).rejects.toBeInstanceOf(NoSealingKeyError);
-        }
     });
 });
