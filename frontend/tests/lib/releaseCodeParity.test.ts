@@ -1,22 +1,17 @@
 /**
- * The page's reading of runtime code (lib/shared/runtimeCode.ts) and the
- * scripts' (scripts/release-code-lib.mjs, scripts/emit-release-code.mjs) give
- * the same bytes and the same hashes on one build's code, and the file the
- * script writes is one the page's parser accepts.
- *
- * Fails if either copy of the masking or of the metadata split diverges.
+ * The release code file `scripts/emit-release-code.mjs` writes is one the
+ * page reads: its hashes are the page's own (lib/shared/runtimeCode.ts) over
+ * the same code, and the page's parser accepts its shape.
  */
 import { describe, expect, it } from "vitest";
 import type { Hex } from "viem";
-import { codeDigests, maskImmutables, splitMetadata } from "@/lib/shared/runtimeCode";
+import { codeDigests } from "@/lib/shared/runtimeCode";
 import { parseReleaseCodeFile } from "@/lib/shared/releaseCodeFile";
-import { masked, splitMetadata as scriptSplitMetadata } from "../../../scripts/release-code-lib.mjs";
 import { contractEntry } from "../../../scripts/emit-release-code.mjs";
-import fixture from "./__fixtures__/releaseCodeArtifact.json";
+import fixture from "../../../test/fixtures/release-code-artifact.json";
 
 const code = fixture.deployedBytecode.object as Hex;
 const refs = fixture.deployedBytecode.immutableReferences;
-const ranges = Object.values(refs).flat();
 
 /** The script's entry for an artifact; a refusal fails the test with its reason. */
 function entryOf(artifact: Parameters<typeof contractEntry>[0], declarations: Parameters<typeof contractEntry>[1]) {
@@ -25,32 +20,7 @@ function entryOf(artifact: Parameters<typeof contractEntry>[0], declarations: Pa
     return entry;
 }
 
-/** Variants of the code the two copies must treat alike. */
-const tailAt = (code.length - 2) / 2 - 2 - 51;
-const at = (i: number, v: string): Hex => `0x${code.slice(2, 2 + i * 2)}${v}${code.slice(4 + i * 2)}`;
-const variants: Record<string, Hex> = {
-    "the build's code": code,
-    "a map of three entries": at(tailAt, "a3"),
-    "a length read the other way round": `0x${code.slice(2, -4)}3300`,
-    "no tail": `0x${code.slice(2, -106)}`,
-    "uppercase hex": `0x${code.slice(2).toUpperCase()}`,
-};
-
-describe("the page and the scripts read runtime code alike", () => {
-    it("mask the same bytes", () => {
-        expect(maskImmutables(code, ranges)).toBe(`0x${masked(code, refs)}`);
-    });
-
-    for (const [label, variant] of Object.entries(variants)) {
-        it(`split the metadata tail alike: ${label}`, () => {
-            expect(splitMetadata(variant)).toEqual(scriptSplitMetadata(variant));
-        });
-    }
-
-    it("the split accepts the build's own code", () => {
-        expect(splitMetadata(code)).not.toBeNull();
-    });
-
+describe("the page reads the code the script wrote the file from", () => {
     it("give the hashes the script writes into the release file", () => {
         const artifact = {
             deployedBytecode: fixture.deployedBytecode,

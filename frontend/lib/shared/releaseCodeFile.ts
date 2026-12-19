@@ -13,8 +13,7 @@
  */
 
 import type { Hex } from "viem";
-import { isPlainRecord } from "@figaro-protocol/sdk";
-import type { CodeRange } from "./runtimeCode";
+import { isPlainRecord, type CodeRange } from "@figaro-protocol/sdk";
 
 /** One immutable of a contract: its name and the contract that declares it,
  *  as the build's AST gives them, or null when the AST named no declaration. */
