@@ -6,8 +6,8 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
+import { SELLER } from "../support/checkoutPageMock";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
 const NOTICE = "The network could not be read for the seller and its process designs, so nothing is shown here.";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
@@ -21,26 +21,16 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => BOUND,
     withBoundCoSellers: (a: unknown) => a,
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: undefined }),
-    useCheckout: () => ({
-        decimals: 18, decimalsReady: true, balance: undefined, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: [] }) }));
 vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({}), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 // The funding margin reads the funding token's balance; no token is chosen here.
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => {} }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 
+import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 describe("CheckoutView — a failed read says so and shows no seller", () => {

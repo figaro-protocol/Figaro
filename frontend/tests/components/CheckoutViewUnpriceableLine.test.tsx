@@ -9,62 +9,24 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-
-const SELLER = "0x00000000000000000000000000000000000000aa";
-const DENOM = "0x00000000000000000000000000000000000000d2";
+import { CO_SELLER, DENOM, SELLER, subOrderPlan } from "../support/checkoutPageMock";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 const STATE = vi.hoisted(() => ({
     courierItems: [] as Array<Record<string, unknown>>,
 }));
-const CATALOG_LIST = vi.hoisted(() => [
-    {
-        address: "0x00000000000000000000000000000000000000aa",
-        name: "Kitchen",
-        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-        acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-        items: [],
-    },
-    {
-        address: "0x00000000000000000000000000000000000000cc",
-        name: "Courier",
-        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-        acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-        get items() { return STATE.courierItems; },
-    },
-]);
-const CATALOGS = { read: { status: "present", value: CATALOG_LIST } };
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
-const BOUND_LIST = vi.hoisted(() => [{
-    slug: "two",
-    name: "Two",
-    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], processClauses: {} } },
-    coSellerBindings: [],
-}]);
-const BOUND = { status: "present", value: BOUND_LIST };
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => BOUND,
-    withBoundCoSellers: (a: unknown) => a,
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { catalogsMock, kitchen, courier } = await import("../support/checkoutPageMock");
+    return catalogsMock(kitchen(), courier(() => STATE.courierItems));
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     readUtilityTokenPin: () => DENOM,
     agreementClauses: () => ({}),
-    planSubOrderSellers: () => [{
-        node: { nodeId: "agreement-1", clauses: {} },
-        seller: "0x00000000000000000000000000000000000000cc",
-        itemId: undefined,
-    }],
+    planSubOrderSellers: () => subOrderPlan(CO_SELLER),
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: undefined }),
-    useCheckout: () => ({
-        decimals: 18, decimalsReady: true, balance: undefined, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 // The lead seller's cart line, as the cart snapshotted it from the catalog.
 const CART = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
 vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
@@ -76,15 +38,11 @@ vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => {} }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
+import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const cartLine = (price: string) => ({ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price, quantity: 1 });

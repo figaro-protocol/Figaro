@@ -19,8 +19,8 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { SELLER } from "../support/checkoutPageMock";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
 const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
 const BUYER = "0x00000000000000000000000000000000000000e5";
@@ -95,12 +95,7 @@ vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/useFundingMargin")>()),
     useFundingMargin: () => ({
@@ -112,6 +107,7 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({
     SwapFundingPanel: () => <div data-testid="swap-funding-panel" />,
 }));
 
+import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */

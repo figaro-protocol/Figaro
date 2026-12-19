@@ -1,0 +1,144 @@
+/**
+ * The stand-ins the checkout page's unit tests share: the page's figures, the
+ * seller's catalog, a design of two orders, and the hooks `CheckoutView` reads.
+ *
+ * Vitest hoists `vi.mock` above the imports, so a test reaches the functions
+ * here from an async factory:
+ *
+ *     vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
+ *
+ * The stand-ins no test changes are registered by importing
+ * `./checkoutPageQuiet` above the import of `CheckoutView`.
+ */
+import { vi } from "vitest";
+
+export const SELLER = "0x00000000000000000000000000000000000000aa";
+export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
+export const DENOM = "0x00000000000000000000000000000000000000d2";
+export const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
+
+const DENOM_ACCEPTED = { address: DENOM, symbol: "DNM" };
+
+/** The seller's catalog; `over` replaces any field. */
+export const kitchen = (over: Record<string, unknown> = {}) => ({
+    address: SELLER, name: "Kitchen", defaultTokenAddress: DENOM, acceptedTokens: [DENOM_ACCEPTED], items: [] as unknown[], ...over,
+});
+/** The co-seller's catalog, its items read on every render. */
+export const courier = (items: () => unknown[]) => ({
+    address: CO_SELLER, name: "Courier", defaultTokenAddress: DENOM, acceptedTokens: [DENOM_ACCEPTED],
+    get items() { return items(); },
+});
+
+/** `useRegisteredCatalogs`, answering one read across renders. */
+export function catalogsMock(...catalogs: unknown[]) {
+    const answer = { read: { status: "present", value: catalogs } };
+    return { useRegisteredCatalogs: () => answer };
+}
+
+/** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
+export function twoOrderDesignMock() {
+    const read = {
+        status: "present",
+        value: [{
+            slug: "two",
+            name: "Two",
+            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], processClauses: {} } },
+            coSellerBindings: [],
+        }],
+    };
+    return { useMemberBoundAssemblies: () => read, withBoundCoSellers: (a: unknown) => a };
+}
+
+/** The cart: one meal at 5. */
+export const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
+export const cartMock = () => ({ useCartStore: () => CART });
+
+/**
+ * `@/lib/checkout`: the buyer's wallet (none by default) and the idle order
+ * flow. `flow` is read on every call and replaces any of its members.
+ */
+export function checkoutMock(address: () => string | undefined = () => undefined, flow: (token: string, spender: string) => Record<string, unknown> = () => ({})) {
+    return {
+        useCommerce: () => ({ address: address() }),
+        useCheckout: (token: string, spender: string) => ({
+            decimals: 18, decimalsReady: true, balance: undefined, needsAuthorization: () => false, authorize: vi.fn(),
+            authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
+            signRoot: vi.fn(), signAndShare: vi.fn(),
+            order: { step: "idle", error: null, payload: null },
+            ...flow(token, spender),
+        }),
+    };
+}
+
+/** The plan of one sub-order, `agreement-1`, bound to `seller` and the item named for it. */
+export const subOrderPlan = (seller?: string, itemId?: string) => [{ node: { nodeId: "agreement-1", clauses: {} }, seller, itemId }];
+
+/** What a won race for `agreement-1` answers. */
+const WON_RACE = {
+    nodeId: "agreement-1",
+    blinding: {},
+    selection: { seller: CO_SELLER, price: "2", item: { id: "ride", name: "Ride" } },
+    salt: () => 1n,
+    deadline: 9_999_999_999n,
+    race: {},
+};
+export const wonRaceMock = () => ({
+    useDispatchRace: () => ({ result: WON_RACE, start: async () => undefined, reset: () => undefined }),
+    postToAgentEndpoint: vi.fn(),
+});
+
+/** What the two swap-funding tests record of one checkout. */
+export interface SwapRecord {
+    /** The funding request each sign of each attempt received. */
+    attempts: unknown[][];
+    /** Each request `quoteBuyerFunding` returned, and how many orders it quoted. */
+    quoted: Array<{ request: Record<string, unknown>; orders: number }>;
+    /** The bonds the funding panel was asked about, per render. */
+    marginAsked: unknown[];
+    /** Whether no push channel is open for the buyer's wallet. */
+    floor: boolean;
+}
+
+/** The order flow's signing steps, each recorded in `H`. */
+export function recordedSigning(H: SwapRecord) {
+    return {
+        signRoot: vi.fn(async (_p: unknown, funding: unknown) => { H.attempts[H.attempts.length - 1].push(funding); return {}; }),
+        // With `H.floor` set, each sub-order's share meets the links-only floor: the
+        // flow keeps it for the tab and tells `onNotSent` (`signAndShare`).
+        signAndShare: vi.fn(async (_p: unknown, funding: unknown, opts?: { onNotSent?: (p: unknown, reason: string) => void }) => {
+            H.attempts[H.attempts.length - 1].push(funding);
+            if (H.floor) opts?.onNotSent?.({}, "no-push-channel");
+            return {};
+        }),
+        quoteBuyerFunding: async (previews: unknown[], funding: Record<string, unknown>) => {
+            const request = { ...funding, legs: new Map() };
+            H.quoted.push({ request, orders: previews.length });
+            return request;
+        },
+    };
+}
+
+/**
+ * The checkout walk of a root and `subOrders` sub-orders: it prepares their
+ * signatures, signs each sub-order, then the root, and the attempt fails so
+ * the buyer can place again.
+ */
+export const refusedWalk = (H: SwapRecord, subOrders: number) => async (_params: unknown, deps: {
+    prepareSignatures?: (previews: unknown[]) => Promise<void>;
+    signRoot: (p: unknown) => Promise<unknown>;
+    signAndShare: (p: unknown) => Promise<unknown>;
+}) => {
+    H.attempts.push([]);
+    await deps.prepareSignatures?.(Array.from({ length: subOrders + 1 }, () => ({})));
+    for (let i = 0; i < subOrders; i++) await deps.signAndShare({});
+    await deps.signRoot({});
+    throw new Error("the relay refused");
+};
+
+/** The margin field's quote: 900 in, 909 signed at most; each ask recorded in `H`. */
+export const recordedMargin = (H: SwapRecord) => () => ({
+    marginFor: (bonds: unknown) => {
+        H.marginAsked.push(bonds);
+        return { text: "1", bps: 100, quotedInput: 900n, maxInput: 909n, refusal: null, venue: "uniswap-v3", decimals: 18, symbol: "FND", onChange: () => undefined };
+    },
+});
