@@ -71,7 +71,7 @@ cd sdk && npm run lint                   # tsc --noEmit over src and over the te
 # --- Public deployment (each wrapper's header lists its env vars, modes and refusals) ---
 node scripts/check-release-revision.mjs <full sha>   # the checkout is clean and builds that release (COMPARED in the script); every wrapper runs it first
 ./scripts/deploy-mainnet.sh              # script/DeployMainnet.s.sol; needs RELEASE_COMMIT and MAINNET_DEPLOY_CONFIRM=yes
-./scripts/deploy-sepolia.sh              # script/DeploySepolia.s.sol, on any chain of its table (DEPLOY_CHAIN_ID); PAIR_ONLY=1 redeploys the counter and verifier pair
+./scripts/deploy-sepolia.sh              # script/DeploySepolia.s.sol, on any chain of its table (DEPLOY_CHAIN_ID); VERIFIER_ONLY=1 redeploys the batch verifier alone
 ./scripts/deploy-swap-coordinator.sh     # WitnessSwapAndCommitCoordinator alone, onto a stack the chain's record names
                                          #   All three sign on a Ledger (DEPLOYER_ADDRESS, DEPLOYER_LEDGER_HD_PATH) off a local node
                                          #   (choose_signer, select_signer, confirm_signer in scripts/deploy-common.sh). SKIP_VERIFY=1 for a
@@ -163,7 +163,7 @@ chain and signer checks.
 - `script/DeployBase.s.sol` — the deployment every script shares, never run by itself: the schedule, the stakes, the counter and verifier pair, the florin's genesis, and the signer rule (`_signer`). Its header lists the env vars a public deployment reads.
 - `script/DeployMainnet.s.sol` — the shared public deployment with nothing added; every other chain's script is stated against it.
 - `script/DeploySepolia.s.sol` — the same deployment, with the treasury read from `DAO_WALLET`, a Safe the wrapper derives and creates from the expectations file (`scripts/safe-treasury.mjs`).
-- `script/DeploySepoliaPair.s.sol` — redeploys only the counter and verifier pair against a live stack, under `deploy-sepolia.sh`'s `PAIR_ONLY=1`. The live `RpgfMinter` keeps the counter it was deployed with, since the florin's minter registration is renounced.
+- `script/DeployBatchVerifier.s.sol` — redeploys only the batch verifier beside a live stack, under `deploy-sepolia.sh`'s `VERIFIER_ONLY=1`.
 - `script/DeploySwapCoordinator.s.sol` — `WitnessSwapAndCommitCoordinator` alone, run by `scripts/deploy-swap-coordinator.sh`.
 - `script/MintTokens.s.sol` — mints test tokens to existing devnet accounts.
 

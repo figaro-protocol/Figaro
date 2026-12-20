@@ -32,7 +32,6 @@ import {
     fetchCoreEvents,
     fetchEndpointLogAgreement,
     fetchDiscoveryEvents,
-    fetchProcessAttributions,
     forEachConcurrently,
     isBytes32Hex,
     parseProjectionHints,
@@ -374,20 +373,6 @@ export async function syncCorpus({
         cache: fundingLegsByTx,
     });
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
-    // The counter's attributions (`ProcessAttributed`): the process design a
-    // process's first order named, proved under its signed `checkoutHash`,
-    // on either path. The attribution's first source. No counter in the
-    // record, or a read that fails, is absence for this pass, counted.
-    let processAttributions = [];
-    let processAttributionsUnread = false;
-    if (addresses.usageCounter) {
-        try {
-            processAttributions = await fetchProcessAttributions(client, addresses.usageCounter, syncedToBlock);
-        } catch {
-            processAttributionsUnread = true;
-        }
-    }
-
     return {
         chainId: record.chainId,
         addresses,
@@ -405,8 +390,6 @@ export async function syncCorpus({
         substanceRecovered,
         held,
         designs,
-        processAttributions,
-        processAttributionsUnread,
         endpointAgreement,
         fundingLegs,
         unreadReceipts,
@@ -422,8 +405,7 @@ export async function syncCorpus({
  * format's own field, never a clause):
  *   - first, the agreements the operator holds (`agreement.provenance`), each
  *     verified against its committed `checkoutHash`;
- *   - else the SDK's `attributeProcessDesigns`: the counter's
- *     `ProcessAttributed`, else a party's attestation
+ *   - else the SDK's `attributeProcessDesigns`: a party's attestation
  *     of the leaf, whose pair is its decoded content when that pair hashes
  *     to the attested `contentRef`, else the pair of a discovered design the
  *     fingerprint names. Two attestations naming two designs leave the
@@ -442,7 +424,6 @@ function assemblyAttribution(corpus) {
     const derived = attributeProcessDesigns({
         overlays: corpus.graphs.overlays,
         designs: corpus.designs ?? [],
-        counterAttributions: corpus.processAttributions ?? [],
     });
     for (const [processId, { processDesignHash }] of derived.byProcess) {
         if (!byProcess.has(processId)) byProcess.set(processId, processDesignHash);
@@ -525,7 +506,7 @@ export function marketShapeAnswer(corpus) {
     const shape = marketShape(corpus.graphs.process, assemblyAttribution(corpus), parentEdges(corpus));
     return {
         truthBoundary: shape.boundary,
-        attribution: "the provenance leaf — of the agreements held or purchased, the usage counter's records of it, and the parties' public attestations of it; a process none keys, or two attestations name two designs for, is unattributed",
+        attribution: "the provenance leaf — of the agreements held or purchased, and the parties' public attestations of it; a process none keys, or two attestations name two designs for, is unattributed",
         unattributedProcessCount: shape.unattributedProcessCount,
         groups: [...shape.groups.values()].map((g) => jsonSafe(g)),
         valueFlow: jsonSafe(corpus.graphs.valueFlow),

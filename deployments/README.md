@@ -16,9 +16,6 @@ One file per network, named `<chainId>.json`, in the same shape
   "attestationCoordinator": "0x...",
   "keyRegistry": "0x...",
   "membersRegistry": "0x...",
-  "florinToken": "0x...",
-  "usageCounter": "0x...",
-  "rpgfMinter": "0x...",
   "batchVerifier": "0x...",
   "programVKey": "0x...",
   "deploymentBlock": 0,
@@ -101,9 +98,8 @@ checked from outside it:
 Beside each record, `<chainId>.expected.json` states what the chain must read
 after the deploy and the genesis registration, and is written BEFORE them: the
 audited guest key and the SP1 gateway the batch verifier pins, every
-parameter the contracts fix forever (registration stakes, the cooldown, the
-reward schedule, the provenance and process clauses leaf keys), the florin genesis, and who registers
-each clause (the genesis registration plan). The plan names clauses by the
+parameter the contracts fix forever (the registration stakes and the
+cooldown), and who registers each clause (the genesis registration plan). The plan names clauses by the
 `clauseId` of their spec in `clauses/` — the maintainer's authored name, under
 `registrations.byClause`, with `registrations.default` for the rest; the check
 derives each clause's key from `clauses/<name>.json` with the SDK's

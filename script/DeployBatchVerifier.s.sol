@@ -4,10 +4,10 @@ pragma solidity ^0.8.24;
 import "forge-std/console.sol";
 import {DeployBase} from "./DeployBase.s.sol";
 
-/// @title DeploySepoliaPair — redeploy of the batch verifier alone
+/// @title DeployBatchVerifier — redeploy of the batch verifier alone
 ///
 /// @notice Redeploys ONLY `FigaroBatchVerifier` beside a stack already live on
-///         Sepolia. The Core, the two registries and their stakes are
+///         a public chain. The Core, the two registries and their stakes are
 ///         untouched, and the verifier reads none of them. The verifier is
 ///         `DeployBase._deployVerifier`, the one every full deployment runs.
 ///
@@ -25,7 +25,7 @@ import {DeployBase} from "./DeployBase.s.sol";
 ///   SP1_VERIFIER                — the routed SP1 verifier the wrapper resolves on
 ///                                 SP1_VERIFIER_GATEWAY; bound, never the gateway
 ///   SP1_PROGRAM_VKEY            — the guest key the new verifier pins
-contract DeploySepoliaPair is DeployBase {
+contract DeployBatchVerifier is DeployBase {
     function run() external {
         runFrom(msg.sender, _envKey(), vm.envAddress("SP1_VERIFIER"), vm.envBytes32("SP1_PROGRAM_VKEY"));
 

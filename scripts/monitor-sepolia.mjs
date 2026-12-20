@@ -23,8 +23,7 @@
 //                    so the watcher watches only the relays it is given.
 //
 // Three kinds of check. Window checks read only the last WINDOW_BLOCKS blocks:
-// a florin minted outside the reward path,
-// a batch whose accrual did not apply, a burst of withdrawals. The solvency
+// the batches resolved, and a burst of withdrawals. The solvency
 // check reads FigaroCore's whole history from the deployment block: for every
 // token a process was ever denominated in, FigaroCore must hold exactly the
 // bonds of the orders still open — 2·payment + 2·runningTotal per order
@@ -34,12 +33,8 @@
 // longer than that relay's stated wait — measured on the chain's clock — is a
 // relay that has stopped resolving.
 //
-// What the contracts refuse is proved, never watched: the claim gates and the
-// period budget (`certora/RpgfMinter.spec`), the state root's chain
-// (`certora/BatchVerifierStateRoot.spec`), a florin minter registered after
-// the renounce (`FlorinToken.registerMinter` reverts once
-// `deployerMintRenounced`; scripts/check-deployment.mjs asserts the renounce
-// on the deployed token).
+// What the contracts refuse is proved, never watched: the state root's chain
+// (`certora/BatchVerifierStateRoot.spec`).
 //
 // The events DISCOVER; FigaroCore's own state DECIDES. A public node is a
 // load-balanced fleet whose backends can omit logs (never invent them), so
@@ -117,7 +112,7 @@ const deployBlock = BigInt(record.deploymentBlock);
 // Every address the watch reads must hold code: a wrong address in the record
 // answers every event query with nothing, and a watcher reading nothing
 // raises nothing. A record the chain does not carry is a heartbeat failure.
-const WATCHED = ["figaroCore", "florinToken", "rpgfMinter", "batchVerifier", "membersRegistry", "keyRegistry"];
+const WATCHED = ["figaroCore", "batchVerifier", "membersRegistry", "keyRegistry"];
 for (const key of WATCHED) {
     if (!record[key]) throw new Error(`record names no ${key}: it was written by an earlier deploy than the code this watch reads, and the next deploy writes one it can read`);
     const code = await client.getCode({ address: record[key] });
@@ -128,31 +123,9 @@ notes.push(`chain ${CHAIN_ID}, head ${head}, window ${windowFrom}-${head}, histo
 
 // ── Window checks ─────────────────────────────────────────────────────
 
-const florinAbi = abiOf("FlorinToken");
-const mints = (await eventsChunked({ address: record.florinToken, abi: florinAbi, eventName: "Transfer", fromBlock: windowFrom, toBlock: head }))
-    .filter((t) => t.args.from === "0x0000000000000000000000000000000000000000");
-if (mints.length > 0) {
-    const claims = await eventsChunked({ address: record.rpgfMinter, abi: abiOf("RpgfMinter"), eventName: "Claimed", fromBlock: windowFrom, toBlock: head });
-    const claimTxs = new Set(claims.map((c) => c.transactionHash));
-    for (const t of mints) {
-        if (!claimTxs.has(t.transactionHash)) {
-            alert("critical", `mint-${t.transactionHash}`,
-                `Monitor: florins minted outside the reward path (block ${t.blockNumber})`,
-                `${formatUnits(t.args.value, 18)} florins minted to ${t.args.to} in tx ${t.transactionHash} with no \`RpgfMinter.Claimed\` in the same transaction. The only minter after genesis is the reward minter, and it mints only inside \`claim\`.`);
-        }
-    }
-    notes.push(`${mints.length} mint(s) in window, ${claimTxs.size} claim tx(s)`);
-}
-
 const verifierAbi = abiOf("FigaroBatchVerifier");
-const skipped = await eventsChunked({ address: record.batchVerifier, abi: verifierAbi, eventName: "BatchAccrualSkipped", fromBlock: windowFrom, toBlock: head });
-for (const s of skipped) {
-    alert("high", `accrual-skipped-${s.transactionHash}`,
-        `Monitor: a batch resolved and its reward accrual did not apply (batch ${s.args.batchId})`,
-        `\`BatchAccrualSkipped\` in tx ${s.transactionHash}, reason bytes \`${s.args.reason}\`. The trade resolved; the designer-reward accrual for this batch did not. Read the reason against \`UsageCounter\`'s errors: a period boundary crossed in flight (\`PeriodMismatch\`, \`AccrualClosed\`), or a provenance mismatch. The batch's uses stay uncounted, and a later batch may prove them again.`);
-}
 const settled = await eventsChunked({ address: record.batchVerifier, abi: verifierAbi, eventName: "BatchSettled", fromBlock: windowFrom, toBlock: head });
-notes.push(`${settled.length} batch(es) resolved in window, ${skipped.length} accrual(s) skipped`);
+notes.push(`${settled.length} batch(es) resolved in window`);
 
 // ── Relays: queued work waits at most each relay's stated wait ──
 
@@ -180,12 +153,12 @@ if (RELAYS.length > 0) {
                 `\`GET /status\` failed: ${e instanceof Error ? e.message : String(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
             continue;
         }
-        const queued = status.pending_ops + status.pending_usage_claims;
+        const queued = status.pending_ops;
         notes.push(`relay ${url}: ${queued} queued, ${age}s since ${since}, wait ${maxWaitSeconds}s`);
         if (queued > 0 && age > maxWaitSeconds) {
             alert("high", `relay-stalled-${url}`,
                 `Monitor: the relay at ${url} holds work and has resolved no batch for ${age}s`,
-                `${status.pending_ops} operation(s) and ${status.pending_usage_claims} usage claim(s) queued; ${age}s of chain time since ${since}, past the relay's stated wait of ${maxWaitSeconds}s. Its last resolve error: ${status.last_settle_error ?? "none"}; ${status.dead_lettered_ops} operation(s) dead-lettered. Anyone can take over: a relay of the pinned guest started with \`REBUILD_FROM_CHAIN=1\` rebuilds the state behind the verifier's root from the verifier's logs; the queued operations are this relay's alone, so each party submits its signed operation to the new relay.`);
+                `${status.pending_ops} operation(s) queued; ${age}s of chain time since ${since}, past the relay's stated wait of ${maxWaitSeconds}s. Its last resolve error: ${status.last_settle_error ?? "none"}; ${status.dead_lettered_ops} operation(s) dead-lettered. Anyone can take over: a relay of the pinned guest started with \`REBUILD_FROM_CHAIN=1\` rebuilds the state behind the verifier's root from the verifier's logs; the queued operations are this relay's alone, so each party submits its signed operation to the new relay.`);
         }
     }
 }

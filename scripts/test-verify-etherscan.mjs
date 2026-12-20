@@ -50,7 +50,7 @@ function world({ tamper } = {}) {
         const input = key === "figaroCore" ? codeOf(i) : `${codeOf(i)}${ARG}`;
         transactions.push({ transactionType: "CREATE", contractName: name, contractAddress: addr(i).toLowerCase(), hash: `0x${"ab".repeat(32)}`, transaction: { input } });
     });
-    transactions.push({ transactionType: "CALL", contractName: "FlorinToken", contractAddress: record.florinToken, transaction: { input: "0x1234" } });
+    transactions.push({ transactionType: "CALL", contractName: "KeyRegistry", contractAddress: record.keyRegistry, transaction: { input: "0x1234" } });
     if (tamper) tamper({ record, transactions, out });
     const broadcast = path.join(dir, "run-latest.json");
     fs.writeFileSync(broadcast, JSON.stringify({ transactions }));
@@ -97,12 +97,12 @@ test("a build that does not reproduce the creation code is refused", () => {
 
 test("a record address with no creation, or a creation of another contract, fails", () => {
     const w = world({ tamper: ({ record, transactions }) => {
-        record.usageCounter = addr(99);
-        transactions.find((t) => t.contractName === "RpgfMinter").contractName = "FlorinToken";
+        record.keyRegistry = addr(99);
+        transactions.find((t) => t.contractName === "MembersRegistry").contractName = "KeyRegistry";
     } });
     const plan = planOf(w);
-    assert.match(plan.find((e) => e.key === "usageCounter").error, /no creation/);
-    assert.match(plan.find((e) => e.key === "rpgfMinter").error, /created FlorinToken/);
+    assert.match(plan.find((e) => e.key === "keyRegistry").error, /no creation/);
+    assert.match(plan.find((e) => e.key === "membersRegistry").error, /created KeyRegistry/);
 });
 
 test("the treasury a record names is not verified; a record missing a contract fails", () => {
@@ -131,9 +131,9 @@ test("the command tries every contract, keeps going past a failure, and exits 1"
     const w = world();
     const log = path.join(w.dir, "forge-calls.txt");
     const stub = path.join(w.dir, "forge");
-    // The stand-in fails for the usage counter's address and records each call
+    // The stand-in fails for the batch verifier's address and records each call
     // and whether the key reached it through the environment.
-    fs.writeFileSync(stub, `#!/bin/sh\necho "$* key=$ETHERSCAN_API_KEY" >> "${log}"\ncase "$*" in *${w.record.usageCounter}*) echo "error: url: http://x/api?apikey=$ETHERSCAN_API_KEY&module=contract"; exit 1;; esac\necho "Contract successfully verified"\n`);
+    fs.writeFileSync(stub, `#!/bin/sh\necho "$* key=$ETHERSCAN_API_KEY" >> "${log}"\ncase "$*" in *${w.record.batchVerifier}*) echo "error: url: http://x/api?apikey=$ETHERSCAN_API_KEY&module=contract"; exit 1;; esac\necho "Contract successfully verified"\n`);
     fs.chmodSync(stub, 0o755);
     const r = spawnSync("node", [path.join(here, "verify-etherscan.mjs"), w.recordPath, "--broadcast", w.broadcast, "--artifacts", w.out],
         { encoding: "utf8", env: { ...process.env, FORGE_BIN: stub, ETHERSCAN_API_KEY: "test-key" } });
@@ -144,10 +144,10 @@ test("the command tries every contract, keeps going past a failure, and exits 1"
         assert.match(c, /key=test-key$/);
         assert.ok(!c.replace(/ key=test-key$/, "").includes("test-key"), "the key is not an argument");
     }
-    assert.match(r.stdout, /usageCounter: forge verify-contract exited 1/);
+    assert.match(r.stdout, /batchVerifier: forge verify-contract exited 1/);
     assert.ok(!r.stdout.includes("test-key"), "forge's echo of the request URL is printed without the key");
     assert.match(r.stdout, /apikey=<redacted>/);
-    assert.match(r.stdout, /8 verified, 1 did not/);
+    assert.match(r.stdout, /5 verified, 1 did not/);
 });
 
 test("--dry-run needs no key and runs no forge", () => {
@@ -155,17 +155,17 @@ test("--dry-run needs no key and runs no forge", () => {
     const r = spawnSync("node", [path.join(here, "verify-etherscan.mjs"), w.recordPath, "--broadcast", w.broadcast, "--artifacts", w.out, "--dry-run"],
         { encoding: "utf8", env: { ...process.env, FORGE_BIN: "/nonexistent", ETHERSCAN_API_KEY: "" } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /9 planned, 0 did not/);
+    assert.match(r.stdout, /6 planned, 0 did not/);
 });
 
 test("--only verifies the one contract named, and refuses a key the record does not name", () => {
     const w = world();
     const only = (key) => spawnSync("node", [path.join(here, "verify-etherscan.mjs"), w.recordPath, "--broadcast", w.broadcast, "--artifacts", w.out, "--only", key, "--dry-run"],
         { encoding: "utf8", env: { ...process.env, FORGE_BIN: "/nonexistent", ETHERSCAN_API_KEY: "" } });
-    const one = only("usageCounter");
+    const one = only("batchVerifier");
     assert.equal(one.status, 0, one.stdout + one.stderr);
     assert.match(one.stdout, /1 planned, 0 did not/);
-    assert.ok(one.stdout.includes(w.record.usageCounter));
+    assert.ok(one.stdout.includes(w.record.batchVerifier));
     const none = only("daoTreasury");
     assert.equal(none.status, 2);
     assert.match(none.stderr, /names no such contract/);

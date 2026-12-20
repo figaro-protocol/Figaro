@@ -6,7 +6,7 @@ import {Deploy} from "script/Deploy.s.sol";
 import {DeployPublicStack} from "script/DeployBase.s.sol";
 import {DeployMainnet} from "script/DeployMainnet.s.sol";
 import {DeploySepolia} from "script/DeploySepolia.s.sol";
-import {DeploySepoliaPair} from "script/DeploySepoliaPair.s.sol";
+import {DeployBatchVerifier} from "script/DeployBatchVerifier.s.sol";
 import {DeploySwapCoordinator} from "script/DeploySwapCoordinator.s.sol";
 import {MintTokensScript} from "script/MintTokens.s.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
@@ -118,7 +118,7 @@ contract SepoliaDeployHarness is DeploySepolia, PublicDeployHarness {
 }
 
 /// @dev The same for the script that redeploys the batch verifier alone.
-contract SepoliaPairDeployHarness is DeploySepoliaPair {
+contract BatchVerifierDeployHarness is DeployBatchVerifier {
     function batchVerifier() external view returns (address) {
         return address(_batchVerifier);
     }
@@ -542,10 +542,10 @@ contract DeployWiringTest is Test {
     ///      one transaction, bound to the SP1 verifier and the program key it
     ///      was given, on the genesis root. `runFrom` is called directly
     ///      (vm.setEnv is process-global and tests run in parallel).
-    function test_sepoliaPairDeploy_deploysTheBatchVerifierAlone() public {
+    function test_batchVerifierDeploy_deploysTheBatchVerifierAlone() public {
         address sp1 = address(new MockSP1Verifier());
         bytes32 vkey = keccak256("redeploy-vkey");
-        SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
+        BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, sp1, vkey);
 
         assertEq(d.batchVerifier(), AT_0, "nonce 0: FigaroBatchVerifier");
@@ -556,10 +556,10 @@ contract DeployWiringTest is Test {
 
     /// @dev With no key, the script broadcasts as the sender forge names: the
     ///      verifier lands at that sender's next nonce.
-    function test_sepoliaPairDeploy_withNoKeyBroadcastsAsTheSender() public {
+    function test_batchVerifierDeploy_withNoKeyBroadcastsAsTheSender() public {
         address sp1 = address(new MockSP1Verifier());
         bytes32 vkey = keccak256("redeploy-vkey");
-        SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
+        BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         uint64 nonce = vm.getNonce(address(this));
         d.runFrom(address(this), 0, sp1, vkey);
 
@@ -570,9 +570,9 @@ contract DeployWiringTest is Test {
 
     /// @dev A verifier or a program key left at zero is refused before
     ///      anything is broadcast.
-    function test_sepoliaPairDeploy_refusesAZeroVerifierOrKey() public {
+    function test_batchVerifierDeploy_refusesAZeroVerifierOrKey() public {
         address sp1 = address(new MockSP1Verifier());
-        SepoliaPairDeployHarness d = new SepoliaPairDeployHarness();
+        BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         vm.expectRevert(bytes("SP1_VERIFIER not set"));
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, address(0), keccak256("redeploy-vkey"));
         vm.expectRevert(bytes("SP1_PROGRAM_VKEY not set"));

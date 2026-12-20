@@ -17,7 +17,7 @@
 // listed with what each published, to set against the relay's own plan
 // (prover/sequencer/src/gas.rs, `settle_gas_estimate`); no SETTLE_* constant
 // is proposed from them, because the plan, not the receipt, says how many
-// positions and uses each batch carried.
+// positions and operations each batch carried.
 //
 // It changes no file. A constant that moves is edited in all its copies in one
 // change — sdk/src/gasCeilings.ts, test/core/kernel/GasCeilingTest.t.sol (the
@@ -39,7 +39,7 @@ import { isProgram } from "./run-as-program.mjs";
 // The SDK by its build output: the contracts' own ABIs, never a hand-written
 // event, and its chunked log reader.
 import {
-    ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI, CORE_ABI, DEFAULT_LOG_CHUNK_SIZE, USAGE_COUNTER_ABI, fetchLogsChunked,
+    ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI, CORE_ABI, DEFAULT_LOG_CHUNK_SIZE, fetchLogsChunked,
 } from "../sdk/dist/index.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,7 +53,6 @@ const PUBLISHED = {
     OrderResolved: toEventSelector(getAbiItem({ abi: CORE_ABI, name: "OrderResolved" })),
     ProcessResolved: toEventSelector(PROCESS_RESOLVED),
     Attestation: toEventSelector(getAbiItem({ abi: ATTESTATION_COORDINATOR_ABI, name: "Attestation" })),
-    UsageRecorded: toEventSelector(getAbiItem({ abi: USAGE_COUNTER_ABI, name: "UsageRecorded" })),
 };
 
 const ceil1000 = (g) => ((BigInt(g) + 999n) / 1000n) * 1000n;

@@ -8,7 +8,7 @@ set -e
 #
 # Stack: FigaroCore, AttestationCoordinator, the list of keys (one KeyRegistry:
 #        clauses, agreements and process designs, each under its kind), MembersRegistry, WitnessSwapAndCommitCoordinator (+ MockWitnessPermit2,
-#        MockSwapVenue), FlorinToken, MockERC20, MockPermitToken.
+#        MockSwapVenue), FigaroBatchVerifier, MockERC20, MockPermitToken.
 #
 # Usage:
 #   ./scripts/deploy-local.sh                                  # Anvil (default)
@@ -93,9 +93,6 @@ ATTESTATION_ADDR=$(echo "$FORGE_OUT" | grep 'AttestationCoordinator deployed at:
 SWAP_COORD_ADDR=$(echo "$FORGE_OUT"  | grep 'WitnessSwapAndCommitCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 KEY_ADDR=$(echo "$FORGE_OUT"         | grep 'KeyRegistry deployed at:'            | grep -oE '0x[0-9a-fA-F]+')
 MEMBERS_ADDR=$(echo "$FORGE_OUT"    | grep 'MembersRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
-FLORIN_TOKEN_ADDR=$(echo "$FORGE_OUT"   | grep 'FlorinToken deployed at:'               | grep -oE '0x[0-9a-fA-F]+')
-RPGF_MINTER_ADDR=$(echo "$FORGE_OUT" | grep 'RpgfMinter deployed at:'             | grep -oE '0x[0-9a-fA-F]+')
-USAGE_COUNTER_ADDR=$(echo "$FORGE_OUT" | grep 'UsageCounter deployed at:'           | grep -oE '0x[0-9a-fA-F]+')
 DAO_TREASURY_ADDR=$(echo "$FORGE_OUT" | grep 'MockTreasuryMultisig deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 BATCH_VERIFIER_ADDR=$(echo "$FORGE_OUT" | grep 'FigaroBatchVerifier deployed at:' | grep -oE '0x[0-9a-fA-F]+')
 
@@ -173,9 +170,6 @@ update_env "$CORE_ENV" "NEXT_PUBLIC_ATTESTATION_COORDINATOR"   "$ATTESTATION_ADD
 update_env "$CORE_ENV" "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_COORD_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_KEY_REGISTRY"              "$KEY_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_MEMBERS_REGISTRY"         "$MEMBERS_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS"         "$FLORIN_TOKEN_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_USAGE_COUNTER"             "$USAGE_COUNTER_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_RPGF_MINTER"               "$RPGF_MINTER_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_BATCH_VERIFIER"            "$BATCH_VERIFIER_ADDR"
 # The build names no contract Figaro did not deploy: the swap coordinator
 # states its router and Permit2, and a seller names its own payout-routing
@@ -212,9 +206,6 @@ cat > "$CORE_DEPLOYMENT" <<EOF
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
   "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
-  "florinToken": "$FLORIN_TOKEN_ADDR",
-  "usageCounter": "$USAGE_COUNTER_ADDR",
-  "rpgfMinter": "$RPGF_MINTER_ADDR",
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
   "daoTreasury": "$DAO_TREASURY_ADDR"
 }
@@ -250,9 +241,7 @@ echo "   NEXT_PUBLIC_ATTESTATION_COORDINATOR=$ATTESTATION_ADDR"
 echo "   NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=$SWAP_COORD_ADDR"
 echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR"
 echo "   NEXT_PUBLIC_MEMBERS_REGISTRY=$MEMBERS_ADDR"
-echo "   NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=$FLORIN_TOKEN_ADDR"
-echo "   NEXT_PUBLIC_USAGE_COUNTER=$USAGE_COUNTER_ADDR"
-echo "   NEXT_PUBLIC_RPGF_MINTER=$RPGF_MINTER_ADDR"
+echo "   NEXT_PUBLIC_BATCH_VERIFIER=$BATCH_VERIFIER_ADDR"
 echo "   NEXT_PUBLIC_IPFS_API_URL / NEXT_PUBLIC_IPFS_GATEWAY_URL / NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL — local Kubo defaults (set only if absent)"
 echo "   Deployment: $CORE_DEPLOYMENT"
 

@@ -121,7 +121,7 @@ differs.
 - `src/mocks/`, `src/echidna/`: test doubles and fuzzing harnesses, never deployed to mainnet
 - `test/`, `certora/`, `formal/`: the verification harnesses, evidence for the audit, not its subject
 - `prover/script/`: the host-side proving harness, except its `build.rs`, which the relay's build runs; `prover/test-support/`: what the Rust tests share
-- `script/DeploySepolia.s.sol`, `script/DeploySepoliaPair.s.sol`, `script/MintTokens.s.sol`: testnet and devnet scripts
+- `script/DeploySepolia.s.sol`, `script/DeployBatchVerifier.s.sol`, `script/MintTokens.s.sol`: testnet and devnet scripts
 - `frontend/`, `sdk/`: the client. `@figaro-protocol/sdk/clauses` validates a clause's content before a party signs; no contract and no proof in this scope validates content.
 
 ### Change policy

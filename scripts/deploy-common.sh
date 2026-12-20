@@ -311,8 +311,8 @@ confirm_signer() {
 # The gateway (SP1_VERIFIER_GATEWAY) is where the routed verifier for our sdk
 # version's Groth16 (or PLONK, per SP1_PROOF_MODE) proofs is looked up; a
 # gateway that routes none means every real proof would revert RouteNotFound.
-# UsageCounter binds the verifier immutably, so a wrong binding redeploys the
-# whole stack: this guard exists to prevent it.
+# FigaroBatchVerifier binds the verifier immutably, so a wrong binding
+# redeploys it: this guard exists to prevent it.
 # FigaroBatchVerifier binds the ROUTED verifier the gateway names for this
 # release's proof form, never the gateway itself: a gateway's owner can freeze
 # a route, and a frozen route would strand every process open on the batch
@@ -398,26 +398,6 @@ guard_program_vkey() {
     exit 1
   fi
   echo "   verification key            = $RELAY_KEY (the relay's, and the expectations file's)"
-}
-
-# ── The rewards schedule starts at this broadcast ───────────────────────────
-# RPGF_GENESIS only sets the period ends: a start before the broadcast
-# shortens the first period, and a later one lengthens it. The start is the
-# chain's present time. A value set by hand must be within an hour of it.
-start_schedule_at_chain_time() {
-  local chain_now
-  chain_now=$(cast block latest --field timestamp --rpc-url "$RPC_URL")
-  [[ "$chain_now" =~ ^[0-9]+$ ]] || { echo "❌ Refusing to deploy — the chain's time read as '$chain_now', not a number"; exit 1; }
-  if [ -z "${RPGF_GENESIS:-}" ]; then
-    export RPGF_GENESIS="$chain_now"
-  elif ! [[ "$RPGF_GENESIS" =~ ^[0-9]+$ ]]; then
-    echo "❌ Refusing to deploy — RPGF_GENESIS=$RPGF_GENESIS is not a decimal number of seconds; unset it to start the schedule at this broadcast."
-    exit 1
-  elif [ "$RPGF_GENESIS" -gt $((chain_now + 3600)) ] || [ "$RPGF_GENESIS" -lt $((chain_now - 3600)) ]; then
-    echo "❌ Refusing to deploy — RPGF_GENESIS=$RPGF_GENESIS is more than an hour from the chain's time $chain_now;"
-    echo "   unset it to start the schedule at this broadcast."
-    exit 1
-  fi
 }
 
 # ── The treasury's Safe ──────────────────────────────────────────────────────
@@ -507,7 +487,7 @@ run_forge_script() { # <script path:contract>
   if [ -n "${RESUME:-}" ]; then
     local run_file="$REPO_ROOT/broadcast/$(basename "${1%%:*}")/$ACTUAL_CHAIN_ID/run-latest.json"
     FORGE_OUT=$(node "$SCRIPT_DIR/broadcast-addresses.mjs" "$run_file" --chain-id "$ACTUAL_CHAIN_ID" \
-        --founder "$FOUNDER_WALLET" --supporters "$SUPPORTERS_WALLET" --dao "$DAO_WALLET") \
+        --dao "$DAO_WALLET") \
       || { echo "❌ the broadcast file does not show a complete deployment: $run_file"; exit 1; }
     echo "$FORGE_OUT"
     DEPLOYMENT_BLOCK=$(printed_number 'DEPLOYMENT_BLOCK=')
@@ -515,10 +495,9 @@ run_forge_script() { # <script path:contract>
 }
 
 # ── Parse addresses from the script's NEXT_PUBLIC_* summary block ──────────
-# Also the genesis balances the script prints from its one allocation
-# (FLORIN_GENESIS_*_WEI), which the read-back expects on the chain. A line
-# that is missing reads as empty, so the refusal below (or the read-back's)
-# names it; under `set -e` a failing grep would end the wrapper unexplained.
+# A line that is missing reads as empty, so the refusal below (or the
+# read-back's) names it; under `set -e` a failing grep would end the wrapper
+# unexplained.
 printed_address() { echo "$FORGE_OUT" | grep "$1" | grep -oE '0x[0-9a-fA-F]+' || true; }
 printed_number() { echo "$FORGE_OUT" | grep "$1" | grep -oE '[0-9]+$' || true; }
 parse_stack_addresses() {
@@ -526,14 +505,8 @@ parse_stack_addresses() {
   ATTESTATION_ADDR=$(printed_address 'NEXT_PUBLIC_ATTESTATION_COORDINATOR=')
   KEY_ADDR=$(printed_address 'NEXT_PUBLIC_KEY_REGISTRY=')
   MEMBERS_ADDR=$(printed_address 'NEXT_PUBLIC_MEMBERS_REGISTRY=')
-  FLORIN_TOKEN_ADDR=$(printed_address 'NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=')
-  USAGE_COUNTER_ADDR=$(printed_address 'NEXT_PUBLIC_USAGE_COUNTER=')
-  RPGF_MINTER_ADDR=$(printed_address 'NEXT_PUBLIC_RPGF_MINTER=')
   BATCH_VERIFIER_ADDR=$(printed_address 'NEXT_PUBLIC_BATCH_VERIFIER=')
   SWAP_COORD_ADDR=$(printed_address 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=')
-  GENESIS_FOUNDER_WEI=$(printed_number 'FLORIN_GENESIS_FOUNDER_WEI=')
-  GENESIS_SUPPORTERS_WEI=$(printed_number 'FLORIN_GENESIS_SUPPORTERS_WEI=')
-  GENESIS_DAO_WEI=$(printed_number 'FLORIN_GENESIS_DAO_WEI=')
 
   if [ -z "$CORE_ADDR" ]; then
     echo "❌ Could not parse FigaroCore address from forge output. Aborting record write."
@@ -550,8 +523,8 @@ parse_stack_addresses() {
 # given; a mismatch prints the addresses (the broadcast has happened) and
 # refuses to write the record. test/script/DeployWiringTest.t.sol runs the
 # same read-back, and more, against the scripts in Foundry. Both chains run
-# this one guard: the full stack through read_back_stack_wiring, the Sepolia
-# pair redeploy through read_back_pair_wiring, the swap coordinator alone
+# this one guard: the full stack through read_back_stack_wiring, the batch
+# verifier redeployed alone through read_back_verifier_wiring, the swap coordinator alone
 # through read_back_swap_wiring.
 lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 expect_eq() { # label, got, want
@@ -564,18 +537,12 @@ expect_eq() { # label, got, want
 }
 read_call() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}"; }
 
-# The pair's bindings: the verifier's three, the counter's six. Reads
-# BATCH_VERIFIER_ADDR, USAGE_COUNTER_ADDR, CORE_ADDR, MEMBERS_ADDR,
-# KEY_ADDR; sets PROGRAM_VKEY_ONCHAIN.
-_expect_pair_wiring() {
-  expect_eq "batchVerifier.usageCounter()"  "$(read_call "$BATCH_VERIFIER_ADDR" 'usageCounter()(address)')"   "$USAGE_COUNTER_ADDR"
+# The batch verifier's two bindings. Reads BATCH_VERIFIER_ADDR; sets
+# PROGRAM_VKEY_ONCHAIN.
+_expect_verifier_wiring() {
   expect_eq "batchVerifier.verifier()"       "$(read_call "$BATCH_VERIFIER_ADDR" 'verifier()(address)')"       "$SP1_VERIFIER"
   PROGRAM_VKEY_ONCHAIN=$(read_call "$BATCH_VERIFIER_ADDR" 'programVKey()(bytes32)')
   expect_eq "batchVerifier.programVKey()"    "$PROGRAM_VKEY_ONCHAIN"    "$SP1_PROGRAM_VKEY"
-  expect_eq "usageCounter.batchVerifier()"   "$(read_call "$USAGE_COUNTER_ADDR" 'batchVerifier()(address)')"   "$BATCH_VERIFIER_ADDR"
-  expect_eq "usageCounter.core()"            "$(read_call "$USAGE_COUNTER_ADDR" 'core()(address)')"            "$CORE_ADDR"
-  expect_eq "usageCounter.members()"         "$(read_call "$USAGE_COUNTER_ADDR" 'members()(address)')"         "$MEMBERS_ADDR"
-  expect_eq "usageCounter.processDesigns()"  "$(read_call "$USAGE_COUNTER_ADDR" 'processDesigns()(address)')"      "$KEY_ADDR"
 }
 
 # The swap coordinator's three bindings. script/DeployBase.s.sol deploys it
@@ -601,24 +568,15 @@ _expect_swap_wiring() {
   expect_eq "swapCoordinator.router()"       "$(read_call "$SWAP_COORD_ADDR" 'router()(address)')"             "$SWAP_ROUTER"
 }
 
-# The full stack: the pair, then the compositions, the minter and the
-# florin's genesis. A wrapper may define read_back_chain_extra for checks of
+# The full stack: the batch verifier, then the compositions. A wrapper may define read_back_chain_extra for checks of
 # its own, run in the same pass.
 read_back_stack_wiring() {
   echo ""
   echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
   WIRING_FAIL=0
-  _expect_pair_wiring
+  _expect_verifier_wiring
   expect_eq "attestation.core()"             "$(read_call "$ATTESTATION_ADDR" 'core()(address)')"              "$CORE_ADDR"
   _expect_swap_wiring
-  expect_eq "rpgfMinter.florin()"            "$(read_call "$RPGF_MINTER_ADDR" 'florin()(address)')"            "$FLORIN_TOKEN_ADDR"
-  expect_eq "rpgfMinter.counter()"           "$(read_call "$RPGF_MINTER_ADDR" 'counter()(address)')"           "$USAGE_COUNTER_ADDR"
-  expect_eq "rpgfMinter.members()"           "$(read_call "$RPGF_MINTER_ADDR" 'members()(address)')"           "$MEMBERS_ADDR"
-  expect_eq "rpgfMinter.processDesigns()"    "$(read_call "$RPGF_MINTER_ADDR" 'processDesigns()(address)')"        "$KEY_ADDR"
-  expect_eq "florin.deployerMintRenounced()" "$(read_call "$FLORIN_TOKEN_ADDR" 'deployerMintRenounced()(bool)')" "true"
-  expect_eq "florin.balanceOf(founder)"      "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$FOUNDER_WALLET" | awk '{print $1}')"    "$GENESIS_FOUNDER_WEI"
-  expect_eq "florin.balanceOf(supporters)"   "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$SUPPORTERS_WALLET" | awk '{print $1}')" "$GENESIS_SUPPORTERS_WEI"
-  expect_eq "florin.balanceOf(dao)"          "$(read_call "$FLORIN_TOKEN_ADDR" 'balanceOf(address)(uint256)' "$DAO_WALLET" | awk '{print $1}')"        "$GENESIS_DAO_WEI"
   if declare -F read_back_chain_extra > /dev/null; then
     read_back_chain_extra
   fi
@@ -628,26 +586,24 @@ read_back_stack_wiring() {
     echo "❌ The deployed wiring does not match what this script was given. The"
     echo "   broadcast above has happened; these are the addresses it produced:"
     echo "   core=$CORE_ADDR attestation=$ATTESTATION_ADDR keys=$KEY_ADDR"
-    echo "   members=$MEMBERS_ADDR florin=$FLORIN_TOKEN_ADDR"
-    echo "   usageCounter=$USAGE_COUNTER_ADDR rpgfMinter=$RPGF_MINTER_ADDR"
+    echo "   members=$MEMBERS_ADDR"
     echo "   batchVerifier=$BATCH_VERIFIER_ADDR swapCoordinator=$SWAP_COORD_ADDR"
     echo "   No record is written; a stack with a wrong immutable is redeployed, never recorded."
     exit 1
   fi
 }
 
-# The pair alone, against the live stack's addresses.
-read_back_pair_wiring() {
+# The batch verifier alone.
+read_back_verifier_wiring() {
   echo ""
   echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
   WIRING_FAIL=0
-  _expect_pair_wiring
+  _expect_verifier_wiring
   if [ "$WIRING_FAIL" != "0" ]; then
     echo ""
-    echo "❌ The redeployed pair's wiring does not match what this script was given."
-    echo "   The broadcast above has happened; these are the addresses it produced:"
-    echo "   usageCounter=$USAGE_COUNTER_ADDR batchVerifier=$BATCH_VERIFIER_ADDR"
-    echo "   No record is updated; a pair with a wrong immutable is redeployed, never recorded."
+    echo "❌ The redeployed batch verifier's wiring does not match what this script was given."
+    echo "   The broadcast above has happened; it produced batchVerifier=$BATCH_VERIFIER_ADDR"
+    echo "   No record is updated; a verifier with a wrong immutable is redeployed, never recorded."
     exit 1
   fi
 }
@@ -765,9 +721,6 @@ finish_deployment() { # <treasury address>
   "attestationCoordinator": "$ATTESTATION_ADDR",
   "keyRegistry": "$KEY_ADDR",
   "membersRegistry": "$MEMBERS_ADDR",
-  "florinToken": "$FLORIN_TOKEN_ADDR",
-  "usageCounter": "$USAGE_COUNTER_ADDR",
-  "rpgfMinter": "$RPGF_MINTER_ADDR",
   "batchVerifier": "$BATCH_VERIFIER_ADDR",
   "programVKey": "$PROGRAM_VKEY_ONCHAIN",
   "witnessSwapAndCommitCoordinator": "$SWAP_COORD_ADDR",
@@ -791,9 +744,6 @@ EOF
   echo "   AttestationCoordinator  = $ATTESTATION_ADDR"
   echo "   KeyRegistry             = $KEY_ADDR"
   echo "   MembersRegistry         = $MEMBERS_ADDR"
-  echo "   FlorinToken             = $FLORIN_TOKEN_ADDR"
-  echo "   UsageCounter            = $USAGE_COUNTER_ADDR"
-  echo "   RpgfMinter              = $RPGF_MINTER_ADDR"
   echo "   FigaroBatchVerifier     = $BATCH_VERIFIER_ADDR"
   if [ -n "$SWAP_COORD_ADDR" ]; then
     echo "   WitnessSwapAndCommitCoordinator = $SWAP_COORD_ADDR (router $SWAP_ROUTER, permit2 $PERMIT2)"

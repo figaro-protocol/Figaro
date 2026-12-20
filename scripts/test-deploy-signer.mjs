@@ -191,7 +191,7 @@ test("confirm_signer asks no device in key mode", () => {
 test("each wrapper chooses its signer after the chain-id read-back and before any transaction", () => {
     for (const [file, firstSend] of [
         ["scripts/deploy-mainnet.sh", "ensure_treasury_safe"],
-        ["scripts/deploy-sepolia.sh", "run_forge_script script/DeploySepoliaPair"],
+        ["scripts/deploy-sepolia.sh", "run_forge_script script/DeployBatchVerifier"],
         ["scripts/deploy-swap-coordinator.sh", "run_forge_script script/DeploySwapCoordinator"],
     ]) {
         const source = fs.readFileSync(path.join(root, file), "utf8");
