@@ -83,9 +83,23 @@ describe("the shares", () => {
         expect(orderFeeShares(7n, { dao: DAO, founder: FOUNDER }).map((s) => s.value)).toEqual([6n, 1n]);
     });
 
-    it("leave out a share with no recipient, and one of zero wei", () => {
-        expect(orderFeeShares(1000n, { designer: DESIGNER, founder: FOUNDER }).map((s) => s.role)).toEqual(["designer", "founder"]);
-        expect(orderFeeShares(1000n, { founder: FOUNDER }).map((s) => s.role)).toEqual(["founder"]);
+    it("give the DAO the share of each role named to it, and always add up to the fee", () => {
+        const all = { designer: DESIGNER, dao: DAO, founder: FOUNDER };
+        expect(orderFeeShares(1000n, all, ["designer"])).toEqual([
+            { role: "dao", to: DAO, value: 900n },
+            { role: "founder", to: FOUNDER, value: 100n },
+        ]);
+        expect(orderFeeShares(1000n, all, ["founder"]).map((s) => [s.role, s.value])).toEqual([["designer", 600n], ["dao", 400n]]);
+        expect(orderFeeShares(1000n, all, ["designer", "founder"]).map((s) => [s.role, s.value])).toEqual([["dao", 1000n]]);
+        for (const toDao of [[], ["designer"], ["founder"], ["designer", "founder"]] as const) {
+            for (const fee of [1n, 7n, 101n, 137_666_666_666_666n]) {
+                const sum = orderFeeShares(fee, all, toDao).reduce((t, x) => t + x.value, 0n);
+                expect(sum, `fee ${fee}, to the DAO ${toDao.join(",")}`).toBe(fee);
+            }
+        }
+    });
+
+    it("leave out a share of zero wei", () => {
         expect(orderFeeShares(1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([
             { role: "founder", to: FOUNDER, value: 1n },
         ]);
@@ -183,13 +197,32 @@ describe("commitWithOrderFee", () => {
         expect(simulated[0].value).toBe(162_000n * GWEI);
     });
 
-    it("leaves out a recipient whose transfer fails in the simulation, with its share", async () => {
-        const { publicClient, walletClient, sent } = stubs(GWEI, [DAO]);
+    it("sends the share of a designer whose transfer fails in the simulation to the DAO: the fee is the same", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [DESIGNER]);
         const out = await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
-        expect(out.refused.map((s) => s.role)).toEqual(["dao"]);
-        expect(sent[0].calls.map((c) => c.target)).toEqual([DESIGNER, FOUNDER, CORE]);
-        expect(sent[0].value).toBe((97_200n + 16_200n) * GWEI);
+        expect(out.refused).toEqual(["designer"]);
+        expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
+            [DAO, (97_200n + 48_600n) * GWEI],
+            [FOUNDER, 16_200n * GWEI],
+            [CORE, 0n],
+        ]);
+        expect(sent[0].value).toBe(out.fee);
         expect(sent[0].calls.every((c) => !c.allowFailure)).toBe(true);
+    });
+
+    it("sends the founder's share to the DAO when the founder's transfer fails", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [FOUNDER]);
+        const out = await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
+        expect(out.refused).toEqual(["founder"]);
+        expect(sent[0].calls.map((c) => c.target)).toEqual([DESIGNER, DAO, CORE]);
+        expect(sent[0].value).toBe(out.fee);
+    });
+
+    it("sends nothing when the DAO's transfer fails", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [DAO]);
+        await expect(commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients))
+            .rejects.toThrow(/refused its share of the order fee: nothing was sent/);
+        expect(sent).toEqual([]);
     });
 
     it("refuses a chain whose latest block has no base fee, or with no Multicall3, and sends nothing", async () => {

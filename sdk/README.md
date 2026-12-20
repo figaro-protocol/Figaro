@@ -193,20 +193,21 @@ import { commitWithOrderFee, readProcessDesigner } from "@figaro-protocol/sdk";
 const designer = await readProcessDesigner(pub, addresses.keyRegistry!, agreement.provenance!.processDesignHash);
 const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, buyerSig, sellerSig, {
   designer: designer?.registeredBy,
-  dao: addresses.daoTreasury,
+  dao: addresses.daoTreasury!,
   founder,                      // the founder's address, which the client holds
 });
 // sent: { hash, baseFeePerGas, fee, shares, refused }
 ```
 
-An order that names no process design, or one nobody registered, has no
-designer: its designer's share goes to the DAO, so the fee is the same with or
-without a design. Any other recipient left out is not paid, and its share is
-not charged. The bundle is
-simulated first; a recipient whose transfer fails there, a contract that
-refuses ETH, is left out and reported in `refused`, so it never blocks the
-commit. A chain where Multicall3 has no code at its usual address is refused;
-pass another address as the last argument.
+The fee is the same for every order of the same gas, whoever receives it. An
+order that names no process design, or one nobody registered, has no
+designer, and the designer's share goes to the DAO. The bundle is simulated
+first: when the designer's or the founder's transfer fails there (a contract
+that refuses ETH), that share goes to the DAO too, reported in `refused`, so
+a refusing recipient never blocks the commit. A designer that refuses ETH is
+not paid for its design. When the DAO's transfer fails, nothing is sent. A
+chain where Multicall3 has no code at its usual address is refused; pass
+another address as the last argument.
 
 ## Eight Entry Points
 
@@ -333,7 +334,7 @@ definition) constant is a **root** export.
 | `verifySdJwtVcPresentation` | root | The verifier of SD-JWT VC presentations, as `registerPresentationVerifier` takes one. |
 | `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
-| `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing; a recipient whose transfer fails in the simulation is left out and reported. |
+| `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing; the share of a designer or founder whose transfer fails in the simulation goes to the DAO; nothing is sent when the DAO's fails. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
@@ -404,7 +405,7 @@ definition) constant is a **root** export.
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
-| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; with no designer the DAO takes 90%; any other share with no recipient, or of zero wei, left out. |
+| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; the designer's share, and any share named to it, to the DAO; the shares always add up to the fee. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |

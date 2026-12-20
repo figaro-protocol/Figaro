@@ -5,6 +5,9 @@
  * order costs the chain (`commitAndResolveGasOfOrder`), at the base fee of the
  * latest block, in ETH. Sixty percent goes to the designer of the process
  * design the order runs on, thirty to the DAO's Safe and ten to the founder.
+ * Every order of the same gas pays the same fee: a share that cannot be paid
+ * to its recipient goes to the DAO, and an order whose fee the DAO cannot
+ * receive is not sent.
  *
  * No contract charges it. `FigaroCore.commit` takes no ETH and never reads its
  * sender, so a client sends the three transfers and the `commit` in one
@@ -39,14 +42,12 @@ export function orderFee(root: boolean, baseFeePerGas: bigint): bigint {
     return (commitAndResolveGasOfOrder(root) * baseFeePerGas) / ORDER_FEE_GAS_DIVISOR;
 }
 
-/** The three addresses the fee is paid to. With no designer (the order names
- *  no process design, or it is not registered), the designer's share goes to
- *  the DAO, so the fee is the same with or without a design. Any other
- *  recipient left out is not paid, and its share is not charged. */
+/** The three addresses the fee is paid to. The designer is absent when the
+ *  order names no process design, or one nobody registered. */
 export interface OrderFeeRecipients {
     designer?: Address;
-    dao?: Address;
-    founder?: Address;
+    dao: Address;
+    founder: Address;
 }
 
 export interface OrderFeeShare {
@@ -57,18 +58,26 @@ export interface OrderFeeShare {
 
 /**
  * The fee divided among its recipients. The designer and the DAO take their
- * percentage rounded down and the founder the rest, so the three add up to
- * the fee. With no designer the designer's share is the DAO's. A share with
- * no recipient, or of zero wei, is left out.
+ * percentage rounded down and the founder the rest. The designer's share goes
+ * to the DAO when there is no designer, and the share of each role in
+ * `toDao` goes to the DAO. The shares always add up to the fee; one of zero
+ * wei is left out.
  */
-export function orderFeeShares(fee: bigint, recipients: OrderFeeRecipients): OrderFeeShare[] {
+export function orderFeeShares(
+    fee: bigint,
+    recipients: OrderFeeRecipients,
+    toDao: readonly Exclude<OrderFeeRole, "dao">[] = [],
+): OrderFeeShare[] {
     if (fee < 0n) throw new Error(`fee is negative: ${fee}`);
     const designer = (fee * ORDER_FEE_SHARES.designer) / 100n;
     const dao = (fee * ORDER_FEE_SHARES.dao) / 100n;
-    const founder = fee - designer - dao;
-    const values: Record<OrderFeeRole, bigint> = recipients.designer === undefined
-        ? { designer: 0n, dao: designer + dao, founder }
-        : { designer, dao, founder };
+    const values: Record<OrderFeeRole, bigint> = { designer, dao, founder: fee - designer - dao };
+    const moved = new Set<OrderFeeRole>(toDao);
+    if (recipients.designer === undefined) moved.add("designer");
+    for (const role of moved) {
+        values.dao += values[role];
+        values[role] = 0n;
+    }
     const shares: OrderFeeShare[] = [];
     for (const role of ["designer", "dao", "founder"] as const) {
         const to = recipients[role];
@@ -156,11 +165,11 @@ export function orderFeeCalls(
 export interface OrderFeeQuote {
     baseFeePerGas: bigint;
     fee: bigint;
-    /** The shares the bundle pays. */
+    /** The shares the bundle pays; they add up to `fee`. */
     shares: OrderFeeShare[];
-    /** The shares left out because a transfer to the recipient failed when
-     *  the bundle was simulated: a contract that refuses ETH. */
-    refused: OrderFeeShare[];
+    /** The recipients whose transfer failed when the bundle was simulated, a
+     *  contract that refuses ETH: their shares went to the DAO. */
+    refused: Exclude<OrderFeeRole, "dao">[];
 }
 
 /** The latest block's base fee. A chain without one is refused: the fee is
@@ -176,10 +185,11 @@ export async function readBaseFee(client: { getBlock(args: { blockTag: "latest" 
 /**
  * Send `commit` with the order fee, in one transaction through Multicall3.
  *
- * The bundle is simulated first with every transfer allowed to fail. A
- * recipient whose transfer fails there is left out, with its share, and
- * reported in `refused`, so a recipient that refuses ETH never blocks the
- * commit. The bundle then sent allows no call to fail: the transfers and the
+ * The bundle is simulated first with every transfer allowed to fail. The
+ * share of a designer or a founder whose transfer fails there goes to the
+ * DAO, reported in `refused`, so the fee stays the same and a recipient that
+ * refuses ETH never blocks the commit. When the DAO's transfer fails, nothing
+ * is sent. The bundle then sent allows no call to fail: the transfers and the
  * commit land together or not at all. A commit that would fail fails the
  * simulation, and nothing is sent. Refuses a chain where Multicall3 has no
  * code at `multicall3`.
@@ -216,8 +226,12 @@ export async function commitWithOrderFee(
         args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < offered.length }))],
         value: trial.value,
     });
-    const shares = offered.filter((_, i) => result[i]?.success === true);
-    const refused = offered.filter((_, i) => result[i]?.success !== true);
+    const failed = offered.filter((_, i) => result[i]?.success !== true).map((s) => s.role);
+    if (failed.includes("dao")) {
+        throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
+    }
+    const refused = failed.filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
+    const shares = orderFeeShares(fee, recipients, refused);
 
     const bundle = orderFeeCalls(core, commitment, buyerSig, sellerSig, shares);
     const hash = await walletClient.writeContract({
