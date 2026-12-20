@@ -2519,19 +2519,19 @@ mod tests {
         )
         .await;
         assert!(landed.is_ok(), "{:?}", landed.err());
-        // The canonical batch's plan, 1,437,790, is pinned as the relay
+        // The canonical batch's plan, 728,268, is pinned as the relay
         // reads it (the sum worked in the integration test
         // `the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block`,
         // here with a 7-byte proof and the stream's entries counted). Worked
         // by hand from it: one more planned transfer for each of its two
-        // positions, 2 × 120,000, makes the estimate 1,677,790; a quarter
-        // over it, 1,677,790 / 100 × 25 = 419,425 in whole hundredths, gives
-        // the limit 2,097,215.
-        assert_eq!(planned, 1_437_790, "the canonical batch's plan");
-        assert_eq!(estimate, 1_677_790);
+        // positions, 2 × 120,000, makes the estimate 968,268; a quarter
+        // over it, 968,268 / 100 × 25 = 242,050 in whole hundredths, gives
+        // the limit 1,210,318.
+        assert_eq!(planned, 728_268, "the canonical batch's plan");
+        assert_eq!(estimate, 968_268);
         assert_eq!(
             *limit.lock().unwrap(),
-            2_097_215,
+            1_210_318,
             "the headroom over the estimate is whole"
         );
     }

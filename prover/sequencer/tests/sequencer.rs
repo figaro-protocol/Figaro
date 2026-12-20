@@ -2441,17 +2441,16 @@ fn the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block() {
     // and the public values, then the items.
     assert!(calldata.len() > 4 + 356 + pv.abi_encode().len());
     let planned = gas::settle_gas_estimate(&calldata, items);
-    // The plan, worked by hand. The calldata's 2,916 bytes, 1,307 of them
+    // The plan, worked by hand. The calldata's 2,372 bytes, 994 of them
     // zero, are the ABI encoding of this batch (pinned here, so a change of
-    // the encoding fails too): 21,000 + 1,307 × 4 + 1,609 × 16 = 51,972.
+    // the encoding fails too): 21,000 + 994 × 4 + 1,378 × 16 = 47,024.
     // Then the proof's verification 300,000, the fixed execution 105,000,
-    // two positions at 120,000, two attestations at 6,000 and one use at
-    // 700,000: 51,972 + 300,000 + 105,000 + 240,000 + 12,000 + 700,000 =
-    // 1,408,972.
-    assert_eq!(calldata.len(), 2_916);
-    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 1_307);
-    assert_eq!(gas::calldata_gas(&calldata), 51_972);
-    assert_eq!(planned, 1_408_972, "the canonical batch's plan");
+    // two positions at 120,000 and two attestations at 6,000:
+    // 47,024 + 300,000 + 105,000 + 240,000 + 12,000 = 704,024.
+    assert_eq!(calldata.len(), 2_372);
+    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 994);
+    assert_eq!(gas::calldata_gas(&calldata), 47_024);
+    assert_eq!(planned, 704_024, "the canonical batch's plan");
     assert!(
         planned
             > gas::SETTLE_PROOF_VERIFY_GAS
