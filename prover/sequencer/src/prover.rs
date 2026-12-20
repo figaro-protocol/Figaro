@@ -35,8 +35,8 @@ pub struct ProveResult {
 /// key that pays, in PROVE) and receives the proof — a LIVENESS dependency only: the proof still verifies
 /// against the program vkey, so no prover can forge a resolving proof. Whoever
 /// requests a proof pays for it (the relay operator) — never the protocol,
-/// never its users. The inputs it submits are the batch's operations, its
-/// usage claims and the witness of the state entries it touches (never the
+/// never its users. The inputs it submits are the batch's operations
+/// and the witness of the state entries it touches (never the
 /// whole state); an attestation carries its fingerprints alone, so no
 /// party's content reaches the network's provers. The proof FORM is `SP1_PROOF_MODE`:
 /// `groth16` (default) or `plonk` — it must match the form of the one SP1
@@ -89,7 +89,6 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
         public_values_bytes,
         operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
             &batch.operations,
-            &batch.usage_claims,
         ),
         post_state,
     })

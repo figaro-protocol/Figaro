@@ -13,7 +13,7 @@ use alloy::sol;
 use tracing::info;
 
 use alloy::primitives::U256;
-use figaro_kernel::types::{BatchEvents, Commitment, KernelOp, NetPosition, UsageClaim};
+use figaro_kernel::types::{BatchEvents, Commitment, KernelOp, NetPosition};
 
 use crate::mempool::PendingOp;
 use crate::prover::ProveResult;
@@ -604,20 +604,6 @@ impl RevertVerdict {
     pub fn named(&self) -> bool {
         !self.dead.is_empty() || !self.requeue.is_empty()
     }
-
-    /// Why the refused batch's usage claims are dropped: the chain's refusal
-    /// when nobody was named, a batch of claims alone included; else the
-    /// named cause.
-    pub fn claims_reason(&self, named_revoker: bool, refusal: &str) -> String {
-        if !self.named() {
-            return refusal.to_string();
-        }
-        if named_revoker {
-            "the batch was refused for a revoked approval".to_string()
-        } else {
-            "the batch was refused by a party's wallet code".to_string()
-        }
-    }
 }
 
 /// Decide the refused batch's fate. `order` is the batch's keys in its
@@ -730,24 +716,11 @@ sol! {
             AttestationDataCall[] attestations;
         }
 
-        struct BatchUseCall {
-            bytes32 processDesignHash;
-            bytes32 processId;
-            address seller;
-        }
-
-        struct BatchUsageDataCall {
-            uint8 period;
-            bytes32 provenanceLeaf;
-            BatchUseCall[] uses;
-        }
-
         function settleBatch(
             bytes calldata proof,
             bytes calldata publicValues,
             NetPositionCall[] calldata positions,
             BatchEventDataCall calldata events,
-            BatchUsageDataCall calldata usage,
             bytes calldata operations
         ) external;
 
@@ -756,51 +729,11 @@ sol! {
         );
 
         event BatchOperations(
-            uint64 indexed batchId, uint64 blockTimestamp, uint8 usagePeriod, bytes32 provenanceLeaf, bytes operations
+            uint64 indexed batchId, uint64 blockTimestamp, bytes operations
         );
 
         function stateRoot() external view returns (bytes32);
         function programVKey() external view returns (bytes32);
-    }
-}
-
-// The UsageCounter facts a batch's uses must agree with: the open period,
-// the seasoning time, the kind it reads process designs under in the list of
-// keys, each process's attribution and period, and whether a seller of a
-// process is already counted. All are re-checked by the counter
-// at resolution, so reading them here is an optimization (don't prove what
-// the counter would not count), never a source of authority.
-sol! {
-    #[sol(rpc)]
-    interface IUsageCounter {
-        function currentPeriod() external view returns (uint8);
-        function seasoning() external view returns (uint64);
-        function processDesignKind() external view returns (bytes32);
-        function processUse(bytes32 processId) external view returns (bytes32 processDesignHash, bool counted, uint8 period);
-        function sellerCounted(bytes32 processId, address seller) external view returns (bool);
-    }
-}
-
-// The process-design-side and seller-side gates the counter applies to each
-// use at resolution, skipping a use that fails either: a live, seasoned
-// registration of the process design in the list of keys, under the kind the
-// counter reads, and a live, seasoned member stake of the seller. Reading them
-// HERE is a pre-filter, never a source of authority. The registration is read
-// through `standing`, the counter's own read, which carries no content address.
-sol! {
-    #[sol(rpc)]
-    interface IKeyRegistry {
-        function standing(bytes32 kind, bytes32 key)
-            external
-            view
-            returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn);
-    }
-}
-
-sol! {
-    #[sol(rpc)]
-    interface IMembersRegistry {
-        function liveSince(address member) external view returns (uint64);
     }
 }
 
@@ -811,309 +744,7 @@ pub struct SubmitterConfig {
     /// The chain id the RPC answered at startup (`read_chain_id`).
     pub chain_id: u64,
     pub verifier_address: Address,
-    /// The RPGF counter. `Address::ZERO` disables usage accrual — the
-    /// sequencer then resolves trade without crediting it, which is exactly
-    /// what a deployment with no counter should do.
-    pub usage_counter_address: Address,
-    /// The two registries the usage-claim pre-filter reads, the ones the
-    /// counter reads: the list of keys (a process design's registration and
-    /// its time, under the counter's `processDesignKind`) and the members
-    /// registry (a seller's stake and its time). With no counter configured the pre-filter passes every claim
-    /// through; with one configured, a read against a registry left
-    /// `Address::ZERO` fails and drops the claim (see `filter_usage_claims`).
-    pub key_registry_address: Address,
-    pub members_registry_address: Address,
     pub private_key: String,
-}
-
-/// What the counter says of the accrual period a batch must commit to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UsagePeriod {
-    /// No counter is configured: there is no accrual.
-    NoCounter,
-    /// The counter refuses `currentPeriod()`: no period is open (before the
-    /// first, or `AccrualClosed` after the last).
-    Closed,
-    /// The open period.
-    Open(u8),
-}
-
-/// Read the accrual period a batch must commit to. The provenance leaf's key
-/// is the guest's own constant (`kernel::PROVENANCE_LEAF_KEY`), never read.
-///
-/// No counter configured, and a counter that reverts `currentPeriod()`, are
-/// answers: trade goes on, it simply stops being credited, and the batch
-/// resolves with an empty accrual. A read the node never answered is `Err`,
-/// and says nothing of the period. The revert is read as the pre-filter
-/// reads it (`is_call_revert`).
-pub async fn read_usage_context(
-    rpc_url: &str,
-    usage_counter: Address,
-) -> Result<UsagePeriod, String> {
-    if usage_counter == Address::ZERO {
-        return Ok(UsagePeriod::NoCounter);
-    }
-    let provider = read_provider(rpc_url)?;
-    match IUsageCounter::new(usage_counter, &provider)
-        .currentPeriod()
-        .call()
-        .await
-    {
-        Ok(period) => Ok(UsagePeriod::Open(period)),
-        Err(e) if is_call_revert(&e) => Ok(UsagePeriod::Closed),
-        Err(e) => Err(crate::api::read_failed("counter period", &e)),
-    }
-}
-
-/// Whether a failed `eth_call` is the node's answer that the call reverted,
-/// as against one the node never answered: a refused connection, a timeout,
-/// a reply that is no JSON-RPC answer, or an error that is not a revert. The
-/// revert is read as the send path reads it (`is_deterministic_send_error`).
-fn is_call_revert(e: &alloy::contract::Error) -> bool {
-    match e {
-        alloy::contract::Error::TransportError(t) => t
-            .as_error_resp()
-            .is_some_and(|resp| is_deterministic_send_error(&resp.message)),
-        _ => false,
-    }
-}
-
-/// Drop usage claims the `UsageCounter` would not count at resolution, BEFORE
-/// they enter a proof.
-///
-/// The counter SKIPS a use (it never reverts on these) when no period is
-/// open, when its process has no attribution and the use names none, when
-/// the use names another process design than the one stored, when the
-/// process design's registration is not live or not seasoned, when the
-/// seller's member stake is not live or not seasoned, when the process was
-/// counted in an earlier period, or when the seller of the process is already
-/// counted, on either route. A skipped use still costs the batch its proof
-/// cycles and its calldata, so filtering here keeps such claims out. One
-/// exception: a first order's claim that attributes its process is kept
-/// whatever its count's gates say, since the counter writes the attribution
-/// before it reads them, and the attribution is what lets every later seller
-/// of the process count.
-///
-/// Seasoning is read against `now`, the chain's latest block time: the batch
-/// lands later, so a stake or a registration seasoned now is seasoned then.
-/// The residual — a seller who unstakes AFTER this read but before
-/// submission — is a use the counter skips; this only shrinks how often that
-/// happens.
-///
-/// The pre-filter is an OPTIMIZATION, never authority: the counter re-checks all
-/// of it on-chain. So when a read fails (RPC hiccup) the claim is
-/// dropped conservatively — it can be re-submitted — rather than proven on
-/// unverified state. The filter is keyed on the COUNTER address, not the
-/// registries: with no counter there is no accrual (claims are dropped upstream
-/// when `read_usage_context` answers `NoCounter`), so passing them through here is
-/// harmless. When a counter IS configured the filter always runs — a misconfig
-/// that left the registries at `Address::ZERO` while accrual is live must NOT
-/// silently disable the filter; the per-claim reads against a zero registry
-/// simply fail and drop the claim loudly, rather than the filter switching
-/// itself off.
-pub async fn filter_usage_claims(
-    config: &SubmitterConfig,
-    claims: Vec<UsageClaim>,
-    now: u64,
-) -> (Vec<UsageClaim>, Vec<(UsageClaim, String)>) {
-    if config.usage_counter_address == Address::ZERO || claims.is_empty() {
-        return (claims, Vec::new());
-    }
-    let drop_all = |claims: Vec<UsageClaim>, why: String| {
-        (
-            Vec::new(),
-            claims.into_iter().map(|c| (c, why.clone())).collect(),
-        )
-    };
-    let provider = match read_provider(&config.rpc_url) {
-        Ok(p) => p,
-        Err(why) => return drop_all(claims, why),
-    };
-    let counter = IUsageCounter::new(config.usage_counter_address, &provider);
-    let designs = IKeyRegistry::new(config.key_registry_address, &provider);
-    let members = IMembersRegistry::new(config.members_registry_address, &provider);
-
-    // The counter's period, seasoning and process design kind, once for the
-    // batch. With no open period the counter counts nothing: `currentPeriod`
-    // reverts. A read the node never answered says nothing of the period, and
-    // its claims are dropped as for any failed read, under their own reason.
-    let context = async {
-        let open = match read_usage_context(&config.rpc_url, config.usage_counter_address).await {
-            Ok(UsagePeriod::Open(period)) => period,
-            Ok(UsagePeriod::Closed | UsagePeriod::NoCounter) => {
-                return Err("no open period: the counter counts nothing".to_string())
-            }
-            Err(read) => {
-                return Err(format!(
-                    "{read} (the node did not answer; the period may be open)"
-                ))
-            }
-        };
-        let seasoning = counter
-            .seasoning()
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed("counter seasoning", &e))?;
-        let kind = counter
-            .processDesignKind()
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed("counter process design kind", &e))?;
-        Ok::<(u8, u64, B256), String>((open, seasoning, kind))
-    }
-    .await;
-    let (open, seasoning, kind) = match context {
-        Ok(c) => c,
-        Err(why) => return drop_all(claims, why),
-    };
-    let seasoned = |since: u64| since.saturating_add(seasoning) <= now;
-
-    // The process id a claim's use carries, derived under the verifier's
-    // domain as the guest derives it.
-    let domain = figaro_kernel::eip712::domain_separator(config.chain_id, config.verifier_address);
-    let ids: Vec<B256> = claims
-        .iter()
-        .map(|c| figaro_kernel::kernel::derive_commitment_ids(&domain, &c.order).1)
-        .collect();
-
-    // Each process's stored use, read once.
-    let mut stored: HashMap<B256, Result<(B256, bool, u8), String>> = HashMap::new();
-    for pid in &ids {
-        if !stored.contains_key(pid) {
-            let read = counter
-                .processUse(*pid)
-                .call()
-                .await
-                .map(|u| (u.processDesignHash, u.counted, u.period))
-                .map_err(|e| crate::api::read_failed("counter processUse", &e));
-            stored.insert(*pid, read);
-        }
-    }
-    // The processes a claim of this batch attributes: a first order's
-    // claim naming a process design, for a process the counter has not
-    // attributed. The guest puts its use before every other.
-    let mut attributed_here: HashMap<B256, B256> = HashMap::new();
-    for (claim, pid) in claims.iter().zip(&ids) {
-        if let (Some(p), Some(Ok((B256::ZERO, _, _)))) = (&claim.provenance, stored.get(pid)) {
-            if claim.order.process_id == B256::ZERO {
-                attributed_here.entry(*pid).or_insert(p.process_design_hash);
-            }
-        }
-    }
-
-    let mut design_reads: HashMap<B256, Result<(Address, u64, bool), String>> = HashMap::new();
-    let mut seller_reads: HashMap<Address, Result<u64, String>> = HashMap::new();
-    let mut valid = Vec::with_capacity(claims.len());
-    let mut dropped = Vec::new();
-
-    for (claim, pid) in claims.into_iter().zip(ids) {
-        let reason: Result<(), String> = async {
-            let (stored_design, counted, counted_period) = stored
-                .get(&pid)
-                .cloned()
-                .unwrap_or_else(|| Err("counter processUse not read".to_string()))?;
-
-            // The process design the counter counts the use under, and
-            // whether this claim writes the attribution.
-            let (design, attributes) = match &claim.provenance {
-                Some(p) if p.process_design_hash != B256::ZERO => {
-                    if stored_design == B256::ZERO {
-                        (p.process_design_hash, true)
-                    } else if stored_design == p.process_design_hash {
-                        (stored_design, false)
-                    } else {
-                        return Err(format!(
-                            "the process is attributed to another process design ({stored_design})"
-                        ));
-                    }
-                }
-                _ => {
-                    if stored_design != B256::ZERO {
-                        (stored_design, false)
-                    } else if let Some(d) = attributed_here.get(&pid) {
-                        (*d, false)
-                    } else {
-                        return Err(
-                            "the process is not attributed, and this batch does not attribute it"
-                                .to_string(),
-                        );
-                    }
-                }
-            };
-
-            let count: Result<(), String> = async {
-                // The process design: registered, its stake live, seasoned.
-                if let std::collections::hash_map::Entry::Vacant(slot) = design_reads.entry(design)
-                {
-                    let read = designs
-                        .standing(kind, design)
-                        .call()
-                        .await
-                        .map(|b| (b.registeredBy, b.registeredAt, b.depositWithdrawn))
-                        .map_err(|e| crate::api::read_failed("list of keys standing", &e));
-                    slot.insert(read);
-                }
-                let (by, at, withdrawn) = design_reads[&design].clone()?;
-                if by == Address::ZERO || at == 0 || withdrawn {
-                    return Err("the process design is not live in the list of keys".to_string());
-                }
-                if !seasoned(at) {
-                    return Err("the process design is not seasoned".to_string());
-                }
-
-                // The seller: a live member stake, standing for the seasoning time.
-                let seller = claim.order.seller;
-                if let std::collections::hash_map::Entry::Vacant(slot) = seller_reads.entry(seller)
-                {
-                    let read = members
-                        .liveSince(seller)
-                        .call()
-                        .await
-                        .map_err(|e| crate::api::read_failed("member liveSince", &e));
-                    slot.insert(read);
-                }
-                let since = seller_reads[&seller].clone()?;
-                if since == 0 {
-                    return Err("the seller holds no live member stake".to_string());
-                }
-                if !seasoned(since) {
-                    return Err("the seller's member stake is not seasoned".to_string());
-                }
-
-                // The process belongs whole to the period of its first
-                // counted seller.
-                if counted && counted_period != open {
-                    return Err(format!(
-                        "the process was counted in an earlier period ({counted_period})"
-                    ));
-                }
-
-                // Once ever per seller of a process.
-                match counter.sellerCounted(pid, seller).call().await {
-                    Ok(false) => Ok(()),
-                    Ok(true) => {
-                        Err("the counter has already counted this seller of the process"
-                            .to_string())
-                    }
-                    Err(e) => Err(crate::api::read_failed("counter sellerCounted", &e)),
-                }
-            }
-            .await;
-            match count {
-                // The counter writes the attribution before it reads the
-                // count's gates, so the claim that attributes is kept.
-                Err(_) if attributes => Ok(()),
-                other => other,
-            }
-        }
-        .await;
-
-        match reason {
-            Ok(()) => valid.push(claim),
-            Err(why) => dropped.push((claim, why)),
-        }
-    }
-    (valid, dropped)
 }
 
 /// The gas this relay plans for a `settleBatch` call carrying these
@@ -1128,13 +759,10 @@ pub fn settle_plan(
     proof_len: usize,
     stream: &[u8],
 ) -> Result<u64, String> {
-    let (operations, wallet_code_attestations, claims) =
+    let (operations, wallet_code_attestations) =
         figaro_kernel::operation_stream::decode_operation_stream(stream)?;
-    let mut items = crate::gas::SettleItems::of(positions, events).with_stream(
-        stream.len(),
-        &operations,
-        claims.len(),
-    );
+    let mut items =
+        crate::gas::SettleItems::of(positions, events).with_stream(stream.len(), &operations);
     // The stream decodes a wallet-code attestation into a list of its own,
     // where `with_stream` counts it among the operations.
     items.stream_wallet_code_attestations += wallet_code_attestations.len();
@@ -1194,7 +822,7 @@ pub async fn submit_batch(
         .wallet(wallet)
         .connect_http(rpc_endpoint(&config.rpc_url).map_err(transient)?);
 
-    let (positions, events_call, usage_call) = settle_call_args(&result.positions, &result.events);
+    let (positions, events_call) = settle_call_args(&result.positions, &result.events);
 
     let contract = IFigaroBatchVerifier::new(config.verifier_address, &provider);
 
@@ -1203,7 +831,6 @@ pub async fn submit_batch(
         Bytes::from(result.public_values_bytes.clone()),
         positions,
         events_call,
-        usage_call,
         Bytes::from(result.operations_bytes.clone()),
     );
 
@@ -1233,15 +860,7 @@ pub async fn submit_batch(
             deterministic: true,
         });
     }
-    // A batch with uses is sent with at least its plan, so the counter's
-    // call is never starved and the verifier never reverts the batch for it
-    // (`gas::settle_send_gas_limit`).
-    let tx = tx.gas(crate::gas::settle_send_gas_limit(
-        estimate,
-        planned,
-        result.events.uses.len(),
-        gas_ceiling,
-    ));
+    let tx = tx.gas(crate::gas::settle_gas_limit(estimate, gas_ceiling));
 
     info!(verifier = ?config.verifier_address, %estimate, %planned, %gas_ceiling, "Submitting settleBatch transaction");
 
@@ -1285,7 +904,6 @@ pub fn settle_call_args(
 ) -> (
     Vec<IFigaroBatchVerifier::NetPositionCall>,
     IFigaroBatchVerifier::BatchEventDataCall,
-    IFigaroBatchVerifier::BatchUsageDataCall,
 ) {
     let positions = positions
         .iter()
@@ -1309,24 +927,7 @@ pub fn settle_call_args(
         })
         .collect();
     let events_call = IFigaroBatchVerifier::BatchEventDataCall { attestations };
-    // The uses the proof committed. An empty array is normal and resolves
-    // fine — the counter treats it as a no-op, which is what lets trade keep
-    // resolving after the reward's last period ends. The provenance leaf's
-    // key is the one the guest committed in the usage hash, its own constant.
-    let usage_call = IFigaroBatchVerifier::BatchUsageDataCall {
-        period: events.usage_period,
-        provenanceLeaf: figaro_kernel::kernel::PROVENANCE_LEAF_KEY,
-        uses: events
-            .uses
-            .iter()
-            .map(|u| IFigaroBatchVerifier::BatchUseCall {
-                processDesignHash: u.process_design_hash,
-                processId: u.process_id,
-                seller: u.seller,
-            })
-            .collect(),
-    };
-    (positions, events_call, usage_call)
+    (positions, events_call)
 }
 
 /// The calldata a settle of these positions and events would carry, with
@@ -1341,13 +942,12 @@ pub fn settle_calldata(
     operations: &[u8],
 ) -> Vec<u8> {
     use alloy::sol_types::SolCall;
-    let (positions, events, usage) = settle_call_args(positions, events);
+    let (positions, events) = settle_call_args(positions, events);
     IFigaroBatchVerifier::settleBatchCall {
         proof: Bytes::from(vec![0xffu8; proof_len]),
         publicValues: Bytes::copy_from_slice(public_values),
         positions,
         events,
-        usage,
         operations: Bytes::copy_from_slice(operations),
     }
     .abi_encode()
@@ -1728,15 +1328,12 @@ mod tests {
             chain_id: 31337,
             rpc_url: "http://127.0.0.1:1".to_string(),
             verifier_address: Address::ZERO,
-            usage_counter_address: Address::ZERO,
-            key_registry_address: Address::ZERO,
-            members_registry_address: Address::ZERO,
             private_key: String::new(),
         }
     }
 
-    /// A resolved order of the seller `seller`: the first order of its
-    /// process when `process_id` is zero, an order of that process otherwise.
+    /// An order of the seller `seller`: the first order of its process when
+    /// `process_id` is zero, an order of that process otherwise.
     /// `ordinal` tells two orders of one seller apart: it fills the
     /// commitment's uniqueness field, which is no cryptographic salt.
     fn order_of(seller: Address, process_id: B256, ordinal: u64) -> Commitment {
@@ -1751,558 +1348,6 @@ mod tests {
             salt: U256::from(ordinal),
             commit_deadline: U256::ZERO,
         }
-    }
-
-    /// A claim naming no process design.
-    fn seller_claim(order: Commitment) -> UsageClaim {
-        UsageClaim {
-            order,
-            provenance: None,
-        }
-    }
-
-    /// A first order's claim naming `design`.
-    fn first_order_claim(order: Commitment, design: B256) -> UsageClaim {
-        UsageClaim {
-            order,
-            provenance: Some(figaro_kernel::types::UsageProvenance {
-                agreement_hash: B256::repeat_byte(0xA9),
-                process_design_hash: design,
-                inclusion_proof: vec![],
-            }),
-        }
-    }
-
-    // With no counter configured there is no accrual, and the pre-filter
-    // passes every claim through UNTOUCHED. It must NOT make chain calls (the
-    // rpc here is unreachable) and must NOT drop anything.
-    #[tokio::test]
-    async fn disabled_when_no_counter_is_configured_passes_all_through() {
-        let config = dummy_config();
-        let claim = seller_claim(order_of(Address::repeat_byte(0x11), B256::ZERO, 1));
-        let (valid, dropped) = filter_usage_claims(&config, vec![claim], 1_000).await;
-        assert_eq!(valid.len(), 1, "the one claim survives");
-        assert!(dropped.is_empty());
-    }
-
-    // Even with a counter configured, an empty claim set short-circuits before
-    // any read: the stand-in that would answer every read is asked nothing.
-    #[tokio::test]
-    async fn empty_claims_return_empty_without_touching_the_chain() {
-        let double = chain_double(attributed_chain()).await;
-        let calls = double.calls.clone();
-        let (valid, dropped) = filter_usage_claims(&live_config(double.url), Vec::new(), NOW).await;
-        assert!(valid.is_empty());
-        assert!(dropped.is_empty());
-        assert!(
-            calls.lock().unwrap().is_empty(),
-            "no request reaches the chain: {:?}",
-            calls.lock().unwrap()
-        );
-    }
-
-    // ── The pre-filter against a chain double ─────────────────────────
-
-    const COUNTER: Address = Address::repeat_byte(0xC0);
-    const PROCESS_DESIGNS: Address = Address::repeat_byte(0xC2);
-    /// `keccak256("figaro:process-design")`, the counter's `processDesignKind`
-    /// (`src/rewards/ProcessDesignKind.sol`).
-    const PROCESS_DESIGN_KIND: B256 = alloy::primitives::b256!(
-        "e1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617"
-    );
-    const MEMBERS: Address = Address::repeat_byte(0xC4);
-    const SEASONING: u64 = 90 * 86_400;
-    /// The chain's clock in these tests.
-    const NOW: u64 = 400 * 86_400;
-    /// A start long enough ago to be seasoned at `NOW`.
-    const SEASONED: u64 = NOW - SEASONING;
-    /// A start one second too recent to be seasoned at `NOW`.
-    const UNSEASONED: u64 = NOW - SEASONING + 1;
-
-    /// What the double's counter and registries hold.
-    #[derive(Clone, Default)]
-    struct CounterChain {
-        /// The open period; `None` makes `currentPeriod()` revert.
-        open: Option<u8>,
-        /// `processUse(processId)`: (process design, counted, period).
-        process_use: Vec<(B256, (B256, bool, u8))>,
-        /// The (process, seller) pairs `sellerCounted` answers true for.
-        counted: Vec<(B256, Address)>,
-        /// `members.liveSince(seller)`; absent is zero.
-        live_since: Vec<(Address, u64)>,
-        /// `keys.standing(processDesignKind, design).registeredAt`; absent is unregistered.
-        registered_at: Vec<(B256, u64)>,
-        /// The registered process designs whose stake was withdrawn
-        /// (`standing(..).depositWithdrawn`).
-        withdrawn: Vec<B256>,
-    }
-
-    /// A JSON-RPC double (`rpc_double`) answering `eth_call` for the counter,
-    /// the list of keys and the members registry from `chain`. Every read
-    /// must go to the contract that holds it: the counter for the period,
-    /// the seasoning, the attribution and the counted sellers; the members
-    /// registry for a seller's stake; the list of keys for a process
-    /// design's registration.
-    async fn chain_double(chain: CounterChain) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{chain_id_answer, serve, unserved};
-
-        serve(move |method, params| match method {
-            "eth_chainId" => chain_id_answer(figaro_test_support::CHAIN_ID),
-            "eth_blockNumber" => Ok(serde_json::json!("0x1")),
-            "eth_call" => counter_call(&chain, params),
-            other => unserved(other),
-        })
-        .await
-    }
-
-    /// The counter double's answer to an `eth_call` (`chain_double`).
-    fn counter_call(chain: &CounterChain, params: &serde_json::Value) -> crate::rpc_double::Answer {
-        use crate::rpc_double::{call_of, hex_value, reverted};
-        use alloy::sol_types::{SolCall, SolValue};
-
-        let (to, input) = call_of(params);
-        let selector: [u8; 4] = input[..4].try_into().unwrap();
-        let out: Vec<u8> = if selector == IUsageCounter::currentPeriodCall::SELECTOR {
-            assert_eq!(to, COUNTER);
-            match chain.open {
-                Some(p) => U256::from(p).abi_encode(),
-                None => return reverted(),
-            }
-        } else if selector == IUsageCounter::seasoningCall::SELECTOR {
-            assert_eq!(to, COUNTER);
-            SEASONING.abi_encode()
-        } else if selector == IUsageCounter::processDesignKindCall::SELECTOR {
-            assert_eq!(to, COUNTER, "the kind the rewards read is the counter's");
-            PROCESS_DESIGN_KIND.abi_encode()
-        } else if selector == IUsageCounter::processUseCall::SELECTOR {
-            assert_eq!(to, COUNTER, "the attribution is the counter's");
-            let call = IUsageCounter::processUseCall::abi_decode(&input).unwrap();
-            let (design, counted, period) = chain
-                .process_use
-                .iter()
-                .find(|(pid, _)| *pid == call.processId)
-                .map(|(_, u)| *u)
-                .unwrap_or((B256::ZERO, false, 0));
-            (design, counted, U256::from(period)).abi_encode_params()
-        } else if selector == IUsageCounter::sellerCountedCall::SELECTOR {
-            assert_eq!(to, COUNTER, "the counted set is the counter's");
-            let call = IUsageCounter::sellerCountedCall::abi_decode(&input).unwrap();
-            chain
-                .counted
-                .contains(&(call.processId, call.seller))
-                .abi_encode()
-        } else if selector == IMembersRegistry::liveSinceCall::SELECTOR {
-            assert_eq!(to, MEMBERS, "the stake is the members registry's");
-            let call = IMembersRegistry::liveSinceCall::abi_decode(&input).unwrap();
-            chain
-                .live_since
-                .iter()
-                .find(|(m, _)| *m == call.member)
-                .map(|(_, t)| *t)
-                .unwrap_or(0)
-                .abi_encode()
-        } else if selector == IKeyRegistry::standingCall::SELECTOR {
-            assert_eq!(to, PROCESS_DESIGNS, "the registration is the list of keys'");
-            let call = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
-            // Only the process design kind holds the chain's
-            // registrations: a read under any other kind is a key
-            // the list does not hold for the rewards.
-            match chain
-                .registered_at
-                .iter()
-                .find(|(d, _)| call.kind == PROCESS_DESIGN_KIND && *d == call.key)
-            {
-                Some((d, at)) => (Address::repeat_byte(0xDE), *at, chain.withdrawn.contains(d))
-                    .abi_encode_params(),
-                None => (Address::ZERO, 0u64, false).abi_encode_params(),
-            }
-        } else {
-            panic!("unexpected call to {to}");
-        };
-        Ok(hex_value(&out))
-    }
-
-    fn live_config(rpc_url: String) -> SubmitterConfig {
-        SubmitterConfig {
-            chain_id: 31337,
-            rpc_url,
-            verifier_address: Address::ZERO,
-            usage_counter_address: COUNTER,
-            key_registry_address: PROCESS_DESIGNS,
-            members_registry_address: MEMBERS,
-            private_key: String::new(),
-        }
-    }
-
-    /// The process id the guest derives for `order` under the config's domain.
-    fn pid(order: &Commitment) -> B256 {
-        let domain = figaro_kernel::eip712::domain_separator(31337, Address::ZERO);
-        figaro_kernel::kernel::derive_commitment_ids(&domain, order).1
-    }
-
-    const DESIGN: B256 = B256::repeat_byte(0xD1);
-    const S1: Address = Address::repeat_byte(0x11);
-    const S2: Address = Address::repeat_byte(0x12);
-    const PROCESS: B256 = B256::repeat_byte(0x9A);
-
-    /// A chain where `PROCESS` is attributed to `DESIGN` and not yet counted,
-    /// the design and both sellers seasoned, period 3 open.
-    fn attributed_chain() -> CounterChain {
-        CounterChain {
-            open: Some(3),
-            process_use: vec![(PROCESS, (DESIGN, false, 0))],
-            live_since: vec![(S1, SEASONED), (S2, SEASONED)],
-            registered_at: vec![(DESIGN, SEASONED)],
-            ..CounterChain::default()
-        }
-    }
-
-    fn why_of(dropped: &[(UsageClaim, String)], seller: Address) -> String {
-        dropped
-            .iter()
-            .find(|(c, _)| c.order.seller == seller)
-            .map(|(_, why)| why.clone())
-            .unwrap_or_else(|| panic!("no dropped claim of {seller}"))
-    }
-
-    // A seller whose member stake has not stood for the seasoning time, or
-    // holds none, adds nothing at the counter: its claim is dropped; a
-    // seasoned seller's claim of the same process is kept.
-    #[tokio::test]
-    async fn an_unseasoned_seller_s_claim_is_dropped() {
-        let s3 = Address::repeat_byte(0x13);
-        let mut chain = attributed_chain();
-        chain.live_since = vec![(S1, SEASONED), (S2, UNSEASONED)];
-        let double = chain_double(chain).await;
-        let claims = vec![
-            seller_claim(order_of(S1, PROCESS, 1)),
-            seller_claim(order_of(S2, PROCESS, 2)),
-            seller_claim(order_of(s3, PROCESS, 3)),
-        ];
-        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
-        assert_eq!(valid.len(), 1);
-        assert_eq!(valid[0].order.seller, S1);
-        assert!(why_of(&dropped, S2).contains("not seasoned"), "{dropped:?}");
-        assert!(
-            why_of(&dropped, s3).contains("no live member stake"),
-            "{dropped:?}"
-        );
-    }
-
-    // A process design registered less than the seasoning time ago, or not
-    // registered, counts nothing at the counter: the claims under it are
-    // dropped.
-    #[tokio::test]
-    async fn an_unseasoned_process_design_s_claims_are_dropped() {
-        let unregistered_process = B256::repeat_byte(0x9B);
-        let unregistered = B256::repeat_byte(0xD2);
-        let mut chain = attributed_chain();
-        chain.registered_at = vec![(DESIGN, UNSEASONED)];
-        chain
-            .process_use
-            .push((unregistered_process, (unregistered, false, 0)));
-        let double = chain_double(chain).await;
-        let claims = vec![
-            seller_claim(order_of(S1, PROCESS, 1)),
-            seller_claim(order_of(S2, unregistered_process, 2)),
-        ];
-        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
-        assert!(valid.is_empty(), "{valid:?}");
-        assert!(
-            why_of(&dropped, S1).contains("process design is not seasoned"),
-            "{dropped:?}"
-        );
-        assert!(
-            why_of(&dropped, S2).contains("process design is not live"),
-            "{dropped:?}"
-        );
-    }
-
-    // A claim naming no process design, for a process the counter has not
-    // attributed, is skipped at the counter: dropped, unless the same batch
-    // carries the process's first order's claim, which attributes it first.
-    #[tokio::test]
-    async fn a_claim_before_any_attribution_is_dropped_unless_the_batch_attributes() {
-        let chain = CounterChain {
-            open: Some(3),
-            live_since: vec![(S1, SEASONED), (S2, SEASONED)],
-            registered_at: vec![(DESIGN, SEASONED)],
-            ..CounterChain::default()
-        };
-        let double = chain_double(chain).await;
-        let config = live_config(double.url);
-
-        let first = order_of(S1, B256::ZERO, 1);
-        let process = pid(&first);
-        let second = order_of(S2, process, 2);
-
-        let (valid, dropped) =
-            filter_usage_claims(&config, vec![seller_claim(second.clone())], NOW).await;
-        assert!(valid.is_empty());
-        assert!(
-            why_of(&dropped, S2).contains("not attributed"),
-            "{dropped:?}"
-        );
-
-        let (valid, dropped) = filter_usage_claims(
-            &config,
-            vec![seller_claim(second), first_order_claim(first, DESIGN)],
-            NOW,
-        )
-        .await;
-        assert_eq!(valid.len(), 2, "{dropped:?}");
-    }
-
-    // A seller of a process the counter has already counted, on either
-    // route, adds nothing: its claim is dropped; another seller of the same
-    // process is kept. The read passes the claim's own process and seller.
-    #[tokio::test]
-    async fn a_seller_already_counted_is_dropped() {
-        let mut chain = attributed_chain();
-        chain.process_use = vec![(PROCESS, (DESIGN, true, 3))];
-        chain.counted = vec![(PROCESS, S1)];
-        let double = chain_double(chain).await;
-        let claims = vec![
-            seller_claim(order_of(S1, PROCESS, 1)),
-            seller_claim(order_of(S2, PROCESS, 2)),
-        ];
-        let (valid, dropped) = filter_usage_claims(&live_config(double.url), claims, NOW).await;
-        assert_eq!(valid.len(), 1);
-        assert_eq!(valid[0].order.seller, S2);
-        assert!(
-            why_of(&dropped, S1).contains("already counted"),
-            "{dropped:?}"
-        );
-    }
-
-    // A process belongs whole to the period of its first counted seller: once
-    // a later period is open, a seller of it not yet counted adds nothing, so
-    // its claim is dropped.
-    #[tokio::test]
-    async fn a_process_counted_in_an_earlier_period_is_dropped() {
-        let mut chain = attributed_chain();
-        chain.process_use = vec![(PROCESS, (DESIGN, true, 2))];
-        chain.counted = vec![(PROCESS, S1)];
-        let double = chain_double(chain).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
-            vec![seller_claim(order_of(S2, PROCESS, 2))],
-            NOW,
-        )
-        .await;
-        assert!(valid.is_empty());
-        assert!(
-            why_of(&dropped, S2).contains("earlier period"),
-            "{dropped:?}"
-        );
-    }
-
-    // A first order's claim that would attribute its process is kept even
-    // when the count it carries would be refused: the counter attributes the
-    // process whatever its gates say, and the attribution is what lets every
-    // later seller count.
-    #[tokio::test]
-    async fn a_first_order_s_attributing_claim_is_kept_when_its_count_is_refused() {
-        let chain = CounterChain {
-            open: Some(3),
-            live_since: vec![(S1, UNSEASONED)],
-            registered_at: vec![(DESIGN, UNSEASONED)],
-            ..CounterChain::default()
-        };
-        let double = chain_double(chain).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
-            vec![first_order_claim(order_of(S1, B256::ZERO, 1), DESIGN)],
-            NOW,
-        )
-        .await;
-        assert_eq!(valid.len(), 1, "{dropped:?}");
-    }
-
-    // A first order's claim naming another process design than the one the
-    // counter stored changes nothing at the counter: dropped.
-    #[tokio::test]
-    async fn a_first_order_naming_another_process_design_is_dropped() {
-        let first = order_of(S1, B256::ZERO, 1);
-        let mut chain = attributed_chain();
-        chain.process_use = vec![(pid(&first), (DESIGN, false, 0))];
-        let double = chain_double(chain).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
-            vec![first_order_claim(first, B256::repeat_byte(0xD9))],
-            NOW,
-        )
-        .await;
-        assert!(valid.is_empty());
-        assert!(
-            why_of(&dropped, S1).contains("attributed to another"),
-            "{dropped:?}"
-        );
-    }
-
-    // A claim that passes every gate is kept, and the filter never reads a
-    // clause or agreement registry: the double panics at any call it does
-    // not serve.
-    #[tokio::test]
-    async fn a_claim_that_passes_every_gate_is_kept() {
-        let double = chain_double(attributed_chain()).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
-            vec![seller_claim(order_of(S1, PROCESS, 1))],
-            NOW,
-        )
-        .await;
-        assert_eq!(valid.len(), 1, "{dropped:?}");
-    }
-
-    // With no open period (before genesis, or after the last period) the
-    // counter counts nothing: every claim is dropped.
-    #[tokio::test]
-    async fn every_claim_is_dropped_when_no_period_is_open() {
-        let mut chain = attributed_chain();
-        chain.open = None;
-        let double = chain_double(chain).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url.clone()),
-            vec![
-                seller_claim(order_of(S1, PROCESS, 1)),
-                first_order_claim(order_of(S2, B256::ZERO, 2), DESIGN),
-            ],
-            NOW,
-        )
-        .await;
-        assert!(valid.is_empty());
-        assert_eq!(dropped.len(), 2);
-        // Dropped for the counter's revert of `currentPeriod`, the double's
-        // answer for no open period, and not for a read the double failed.
-        for seller in [S1, S2] {
-            let why = why_of(&dropped, seller);
-            assert!(why.starts_with("no open period: "), "{why}");
-        }
-        assert_eq!(
-            double.calls_to("eth_call").len(),
-            1,
-            "one read, the period's, and nothing after it"
-        );
-    }
-
-    // A node that does not answer is not a closed period: the claims are
-    // dropped as for any failed read (they can be submitted again), with a
-    // reason that says the period could not be read, never that none is open.
-    #[tokio::test]
-    async fn a_period_read_the_node_never_answered_is_not_reported_as_no_open_period() {
-        // A port nothing listens on: the connection is refused.
-        let closed = {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            listener.local_addr().unwrap()
-        };
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(format!("http://{closed}")),
-            vec![seller_claim(order_of(S1, PROCESS, 1))],
-            NOW,
-        )
-        .await;
-        assert!(valid.is_empty());
-        let why = why_of(&dropped, S1);
-        assert!(
-            why.starts_with("counter period read failed: ")
-                && why.ends_with("(the node did not answer; the period may be open)"),
-            "{why}"
-        );
-        assert!(!why.contains("no open period"), "{why}");
-        assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
-    }
-
-    // A process design whose stake was withdrawn, or that the list of keys
-    // never registered, earns nothing at the counter: a seller's claim of a
-    // process attributed to it is dropped, while a claim of a process
-    // attributed to a live design is kept. (A first order's claim that
-    // attributes is kept whatever these gates say; these claims attribute
-    // nothing, since their processes are attributed already.)
-    #[tokio::test]
-    async fn a_claim_under_a_withdrawn_or_unregistered_process_design_is_dropped() {
-        let withdrawn_design = B256::repeat_byte(0xD2);
-        let unregistered_design = B256::repeat_byte(0xD3);
-        let under_withdrawn = B256::repeat_byte(0x9B);
-        let under_unregistered = B256::repeat_byte(0x9C);
-        let s3 = Address::repeat_byte(0x13);
-        let mut chain = attributed_chain();
-        chain.live_since.push((s3, SEASONED));
-        chain
-            .process_use
-            .push((under_withdrawn, (withdrawn_design, false, 0)));
-        chain
-            .process_use
-            .push((under_unregistered, (unregistered_design, false, 0)));
-        chain.registered_at.push((withdrawn_design, SEASONED));
-        chain.withdrawn = vec![withdrawn_design];
-        let double = chain_double(chain).await;
-        let (valid, dropped) = filter_usage_claims(
-            &live_config(double.url),
-            vec![
-                seller_claim(order_of(S1, PROCESS, 1)),
-                seller_claim(order_of(S2, under_withdrawn, 2)),
-                seller_claim(order_of(s3, under_unregistered, 3)),
-            ],
-            NOW,
-        )
-        .await;
-        assert_eq!(valid.len(), 1, "{dropped:?}");
-        assert_eq!(valid[0].order.seller, S1, "the live design's claim is kept");
-        for seller in [S2, s3] {
-            assert_eq!(
-                why_of(&dropped, seller),
-                "the process design is not live in the list of keys"
-            );
-        }
-    }
-
-    // The period a batch commits to: none without a counter, and no request
-    // is made; the open period when the counter answers one; closed when the
-    // counter reverts (`AccrualClosed` after the last period), which leaves
-    // trade going with an empty accrual; and a read the node never answered,
-    // which is none of the three.
-    #[tokio::test]
-    async fn the_usage_context_is_the_counter_s_open_period_or_none() {
-        let open = chain_double(attributed_chain()).await;
-        assert_eq!(
-            read_usage_context(&open.url, COUNTER).await,
-            Ok(UsagePeriod::Open(3))
-        );
-        assert_eq!(open.calls_to("eth_call").len(), 1);
-
-        let mut closed_chain = attributed_chain();
-        closed_chain.open = None;
-        let closed = chain_double(closed_chain).await;
-        assert_eq!(
-            read_usage_context(&closed.url, COUNTER).await,
-            Ok(UsagePeriod::Closed)
-        );
-        assert_eq!(
-            closed.calls_to("eth_call").len(),
-            1,
-            "the counter was asked, and refused"
-        );
-
-        let unasked = chain_double(attributed_chain()).await;
-        let calls = unasked.calls.clone();
-        assert_eq!(
-            read_usage_context(&unasked.url, Address::ZERO).await,
-            Ok(UsagePeriod::NoCounter)
-        );
-        assert!(
-            calls.lock().unwrap().is_empty(),
-            "no counter configured, no request"
-        );
-
-        let silent =
-            crate::rpc_double::serve(|_, _| Err((-32000, "header not found".to_string()))).await;
-        let why = read_usage_context(&silent.url, COUNTER).await.unwrap_err();
-        assert!(
-            why.starts_with("counter period read failed: ") && why.contains("header not found"),
-            "{why}"
-        );
-        assert!(!why.contains("127.0.0.1"), "no URL in the reason: {why}");
     }
 
     // ── Wallet-code resolves, against a chain double ──────────────────
@@ -2634,7 +1679,8 @@ mod tests {
         SubmitterConfig {
             verifier_address: VERIFIER,
             private_key: SIGNING_KEY.to_string(),
-            ..live_config(rpc_url)
+            rpc_url,
+            ..dummy_config()
         }
     }
 
@@ -2652,7 +1698,6 @@ mod tests {
             proof_bytes: vec![0xAB; 7],
             operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
                 &input.operations,
-                &input.usage_claims,
             ),
             post_state,
         }
@@ -2660,7 +1705,7 @@ mod tests {
 
     // The relay's one chain write: a transaction signed by the relay's key,
     // to the verifier, on the RPC's chain, carrying `settleBatch` with the
-    // proof, the public values, the positions, the uses and the operation
+    // proof, the public values, the positions and the operation
     // stream the prover handed over; its hash is the one returned.
     #[tokio::test]
     async fn the_batch_is_sent_signed_to_the_verifier_with_the_proved_arguments() {
@@ -2715,11 +1760,6 @@ mod tests {
             call.events.attestations.len(),
             result.events.attestations.len()
         );
-        assert_eq!(
-            call.usage.provenanceLeaf,
-            figaro_kernel::kernel::PROVENANCE_LEAF_KEY
-        );
-        assert_eq!(call.usage.uses.len(), result.events.uses.len());
     }
 
     // A transaction mined but reverted is a deterministic failure, never a
@@ -2880,8 +1920,7 @@ mod tests {
     }
 
     /// A chain double for `batch_loop::tick`, the relay's batch loop: the
-    /// verifier's root, the latest block, the counter's period (none open,
-    /// so no claim is drained here), and the `settleBatch` send. A refused
+    /// verifier's root, the latest block and the `settleBatch` send. A refused
     /// `settleBatch` call is refused at the estimate, naming nobody: a
     /// reason no re-read names. Every other lands, and moves the root to the
     /// new root its public values carry.
@@ -2896,8 +1935,6 @@ mod tests {
                 let selector: [u8; 4] = input[..4].try_into().unwrap();
                 if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
                     Ok(hex_value(&chain.lock().unwrap().root.abi_encode()))
-                } else if selector == IUsageCounter::currentPeriodCall::SELECTOR {
-                    reverted()
                 } else {
                     panic!("unexpected eth_call {selector:?}")
                 }
@@ -2907,7 +1944,7 @@ mod tests {
                 let (_, input) = call_of(params);
                 let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(&input)
                     .expect("a settleBatch call");
-                let (ops, _, _) =
+                let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
                         .unwrap();
                 let mut chain = chain.lock().unwrap();
@@ -2956,7 +1993,6 @@ mod tests {
                 proof_bytes: vec![0xAB; 7],
                 operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
                     &batch.operations,
-                    &batch.usage_claims,
                 ),
                 post_state,
             })
@@ -3017,7 +2053,7 @@ mod tests {
                 let raw = alloy::primitives::hex::decode(p[0].as_str().unwrap()).unwrap();
                 let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
                 let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input()).unwrap();
-                let (ops, _, _) =
+                let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
                         .unwrap();
                 ops.iter().map(salt_of).collect::<Vec<_>>()
@@ -3196,62 +2232,6 @@ mod tests {
         for (id, why) in &dropped {
             assert!(why.contains("alone"), "operation {id}: {why}");
         }
-    }
-
-    // The tick reads the counter's period a second time after the
-    // pre-filter's read. A node that answers the pre-filter and then fails
-    // says nothing of the period: the claim waits for the next tick, and is
-    // never dropped as if no counter were configured or accrual had closed.
-    #[tokio::test]
-    async fn a_period_read_that_fails_in_the_tick_requeues_the_claims_and_drops_none() {
-        use crate::rpc_double::{call_of, hex_value, serve, unserved};
-        use alloy::sol_types::{SolCall, SolValue};
-        let chain = attributed_chain();
-        let period_reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let reads = period_reads.clone();
-        let root = figaro_kernel::state::KernelState::default().compute_root();
-        // The tick's node: the verifier's root and the latest block, the
-        // period open at the first read and unanswered at the second; every
-        // other read is the counter double's.
-        let node = serve(move |method, params| match method {
-            "eth_getBlockByNumber" => Ok(block_at(NOW)),
-            "eth_call" => {
-                let (_, input) = call_of(params);
-                let selector: [u8; 4] = input[..4].try_into().unwrap();
-                if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
-                    return Ok(hex_value(&root.abi_encode()));
-                }
-                if selector == IUsageCounter::currentPeriodCall::SELECTOR
-                    && reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0
-                {
-                    return Err((-32000, "header not found".to_string()));
-                }
-                counter_call(&chain, params)
-            }
-            other => unserved(other),
-        })
-        .await;
-        let mempool =
-            crate::mempool::Mempool::new(figaro_test_support::CHAIN_ID, figaro_test_support::CORE);
-        mempool
-            .submit_usage_claim(seller_claim(order_of(S1, PROCESS, 1)))
-            .await
-            .expect("admitted");
-        let relay = relay_on(&mempool, node.url.clone()).await;
-        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
-        crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
-
-        assert_eq!(
-            period_reads.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "the pre-filter's read, then the tick's"
-        );
-        assert_eq!(
-            relay.failures.claims_snapshot().await,
-            (0, None),
-            "no claim is dropped for a read that failed"
-        );
-        assert_eq!(mempool.usage_len().await, 1, "the claim waits");
     }
 
     // The reads the tick and the startup make of the chain: the latest
@@ -3495,46 +2475,11 @@ mod tests {
         assert!(refused > 0, "no case was refused");
     }
 
-    // ── The floor a batch's uses put under its gas limit ─────────────────────
-
-    // The verifier reverts a batch whose call to the counter ran out of the
-    // gas it was handed (`AccrualStarvedOfGas`). The node's estimate is the
-    // lowest gas at which the call does not revert, and a limit near it can
-    // starve the counter at inclusion. A batch that carries uses is therefore
-    // sent with at least its own plan, which counts `SETTLE_GAS_PER_USE` for
-    // each use: here the batch lands only at the plan's gas, and the estimate
-    // is half of it.
-    #[tokio::test]
-    async fn a_batch_with_uses_is_sent_with_at_least_its_plan_when_the_estimate_is_lower() {
-        let result = proved_canonical_batch();
-        assert!(
-            !result.events.uses.is_empty(),
-            "the canonical batch carries a use"
-        );
-        let planned = planned_settle_gas(&result).unwrap();
-        let budget = crate::gas::DEFAULT_SETTLE_GAS_CAP;
-        let ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
-        let estimate = planned / 2;
-        let (double, limit) = rising_cost_double(estimate, planned).await;
-        let landed = submit_batch(&submit_config(double.url.clone()), &result, budget).await;
-        assert!(landed.is_ok(), "{:?}", landed.err());
-        let limit = *limit.lock().unwrap();
-        assert!(
-            limit >= planned,
-            "sent with {limit}, under the plan of {planned}"
-        );
-        assert!(
-            limit <= ceiling,
-            "sent with {limit}, past the ceiling of {ceiling}"
-        );
-    }
-
-    // A batch with no use keeps the rule it had: the estimate with its
+    // A batch is sent at the node's estimate with its
     // headroom, capped at the ceiling.
     #[tokio::test]
-    async fn a_batch_with_no_use_is_sent_at_its_estimate_with_headroom() {
-        let mut result = proved_canonical_batch();
-        result.events.uses.clear();
+    async fn a_batch_is_sent_at_its_estimate_with_headroom() {
+        let result = proved_canonical_batch();
         let planned = planned_settle_gas(&result).unwrap();
         let budget = crate::gas::DEFAULT_SETTLE_GAS_CAP;
         let ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
@@ -3552,28 +2497,8 @@ mod tests {
         assert_eq!(
             *limit.lock().unwrap(),
             500_000,
-            "the estimate with its headroom, as before"
+            "the estimate with its headroom"
         );
-    }
-
-    // The floor never takes the limit past the batch's ceiling: under a
-    // budget below the plan, a batch with uses is sent at the ceiling.
-    #[tokio::test]
-    async fn a_batch_with_uses_never_sends_past_its_ceiling() {
-        let result = proved_canonical_batch();
-        let planned = planned_settle_gas(&result).unwrap();
-        let budget = planned / 2;
-        let ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
-        assert!(
-            ceiling < planned,
-            "the budget holds the ceiling under the plan"
-        );
-        let estimate = ceiling / 2;
-        let (double, limit) = rising_cost_double(estimate, estimate).await;
-        submit_batch(&submit_config(double.url.clone()), &result, budget)
-            .await
-            .unwrap();
-        assert_eq!(*limit.lock().unwrap(), ceiling, "capped at the ceiling");
     }
 
     // The margin is for the parties' token: a batch in a token whose
@@ -3624,11 +2549,8 @@ mod tests {
             result.proof_bytes.len(),
             &result.operations_bytes,
         );
-        let items = crate::gas::SettleItems::of(&result.positions, &result.events).with_stream(
-            result.operations_bytes.len(),
-            &input.operations,
-            input.usage_claims.len(),
-        );
+        let items = crate::gas::SettleItems::of(&result.positions, &result.events)
+            .with_stream(result.operations_bytes.len(), &input.operations);
         assert_eq!(
             planned_settle_gas(&result).unwrap(),
             crate::gas::settle_gas_estimate(&calldata, items)
@@ -3724,17 +2646,5 @@ mod abi_drift_tests {
             "FigaroBatchVerifier",
             "BatchOperations",
         );
-
-        let u = tracked("UsageCounter");
-        same_call::<IUsageCounter::currentPeriodCall>(&u, "UsageCounter", "currentPeriod");
-        same_call::<IUsageCounter::sellerCountedCall>(&u, "UsageCounter", "sellerCounted");
-        same_call::<IUsageCounter::seasoningCall>(&u, "UsageCounter", "seasoning");
-        same_call::<IUsageCounter::processUseCall>(&u, "UsageCounter", "processUse");
-        same_call::<IUsageCounter::processDesignKindCall>(&u, "UsageCounter", "processDesignKind");
-
-        let p = tracked("KeyRegistry");
-        same_call::<IKeyRegistry::standingCall>(&p, "KeyRegistry", "standing");
-        let m = tracked("MembersRegistry");
-        same_call::<IMembersRegistry::liveSinceCall>(&m, "MembersRegistry", "liveSince");
     }
 }

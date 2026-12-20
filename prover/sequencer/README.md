@@ -30,7 +30,7 @@ verifier's root, and any relay can rebuild that state from the chain
 does the same for every batch: it emits those events, under its own address,
 for every commit and resolution the batch carries, with the ids derived under
 its own EIP-712 domain, and logs the batch's whole operation stream
-(`BatchOperations`, bound to public value 8 before it is logged). So a
+(`BatchOperations`, bound to public value 7 before it is logged). So a
 batched order is read from the chain as a direct one is, and a relay
 publishes nothing a reader needs: it is transport. A relay that delays a
 batch costs time; it cannot hide one, because the batch it lands carries its
@@ -133,9 +133,6 @@ cd prover
 RPC_URL=http://127.0.0.1:8545 \
 FIGARO_CORE_ADDRESS=0x... \
 BATCH_VERIFIER_ADDRESS=0x... \
-USAGE_COUNTER_ADDRESS=0x... \
-KEY_REGISTRY_ADDRESS=0x... \
-MEMBERS_REGISTRY_ADDRESS=0x... \
 cargo run -p figaro-sequencer --bin sequencer
 ```
 
@@ -166,9 +163,6 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `RPC_URL` | `http://127.0.0.1:8545` | Chain RPC endpoint; the relay reads the chain id from it once at startup (the EIP-712 domain's), and refuses to start when it cannot |
 | `FIGARO_CORE_ADDRESS` | zero | EIP-712 verifying contract: the batch verifier, whose domain the batch path signs under; with `BATCH_VERIFIER_ADDRESS` set, any other value is a refusal to start |
 | `BATCH_VERIFIER_ADDRESS` | zero | `FigaroBatchVerifier`; zero = prove-only dry run |
-| `USAGE_COUNTER_ADDRESS` | zero | The designer-reward `UsageCounter`; zero = credit no usage |
-| `KEY_REGISTRY_ADDRESS` | zero | `KeyRegistry`, the list of keys, read by the usage-claim pre-filter for a process design's registration and its time under the counter's `processDesignKind`, as the counter reads it |
-| `MEMBERS_REGISTRY_ADDRESS` | zero | `MembersRegistry`, read by the usage-claim pre-filter for a seller's stake and its time (`liveSince`); with `USAGE_COUNTER_ADDRESS` set, a registry left zero drops every claim that reads it |
 | `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users'); the names are exact and in lower case, and any other stops the relay at startup — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to |
 | `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
@@ -177,13 +171,12 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `MAX_BATCH_OPS` | `100` | Most operations one batch takes, oldest first — the operator's bound on what the prover finishes in one sitting; the rest wait for the next tick. The chain's bound is derived, never set (see The batch's bound) |
 | `SETTLE_GAS_CAP` | `16777216` | The chain's cap on one transaction's gas (EIP-7825's 2^24, on a chain that enforces EIP-7825); a chain without it is told so here (Sepolia carries larger transactions), set below 95 percent of its block limit. It is the bound a batch-path process is admitted under, stable across ticks, and the tick's budget never plans past it; a value below what this relay plans for a `settleBatch` call resolving a one-order process (`gas::MIN_SETTLE_GAS_CAP`), or at or past 95 percent of the block limit read at startup, is a refusal to start |
 | `MEMPOOL_MAX_OPS` | `10000` | Pending-op queue cap |
-| `MEMPOOL_MAX_USAGE_CLAIMS` | `10000` | Pending usage-claim queue cap |
 | `DEFER_WINDOW_SECS` | `600` | How long an operation deferred at batch formation waits, from its own first deferral, before it is dead-lettered with what was filtered behind it (see Mempool bounds) |
 | `MAX_BODY_BYTES` | `1048576` | Per-request HTTP body cap |
 | `REQUEST_TIMEOUT_SECS` | `10` | A request not answered by then is `408` |
 | `MAX_IN_FLIGHT` | `256` | Requests served at once, across every route; the rest wait |
 | `SUBMITS_PER_MINUTE_PER_IP` | `60` | Submissions one client address (an IPv6 address by its /64) may make a minute before `429`; `0` disables |
-| `BROWSER_SUBMIT_ORIGINS` | empty | The page origins that may `POST /submit` and `/submit-usage` from a browser: a comma-separated list of exact origins (`https://app.example`, `http://localhost:3100`), lowercase, no path. Empty or unset, no page submits from a browser. A wildcard, an empty entry or a malformed origin refuses startup |
+| `BROWSER_SUBMIT_ORIGINS` | empty | The page origins that may `POST /submit` from a browser: a comma-separated list of exact origins (`https://app.example`, `http://localhost:3100`), lowercase, no path. Empty or unset, no page submits from a browser. A wildcard, an empty entry or a malformed origin refuses startup |
 | `RUST_LOG` | `figaro_sequencer=info,sequencer=info` | Log filter. Two targets: the library's modules log as `figaro_sequencer`, the binary's own lines (startup, every refusal to start, the batch loop) as `sequencer` — name both |
 | `STATE_PATH` | `sequencer-state-<chain id>-<verifier>.json` | The relay's state, the preimage of the verifier's root (see The state behind the root); empty = in-memory only |
 | `REBUILD_FROM_CHAIN` | unset | `1`: at startup this relay rebuilds the state behind the verifier's root from the chain alone, replaying every landed batch's operation stream from `REBUILD_FROM_BLOCK` (default `0`; the verifier's deployment block saves the scan), holding each root to its `BatchSettled`, and keeps the result as its state file before starting. Refuses, writing nothing, on the first batch whose two logs do not pair up in one transaction, whose stream does not decode or apply, or whose replay does not reach the root its `BatchSettled` names, and when the replay's last root is not the verifier's `stateRoot()`. |
@@ -239,18 +232,6 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   `415` on a wrong content type, `429` past `SUBMITS_PER_MINUTE_PER_IP`,
   `503` when the mempool is full, or when a commit's bonds or the account
   code behind a wallet-code resolve or attestation could not be read from the chain (retry).
-- `POST /submit-usage` — body `{ "claim": <UsageClaim> }`, where a claim is
-  `{ "order": <Commitment>, "provenance": null }` for an order counted under
-  its process's stored attribution, or, for a process's first order (signed
-  `process_id` zero) naming its process design,
-  `{ "order": <Commitment>, "provenance": { "agreement_hash", "process_design_hash", "inclusion_proof": [...] } }`
-  with the provenance leaf's proof under the order's `checkout_hash`.
-  `200 {"pending": n}`; same error mapping (including `422` for valid JSON
-  that is not a `UsageClaim`, and `400` for a provenance on an order that is
-  not its process's first, or naming a zero process design). Idempotent by claim BYTES — a weaker guarantee
-  than `/submit`'s on-chain-identity dedup: a semantically identical claim
-  serialized differently enqueues twice. Harmless (the guest re-proves and the
-  counter gates), but do not rely on it as identity dedup.
 
 ### Status
 
@@ -266,7 +247,7 @@ admits nothing. So no page can have its visitors' browsers submit for it, each
 from an address of its own past `SUBMITS_PER_MINUTE_PER_IP`.
 
 An origin the operator lists in `BROWSER_SUBMIT_ORIGINS` is answered the
-preflight of `POST /submit` and `/submit-usage` and the
+preflight of `POST /submit` and the
 `Access-Control-Allow-Origin` header for that origin alone, with
 `Vary: Origin`; any other origin gets neither. The door's checks of a signed
 operation and the per-address limit are unchanged. Listing an origin is the
@@ -277,13 +258,13 @@ what it can queue. `/status` serves the list (`browser_submit_origins`), so a
 page learns before any signature whether this relay takes its POST.
 
 - `GET /health` — liveness + bounded counts:
-  `{ "status": "ok", "pending_ops", "pending_usage_claims", "batches_settled" }`.
+  `{ "status": "ok", "pending_ops", "batches_settled" }`.
 - `GET /status` — what the relay proves for, the above, the sequencer's local
   `state_root` mirror and the failure surface:
   `{ "wire_format_version", "chain_id", "batch_verifier", "program_vkey",
-  "browser_submit_origins", "state_root", "pending_ops", "pending_usage_claims", "batches_settled",
+  "browser_submit_origins", "state_root", "pending_ops", "batches_settled",
   "dead_lettered_ops", "last_settle_error", "isolating_ops",
-  "dropped_usage_claims", "last_dropped_claim_error", "dropped_ops" }`.
+  "dropped_ops" }`.
   `chain_id` is the RPC's answer, `batch_verifier` is
   `BATCH_VERIFIER_ADDRESS` (zero in the prove-only dry run), and
   `program_vkey` is the fingerprint of the guest this binary embeds, derived
@@ -304,15 +285,9 @@ page learns before any signature whether this relay takes its POST.
   re-submittable, and `last_settle_error` carries the most recent failure's
   reason, whatever its path (null while clean), with every URL in it replaced
   by `<url>`: an HTTP client's error names the URL it requested, and a keyed
-  RPC URL carries its key. `last_dropped_claim_error` is recorded the same way.
-  `dropped_usage_claims` counts the usage claims dropped without landing —
-  at the pre-filter (one the counter would skip: an un-live key, an unstaked
-  seller, a seller of a process already counted), at formation (one that would abort the
-  proof, or a second claim of a use the batch carries), with no
-  counter or accrual closed, or with a batch that did not land — apart from
-  the operations, and `last_dropped_claim_error` carries the latest reason. Neither count says whose
+  RPC URL carries its key. The count does not say whose
   operation died: anyone may submit an operation that fails at formation, so
-  the counter grows without the reader's own having moved. `dropped_ops`
+  the count grows without the reader's own having moved. `dropped_ops`
   says it: each operation dropped without resolving, oldest first, by the id
   `/submit` answered, with its own reason (its URLs replaced the same way);
   the relay keeps the latest `DROPPED_OPS_KEPT` (256) of them, while
@@ -439,7 +414,7 @@ batch time defers the commit, never proves it.
 
 ## Mempool bounds
 
-Admission is bounded (`MEMPOOL_MAX_OPS` / `MEMPOOL_MAX_USAGE_CLAIMS`).
+Admission is bounded (`MEMPOOL_MAX_OPS`).
 Eviction policy is deterministic: **at capacity the arriving submission is
 the one refused** (`503`). An acknowledged submission is never SILENTLY
 dropped: it stays queued until a batch drains it, and a resolve failure is
@@ -515,8 +490,7 @@ the model then finds.
 A batch has to fit one block and be proved in one sitting. The second bound
 is the operator's, `MAX_BATCH_OPS`. The first is the chain's and is derived:
 what a batch costs the chain is what it publishes — the net positions
-`settleBatch` transfers, the attestation events it re-emits, the uses it
-hands the counter — plus the proof's
+`settleBatch` transfers and the attestation events it re-emits — plus the proof's
 verification, the call's fixed execution and the calldata it carries, never
 the number of operations proved. Before proving, the relay executes the
 assembled batch on its mirror, counts those items, encodes the calldata they
@@ -527,11 +501,7 @@ live receipts) against 95 percent of the latest block's gas limit, read at
 every tick, under the chain's cap on one transaction (`SETTLE_GAS_CAP`).
 Over the budget, the operations after the kept prefix of the
 execution order go back to the front of the mempool untried and wait for
-the next tick. The usage claims are then filtered against the operations
-kept — a claim credits an order the batch resolves — and cut to the budget
-the same way; claims set aside wait too, and a tick whose claims were cut
-gives the next tick's claims the first half of the budget, so a deep
-operation queue never starves them. A batch-path process is kept within
+the next tick. A batch-path process is kept within
 what one `settleBatch` call can resolve: a commit that would grow a process past that
 (`gas::max_orders_in_one_settle`, one position an order and one for the
 buyer, planned in the dearer of the resolve's two forms so the process
@@ -542,8 +512,7 @@ have no resolve any relay on the chain could land and its bonds would
 stay where they are. An operation that fits no `settleBatch` call under the cap on its own is
 dead-lettered with the gas it was planned at, and the operations filtered
 into an order behind it are filtered again without it; one that fits the
-cap but not a tick's budget waits, though one that fits the tick's whole
-budget is kept alone on a tick whose operations plan on half. The cap, not
+cap but not a tick's budget waits. The cap, not
 a tick's budget, is the bound for both, since a process outlives the tick
 it was admitted on: on a chain without the cap the operator sets
 `SETTLE_GAS_CAP` below 95 percent of the chain's block limit — a cap at or

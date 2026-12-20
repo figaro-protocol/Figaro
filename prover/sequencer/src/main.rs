@@ -93,16 +93,6 @@ async fn main() {
         }
     };
     let verifier_addr: Address = env_address("BATCH_VERIFIER_ADDRESS");
-    // The RPGF counter the batch accrual is written to. Unset (zero) means
-    // this sequencer credits no usage — trade still resolves.
-    let usage_counter_addr: Address = env_address("USAGE_COUNTER_ADDRESS");
-    // The two registries the usage-claim pre-filter reads, the ones the
-    // counter reads: the list of keys (process designs, under the counter's
-    // kind) and members. Unset (zero) with a
-    // counter configured, every claim is dropped at the pre-filter; the
-    // counter's own gates plus the verifier's try/catch remain the backstop.
-    let key_registry_addr: Address = env_address("KEY_REGISTRY_ADDRESS");
-    let members_registry_addr: Address = env_address("MEMBERS_REGISTRY_ADDRESS");
     let verifying_contract: Address = env_address("FIGARO_CORE_ADDRESS");
     let verifying_contract =
         match submitter::verifying_contract_for(verifier_addr, verifying_contract) {
@@ -143,7 +133,6 @@ async fn main() {
     }
     // Public-endpoint bounds: queue caps + per-request body cap.
     let mempool_max_ops: usize = env_parsed("MEMPOOL_MAX_OPS", "10000");
-    let mempool_max_usage: usize = env_parsed("MEMPOOL_MAX_USAGE_CLAIMS", "10000");
     // How long an operation batch formation deferred waits, from its first
     // deferral, before it is dead-lettered (`mempool::DEFAULT_DEFER_WINDOW`).
     let defer_window_secs: u64 = env_parsed(
@@ -176,16 +165,11 @@ async fn main() {
         &format!("sequencer-state-{chain_id}-{verifier_addr:#x}.json"),
     );
     // The RPC URL is never logged: a provider's URL carries its key.
-    info!(%chain_id, ?verifier_addr, ?verifying_contract, %listen_addr, %batch_interval, %max_ops, %settle_gas_cap, %mempool_max_ops, %mempool_max_usage, %defer_window_secs, %max_body_bytes, %state_path, "Starting Figaro sequencer");
+    info!(%chain_id, ?verifier_addr, ?verifying_contract, %listen_addr, %batch_interval, %max_ops, %settle_gas_cap, %mempool_max_ops, %defer_window_secs, %max_body_bytes, %state_path, "Starting Figaro sequencer");
 
     // ── Initialize components ─────────────────────────────────────
-    let mempool = Mempool::with_caps(
-        chain_id,
-        verifying_contract,
-        mempool_max_ops,
-        mempool_max_usage,
-    )
-    .with_defer_window(Duration::from_secs(defer_window_secs));
+    let mempool = Mempool::with_cap(chain_id, verifying_contract, mempool_max_ops)
+        .with_defer_window(Duration::from_secs(defer_window_secs));
     let (state_store, kept_state) =
         match StateStore::open((!state_path.is_empty()).then(|| state_path.clone().into())).await {
             Ok(opened) => opened,
@@ -341,9 +325,6 @@ async fn main() {
         chain_id,
         rpc_url: rpc_url.clone(),
         verifier_address: verifier_addr,
-        usage_counter_address: usage_counter_addr,
-        key_registry_address: key_registry_addr,
-        members_registry_address: members_registry_addr,
         private_key,
     };
 

@@ -11,11 +11,6 @@
         "name": "_programVKey",
         "type": "bytes32",
         "internalType": "bytes32"
-      },
-      {
-        "name": "_usageCounter",
-        "type": "address",
-        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
@@ -201,45 +196,6 @@
         ]
       },
       {
-        "name": "usage",
-        "type": "tuple",
-        "internalType": "struct FigaroBatchVerifier.BatchUsageData",
-        "components": [
-          {
-            "name": "period",
-            "type": "uint8",
-            "internalType": "uint8"
-          },
-          {
-            "name": "provenanceLeaf",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "uses",
-            "type": "tuple[]",
-            "internalType": "struct IUsageCounter.BatchUse[]",
-            "components": [
-              {
-                "name": "processDesignHash",
-                "type": "bytes32",
-                "internalType": "bytes32"
-              },
-              {
-                "name": "processId",
-                "type": "bytes32",
-                "internalType": "bytes32"
-              },
-              {
-                "name": "seller",
-                "type": "address",
-                "internalType": "address"
-              }
-            ]
-          }
-        ]
-      },
-      {
         "name": "operations",
         "type": "bytes",
         "internalType": "bytes"
@@ -257,19 +213,6 @@
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "usageCounter",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "contract IUsageCounter"
       }
     ],
     "stateMutability": "view"
@@ -345,25 +288,6 @@
   },
   {
     "type": "event",
-    "name": "BatchAccrualSkipped",
-    "inputs": [
-      {
-        "name": "batchId",
-        "type": "uint64",
-        "indexed": true,
-        "internalType": "uint64"
-      },
-      {
-        "name": "reason",
-        "type": "bytes",
-        "indexed": false,
-        "internalType": "bytes"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "BatchOperations",
     "inputs": [
       {
@@ -377,18 +301,6 @@
         "type": "uint64",
         "indexed": false,
         "internalType": "uint64"
-      },
-      {
-        "name": "usagePeriod",
-        "type": "uint8",
-        "indexed": false,
-        "internalType": "uint8"
-      },
-      {
-        "name": "provenanceLeaf",
-        "type": "bytes32",
-        "indexed": false,
-        "internalType": "bytes32"
       },
       {
         "name": "operations",
@@ -580,11 +492,6 @@
   },
   {
     "type": "error",
-    "name": "AccrualStarvedOfGas",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "AttestationHashMismatch",
     "inputs": []
   },
@@ -743,16 +650,6 @@
   },
   {
     "type": "error",
-    "name": "UsageAccrualHashMismatch",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "UsageCounterNotBoundToThis",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "VerifierNotContract",
     "inputs": []
   },
@@ -808,11 +705,6 @@
         "internalType": "address"
       }
     ]
-  },
-  {
-    "type": "error",
-    "name": "ZeroUsageCounter",
-    "inputs": []
   },
   {
     "type": "error",

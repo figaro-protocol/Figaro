@@ -11,7 +11,7 @@ tests.
 
 | Crate (dir) | Package name | What it is |
 |---|---|---|
-| `lib/` | `figaro-kernel` | The off-chain mirror of `FigaroCore`'s commit/resolve logic, the `AttestationCoordinator`'s gates (the inclusion proof against the target order's signed `checkoutHash`, no attestation after resolution) and the usage claims `UsageCounter` counts for the designer rewards. It reads no clause, no spec and no content: an attestation carries the fingerprints the chain sees on the direct path (`src/types.rs`, `AttestationWitness`). |
+| `lib/` | `figaro-kernel` | The off-chain mirror of `FigaroCore`'s commit/resolve logic and the `AttestationCoordinator`'s gates (the inclusion proof against the target order's signed `checkoutHash`, no attestation after resolution). It reads no clause, no spec and no content: an attestation carries the fingerprints the chain sees on the direct path (`src/types.rs`, `AttestationWitness`). |
 | `program/` | `figaro-prover` | The SP1 guest program — `figaro-kernel` compiled to the RISC-V zkVM target. Its compiled ELF's hash IS the verification key `FigaroBatchVerifier` pins as `programVKey`, so this crate's toolchain determines whether a proof verifies at all. |
 | `script/` | `figaro-prove-test` | Host-side proving harness (binary `prove`): SP1 mock-executor guest tests, in-VM gate-rejection tests, and (`SP1_REAL_PROOF=1`) a real local SP1 Core proof of the canonical batch. |
 | `sequencer/` | `figaro-sequencer` | The public relay binary (`sequencer`) — mempool, batch assembler, prover driver, submitter, and the read routes (`/health`, `/status`). One relay among any number; `docs/SCALING_STRATEGY.md` + `sequencer/README.md` own the trust model. |

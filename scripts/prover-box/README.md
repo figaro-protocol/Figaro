@@ -49,18 +49,18 @@ read from `prover/Cargo.lock`, the same read the CI workflows make.
 
 ```sh
 FORK_RPC=<keyed RPC of the chain> ./run-fork.sh
-# deploy a validation pair onto the fork if the guest changed (new vkey),
+# deploy a validation verifier onto the fork if the guest changed (new vkey),
 # then:
-SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> USAGE_COUNTER=<addr> \
+SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> \
   ./run-sequencer.sh
 ```
 
 `run-sequencer.sh` reads every address from the deployment record of the chain
 `RPC_TARGET` answers for (`DEPLOYMENT_RECORD`, default
-`deployments/<chainId>.json`); `BATCH_VERIFIER` and `USAGE_COUNTER` override the
-pair it names, for a fork-deployed validation pair.
+`deployments/<chainId>.json`); `BATCH_VERIFIER` overrides the
+verifier it names, for a fork-deployed validation verifier.
 
-**Layer 3 — live** (same launcher, live RPC and the pair the committed deployment record names):
+**Layer 3 — live** (same launcher, live RPC and the verifier the committed deployment record names):
 
 ```sh
 SEQUENCER_PRIVATE_KEY=<key> RPC_TARGET=<the chain's RPC> ./run-sequencer.sh

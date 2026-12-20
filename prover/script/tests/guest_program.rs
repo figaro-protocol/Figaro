@@ -12,11 +12,9 @@
 
 use alloy_primitives::{keccak256, B256, U256};
 use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
-use figaro_kernel::kernel::{apply_batch_with_state, format_leaf, provenance_leaf_bytes};
+use figaro_kernel::kernel::{apply_batch_with_state, format_leaf};
 use figaro_kernel::state::KernelState;
-use figaro_kernel::types::{
-    BatchInput, Commitment, KernelError, KernelOp, PublicValues, UsageClaim, UsageProvenance,
-};
+use figaro_kernel::types::{BatchInput, Commitment, KernelError, KernelOp, PublicValues};
 use figaro_prove_test::build_canonical_batch_input;
 use figaro_test_support::{
     domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
@@ -87,17 +85,7 @@ async fn guest_output_matches_host_apply_batch_exactly() {
         guest_pv.attestation_events_hash,
         host_pv.attestation_events_hash
     );
-    assert_eq!(guest_pv.usage_accrual_hash, host_pv.usage_accrual_hash);
     assert_eq!(guest_pv.operations_hash, host_pv.operations_hash);
-
-    // And it gave one use for the process it resolved — asserted here
-    // because "field for field" above is only as strong as the batch it runs
-    // on: no uses would make `usage_accrual_hash` agree trivially.
-    assert_eq!(
-        host_events.uses.len(),
-        1,
-        "the canonical batch gives one use"
-    );
 }
 
 #[tokio::test]
@@ -253,116 +241,5 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
     assert!(
         public_values.as_slice().is_empty(),
         "a leaf the agreement does not hold must abort the guest before any commitment",
-    );
-}
-
-// ── A first order's claim inside the VM ──────────────────────────────
-
-/// One first order whose agreement's lone leaf is the provenance leaf naming
-/// an agreement and a process design; committed and resolved in the batch,
-/// then claimed with its provenance. With `names_the_committed_design`
-/// false, the claim names another process design than the leaf.
-fn provenance_batch(names_the_committed_design: bool) -> BatchInput {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
-    let domain = domain();
-    let provenance_key = keccak256(b"figaro-agreement-provenance");
-
-    let agreement = keccak256(b"an-agreement");
-    let process_design = keccak256(b"a-process-design");
-    let claimed = if names_the_committed_design {
-        process_design
-    } else {
-        keccak256(b"another-process-design")
-    };
-
-    let clause_data_hash = keccak256(provenance_leaf_bytes(&agreement, &process_design));
-    let order = Commitment {
-        process_id: B256::ZERO,
-        buyer: BUYER,
-        seller: SELLER1,
-        token: TOKEN,
-        payment: U256::from(100u64),
-        running_total: U256::from(100u64),
-        checkout_hash: format_leaf(&provenance_key, &clause_data_hash),
-        salt: U256::from(77u64),
-        commit_deadline: U256::from(2000u64),
-    };
-    let process_id = typed_data_hash(&domain, &commitment_struct_hash(&order));
-    let resolve_sig = sign_resolve(&process_id, &order.payment, &domain, &buyer_key);
-
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            KernelOp::Commit {
-                commitment: order.clone(),
-                buyer_sig: sign_commitment(&order, &domain, &buyer_key),
-                seller_sig: sign_commitment(&order, &domain, &seller_key),
-            },
-            KernelOp::Resolve {
-                process_id,
-                running_total: order.payment,
-                commitments: vec![order.clone()],
-                buyer_sig: resolve_sig,
-            },
-        ],
-        prev_state: empty_snapshot(),
-        usage_claims: vec![UsageClaim {
-            order,
-            provenance: Some(UsageProvenance {
-                agreement_hash: agreement,
-                process_design_hash: claimed,
-                inclusion_proof: vec![],
-            }),
-        }],
-        usage_period: 0,
-    }
-}
-
-#[tokio::test]
-async fn guest_names_the_first_order_s_process_design_as_the_host_does() {
-    let input = provenance_batch(true);
-    let (host_pv, _positions, host_events, _) =
-        apply_batch_with_state(&input).expect("the relay's native run");
-    assert_eq!(host_events.uses.len(), 1);
-    assert_eq!(
-        host_events.uses[0].process_design_hash,
-        keccak256(b"a-process-design")
-    );
-
-    let pv_bytes = execute_guest(&input).await;
-    assert_eq!(
-        pv_bytes.as_slice(),
-        host_pv.abi_encode().as_slice(),
-        "the guest commits the host's public values, accrual hash included"
-    );
-}
-
-#[tokio::test]
-async fn guest_refuses_a_provenance_naming_another_process_design() {
-    let input = provenance_batch(false);
-    match apply_batch_with_state(&input) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        Err(other) => {
-            panic!("the host refuses it: expected UsageInvalidInclusionProof, got {other:?}")
-        }
-        Ok(_) => panic!("the host applied a provenance naming another process design"),
-    }
-    // The witness of the valid twin batch (the same entries), carrying the
-    // claim naming another process design.
-    let mut guest = figaro_kernel::kernel::guest_input(&provenance_batch(true))
-        .expect("the twin batch's witness");
-    guest.usage_claims = input.usage_claims;
-    let refusal = host_refusal(&guest);
-    assert!(
-        matches!(refusal, KernelError::UsageInvalidInclusionProof),
-        "expected UsageInvalidInclusionProof, got {refusal:?}"
-    );
-    let pv_bytes = execute_guest_input(&guest).await;
-    assert!(
-        pv_bytes.as_slice().is_empty(),
-        "a failed provenance proof aborts the guest before any commitment"
     );
 }
