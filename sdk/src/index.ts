@@ -215,6 +215,24 @@ export {
     assertOrderFitsResolveCap,
 } from "./gasCeilings.js";
 export type { ProcessResolveCapacity, ResolveCapReader } from "./gasCeilings.js";
+export { commitAndResolveGasOfOrder } from "./gasCeilings.js";
+
+// The order fee: a third of an order's gas at the base fee, 60% to the
+// designer, 30% to the DAO's Safe, 10% to the founder, sent with `commit` in
+// one Multicall3 transaction. No contract charges it.
+export {
+    ORDER_FEE_GAS_DIVISOR,
+    ORDER_FEE_SHARES,
+    MULTICALL3_ADDRESS,
+    MULTICALL3_ABI,
+    orderFee,
+    orderFeeShares,
+    orderFeeCalls,
+    readBaseFee,
+    readProcessDesigner,
+    commitWithOrderFee,
+} from "./orderFee.js";
+export type { OrderFeeRole, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value } from "./orderFee.js";
 
 // Held values — which values of an enum field a chain holds, read from the
 // contracts a spec's `block.checkout.heldValues` hint names, by the reader

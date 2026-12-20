@@ -146,6 +146,16 @@ const GAS_HEADROOM_PCT = 95n;
 
 // ── Pure forms (no chain access — just arithmetic) ───────────────────
 
+/**
+ * The gas one order costs the chain over its life: its `commit`, its share
+ * of `resolveProcess`, and, for the order that opens its process (`root`),
+ * the closing's fixed part, which a process pays once. The order fee
+ * (`./orderFee.ts`) is a third of it.
+ */
+export function commitAndResolveGasOfOrder(root: boolean): bigint {
+    return COMMIT_GAS_PER_ORDER + RESOLVE_GAS_PER_ORDER + (root ? RESOLVE_FIXED_OVERHEAD : 0n);
+}
+
 /** Execution gas of `resolveProcess` over `n` orders: the receipt line plus its memory. */
 export function resolveExecutionGasForOrders(n: bigint): bigint {
     const words = RESOLVE_MEMORY_WORDS_PER_ORDER * n;

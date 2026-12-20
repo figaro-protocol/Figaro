@@ -169,6 +169,42 @@ reproduces the signed root only when no clause is private, and the traps of
 this walk (the two process ids, approving each order's whole bond) are the
 manual's [Sharp edges](https://figaroprotocol.com/docs/protocol/sharp-edges/).
 
+## The order fee
+
+A client that sends a `commit` charges a fee with it: a third of the gas the
+order costs the chain, at the latest block's base fee, in ETH. The gas is
+383,000 to commit the order and 30,000 to resolve it, plus 73,000 once for
+each process, counted on the order that opens it (`commitAndResolveGasOfOrder`,
+from the figures in `src/gasCeilings.ts`). Of the fee, 60% goes to the
+designer of the process design the order runs on, 30% to the DAO's Safe and
+10% to the founder.
+
+No contract charges it. `FigaroCore.commit` takes no ETH and never reads its
+sender, so the three transfers and the commit go in one transaction through
+Multicall3's `aggregate3Value`, and land together or not at all. A party that
+calls `commit` itself pays no fee, and the Core treats its order the same. The
+batch path charges none: there the relay sends the transaction and pays its
+gas.
+
+```ts
+import { commitWithOrderFee, readProcessDesigner } from "@figaro-protocol/sdk";
+
+// The designer is whoever registered the order's process design in the list of keys.
+const designer = await readProcessDesigner(pub, addresses.keyRegistry!, agreement.provenance!.processDesignHash);
+const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, buyerSig, sellerSig, {
+  designer: designer?.registeredBy,
+  dao: addresses.daoTreasury,
+  founder,                      // the founder's address, which the client holds
+});
+// sent: { hash, baseFeePerGas, fee, shares, refused }
+```
+
+A recipient left out is not paid, and its share is not charged. The bundle is
+simulated first; a recipient whose transfer fails there, a contract that
+refuses ETH, is left out and reported in `refused`, so it never blocks the
+commit. A chain where Multicall3 has no code at its usual address is refused;
+pass another address as the last argument.
+
 ## Eight Entry Points
 
 **The generated API reference — every export, every signature.** TypeDoc over
@@ -294,6 +330,7 @@ definition) constant is a **root** export.
 | `verifySdJwtVcPresentation` | root | The verifier of SD-JWT VC presentations, as `registerPresentationVerifier` takes one. |
 | `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
+| `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing; a recipient whose transfer fails in the simulation is left out and reported. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
@@ -363,6 +400,8 @@ definition) constant is a **root** export.
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget and its gas cap for one transaction. |
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
+| `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
+| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; a share with no recipient or of zero wei left out. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |
@@ -391,6 +430,7 @@ definition) constant is a **root** export.
 | `prepareOffer` | `/agent` | The sender's step before any carrier holds an offer: read the seller's sealing key through the caller's `MemberProfileReader` and seal to it, with a reply key the buyer's wallet signs (`signReplyKey`) or, when it cannot sign, an answer to the buyer's own published key (`openingKeyHex`); to a seller that publishes no key it throws `NoSealingKeyError`, and to one whose key its wallet did not sign `UnboundSealingKeyError`, with nothing sent; no option sends an offer unsealed. Throws, with nothing sent, when the commitment names another seller, when no reader is given, or when the reader throws. Returns the carrier's string and `readAnswer`, which opens the answer, checks its thread id and seller, and refuses any answer that is not sealed. |
 | `prepareForCarrier` | `/handoff` | The form an order takes before any carrier holds it: sealed to the recipient's published key (`recipientKey`, the profile's `handoffSealingKey`) once its signature recovers to the recipient on `chainId`. With no key it throws `NoSealingKeyError`, with an unsigned or foreign signature `UnboundSealingKeyError`, and nothing is sent; no option sends the order unsealed. |
 | `readChainTimestamp` | root | The chain's `block.timestamp`: the only clock a protocol deadline may be computed from. |
+| `readProcessDesigner` | root | Who registered a process design in the list of keys, when, and whether the deposit is still there; `null` when it is not registered. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
 | `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
 | `readFundingLegs` | `/derive` | The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator. |
