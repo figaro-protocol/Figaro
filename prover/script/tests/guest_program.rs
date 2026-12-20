@@ -10,16 +10,13 @@
 //! Mock execution emulates the RISC-V ELF in software: fast enough for
 //! the regular `cargo test` loop, no proving keys involved.
 
-use alloy_primitives::{keccak256, B256, U256};
+use alloy_primitives::{keccak256, B256};
 use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
-use figaro_kernel::kernel::{apply_batch_with_state, format_leaf};
+use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
-use figaro_kernel::types::{BatchInput, Commitment, KernelError, KernelOp, PublicValues};
+use figaro_kernel::types::{KernelError, KernelOp, PublicValues};
 use figaro_prove_test::build_canonical_batch_input;
-use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
-};
+use figaro_test_support::{domain, BUYER, CHAIN_ID, CORE};
 use sp1_sdk::{Prover, ProverClient, SP1Stdin};
 
 async fn execute_guest(input: &figaro_kernel::types::BatchInput) -> sp1_sdk::SP1PublicValues {
@@ -58,7 +55,7 @@ async fn guest_output_matches_host_apply_batch_exactly() {
     // equal the relay's native run (`apply_batch_with_state`) on the identical input, field for
     // field — one mirror, two execution environments.
     let input = build_canonical_batch_input();
-    let (host_pv, _positions, host_events, _) =
+    let (host_pv, _positions, _events, _) =
         apply_batch_with_state(&input).expect("the relay's native run");
 
     let pv_bytes = execute_guest(&input).await;
