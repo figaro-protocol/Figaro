@@ -112,7 +112,7 @@ contract KernelDifferentialFuzzTest is Test {
         tokenB = new MockPermitToken();
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
-        reader = new StreamReader(address(new MockSP1Verifier()), address(new CallerNamingCounter()));
+        reader = new StreamReader(address(new MockSP1Verifier()));
         for (uint256 i = 0; i < KEY_COUNT; i++) {
             wallets[i] = vm.addr(keys[i]);
             tokenA.mint(wallets[i], 1 << 200);
@@ -906,9 +906,8 @@ contract KernelDifferentialFuzzTest is Test {
 ///      asked about every `0x04` entry and the attesting party's code about
 ///      every `0x05` entry) and 6 (`publish` true, the Core's events), and the
 ///      `ResolveProcess` and attestation digests under this verifier's domain.
-///      The counter is never reached by the walk.
 contract StreamReader is FigaroBatchVerifier {
-    constructor(address sp1, address counter) FigaroBatchVerifier(sp1, bytes32(uint256(1)), counter) {}
+    constructor(address sp1) FigaroBatchVerifier(sp1, bytes32(uint256(1))) {}
 
     function walk(bytes calldata s, bool publish) external {
         _walkOperations(s, publish);
@@ -961,14 +960,5 @@ contract StreamReader is FigaroBatchVerifier {
                 abi.encode(keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId, runningTotal)
             )
         );
-    }
-}
-
-/// @dev A counter stub for the stream reader: it names its caller as its
-///      verifier, which during the reader's construction is the reader, so the
-///      verifier's binding check holds. The walk never reaches it.
-contract CallerNamingCounter {
-    function batchVerifier() external view returns (address) {
-        return msg.sender;
     }
 }

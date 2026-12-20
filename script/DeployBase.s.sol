@@ -13,66 +13,18 @@ import {WitnessSwapAndCommitCoordinator} from "../src/composability/WitnessSwapA
 // its kind, in one deployment by `_deployRegistries`.
 import {KeyRegistry} from "../src/registries/KeyRegistry.sol";
 import {MembersRegistry} from "../src/registries/MembersRegistry.sol";
-import {FlorinToken} from "../src/rewards/FlorinToken.sol";
-import {RpgfMinter} from "../src/rewards/RpgfMinter.sol";
-import {UsageCounter} from "../src/rewards/UsageCounter.sol";
 import "../src/core/verifier/FigaroBatchVerifier.sol";
 
 /// @title DeployBase — the one deployment every chain's script runs
 ///
-/// @notice Holds, once, what every deploy script shares: the reward schedule
-///         (half-year periods and the release divisor), the florin allocation, the
-///         registries, the counter↔verifier pair with its address prediction,
-///         the minter, the florin and its genesis, the swap-router probe and the
+/// @notice Holds, once, what every deploy script shares: the Core, the
+///         registries, the batch verifier, the swap-router probe and the
 ///         coordinator. A chain's script adds its own parameters and its genuine
 ///         differences only. No function here logs: each script prints its own
 ///         lines, which the deploy wrappers parse, after the call that deployed
 ///         what they name. test/script/DeployWiringTest.t.sol runs every script
-///         and reads each parameter back against one schedule stated in literals.
-///
-///         The rule: 256 HALF-YEAR accrual periods from genesis. Each period
-///         with counted use releases 1/32 of the florins still in the
-///         designers' reserve (600M at deploy); a period with no counted use
-///         releases nothing. A period's release is shared among process
-///         designs in proportion to their tallies: one count for each seller
-///         of each closed process that names the design. No budget table, no
-///         ceiling, no maximum release: the release depends only on the
-///         reserve left, and the reserve is never released whole. Every
-///         network, the devnet included, runs this same rule: a test that
-///         needs a closed period advances the chain's clock past its end.
-///
-/// florin allocation (1B cap):
-///    70M   (7%)  founders   — genesis mint (no vesting, no unlock)
-///    30M   (3%)  supporters — genesis mint (no vesting, no unlock)
-///   300M  (30%)  DAO        — genesis mint (no vesting, no unlock)
-///   600M  (60%)  RPGF       — RpgfMinter registered at genesis (registerMinter
-///                           precedes renounce, so the minter MUST exist here);
-///                           paid from UsageCounter accrual to the designers
-///                           of record of process designs, each claimed once
-///                           per closed half-year period.
+///         and reads each parameter back against literals.
 abstract contract DeployBase is Script {
-    // ── The schedule ────────────────────────────────────────────────
-
-    /// @dev One accrual period: half a year, on every chain.
-    uint64 internal constant PERIOD = 365 days / 2;
-    /// @dev Each period with counted use releases 1/RELEASE_DIVISOR of the
-    ///      florins still in the reserve (RPGF_ALLOC at deploy, the cap the
-    ///      florin registers for the minter): 18,750,000 florins for the first.
-    ///      Immutable in the minter, the same on every chain.
-    uint256 internal constant RELEASE_DIVISOR = 32;
-    /// @dev How long a seller's member stake and a process design's
-    ///      registration must have stood before they count.
-    uint64 internal constant SEASONING = 90 days;
-
-    // ── The florin allocation ───────────────────────────────────────
-
-    uint256 internal constant FOUNDER_ALLOC = 70_000_000 ether; // 7%
-    uint256 internal constant SUPPORTERS_ALLOC = 30_000_000 ether; // 3% — friends & family / early supporters
-    uint256 internal constant DAO_ALLOC = 300_000_000 ether; // 30%
-    uint256 internal constant RPGF_ALLOC = 600_000_000 ether; // 60%
-    /// @dev The deployer's one-shot genesis cap: exactly the three genesis mints.
-    uint256 internal constant GENESIS_ALLOC = FOUNDER_ALLOC + SUPPORTERS_ALLOC + DAO_ALLOC;
-
     // ── Deployment output addresses — set by the functions below ────
 
     address internal _core;
@@ -82,18 +34,7 @@ abstract contract DeployBase is Script {
     ///      kind's entries, clauses, agreements and process designs.
     address internal _keys;
     address internal _members;
-    address internal _usageCounter;
     address internal _batchVerifier;
-    address internal _florin;
-    address internal _rpgfMinter;
-
-    // ── The schedule's values ───────────────────────────────────────
-
-    /// @dev A genesis whose first period has already ended would open the
-    ///      schedule on a closed period.
-    function _requireFirstPeriodEndsInFuture(uint256 genesis) internal view {
-        require(genesis + PERIOD > block.timestamp, "RPGF_GENESIS must place the first period end in the future");
-    }
 
     // ── The swap venue ──────────────────────────────────────────────
 
@@ -131,71 +72,18 @@ abstract contract DeployBase is Script {
 
     /// @dev The two registries, in one order: the list of keys (one stake for
     ///      every kind: clauses, agreements, process designs), then members,
-    ///      its own contract with its own stake and cooldown. The counter and
-    ///      the minter read the list under the process design kind
-    ///      (`src/rewards/ProcessDesignKind.sol`).
+    ///      its own contract with its own stake and cooldown.
     function _deployRegistries(uint256 designerStake, uint256 memberStake, uint256 memberCooldown) internal {
         _keys = address(new KeyRegistry(designerStake));
         _members = address(new MembersRegistry(memberStake, memberCooldown));
     }
 
-    /// @dev The counter and the verifier REFERENCE EACH OTHER — the verifier
-    ///      writes the batch-path accrual, and the counter accepts that write
-    ///      from no other address — so they deploy as an ADJACENT PAIR: the
-    ///      counter binds the verifier's predicted address, the verifier binds
-    ///      the counter's real one, and the prediction is required to have
-    ///      held. A wrong guess fails the deploy instead of producing a counter
-    ///      no verifier can write to. Reads `_core` and the two registries.
-    ///      The verifier's genesis root is its own (`genesisRoot()`, zero: the
-    ///      guest's state tree over no entries). Not a florin minter, never will be.
-    function _deployPair(address deployer, address sp1Verifier, bytes32 vkey, uint64 genesis) internal {
-        // The next two CREATEs from this deployer, in order: the counter,
-        // then the verifier.
-        address predictedVerifier = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 1);
-        _usageCounter = address(
-            new UsageCounter(
-                _core,
-                _members, // the seller's live, seasoned member stake
-                _keys, // the process design's live, seasoned registration, under its kind
-                predictedVerifier, // proof-gated writer of the batch-path accrual
-                SEASONING,
-                genesis,
-                PERIOD
-            )
-        );
-        _batchVerifier = address(new FigaroBatchVerifier(sp1Verifier, vkey, _usageCounter));
-        require(_batchVerifier == predictedVerifier, "verifier address prediction failed");
-    }
-
-    /// @dev The florin, then the RPGF minter over a reserve of RPGF_ALLOC,
-    ///      registered at that same cap. The minter must exist at genesis:
-    ///      registerMinter only works before renounce, and renounce is
-    ///      irreversible. Nothing is posted, bonded or challenged: the counter
-    ///      records verified usage as it happens and the minter pays pro rata
-    ///      from a period that has closed.
-    function _deployFlorinAndMinter() internal {
-        FlorinToken florin = new FlorinToken();
-        _florin = address(florin);
-        _rpgfMinter = address(new RpgfMinter(_florin, _usageCounter, _members, _keys, RPGF_ALLOC, RELEASE_DIVISOR));
-        florin.registerMinter(_rpgfMinter, RPGF_ALLOC);
-    }
-
-    /// @dev The genesis distribution, then the renounce. The deployer is
-    ///      registered as a one-shot minter capped at exactly the genesis 400M,
-    ///      so this is the ONLY deployer-side minting there can ever be. After
-    ///      the renounce no minter can be registered and the deployer cannot
-    ///      mint again: the full 1B cap is spoken for, 400M by these mints and
-    ///      600M through the RpgfMinter's per-period claims.
-    function _mintGenesisAndRenounce(address deployer, address[] memory to, uint256[] memory amounts) internal {
-        FlorinToken florin = FlorinToken(_florin);
-        florin.registerMinter(deployer, GENESIS_ALLOC);
-        uint256 sum = 0;
-        for (uint256 i = 0; i < to.length; ++i) {
-            florin.mint(to[i], amounts[i]);
-            sum += amounts[i];
-        }
-        require(sum == GENESIS_ALLOC, "the genesis mints must exhaust the genesis allocation");
-        florin.renounceDeployerMint();
+    /// @dev The batch verifier, bound to one SP1 verifier and one program
+    ///      key. It reads no other contract of the stack. Its genesis root is
+    ///      its own (`genesisRoot()`, zero: the guest's state tree over no
+    ///      entries).
+    function _deployVerifier(address sp1Verifier, bytes32 vkey) internal {
+        _batchVerifier = address(new FigaroBatchVerifier(sp1Verifier, vkey));
     }
 
     // ── The signer ──────────────────────────────────────────────────
@@ -247,20 +135,17 @@ abstract contract DeployBase is Script {
 /// @title DeployPublicStack — the full stack on a public network
 ///
 /// @notice Mainnet and Sepolia run this one deployment: Sepolia is the mainnet
-///         rehearsal, with the same parameters, the real half-year schedule and the
-///         real 28-day cooldown (compressed-time claim rehearsal is the
-///         devnet's job). No mock is deployed.
+///         rehearsal, with the same parameters and the real 28-day
+///         cooldown. No mock is deployed.
 ///
 /// Required environment variables:
 ///   PRIVATE_KEY        — deployer private key, on an Anvil fork rehearsal
 ///                        alone. Unset on a public chain: the script
 ///                        broadcasts as the sender forge names (`--ledger
 ///                        --sender <address>`), and the device signs
-///   FOUNDER_WALLET     — receives the 70M founder allocation at genesis
-///   SUPPORTERS_WALLET  — receives the 30M supporters allocation at genesis
-///   DAO_WALLET         — receives the 300M DAO allocation: the treasury's Safe,
-///                        which stands on the chain before the script runs
-///   RPGF_GENESIS       — unix timestamp anchoring the reward schedule
+///   DAO_WALLET         — the DAO's treasury: a Safe, which stands on the
+///                        chain before the script runs. The script deploys
+///                        nothing to it and sends it nothing
 ///   SP1_VERIFIER       — the SP1 verifier Succinct's gateway routes for this
 ///                        release's proofs, resolved by the wrapper on
 ///                        SP1_VERIFIER_GATEWAY and bound here, never the gateway
@@ -270,8 +155,8 @@ abstract contract DeployBase is Script {
 ///   SWAP_ROUTER        — Uniswap SwapRouter02 on the target chain. Unset on a
 ///                        chain that has none: the script then deploys, checks
 ///                        and prints no swap coordinator, reads no PERMIT2, and
-///                        deploys the Core, the registries and the rewards the
-///                        same way
+///                        deploys the Core, the registries and the batch
+///                        verifier the same way
 ///   PERMIT2            — Permit2 on the target chain, read only when
 ///                        SWAP_ROUTER is set
 ///
@@ -281,9 +166,6 @@ abstract contract DeployBase is Script {
 ///      read-time concern. Neither `AttestationCoordinator` nor
 ///      `FigaroBatchVerifier` reads a registry, so any clause key is
 ///      attestable — and batch-resolvable — with no per-clause on-chain code.
-///
-/// @dev Deployer renounces minting rights at the end of this script. No new minters
-///      can ever be registered afterward.
 abstract contract DeployPublicStack is DeployBase {
     function run() external {
         _run(msg.sender, _envKey());
@@ -308,7 +190,7 @@ abstract contract DeployPublicStack is DeployBase {
         _deployAs(vm.addr(privateKey), permit2, router);
     }
 
-    /// @dev A chain's treasury line, printed after the minter is registered.
+    /// @dev A chain's treasury line, printed after the contracts' lines.
     function _logTreasury() internal virtual {}
 
     /// @dev A chain's treasury line in the address summary.
@@ -317,15 +199,12 @@ abstract contract DeployPublicStack is DeployBase {
     // ── Environment validation ───────────────────────────────────────
 
     function _validateEnv() internal view {
-        require(vm.envAddress("FOUNDER_WALLET") != address(0), "FOUNDER_WALLET not set");
-        require(vm.envAddress("SUPPORTERS_WALLET") != address(0), "SUPPORTERS_WALLET not set");
         require(vm.envAddress("DAO_WALLET") != address(0), "DAO_WALLET not set");
-        _requireFirstPeriodEndsInFuture(vm.envUint("RPGF_GENESIS"));
     }
 
     // ── The Core + compositions ────────────────────────────────
 
-    function _deployProtocol(address deployer, address permit2, address router) internal {
+    function _deployProtocol(address permit2, address router) internal {
         _deployCore();
         console.log("FigaroCore:             ", _core);
         console.log("AttestationCoordinator: ", _attestation);
@@ -347,35 +226,21 @@ abstract contract DeployPublicStack is DeployBase {
         // is the hash of its content and holds no name, so there is nothing to
         // take but bytes (DESIGN_DECISIONS § 7, § 41).
         // What sizes the stake: it is each entry's listing price, the spam
-        // floor, cleared ~100× over registration gas. Only process designs
-        // earn from the designers' reserve, and a process design earns only
-        // while its stake is live at the count and at the claim
-        // (`UsageCounter._refusal`, `RpgfMinter._isDesigner`) and once it has
-        // been registered for the seasoning time, so a process design's
-        // stake is held for that long before it earns anything. A clause or a
-        // registered agreement earns nothing from the reserve.
+        // floor, cleared ~100× over registration gas.
         //
         // ── MembersRegistry — the stake and the wait ──
         // What the two parameters price, read from the code:
-        //   - A count needs a member stake. `UsageCounter._refusal` refuses
-        //     the seller of an order unless `MembersRegistry.liveSince(seller)`
-        //     is non-zero and at least SEASONING old, so each wallet a count
-        //     names holds a stake of its own that has stood that long.
         //   - The wait stops one stake serving many wallets in turn.
         //     `requestWithdrawal` ends the member's standing at once (it clears
         //     `liveSince`) and `withdraw` returns the deposit only after
         //     `withdrawalCooldown`, so a deposit moves to a next wallet at most
         //     once per T.
         //   - D = 0.05 ether: ~100× the registration gas (the spam floor) while
-        //     staying inside what a genuine small seller commits to be
+        //     staying inside what a genuine small member commits to be
         //     discoverable at all; denominated in ETH only — no fiat anchor.
-        //   - T = 28 days: against half-year periods (P = 182.5 days)
-        //     P/T ≈ 6.5, so by the wait alone one deposit stands behind at
-        //     most about six wallets in turn in one period. Seasoning adds to
-        //     it: the next wallet's stake counts only once it has stood
-        //     SEASONING, so it counts no sooner than T + SEASONING after the
-        //     last wallet requested withdrawal. De-surfacing stays immediate
-        //     at request; only the ETH release waits. Costless to a seller who
+        //   - T = 28 days: one deposit stands behind at most about thirteen
+        //     wallets in turn in one year. De-surfacing stays immediate at
+        //     request; only the ETH release waits. Costless to a member who
         //     stays; only a change of wallet pays it.
         // The stake and the wait price a change of identity; they do not
         // prevent it.
@@ -400,38 +265,8 @@ abstract contract DeployPublicStack is DeployBase {
         // `SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release`.
         require(vm.envAddress("SP1_VERIFIER") != address(0), "SP1_VERIFIER not set");
         require(vm.envBytes32("SP1_PROGRAM_VKEY") != bytes32(0), "SP1_PROGRAM_VKEY not set");
-        _deployPair(
-            deployer,
-            vm.envAddress("SP1_VERIFIER"),
-            vm.envBytes32("SP1_PROGRAM_VKEY"),
-            uint64(vm.envUint("RPGF_GENESIS"))
-        );
-        console.log("UsageCounter:           ", _usageCounter);
+        _deployVerifier(vm.envAddress("SP1_VERIFIER"), vm.envBytes32("SP1_PROGRAM_VKEY"));
         console.log("FigaroBatchVerifier:    ", _batchVerifier);
-    }
-
-    // ── florin token + genesis distribution ─────────────────────────
-
-    function _deployFlorinEcosystem(address deployer) internal {
-        _deployFlorinAndMinter();
-        console.log("FlorinToken:               ", _florin);
-        console.log("RpgfMinter:             ", _rpgfMinter);
-
-        _logTreasury();
-
-        address[] memory to = new address[](3);
-        uint256[] memory amounts = new uint256[](3);
-        (to[0], amounts[0]) = (vm.envAddress("FOUNDER_WALLET"), FOUNDER_ALLOC);
-        (to[1], amounts[1]) = (vm.envAddress("SUPPORTERS_WALLET"), SUPPORTERS_ALLOC);
-        (to[2], amounts[2]) = (vm.envAddress("DAO_WALLET"), DAO_ALLOC);
-        _mintGenesisAndRenounce(deployer, to, amounts);
-        console.log("FlorinToken: genesis mint complete (founder + supporters + DAO)");
-        // The balances the wrapper reads back from the chain, printed from
-        // the one allocation above rather than restated in the wrapper.
-        console.log("  FLORIN_GENESIS_FOUNDER_WEI=", FOUNDER_ALLOC);
-        console.log("  FLORIN_GENESIS_SUPPORTERS_WEI=", SUPPORTERS_ALLOC);
-        console.log("  FLORIN_GENESIS_DAO_WEI=", DAO_ALLOC);
-        console.log("FlorinToken: deployer mint renounced (permanent)");
     }
 
     /// @dev The same deployment as `_runWith`, broadcast as `deployer`: the
@@ -444,8 +279,8 @@ abstract contract DeployPublicStack is DeployBase {
 
     /// @dev Everything after the broadcast starts, the same for both signers.
     function _deployAs(address deployer, address permit2, address router) private {
-        _deployProtocol(deployer, permit2, router);
-        _deployFlorinEcosystem(deployer);
+        _deployProtocol(permit2, router);
+        _logTreasury();
 
         vm.stopBroadcast();
 
@@ -466,9 +301,6 @@ abstract contract DeployPublicStack is DeployBase {
         }
         console.log("  NEXT_PUBLIC_KEY_REGISTRY=             ", _keys);
         console.log("  NEXT_PUBLIC_MEMBERS_REGISTRY=       ", _members);
-        console.log("  NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=        ", _florin);
-        console.log("  NEXT_PUBLIC_USAGE_COUNTER=            ", _usageCounter);
-        console.log("  NEXT_PUBLIC_RPGF_MINTER=              ", _rpgfMinter);
         console.log("  NEXT_PUBLIC_BATCH_VERIFIER=           ", _batchVerifier);
         _logTreasurySummary();
         console.log("---");

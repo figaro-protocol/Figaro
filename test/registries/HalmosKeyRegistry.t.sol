@@ -12,11 +12,10 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///         bound FIRST-WRITE-WINS and PERMANENTLY: the stake is withdrawn in
 ///         one call, and a withdrawn key can never be registered again by
 ///         anyone (`AlreadyRegistered` guards the key forever, not only the
-///         wallet that staked it). `RpgfMinter._isDesigner` and `UsageCounter`
-///         read entries of the process design kind —
-///         `bindings[key].depositWithdrawn == false`, and `registeredAt` for
-///         seasoning — with no snapshot. These properties are those
-///         assumptions, proved symbolically over every key and every stake:
+///         wallet that staked it). A reader takes an entry as live from
+///         `bindings[key].depositWithdrawn == false`, with no snapshot. These
+///         properties are what such a reader assumes, proved symbolically
+///         over every key and every stake:
 ///
 ///           P1  stake solvency             — the registry holds at least
 ///                                            what it owes, under arbitrary
@@ -33,8 +32,8 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///           P3  withdrawal is one-shot     — a second withdraw for an
 ///                                            already-withdrawn key cannot
 ///                                            move ETH, for any caller.
-///           P4  withdrawal ends            — the bit `_isDesigner` reads
-///               eligibility, permanently     flips at withdraw and no
+///           P4  withdrawal ends            — the bit a reader takes as live
+///               standing, permanently        flips at withdraw and no
 ///                                            reachable call sequence ever
 ///                                            restores it.
 ///           P5  cross-key isolation        — registering, withdrawing, or
@@ -56,9 +55,9 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///         cooldown anywhere in this file — that parameter does not exist on
 ///         this contract (`docs/DESIGN_DECISIONS.md` §14 "Scope").
 ///
-/// @dev    WHAT THIS DOES NOT PROVE: that the stake is priced correctly, or
-///         anything about `RpgfMinter`'s reward arithmetic. Companion:
-///         `HalmosMembersRegistry.t.sol` (the cooldown-bearing registry).
+/// @dev    WHAT THIS DOES NOT PROVE: that the stake is priced correctly.
+///         Companion: `HalmosMembersRegistry.t.sol` (the cooldown-bearing
+///         registry).
 contract HalmosKeyRegistry is Test {
     address internal constant ALICE = address(0xA11CE);
     address internal constant BOB = address(0xB0B);
@@ -247,7 +246,7 @@ contract HalmosKeyRegistry is Test {
         }
 
         (,, bool withdrawnFinal,) = r.bindings(KIND, keyA);
-        assertTrue(withdrawnFinal, "and nothing restores it -- this is exactly the designer-rewards held-at-claim read");
+        assertTrue(withdrawnFinal, "and nothing restores it");
     }
 
     // ── P5: cross-key isolation ──────────────────────────────────────
@@ -255,8 +254,7 @@ contract HalmosKeyRegistry is Test {
     /// @dev Bundles one `bindings(key)` read behind a single memory pointer
     ///      so a snapshot occupies one stack entry instead of four — needed to
     ///      keep `check_crossKeyIsolation_keyATouchesNothingOfKeyB` under the
-    ///      stack limit with 5 symbolic parameters already live (same
-    ///      technique as `HalmosUsageCounter.t.sol`'s `Snapshot`).
+    ///      stack limit with 5 symbolic parameters already live.
     struct Binding {
         address registeredBy;
         uint64 registeredAt;

@@ -328,8 +328,6 @@ jobs:
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.withdraw :: unlockAt == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0",
-                      "Medium reentrancy-no-eth src/core/verifier/FigaroBatchVerifier.sol:FigaroBatchVerifier.settleBatch :: _applyAccrual(usage) ; usageCounter.applyBatchAccrual(usage.period,usage.provenanceLeaf,usage.uses) ; newBatchId = ++ batchCount ; stateRoot = pv.newRoot",
-                      "Medium unused-return src/rewards/RpgfMinter.sol:RpgfMinter._isDesigner :: (registeredBy,None,depositWithdrawn) = processDesigns.standing(PROCESS_DESIGN_KIND,design)",
                   ])
                   if found != triaged:
                       print("Slither High/Medium results differ from docs/AUDITOR_HANDOVER.md § Static analysis:")
@@ -347,7 +345,7 @@ jobs:
               run: pipx install semgrep==1.176.1
 
             - name: Run Semgrep
-              run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING src/core src/registries src/rewards src/composability
+              run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING src/core src/registries src/composability
 
             # The deploy script gets the same two linters as src/, with its output
             # saved. The build above skips script/ (and the Slither run above

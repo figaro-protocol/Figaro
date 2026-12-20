@@ -6,8 +6,8 @@ A property that passes proves something only if it can fail. Each mutant below
 changes one contract under src/, or formal/FigaroCore.tla, in a copy of the
 sources, and names the properties that must notice. The script runs each named
 property on the mutated copy, alone, and records it as caught or survived. Between
-them the mutants name every property of the five Halmos harnesses
-(scripts/test-halmos.sh), of the two Echidna harnesses (scripts/test-echidna.sh)
+them the mutants name every property of the three Halmos harnesses
+(scripts/test-halmos.sh), of the Echidna harness (scripts/test-echidna.sh)
 and every counted invariant of formal/MC.cfg (scripts/test-tla.sh, pass 1).
 
 The working tree is never changed. Each run builds its own copy: the harness, the
@@ -61,11 +61,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CORE = "src/core/kernel/FigaroCore.sol"
-FLORIN = "src/rewards/FlorinToken.sol"
 KEYS = "src/registries/KeyRegistry.sol"
 MEMBERS = "src/registries/MembersRegistry.sol"
-COUNTER = "src/rewards/UsageCounter.sol"
-MINTER = "src/rewards/RpgfMinter.sol"
 TLA = "formal/FigaroCore.tla"
 
 # Each harness: the tool, the file that holds it, and the contract to run.
@@ -73,10 +70,7 @@ HARNESSES = {
     "HalmosFigaroCore": ("halmos", "test/core/kernel/HalmosFigaroCore.t.sol"),
     "HalmosKeyRegistry": ("halmos", "test/registries/HalmosKeyRegistry.t.sol"),
     "HalmosMembersRegistry": ("halmos", "test/registries/HalmosMembersRegistry.t.sol"),
-    "HalmosUsageCounter": ("halmos", "test/rewards/HalmosUsageCounter.t.sol"),
-    "HalmosRpgfMinter": ("halmos", "test/rewards/HalmosRpgfMinter.t.sol"),
     "EchidnaFuzzer": ("echidna", "src/echidna/EchidnaFuzzer.sol"),
-    "EchidnaFlorinToken": ("echidna", "src/echidna/EchidnaFlorinToken.sol"),
     "MC": ("tla", "formal/MC.tla"),
 }
 
@@ -128,33 +122,6 @@ MUTANTS = {
          "_pullExact(IERC20(c.token), c.seller, c.runningTotal);")], {
         "HalmosFigaroCore": ["check_aBondAboveTheBalanceIsRefused"]}),
 
-    # ── FlorinToken ─────────────────────────────────────────────────────
-    "florin-mint-credits-double": (FLORIN, [("        _mint(to, amount);", "        _mint(to, amount * 2);")], {
-        "EchidnaFlorinToken": ["echidna_max_supply_never_exceeded"]}),
-    "florin-deployer-mints-after-renounce": (FLORIN, [drop(
-        "        if (msg.sender == deployer && deployerMintRenounced) {\n"
-        "            revert DeployerMintRenounced();\n"
-        "        }\n")], {
-        "EchidnaFlorinToken": ["echidna_deployer_cannot_mint_after_renounce"]}),
-    "florin-no-minter-cap": (FLORIN, [drop("        if (m.minted + amount > m.cap) revert MinterCapExceeded();\n")], {
-        "EchidnaFlorinToken": ["echidna_minter_cap_enforced"]}),
-    "florin-zero-minter": (FLORIN, [drop("        if (minter == address(0)) revert ZeroAddress();\n")], {
-        "EchidnaFlorinToken": ["echidna_no_zero_address_minter"]}),
-    "florin-mint-to-zero-skipped": (FLORIN, [(
-        "        _mint(to, amount);", "        if (to != address(0)) _mint(to, amount);")], {
-        "EchidnaFlorinToken": ["echidna_no_mint_to_zero_address"]}),
-    "florin-mint-to-another-holder": (FLORIN, [(
-        "        _mint(to, amount);", "        _mint(address(uint160(to) ^ 1), amount);")], {
-        "EchidnaFlorinToken": ["echidna_total_supply_matches_balances"]}),
-    "florin-transfer-burns": (FLORIN, [(
-        "    function renounceDeployerMint() external {",
-        "    function _update(address from, address to, uint256 value) internal override {\n"
-        "        if (from != address(0) && to != address(0)) to = address(0);\n"
-        "        super._update(from, to, value);\n"
-        "    }\n\n"
-        "    function renounceDeployerMint() external {")], {
-        "EchidnaFlorinToken": ["echidna_contract_transfer_preserves_supply"]}),
-
     # ── KeyRegistry ─────────────────────────────────────────────────────
     "key-withdraw-pays-all": (KEYS, [(
         "msg.sender.call{value: registrationDeposit}(\"\");", "msg.sender.call{value: address(this).balance}(\"\");")], {
@@ -202,46 +169,6 @@ MUTANTS = {
         "HalmosMembersRegistry": ["check_liveSinceIsTheStakesOwnStart"]}),
     "members-cooldown-skipped": (MEMBERS, [drop("        if (block.timestamp < unlockAt) revert CooldownActive(unlockAt);\n")], {
         "HalmosMembersRegistry": ["check_theCooldownCannotBeSkipped"]}),
-
-    # ── UsageCounter ────────────────────────────────────────────────────
-    "counter-unstaked-seller-counted": (COUNTER, [drop(
-        "        if (since == 0) return abi.encodeWithSelector(SellerNotStaked.selector, seller);\n")], {
-        "HalmosMembersRegistry": ["check_theCounterAdmitsUsageExactlyWhileTheStakeIsLive"]}),
-    "counter-no-period-total": (COUNTER, [drop("        totalTallyIn[period] += 1;\n")], {
-        "HalmosUsageCounter": ["check_reach_aUseCountsOnEitherRoute", "check_thePeriodTotalIsTheSumOfTheTallies"]}),
-    "counter-pair-counted-twice": (COUNTER, [drop(
-        "        if (sellerCounted[processId][seller]) return abi.encodeWithSelector(AlreadyCounted.selector);\n")], {
-        "HalmosUsageCounter": ["check_directAccrualMonotone"]}),
-    "counter-later-period-seller": (COUNTER, [drop(
-        "        if (pu.counted && pu.period != period) return abi.encodeWithSelector(AlreadyCounted.selector);\n")], {
-        "HalmosUsageCounter": ["check_eachSellerOfAProcessIsOneCount"]}),
-    "counter-batch-skips-refusal": (COUNTER, [drop(
-        "            if (_refusal(design, period, u.processId, u.seller).length != 0) continue;\n")], {
-        "HalmosUsageCounter": ["check_aUseCountsTheSameOnEitherRoute"]}),
-    "counter-period-257": (COUNTER, [(
-        "if (p >= PERIOD_COUNT) revert AccrualClosed();", "if (p > PERIOD_COUNT) revert AccrualClosed();")], {
-        "HalmosUsageCounter": ["check_currentPeriod_isTheElapsedTimeOverThePeriodLength"]}),
-    "counter-wrong-period-accepted": (COUNTER, [drop("        if (period != open) revert PeriodMismatch(open, period);\n")], {
-        "HalmosUsageCounter": ["check_wrongPeriodIsRejected_andOtherPeriodUntouched"]}),
-    "counter-tallies-another-design": (COUNTER, [(
-        "        tallyOf[processDesignHash][period] = tally;\n",
-        "        tallyOf[processDesignHash][period] = tally;\n        tallyOf[~processDesignHash][period] += 1;\n")], {
-        "HalmosUsageCounter": ["check_crossProcessDesignIsolation"]}),
-    "counter-attribution-overwritten": (COUNTER, [drop(
-        "        if (attributedTo != bytes32(0)) return (attributedTo, false);\n")], {
-        "HalmosUsageCounter": ["check_anAttributionIsWrittenOnceAndNeverChanges"]}),
-    "counter-seller-seasoning-skipped": (COUNTER, [drop(
-        "        if (uint256(since) + seasoning > block.timestamp) {\n"
-        "            return abi.encodeWithSelector(SellerNotSeasoned.selector, seller);\n"
-        "        }\n")], {
-        "HalmosUsageCounter": ["check_seasoningReadAtTheCount"]}),
-
-    # ── RpgfMinter ──────────────────────────────────────────────────────
-    "minter-releases-without-use": (MINTER, [drop("        if (totalTally == 0) return 0;\n")], {
-        "HalmosRpgfMinter": ["check_aReleaseNeverPassesTheReserveAndNeverReadsTheAmountOfUse"]}),
-    "minter-divisor-plus-one": (MINTER, [(
-        "return (reserve - releasedSoFar) / divisor;", "return (reserve - releasedSoFar) / (divisor + 1);")], {
-        "HalmosRpgfMinter": ["check_reach_aPeriodWithUseReleasesTheRule"]}),
 
     # ── The Core's TLA+ model (formal/FigaroCore.tla, run through MC.tla) ──
     "tla-root-buyer-is-seller": (TLA, [("[ rootBuyer |-> buyer,", "[ rootBuyer |-> seller,")], {
@@ -349,11 +276,7 @@ def run_echidna(tree, harness, prop, log, cache):
     # by the properties one mutant names.
     if log not in cache:
         knobs = ["--workers", os.environ.get("ECHIDNA_WORKERS", "2"), "--timeout", os.environ.get("ECHIDNA_TIMEOUT", "300")]
-        if harness == "EchidnaFuzzer":
-            cmd = ["echidna", ".", "--contract", harness, "--config", "echidna.yaml"] + knobs
-        else:
-            cmd = ["echidna", "src/echidna/EchidnaFlorinToken.sol", "--contract", harness, "--test-limit", "50000",
-                   "--seq-len", "30", "--format", "text"] + knobs
+        cmd = ["echidna", ".", "--contract", harness, "--config", "echidna.yaml"] + knobs
         cache[log] = run(cmd, tree, log)
     code, text, secs = cache[log]
     if code is None:

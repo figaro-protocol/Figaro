@@ -2,11 +2,10 @@
 # test-halmos.sh — Reproducible Halmos symbolic proofs for Figaro.
 #
 # Halmos symbolically executes the harnesses against the Z3 SMT solver and
-# proves 39 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
-# 9 HalmosMembersRegistry + 10 HalmosUsageCounter + 2 HalmosRpgfMinter +
-# 8 HalmosKeyRegistry (the one list the clause, agreement and process design
+# proves 26 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
+# 8 HalmosMembersRegistry + 8 HalmosKeyRegistry (the one list the clause, agreement and process design
 # kinds are registered in). Each harness carries one check_reach_* property,
-# which fails when the commit, withdrawal, count or release its other
+# which fails when the commit or withdrawal its other
 # properties rely on is unreachable: a reverting path is no counterexample.
 #
 #   HalmosFigaroCore (10 properties):
@@ -45,7 +44,7 @@
 #   HALMOS_SOLVER_TIMEOUT_MS=900000 ./scripts/test-halmos.sh   # raise per-assertion timeout (ms)
 #
 # Exit codes:
-#   0  — all 39 properties proved
+#   0  — all 26 properties proved
 #   >0 — at least one property failed or the environment is misconfigured
 
 set -e
@@ -130,7 +129,7 @@ CORE_ARGS=(
 
 # ── Pass 1: nine fast properties, batched ───────────────────────────────────
 
-echo "▶ Pass 1/6 — 9 batched FigaroCore properties (fast)"
+echo "▶ Pass 1/4 — 9 batched FigaroCore properties (fast)"
 echo ""
 
 run_pass "Pass 1 (FigaroCore, batched)" \
@@ -139,7 +138,7 @@ run_pass "Pass 1 (FigaroCore, batched)" \
     "$@"
 
 echo ""
-echo "▶ Pass 2/6 — check_resolutionPayouts (run in isolation)"
+echo "▶ Pass 2/4 — check_resolutionPayouts (run in isolation)"
 echo ""
 
 # ── Pass 2: the one heavy property, in a fresh halmos process ──────────────
@@ -150,16 +149,15 @@ run_pass "Pass 2 (FigaroCore, check_resolutionPayouts)" \
     "$@"
 
 echo ""
-echo "▶ Pass 3/6 — MembersRegistry: the state machine the designer-rewards Sybil bound rests on"
+echo "▶ Pass 3/4 — MembersRegistry: the state machine the Sybil bound rests on"
 echo ""
 
 # ── Pass 3: the stake mechanics the economic bound assumes ────────────────
 #
 # The Sybil price `deposit · N · T / P` is a PAPER claim. These prove it is a
 # claim about THIS contract: solvency (the deposit is a stake, not a fee),
-# no deposit recycling (or the `N` term vanishes), de-surfacing at request
-# time (or the `T` term does), and that the counter reads exactly that gate
-# (an unread gate prices nothing). What they do NOT prove is that the deposit
+# no deposit recycling (or the `N` term vanishes), and de-surfacing at request
+# time (or the `T` term does). What they do NOT prove is that the deposit
 # is big enough — that stays paper work.
 
 run_pass "Pass 3 (MembersRegistry)" \
@@ -169,58 +167,18 @@ run_pass "Pass 3 (MembersRegistry)" \
     "$@"
 
 echo ""
-echo "▶ Pass 4/6 — UsageCounter: the accrual ARITHMETIC on top of the (already proved) stake gate"
+echo "▶ Pass 4/4 — KeyRegistry: the stake machine behind every registered key"
 echo ""
 
-# ── Pass 4: the route-blind accounting ────────────────────────
-#
-# Direct-path accrual never regresses; two uses leave the same state whichever
-# route brought each (one tally, one counted set of sellers of processes); each
-# seller of a process is one count; the period total is the sum of the tallies;
-# every timestamp buckets into exactly its period
-# window; a process's attribution is written once and never changes; seasoning is
-# read at the count.
-# The stake GATE itself is Pass 3's job (E-5) — not re-proved here.
-
-run_pass "Pass 4 (UsageCounter)" \
-    --contract HalmosUsageCounter \
-    --solver z3 \
-    --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
-    "$@"
-
-echo ""
-echo "▶ Pass 5/6 — RpgfMinter: the release rule"
-echo ""
-
-# ── Pass 5: the release rule ──────────────────────────────────────────────
-#
-# A release never exceeds what is left of the reserve, a period with no use
-# releases nothing, and the release is the same for every non-zero total
-# tally. The walk over 256 periods is held by the Foundry suite
-# (test/rewards/RpgfMinterTest.t.sol), as the check says.
-
-run_pass "Pass 5 (RpgfMinter)" \
-    --contract HalmosRpgfMinter \
-    --solver z3 \
-    --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
-    "$@"
-
-echo ""
-echo "▶ Pass 6/6 — KeyRegistry: the stake machine designer-of-record eligibility reads"
-echo ""
-
-# ── Pass 6: the key registry's stake machine ──
+# ── Pass 4: the key registry's stake machine ──
 #
 # One source, deployed for clauses, registered agreements and process designs,
 # so proved once. MembersRegistry's sibling on a key, returning its stake in
 # one call: solvency under arbitrary interleavings, first-write-wins
-# permanence, one-shot withdrawal, eligibility ends at withdraw with nothing
-# restoring it, cross-key isolation. UsageCounter reads the withdrawn flag of
-# the process designs' deployment when it counts a use and RpgfMinter._isDesigner
-# reads it at the claim, so this state machine carries the designer half of
-# the Sybil bound.
+# permanence, one-shot withdrawal, standing ends at withdraw with nothing
+# restoring it, cross-key isolation.
 
-run_pass "Pass 6 (KeyRegistry)" \
+run_pass "Pass 4 (KeyRegistry)" \
     --contract HalmosKeyRegistry \
     --solver z3 \
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
@@ -234,4 +192,4 @@ if [ "${#FAILED_PASSES[@]}" -gt 0 ]; then
     done
     exit 1
 fi
-echo "✅ All 39 Halmos properties proved (10 FigaroCore + 9 MembersRegistry + 10 UsageCounter + 2 RpgfMinter + 8 KeyRegistry)."
+echo "✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry)."

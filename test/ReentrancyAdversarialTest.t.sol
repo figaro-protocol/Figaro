@@ -10,9 +10,7 @@ import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockReentrantToken.sol";
-import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title BuyerWalletForwarder — the buyer's wallet code, called back by the bond token
@@ -214,21 +212,7 @@ contract ReentrancyAdversarialTest is Test {
         // not the proof — the proof path is covered in FigaroBatchVerifierTest).
         MockSP1Verifier sp1 = new MockSP1Verifier();
 
-        // A counter is required for construction; this batch credits no usage,
-        // so the verifier's call to it is a no-op and only the guard is under
-        // test here.
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = type(uint64).max;
-        UsageCounter usageCounter = new UsageCounter(
-            address(new FigaroCore()),
-            address(new MembersRegistry(0, 0)),
-            address(new MockProcessDesignStake()),
-            vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1),
-            0,
-            0,
-            periods[0]
-        );
-        FigaroBatchVerifier verifier = new FigaroBatchVerifier(address(sp1), bytes32(uint256(1)), address(usageCounter));
+        FigaroBatchVerifier verifier = new FigaroBatchVerifier(address(sp1), bytes32(uint256(1)));
 
         // One payout position: the verifier pushes 10 tokens to `seller` from
         // its own balance. Fund the verifier and route the push through the
@@ -247,22 +231,18 @@ contract ReentrancyAdversarialTest is Test {
             address(verifier),
             BatchHashes.positions(positions),
             keccak256(""), // empty attestations
-            keccak256(abi.encodePacked(uint8(0), bytes32(0), uint64(0))), // no uses
             uint64(block.timestamp),
             keccak256("") // empty operation stream
         );
 
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.uses = new IUsageCounter.BatchUse[](0);
-
         // Arm the token to re-enter settleBatch, with the same arguments,
         // during the payout push. The state root moves only after the push,
         // so without the guard the same proven batch would land twice.
-        token.arm(address(verifier), abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, usage, hex"")));
+        token.arm(address(verifier), abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, hex"")));
         _assertArmedCallSucceedsOutsideTheGuard();
 
         uint256 sellerBefore = token.balanceOf(seller);
-        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+        verifier.settleBatch(hex"", pv, positions, events, hex"");
 
         _assertRefusedByTheGuard();
 

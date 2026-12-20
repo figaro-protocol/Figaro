@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Vm} from "forge-std/Vm.sol";
-
 /// @title AgreementTestHelper
 /// @notice Pure-function merkle helpers for building test agreements and their
 ///         inclusion proofs. Mirrors the off-chain
@@ -12,25 +10,8 @@ import {Vm} from "forge-std/Vm.sol";
 ///           proof  = sibling hashes walking the leaf up to the root
 ///         Used by AttestationCoordinator tests so each commitment's
 ///         `checkoutHash` is a real merkle root and attestations can carry
-///         valid inclusion proofs, and by the reward tests for an order's
-///         provenance leaf.
+///         valid inclusion proofs.
 library AgreementTestHelper {
-    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
-
-    /// @dev The provenance leaf's canonical-JSON bytes: the registered
-    ///      agreement an order instantiates and the process design it came
-    ///      from, both as 0x-prefixed lowercase hex (keys sorted, as canonical JSON
-    ///      sorts them).
-    function provenanceLeaf(bytes32 agreementHash, bytes32 processDesignHash) internal pure returns (bytes memory) {
-        return abi.encodePacked(
-            '{"agreementHash":"',
-            VM.toString(agreementHash),
-            '","processDesignHash":"',
-            VM.toString(processDesignHash),
-            '"}'
-        );
-    }
-
     /// @dev Compute the merkle leaf for one clause.
     function leafFor(bytes32 clauseId, bytes memory clauseData) internal pure returns (bytes32) {
         return keccak256(bytes.concat(keccak256(abi.encodePacked(clauseId, keccak256(clauseData)))));

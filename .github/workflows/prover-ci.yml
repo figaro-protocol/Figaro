@@ -63,7 +63,7 @@ on:
             # file imports helpers beside it), the config that selects them;
             # the SDK it builds and imports; the contracts the harness and the
             # chain files deploy from out/ (the Core's above, the two
-            # registries, the designer rewards and three mocks), the TLA+
+            # registries and three mocks), the TLA+
             # traces one of them replays and the script that exports them, and
             # the build settings behind out/; the dependencies `npm ci`
             # installs.
@@ -74,7 +74,6 @@ on:
             - "sdk/tsconfig.json"
             - "package-lock.json"
             - "src/registries/**"
-            - "src/rewards/**"
             - "src/mocks/MockERC20.sol"
             - "src/mocks/MockSP1Verifier.sol"
             - "src/mocks/MockERC1271Wallet.sol"

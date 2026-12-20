@@ -3,8 +3,8 @@
 # lint-contract-surface-read.sh — every public piece of a contract has a reader,
 # or a recorded reason to stay.
 #
-# For every contract (not an interface) under src/core, src/registries,
-# src/rewards and src/composability, each external or public function, each
+# For every contract (not an interface) under src/core, src/registries
+# and src/composability, each external or public function, each
 # public state variable (its getter) and each event the contract itself
 # declares must either:
 #   1. be named by a reader outside the tests and the ABI lists: another
@@ -55,7 +55,7 @@ IFS= read -r -d '' PY <<'PYEOF' || true
 import json, os, re, subprocess, sys
 
 TAG = "[contract-surface-read]"
-DIRS = ["src/core", "src/registries", "src/rewards", "src/composability"]
+DIRS = ["src/core", "src/registries", "src/composability"]
 READER_ROOTS = ["src", "script", "sdk/src", "frontend", "prover/sequencer/src", "scripts", "ecosystem-agents/runtime"]
 SKIP_PREFIXES = ("src/mocks/", "src/echidna/", "frontend/tests/", "frontend/public/", "frontend/node_modules/",
                  "frontend/.next", "frontend/out/", "frontend/test-results/", "frontend/playwright-report/")

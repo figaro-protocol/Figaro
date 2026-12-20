@@ -15,12 +15,8 @@
 #   certora/AttestationCoordinator.spec — role-gate + parametric Core-immutability
 #   certora/TokenOpsVerification.spec   — FigaroCore token-flow invariants
 #   certora/FigaroCoreSums.spec         — FigaroCore running total, open-order count, multi-order payouts
-#   certora/FlorinToken.spec            — supply cap + minter registry
 #   certora/BatchVerifierTokenOps.spec  — batch-path token-flow invariants
 #   certora/BatchVerifierStateRoot.spec — the batch state root's unbroken chain
-#   certora/RpgfMinter.spec             — RPGF payout conservation, no-double-claim,
-#                                         eligibility + budget monotonicity
-#   certora/RpgfMinterAuthor.spec       — `_isAuthor` reads the one registry its kind names
 #   certora/SwapCoordinatorTokenOps.spec — the swap coordinator keeps no token across swapAndCommit
 #
 # Conf flag note:
@@ -99,7 +95,7 @@ if [ "${1:-}" = "--self-test" ]; then
     printf '%s\n' \
         'Result for dImpossible: dImpossible: Satisfy_false_(DiagAC_spec_9_5): SANITY_FAIL' > "$tmp/unmet-satisfy"
     printf '%s\n' \
-        'Result for theReleaseReadsNoAmountOfUse: theReleaseReadsNoAmountOfUse: FAIL: the second run read the first total' > "$tmp/violated"
+        'Result for settleBatchCountsOneBatch: settleBatchCountsOneBatch: FAIL: each resolved batch advances the count by one' > "$tmp/violated"
     printf '%s\n' \
         'Result for attestationCannotChangeOrderStatus: attestationCannotChangeOrderStatus: attestAsSeller((bytes32,address)): FAIL: No AttestationCoordinator function can change FigaroCore order status' > "$tmp/violated-parametric"
     printf '%s\n' \
@@ -166,7 +162,7 @@ fi
 if [ "$#" -gt 0 ]; then
     SPECS=("$@")
 else
-    SPECS=(FigaroCore FigaroCoreSums AttestationCoordinator TokenOpsVerification FlorinToken BatchVerifierTokenOps BatchVerifierStateRoot RpgfMinter RpgfMinterAuthor SwapCoordinatorTokenOps)
+    SPECS=(FigaroCore FigaroCoreSums AttestationCoordinator TokenOpsVerification BatchVerifierTokenOps BatchVerifierStateRoot SwapCoordinatorTokenOps)
 fi
 
 # Every named spec has its configuration before any is dispatched: a spec that

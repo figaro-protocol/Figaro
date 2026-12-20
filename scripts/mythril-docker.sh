@@ -17,7 +17,7 @@
 set -euo pipefail
 
 PROJECT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-CONTRACT_PATH=${1:-src/rewards/FlorinToken.sol}
+CONTRACT_PATH=${1:-src/core/kernel/FigaroCore.sol}
 shift || true
 CONTRACT_NAME=$(basename "$CONTRACT_PATH" .sol)
 [ -f "$PROJECT_ROOT/$CONTRACT_PATH" ] || { echo "no contract at $CONTRACT_PATH"; exit 1; }

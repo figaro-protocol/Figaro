@@ -30,7 +30,7 @@
 #      agreements of one to six clauses and writes each root, leaf and
 #      inclusion proof to test/fixtures/streams/agreements.json.
 #   2. Foundry (MerkleParityTest, MERKLE_VECTORS) rebuilds every leaf the way
-#      AttestationCoordinator and UsageCounter do and opens every proof with
+#      AttestationCoordinator does and opens every proof with
 #      OpenZeppelin MerkleProof; a tampered leaf must not open.
 #   3. Rust (prover/lib/tests/merkle_parity.rs, MERKLE_VECTORS) does the same
 #      through the guest's verifier.

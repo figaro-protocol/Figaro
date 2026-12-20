@@ -8,10 +8,6 @@
 #                       the members registry (MembersRegistry). They import
 #                       nothing under src/: they stand side by side and neither
 #                       reads the other (docs/OPEN_WORLD.md § 1).
-#   src/rewards       — designer rewards: the usage counter, the minter, the
-#                       florin. May import src/core and src/rewards; binds a
-#                       registry through a locally declared interface, never
-#                       by importing it.
 #   src/composability — contracts that compose the Core with outside contracts.
 #                       May import anything below; nothing imports it.
 #
@@ -26,7 +22,6 @@ layer_of() {
     case "$1" in
         src/core/*) echo core ;;
         src/registries/*) echo registries ;;
-        src/rewards/*) echo rewards ;;
         src/composability/*) echo composability ;;
         src/mocks/*|src/echidna/*) echo skip ;;
         *) echo other ;;
@@ -58,7 +53,6 @@ check_file() {
             core:core) ;;
             core:*) echo "[solidity-import-direction] $file imports $target — the Core imports only src/core"; bad=1 ;;
             registries:*) echo "[solidity-import-direction] $file imports $target — a registry imports nothing under src/ (the two registries stand side by side, neither reads the other)"; bad=1 ;;
-            rewards:registries) echo "[solidity-import-direction] $file imports $target — rewards bind a registry through a local interface, never an import"; bad=1 ;;
             *:composability) echo "[solidity-import-direction] $file imports $target — nothing imports src/composability"; bad=1 ;;
             *) ;;
         esac
@@ -68,16 +62,15 @@ check_file() {
 
 if [[ "${1:-}" == "--self-test" ]]; then
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-    mkdir -p "$tmp/src/core" "$tmp/src/registries" "$tmp/src/rewards" "$tmp/src/composability"
+    mkdir -p "$tmp/src/core" "$tmp/src/registries" "$tmp/src/composability"
     printf 'import "src/registries/R.sol";\n' > "$tmp/src/core/A.sol"
     printf 'import "./S.sol";\n' > "$tmp/src/registries/R.sol"
     printf 'contract S {}\n' > "$tmp/src/registries/S.sol"
-    printf 'import "src/core/K.sol";\n' > "$tmp/src/rewards/U.sol"
     printf 'import {K} from "src/core/K.sol";\n' > "$tmp/src/composability/W.sol"
     out=$(cd "$tmp" && bash "$OLDPWD/$0" --all) || true
     got=$(printf '%s\n' "$out" | grep -c 'imports' || true)
     if [[ "$got" -eq 2 ]] && printf '%s\n' "$out" | grep -q 'src/core/A.sol' && printf '%s\n' "$out" | grep -q 'src/registries/R.sol'; then
-        echo "[solidity-import-direction] self-test: a Core file importing a registry and a registry importing its sibling fire; rewards importing the Core and app importing the Core pass — ok"; exit 0
+        echo "[solidity-import-direction] self-test: a Core file importing a registry and a registry importing its sibling fire; a composability contract importing the Core passes — ok"; exit 0
     fi
     echo "[solidity-import-direction] self-test: expected exactly the core→registry and registry→registry hits, got:"; printf '%s\n' "$out" | sed 's/^/    /'; exit 1
 fi

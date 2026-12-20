@@ -1,6 +1,6 @@
 # Formal Verification — TLA+ models
 
-Five TLC-checked models, nine configurations, all run by `../scripts/test-tla.sh`, one pass per
+Four TLC-checked models, eight configurations, all run by `../scripts/test-tla.sh`, one pass per
 configuration in the order of the table below, with its measured run time; what each model holds, its
 mutation checks and its witnesses in `docs/VERIFICATION_MAP.md` § "7) TLA+ formal models — current
 posture"; the last recorded state counts in its § "14) Component status matrix".
@@ -13,14 +13,13 @@ guards is counted: it catches the guard dropped.
 | Pass | Model | Scope | Invariants | Run time |
 |---|---|---|---|---|
 | 1 | `FigaroCore.tla` + `MC.tla`/`MC.cfg` | `FigaroCore`'s economic mechanism (detailed below) | 7, and 2 type corollaries | 7–19 min |
-| 2 | `FlorinToken.tla` + `.cfg` | The florin's supply cap and its minter registry | 8, and 1 corollary | not measured |
-| 3 | `WitnessSwapAndCommitCoordinator.tla` + `.cfg` | The swap-funded commit, step by step through the EVM | 10 | 3–4 min |
-| 4 | `ResolutionUniverses.tla` + `.cfg` | Both paths and the usage counter together, interleaved | 19, and 3 type corollaries; 3 action properties | 5 h 38 min with 16 workers |
-| 5 | `RelayState.tla` + `.cfg` | Off chain: whether the state behind the verifier's root survives the relay | 8 + 2 action properties | under 4 min |
-| 6 | `RelayState.tla` + `RelayStateDeferral.cfg` (`DeferSpec`) | Off chain: how the relay defers an operation dropped at batch formation | 10 | about 21 min |
-| 7 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 | under 1 min |
-| 8 | `RelayState.tla` + `RelayStateAttest.cfg` (`AttestSpec`) | Off chain: a party's attestation on the batch path, both forms | 2 | not measured |
-| 9 | `RelayState.tla` + `RelayStateIsolate.cfg` (`IsolateSpec`) | Off chain: splitting a batch the chain refuses when nobody is named; `RelayStateIsolateCap.cfg` is its reachability witness | 3 | seconds |
+| 2 | `WitnessSwapAndCommitCoordinator.tla` + `.cfg` | The swap-funded commit, step by step through the EVM | 10 | 3–4 min |
+| 3 | `ResolutionUniverses.tla` + `.cfg` | Both paths together, interleaved | 8, and 3 type corollaries | under 1 min |
+| 4 | `RelayState.tla` + `.cfg` | Off chain: whether the state behind the verifier's root survives the relay | 8 + 2 action properties | under 4 min |
+| 5 | `RelayState.tla` + `RelayStateDeferral.cfg` (`DeferSpec`) | Off chain: how the relay defers an operation dropped at batch formation | 10 | about 21 min |
+| 6 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 | under 1 min |
+| 7 | `RelayState.tla` + `RelayStateAttest.cfg` (`AttestSpec`) | Off chain: a party's attestation on the batch path, both forms | 2 | not measured |
+| 8 | `RelayState.tla` + `RelayStateIsolate.cfg` (`IsolateSpec`) | Off chain: splitting a batch the chain refuses when nobody is named; `RelayStateIsolateCap.cfg` is its reachability witness | 3 | seconds |
 
 The remainder of this file documents the `FigaroCore` model in depth.
 Exhaustively verifies the economic mechanism (bond math, token conservation,

@@ -5,9 +5,8 @@ import {DeployPublicStack} from "./DeployBase.s.sol";
 
 /// @title DeployMainnet — Mainnet deployment of the full Figaro protocol stack
 ///
-/// @notice Deploys all production contracts with no mocks: the deployment,
-///         its schedule, its allocation and its parameters are
-///         `DeployPublicStack` (script/DeployBase.s.sol), the one deployment
+/// @notice Deploys all production contracts with no mocks: the deployment
+///         and its parameters are `DeployPublicStack` (script/DeployBase.s.sol), the one deployment
 ///         mainnet and Sepolia share. All security-sensitive inputs are read
 ///         from environment variables (listed there) so they can be verified
 ///         independently before broadcast; scripts/deploy-mainnet.sh is the
