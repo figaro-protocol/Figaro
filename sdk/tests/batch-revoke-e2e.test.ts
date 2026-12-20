@@ -39,7 +39,6 @@ import {
     encodeFunctionData,
     http,
     keccak256,
-    stringToHex,
     parseEther,
     type Address,
     type Hex,
@@ -128,8 +127,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             await testClient.setBalance({ address: who, value: parseEther("100") });
         }
 
-        // The harness registers a process design; this file records no use.
-        const stack = await deployBatchStack(publicClient, deployerWallet, keccak256(stringToHex("batch-revoke-e2e-process-design")));
+        const stack = await deployBatchStack(publicClient, deployerWallet);
         tokenAddress = stack.tokenAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
 
@@ -143,8 +141,6 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
 
         relay = {
             batchVerifierAddress,
-            usageCounterAddress: stack.usageCounterAddress,
-            registries: stack.registries,
             privateKey: relayKey,
             port: SEQUENCER_PORT,
             statePath: STATE_PATH,

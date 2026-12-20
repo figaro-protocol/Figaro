@@ -5,8 +5,7 @@
  * carries the logs the deployed contracts emit into the same readers, so a
  * reader that decodes a shape no contract emits fails here. One process of
  * two orders runs through `FigaroCore`, `AttestationCoordinator`, the list of
- * keys, the members registry, `UsageCounter` and `RpgfMinter`, all deployed
- * from out/, and each step's events are read back through the SDK:
+ * keys and the members registry, all deployed from out/, and each step's events are read back through the SDK:
  *
  * - the signer gate's bond figure against what `FigaroCore.commit` pulls, on
  *   the second order of a process, where the payment and the running total
@@ -16,13 +15,9 @@
  *   and `fetchAttestationRecords`;
  * - `Registered` (three kinds) and `MemberRegistered` into
  *   `fetchDiscoveryEvents`;
- * - `UsageRecorded` and `ProcessAttributed` into `fetchUsageRecords`,
- *   `fetchProcessAttributions` and `computeUsageAccruals`;
  * - `OrderCommitted` into the commitment `Topology`, `orderToCommitment` and
  *   `restoreSignedProcessId` rebuild, every field asserted, and the rebuilt
- *   structs into `attestAsSeller` and `resolveProcess`;
- * - `PeriodFinalized` and `Claimed` into `fetchPeriodFinalizations`, and the
- *   minter's allocation and claim against the SDK's mirror of its rule.
+ *   structs into `attestAsSeller` and `resolveProcess`.
  *
  * It needs a live Anvil at `ANVIL_URL` and the contracts built into out/
  * (`forge build`), and fails at collection when either is missing. It is one
@@ -32,19 +27,18 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-    createPublicClient, createTestClient, createWalletClient, http, keccak256, parseAbi, stringToHex,
+    createPublicClient, createWalletClient, http, keccak256, parseAbi, stringToHex,
     type Account, type Address, type Chain, type Transport, type WalletClient,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
-    AGREEMENT_KIND, ATTESTATION_COORDINATOR_ABI, CLAUSE_KIND, CORE_ABI, FLORIN_TOKEN_ABI, KEY_REGISTRY_ABI,
-    MEMBERS_REGISTRY_ABI, PROCESS_DESIGN_KIND, RPGF_MINTER_ABI, USAGE_COUNTER_ABI,
+    AGREEMENT_KIND, ATTESTATION_COORDINATOR_ABI, CLAUSE_KIND, CORE_ABI, KEY_REGISTRY_ABI,
+    MEMBERS_REGISTRY_ABI, PROCESS_DESIGN_KIND,
     buildCommitment, buildDomain, buildSignedClauseInclusionProof, computeCheckoutHash, computeCommitmentProcessId,
     computeDeadline, computeOrderHash, fetchAttestationRecords, fetchCoreEvents, fetchDiscoveryEvents,
     fetchProcessesResolved, fetchRunningTotal, hashClauseData, readChainTimestamp,
-    buildUsageClaim, computeUsageAccruals, fetchPeriodFinalizations, fetchProcessAttributions, fetchUsageClaimContext,
-    fetchUsageRecords, finalizeRpgfPeriods, recordUseArgs, computeRpgfAllocations, orderToCommitment, restoreSignedProcessId,
+    orderToCommitment, restoreSignedProcessId,
     Topology, type Agreement, type Commitment,
 } from "../src/index.js";
 import { commit } from "../src/agent/autonomous.js";
@@ -64,25 +58,15 @@ const sellerTwo = privateKeyToAccount(ANVIL_KEYS[8]);
 const PAY_ONE = 300n;
 const PAY_TWO = 200n;
 const RT_TWO = PAY_ONE + PAY_TWO;
-const RESERVE = 600_000_000n * 10n ** 18n;
-const DIVISOR = 32n;
-const PERIOD_LENGTH = 3600n;
 
 const CLAUSE_KEY = keccak256(stringToHex("direct-readers clause"));
 const AGREEMENT_KEY = keccak256(stringToHex("direct-readers agreement"));
 const DESIGN = keccak256(stringToHex("direct-readers process design"));
-/** A second process design, registered by another designer, so the period's
- *  total tally (3) differs from each designer's (2 and 1) and a claim is a
- *  true share, never the whole allocation. */
-const DESIGN_TWO = keccak256(stringToHex("direct-readers second process design"));
-const PAY_THREE = 100n;
-
 type Wallet = WalletClient<Transport, Chain, Account>;
 
 describe("the direct path's events, read by the SDK's readers", () => {
     const transport = http(ANVIL_URL);
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
-    const testClient = createTestClient({ chain: foundry, transport, mode: "anvil" });
     const wallet = (account: Account): Wallet => createWalletClient({ chain: foundry, transport, account });
 
     let fromBlock: bigint;
@@ -91,8 +75,6 @@ describe("the direct path's events, read by the SDK's readers", () => {
     let coordinator: Address;
     let keys: Address;
     let members: Address;
-    let counter: Address;
-    let minter: Address;
 
     async function send(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[], value?: bigint) {
         const hash = await wallet(account).writeContract({
@@ -117,17 +99,6 @@ describe("the direct path's events, read by the SDK's readers", () => {
         members = await deploy("MembersRegistry.sol/MembersRegistry.json",
             parseAbi(["constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown)"]), [0n, 0n]);
         keys = await deploy("KeyRegistry.sol/KeyRegistry.json", parseAbi(["constructor(uint256 _registrationDeposit)"]), [0n]);
-        // The counter trusts one batch verifier; this file lands no batch, so
-        // it names an account that never calls it.
-        counter = await deploy("UsageCounter.sol/UsageCounter.json", parseAbi([
-            "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
-        ]), [core, members, keys, sellerTwo.address, 0n, await readChainTimestamp(publicClient), PERIOD_LENGTH]);
-        const florin = await deploy("FlorinToken.sol/FlorinToken.json", parseAbi(["constructor()"]));
-        minter = await deploy("RpgfMinter.sol/RpgfMinter.json", parseAbi([
-            "constructor(address _florin, address _counter, address _members, address _processDesigns, uint256 _reserve, uint256 _divisor)",
-        ]), [florin, counter, members, keys, RESERVE, DIVISOR]);
-        await send(deployer, florin, FLORIN_TOKEN_ABI, "registerMinter", [minter, RESERVE]);
-
         // The designer registers a clause, an agreement and the process
         // design; every party is a member.
         await send(deployer, keys, KEY_REGISTRY_ABI, "register", [CLAUSE_KIND, CLAUSE_KEY, "ipfs://clause"]);
@@ -268,80 +239,5 @@ describe("the direct path's events, read by the SDK's readers", () => {
             [sellerOne.address, "ipfs://seller-one", false],
             [sellerTwo.address, "ipfs://seller-two", false],
         ]);
-
-        // ── Each seller counted, and the counter's logs into the reward readers ──
-        const context = await fetchUsageClaimContext(publicClient, counter);
-        await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c1.commitment, buildUsageClaim(c1.commitment, first, context))]);
-        await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c2.commitment, buildUsageClaim(c2.commitment, second, context))]);
-
-        // A second process, of one order, under a second process design that
-        // sellerOne registered: one more count in the same period, for
-        // another designer.
-        await send(sellerOne, keys, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, DESIGN_TWO, "ipfs://design-two"]);
-        const third: Agreement = {
-            version: "a1", buyer: buyer.address, seller: sellerOne.address,
-            clauses: [{ clause: CLAUSE_KEY, data: { note: "second process" } }],
-            provenance: { agreementHash: AGREEMENT_KEY, processDesignHash: DESIGN_TWO },
-        };
-        const c3 = buildCommitment({
-            processId: `0x${"00".repeat(32)}`, buyer: buyer.address, seller: sellerOne.address, token,
-            payment: PAY_THREE, runningTotal: PAY_THREE, checkoutHash: computeCheckoutHash(third), salt: 13n, commitDeadline: deadline,
-        }, domain);
-        const processTwo = computeCommitmentProcessId(c3.commitment, CHAIN_ID, core);
-        const [b3, s3] = await sign(c3, sellerOne);
-        await commit(wallet(buyer), publicClient, core, c3.commitment, b3, s3).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
-        await send(buyer, core, CORE_ABI, "resolveProcess", [processTwo, [c3.commitment]]);
-        await send(sellerOne, counter, USAGE_COUNTER_ABI, "recordUse", [...recordUseArgs(c3.commitment, buildUsageClaim(c3.commitment, third, context))]);
-
-        const tip = await publicClient.getBlockNumber();
-        const allUsage = await fetchUsageRecords(publicClient, counter, tip);
-        const usage = allUsage.filter((r) => r.processId === processId);
-        expect(usage.map((r) => [r.processDesignHash, r.period, r.seller, r.tally])).toEqual([
-            [DESIGN, 0, sellerOne.address, 1n],
-            [DESIGN, 0, sellerTwo.address, 2n],
-        ]);
-        expect((await fetchProcessAttributions(publicClient, counter, tip)).map((a) => [a.processId, a.processDesignHash]))
-            .toEqual([[processId, DESIGN], [processTwo, DESIGN_TWO]]);
-        const accruals = computeUsageAccruals(allUsage);
-        expect(accruals.get(0)!.byProcessDesign.get(DESIGN.toLowerCase())!.tally).toBe(2n);
-        expect(accruals.get(0)!.byProcessDesign.get(DESIGN_TWO.toLowerCase())!.tally).toBe(1n);
-        expect(accruals.get(0)!.totalTally).toBe(3n);
-        expect(accruals.get(0)!.totalTally).toBe(await publicClient.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: "totalTallyIn", args: [0] }));
-
-        // ── The period closes; the minter finalizes it and the designer claims ──
-        await testClient.increaseTime({ seconds: Number(PERIOD_LENGTH) + 1 });
-        await testClient.mine({ blocks: 1 });
-        await send(deployer, minter, RPGF_MINTER_ABI, "finalize", [0]);
-        const finalized = await fetchPeriodFinalizations(publicClient, minter, { fromBlock, toBlock: "latest" });
-        // The SDK's mirror of the release rule, from the counted tally alone:
-        // a thirty-second of the untouched reserve.
-        const mirrored = finalizeRpgfPeriods({ finalizedThrough: 0, released: 0n }, { reserve: RESERVE, divisor: DIVISOR }, [{ totalTally: accruals.get(0)!.totalTally }]);
-        expect(finalized).toEqual(mirrored);
-        expect(finalized[0].alloc).toBe(RESERVE / 32n);
-        expect(finalized[0].totalTally).toBe(3n);
-
-        // ── Each designer claims; `Claimed` against the SDK's mirror ──
-        // The designer of record is read from the list of keys, the tallies
-        // from the counter's logs, the allocation from `PeriodFinalized`:
-        // `computeRpgfAllocations` must name the same accounts, tallies and
-        // amounts the minter pays, two thirds and one third of the release.
-        const claimBlock = await publicClient.getBlockNumber();
-        await send(deployer, minter, RPGF_MINTER_ABI, "claim", [0, [DESIGN]]);
-        await send(sellerOne, minter, RPGF_MINTER_ABI, "claim", [0, [DESIGN_TWO]]);
-        const claimed = await publicClient.getContractEvents({ address: minter, abi: RPGF_MINTER_ABI, eventName: "Claimed", fromBlock: claimBlock + 1n, toBlock: "latest" });
-        const designerOf = new Map<string, Address>();
-        for (const design of [DESIGN, DESIGN_TWO]) {
-            const [registeredBy] = await publicClient.readContract({ address: keys, abi: KEY_REGISTRY_ABI, functionName: "standing", args: [PROCESS_DESIGN_KIND, design] }) as readonly [Address, bigint, boolean];
-            designerOf.set(design.toLowerCase(), registeredBy);
-        }
-        const allocations = computeRpgfAllocations(accruals.get(0)!, designerOf, finalized[0].alloc);
-        const asClaimed = claimed.map((e) => [e.args.periodId, e.args.account!.toLowerCase(), e.args.amount, e.args.tally])
-            .sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1));
-        expect(asClaimed).toEqual(allocations.map((a) => [0, a.account.toLowerCase(), a.amount, a.tally]));
-        // Worked by hand, so the mirror and the minter cannot agree on a wrong figure.
-        expect(new Map(asClaimed.map((c) => [c[1], [c[2], c[3]]]))).toEqual(new Map([
-            [deployer.address.toLowerCase(), [(RESERVE / 32n) * 2n / 3n, 2n]],
-            [sellerOne.address.toLowerCase(), [(RESERVE / 32n) * 1n / 3n, 1n]],
-        ]));
     }, 120_000);
 });

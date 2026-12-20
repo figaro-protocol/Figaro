@@ -4,8 +4,8 @@
  * one leaf the format itself carries, in a shape of its own: its inner
  * preimage is the topology domain, the number of edges as a 32-byte word and
  * the data hash, 96 bytes, where a clause leaf's is a clause key and a data
- * hash, 64 bytes. No clause key reproduces it, so no attestation and no
- * usage claim can open it.
+ * hash, 64 bytes. No clause key reproduces it, so no attestation can open
+ * it.
  */
 import { concat, keccak256, numberToHex, toHex, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
@@ -126,10 +126,10 @@ describe("no clause proof opens the topology leaf", () => {
         expect(() => buildSignedClauseInclusionProof(signed, TOPOLOGY_LEAF_DOMAIN)).toThrow(/Clause not found/);
     });
 
-    it("does not open under the leaf shape the coordinator and the counter rebuild", () => {
+    it("does not open under the leaf shape the coordinator rebuilds", () => {
         const { leaf, proof } = buildLeafInclusionProof(agreementLeaves(signed), computeTopologyLeaf([P1]));
         expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
-        // `AttestationCoordinator` and `UsageCounter` rebuild a leaf as
+        // `AttestationCoordinator` rebuilds a leaf as
         // keccak256(keccak256(clauseId ‖ clauseDataHash)): no clauseId given
         // the leaf's own fingerprint reaches the leaf the root holds.
         for (const clauseId of [TOPOLOGY_LEAF_DOMAIN, K("a registered clause key")]) {

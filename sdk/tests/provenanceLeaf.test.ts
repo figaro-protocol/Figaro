@@ -44,7 +44,7 @@ describe("the reserved provenance leaf", () => {
         expect(PROVENANCE_LEAF_KEY).toBe(keccak256(toHex(PROVENANCE_LEAF_LABEL)));
     });
 
-    it("commits exactly the bytes the counter reproduces: both keys, lowercase, canonical JSON", () => {
+    it("commits exactly the bytes a reader reproduces: both keys, lowercase, canonical JSON", () => {
         const upper = (h: string) => h.toUpperCase().replace("0X", "0x") as `0x${string}`;
         expect(provenanceLeafBytes(upper(AGREEMENT), upper(COMPOSITION))).toBe(
             toHex(new TextEncoder().encode(`{"agreementHash":"${AGREEMENT}","processDesignHash":"${COMPOSITION}"}`)),
@@ -74,7 +74,7 @@ describe("the reserved provenance leaf", () => {
         expect(verifyInclusionProof(root, clauseEntry.leaf, clauseEntry.proof)).toBe(true);
     });
 
-    it("refuses a provenance key that is not 32 bytes, as the counter's bytes32 does", () => {
+    it("refuses a provenance key that is not 32 bytes, as a bytes32 does", () => {
         expect(() => provenanceLeafBytes("0x1234", COMPOSITION)).toThrow(/agreementHash is not a 32-byte/);
         expect(() => provenanceLeafBytes(AGREEMENT, "0x1234")).toThrow(/processDesignHash is not a 32-byte/);
         expect(() => computeCheckoutHash({ ...bare, provenance: { agreementHash: AGREEMENT, processDesignHash: "0xzz" } })).toThrow(/32-byte/);

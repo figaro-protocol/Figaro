@@ -3,10 +3,9 @@
  * agreement tree.
  *
  * The SDK builds the agreement's merkle root (`checkoutHash`) and each
- * clause's inclusion proof; `AttestationCoordinator` and `UsageCounter`
- * verify those proofs on the direct path through OpenZeppelin `MerkleProof`,
- * and the guest verifies them on the batch path through
- * `prover/lib/src/merkle.rs`. Each of the three has its own tests; none of
+ * clause's inclusion proof; `AttestationCoordinator` verifies those proofs
+ * on the direct path through OpenZeppelin `MerkleProof`, and the guest
+ * verifies them on the batch path through `prover/lib/src/merkle.rs`. Each of the three has its own tests; none of
  * those locks two implementations to each other.
  *
  * This file freezes SDK-built roots, leaves and proofs into

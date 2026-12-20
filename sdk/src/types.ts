@@ -396,20 +396,16 @@ export interface FigaroAddresses {
     membersRegistry?: Address;
     /** FigaroBatchVerifier — the batch path: resolves a proven batch of commits, resolutions and attestations. */
     batchVerifier?: Address;
-    /** UsageCounter — records verified clause, assembly and agreement usage per accrual period. */
-    usageCounter?: Address;
-    /** RpgfMinter — rewards the designers of record of clauses, assemblies and agreements pro rata to recorded usage. */
-    rpgfMinter?: Address;
     /** WitnessSwapAndCommitCoordinator — off-protocol multi-token bond funding via Permit2 witness + swap + commit. */
     witnessSwapAndCommitCoordinator?: Address;
-    /** DAO treasury multisig — holds the 300M-florin DAO genesis allocation. */
+    /** The DAO's multisig treasury. */
     daoTreasury?: Address;
 }
 
 /** The key names a PUBLISHED DEPLOYMENT RECORD uses (`deployments/<chainId>.json`).
  *  The record names what Figaro's deploy deployed: the chain, Figaro's own
  *  contracts, the block of the deploy, the program key its batch verifier
- *  pins and the treasury its genesis mint pays. It names no contract Figaro
+ *  pins and the DAO's treasury. It names no contract Figaro
  *  did not deploy and no endpoint: a swap coordinator's router and Permit2 are
  *  read from the coordinator (`readSwapCoordinatorContracts`), and a reader
  *  brings its own endpoint.
@@ -424,8 +420,6 @@ export interface FigaroDeploymentRecord {
      *  deployment's identity: the pair every EIP-712 domain is bound to. */
     chainId?: number;
     figaroCore: Address;
-    /** The florin, the protocol's own token on this deployment. */
-    florinToken?: Address;
     /** The guest fingerprint the batch verifier pins. */
     programVKey?: `0x${string}`;
     /** The block the deploy read just before broadcasting: an event scan of
@@ -436,8 +430,6 @@ export interface FigaroDeploymentRecord {
     keyRegistry?: Address;
     membersRegistry?: Address;
     batchVerifier?: Address;
-    usageCounter?: Address;
-    rpgfMinter?: Address;
     witnessSwapAndCommitCoordinator?: Address;
     daoTreasury?: Address;
 }
@@ -457,8 +449,6 @@ export function addressesFromDeploymentRecord(record: FigaroDeploymentRecord): F
         ...(record.keyRegistry ? { keyRegistry: record.keyRegistry } : {}),
         ...(record.membersRegistry ? { membersRegistry: record.membersRegistry } : {}),
         ...(record.batchVerifier ? { batchVerifier: record.batchVerifier } : {}),
-        ...(record.usageCounter ? { usageCounter: record.usageCounter } : {}),
-        ...(record.rpgfMinter ? { rpgfMinter: record.rpgfMinter } : {}),
         ...(record.witnessSwapAndCommitCoordinator ? { witnessSwapAndCommitCoordinator: record.witnessSwapAndCommitCoordinator } : {}),
         ...(record.daoTreasury ? { daoTreasury: record.daoTreasury } : {}),
     };

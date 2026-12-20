@@ -150,27 +150,18 @@ What the two loops refuse, in this SDK's gate:
   checks that the reply is the offer it sent, counter-signed by the seller
   it went to (`verifyRaceReply`), before any chain call.
 
-**Close it, then count it.** Only the buyer resolves, and `resolveProcess`
-calls no rewards contract: a use is counted by a separate call any wallet
-sends after the resolve, and if nobody sends it, no designer is credited.
-The rules are the manual's
-[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/#counting-happens-after-the-process-resolves-when-a-usage-call-is-sent).
+**Close it.** Only the buyer resolves, and every order of the process
+resolves together.
 
 ```ts
-import { proposeActions, executeAction, recordProcessUsage } from "@figaro-protocol/sdk/agent";
+import { proposeActions, executeAction } from "@figaro-protocol/sdk/agent";
 
 await ctx.sync();
 const [resolve] = proposeActions(ctx.getProcess(processId)!, buyer)
   .filter((a) => a.type === "resolve-process");
 const closed = await executeAction(buyerWallet, pub, addresses, resolve);   // restores each root's signed processId
 if (closed.sent !== "transaction") throw new Error("not a direct-path resolve");
-await pub.waitForTransactionReceipt({ hash: closed.hash });  // the counter refuses an order that is not resolved yet
-
-const agreement = sent[0].agreement;                         // from the offer the buyer kept
-const report = await recordProcessUsage(buyerWallet, pub, addresses.usageCounter!, [
-  { commitment: resolve.commitments[0], agreement },          // every order of the process, with the agreement it signed
-]);
-// report: { attributed, recorded, deferred, failures } — read it; it does not throw for a refused seller
+await pub.waitForTransactionReceipt({ hash: closed.hash });
 ```
 
 Keep the agreement each order signed beside its commitment. A rebuild
@@ -218,7 +209,7 @@ every export of all eight entry points, with signatures, parameters and types �
 [figaroprotocol.com/sdk-api](https://www.figaroprotocol.com/sdk-api/index.html).
 
 Constants follow a rule instead of a row: every `*_ABI`, `EV_*` (event
-definition) and `RPGF_*` constant is a **root** export.
+definition) constant is a **root** export.
 
 | Export | Entry point | What it does |
 |---|---|---|
@@ -282,13 +273,11 @@ definition) and `RPGF_*` constant is a **root** export.
 | `composeOrderAgreement` | root | ONE agreement's registered agreement from the clauses a designer selected — the scope check, the value-free rule, at least one clause — and its `agreementHash`; `buildProcessDesign` composes every new agreement through it, and a designer registers one on its own through it. |
 | `buildProvenanceInclusionProof` | root | Merkle proof that the agreement's provenance leaf sits under a signed `checkoutHash`. |
 | `buildAgreementInclusionProof` | root | An agreement's membership proof under `processDesignHash`, with its `agreementContentHash` — what a reader opens to see that an agreement is one of a process design's. |
-| `buildProcessUsageClaims` | root | The usage claims of a resolved process: one for each seller, the first order's first, naming the process design; an order whose claim does not build is reported and skipped. |
 | `buildSignedClauseInclusionProof` | root | Merkle proof that one clause sits under a signed `checkoutHash`. |
 | `buildSwapWitnessTypedData` | root | Permit2 witness typed data for the swap-and-commit funding leg. |
 | `readSwapCoordinatorContracts` | root | Reads the router and Permit2 a swap coordinator holds, from the coordinator on the chain. |
 | `buyerFieldNames` | root | The content fields of one clause the buyer fills at checkout, derived from its fetched spec: every field named in no fills list (`block.design.fills`, `block.checkout.catalogueFills`, `block.checkout.profileFills`), no catalog measure, no mark the checkout walk fills (`mechanicallyFilledFieldNames`), and not a blinding field. None for a clause that signs the empty anchor. |
 | `BuyerFieldsError` | root | What `fillBuyerFields` refused: `missing` (each required buyer field with no value, by order, clause and field), `refused` (each value for a field that is not the buyer's, with its clause when it was addressed to one), `unread` (each composed clause whose spec was not fetched) and `ambiguous` (each bare field name that more than one clause of an order makes the buyer's, with those clauses, when not every one of them is addressed by key). |
-| `buildUsageClaim` | root | One resolved order's usage claim: on a process's first order, the provenance its agreement names with the leaf's proof; on any other, none. |
 | `calculateBonds` | root | `sellerBond = 2 × runningTotal`, `buyerBond = 2 × payment`. |
 | `KERNEL_EQUILIBRIUM` | root | The two mechanisms and the Nash equilibrium of each (`mechanisms`), stated once (`sdk/src/equilibrium.json`): bonds, payoffs on both bases, the outcome table, the deterrent gap, the hypotheses, the worked example — render numbers from it, never retype them; the paper owns the theorems. |
 | `calculateRootApproval` | root | The ERC-20 approval each party needs before a ROOT commit. |
@@ -311,8 +300,6 @@ definition) and `RPGF_*` constant is a **root** export.
 | `clauseKeyPreimage` | root | The bytes a clause key hashes: `canonicalize` of the spec without its top-level `block`. |
 | `computeOrderHash` | root | An order's on-chain hash, `keccak256(processId ‖ hashStruct(commitment))`, as `FigaroCore` derives it; a root order's process id is its EIP-712 digest under the chain and contract given. |
 | `computeDeadline` | root | A deadline from CHAIN time; pair with `readChainTimestamp` — there is no wall-clock fallback. |
-| `computeRpgfAllocations` | root | Off-chain mirror of `RpgfMinter.claim`: each designer's share, `alloc · tally / total`, of a period's allocation. |
-| `finalizeRpgfPeriods` | root | Off-chain mirror of `RpgfMinter`'s finalization: each period's release, `(reserve − released) / divisor` with use and nothing without, and the sum released through it. |
 | `computeClauseLeaf` | root | One merkle leaf — double-hashed, so a leaf preimage can never be replayed as an internal node. |
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
@@ -340,8 +327,6 @@ definition) and `RPGF_*` constant is a **root** export.
 | `fetchEndpointLogAgreement` | root | The same agreement report, fetched from caller-supplied clients over one pinned `[fromBlock, toBlock]`. |
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
 | `fetchRunningTotal` | root | A process's landed running total, whichever path made it (`readProcessState`); pass `batchVerifier` and `fromBlock` to read a batched process, which the Core's getter answers as zero. |
-| `fetchSkippedBatchUses` | root | Each batch whose call to the counter reverted whole (`BatchAccrualSkipped`), with the period, the usage claims and the uses read from the `BatchOperations` log of the same transaction, on every call route. `fromBlock` is required (the deployment's `deploymentBlock`); a failed read throws. Each claim can be sent again with `SequencerClient.submitUsageClaim`, without the agreement, and a later batch may prove it while a period is open. |
-| `fetchUsageRecords` | root | `UsageRecorded` events — one for each use counted, from either path. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
 | `fillBuyerFields` | root | Fill the buyer's checkout fields of every order of a process by the field each fetched spec declares (`buyerFieldNames`), never by a clause's id or name. Takes the planned orders (`planProcessOrders`), the spec source and the buyer's values (`BuyerFieldValues`: `all` for every order, `byOrder` by node id, which wins; each a `BuyerFieldSet` of `fields` by bare field name and `byClause` by clause key, which wins within its scope). A field name is defined only within one clause's spec: a bare name fills the one clause of an order that makes it the buyer's. Returns, per node id, clause key → the buyer's values, to merge into that order's overrides. Throws `BuyerFieldsError` for a required buyer field with no value (a value the order carries, or a spec `default`, counts), a value for a field no composed clause makes the buyer's, a bare name that more than one clause of an order makes the buyer's unless each is addressed by key, and a clause whose spec was not fetched. |
 | `fillCatalogueMeasures` | root | Fold the measures each composed spec declares in `block.checkout.catalogueMeasures` from the lines' catalog items; a missing measure stays missing. |
@@ -421,7 +406,6 @@ definition) and `RPGF_*` constant is a **root** export.
 | `reconstructOrdersFromProcessDesign` | root | THE hydrated-process-design→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
 | `provenanceContentRef` | root | The provenance leaf's fingerprint for an agreement hash and a process design hash — its data hash, and the `contentRef` its attestation carries. |
 | `provenanceLeafAttestation` | root | The provenance leaf's attestation inputs — reserved key, fingerprint, proof, content ref — for `attestAsBuyer`. |
-| `recordProcessUsage` | `/agent` | File direct-path usage in its own transactions, sent after the resolve (the resolve counts nothing; anyone may send them): `recordUse` for the first order with its provenance, then each other seller; a seller not yet seasoned is `deferred`, a call that reverts lands in `failures`, never thrown. |
 | `registerRateQuantitySource` | root | Register a resolver for a catalog's rate-quantity source (a composition tenant, no core edit). |
 | `registerCheckoutDerivation` | root | Register the rule a clause names for a value checkout derives; the SDK ships `dimensional-weight`. |
 | `requestCounterSignatures` | `/agent` | Fan out race drafts, verify each reply by exact struct match, rank cheapest first. A draft holding a private clause goes out in its public form and only the winner receives it whole. |
@@ -469,7 +453,6 @@ definition) and `RPGF_*` constant is a **root** export.
 | `SWAP_ROUTER_02_ABI` | `/uniswap-v3` | Uniswap SwapRouter02's `factory` and `exactOutputSingle`: the shape a funding leg's `swapData` is encoded against. |
 | `UNISWAP_V3_FEE_TIERS` | `/uniswap-v3` | The Uniswap v3 fee tiers tried: 100, 500, 3000, 10000; each is confirmed on the factory (`feeAmountTickSpacing`) before use. |
 | `unwrapWithSharedSecret` | `/handoff` | Decrypt what `wrapWithSharedSecret` produced. |
-| `usageClaimsOfOperationStream` | root | Every usage claim a batch's operation stream (the `operations` of `BatchOperations`) carries, whole and in order, in the wire form `SequencerClient.submitUsageClaim` sends. Walks every other entry by its own length and throws on a malformed stream, as the guest's `decode_operation_stream` refuses it. |
 | `validateCommitmentAgreement` | root | The non-throwing form of `assertAgreementSignable` — returns the findings instead. |
 | `validateContent` | `/clauses` | Validate clause content against its spec; on a closed clause, unknown fields are rejected; a location code under `geohash`, `h3`, `s2` or `olc`, its resolved format static or named by a sibling, is refused past its disposition's grain cap. |
 | `validateDraft` | `/agent` | The check a candidate runs before countersigning a race draft: structure, the bound process design (`readProfile`), and with `specs` the merkle-leaf gate (`counterSignDraft` and `quoteDraft` run it themselves and refuse without `specs`). |
@@ -491,13 +474,7 @@ definition) and `RPGF_*` constant is a **root** export.
 *Lost track of where a name below lives? → [Synopsis](#synopsis--which-entry-point-is-each-export-from).*
 
 Event parsing, state reconstruction, EIP-712 commitments, bond calculations,
-chain gas ceilings, and the designer-rewards mirror: `fetchUsageRecords`,
-`computeUsageAccruals`, `usageDeferral`, `releaseRpgfPeriod`,
-`finalizeRpgfPeriods`, `fetchPeriodFinalizations` and
-`computeRpgfAllocations` recompute off the chain what `UsageCounter` and
-`RpgfMinter` hold, from the constants of `src/rpgf/formula.json`. The rule
-they mirror is the manual's
-[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/).
+and chain gas ceilings.
 
 ```ts
 import {
@@ -523,7 +500,7 @@ const addresses = addressesFromDeploymentRecord(deploymentRecord);
 // and by design: a record carrying extras the SDK has never heard of (a local
 // development record's own keys, a future deployment's additions) maps cleanly.
 // Only a missing `figaroCore` throws. Keys that carry no SDK field at all —
-// `chainId`, `florinToken`, `programVKey`, `deploymentBlock`, `releaseCommit` —
+// `chainId`, `programVKey`, `deploymentBlock`, `releaseCommit` —
 // you read off the deployment record yourself; `deploymentBlock` is the `fromBlock` every scan below wants.
 // The record names only what the deploy deployed: no outside contract and no endpoint.
 // The swap coordinator's Permit2 and router come from the coordinator itself
@@ -531,10 +508,8 @@ const addresses = addressesFromDeploymentRecord(deploymentRecord);
 // and the JSON-RPC endpoint is your own choice.
 // WHICH TOKEN CAN YOU SPEND? On a devnet record the denomination balances sit in the
 // MOCK tokens — `tokenAddress` (MOCK) and `permitTokenAddress` (MPMT), 100,000 of
-// each pre-funded to the standard Anvil test keys. `florinToken` is not the
-// denomination on such a record: its deployer mint is renounced and those wallets hold
-// zero, so an order denominated in it reverts `ERC20InsufficientBalance` the moment
-// FigaroCore pulls a bond. Read balances off the record's tokens, never assume one.
+// each pre-funded to the standard Anvil test keys. Read balances off the
+// record's tokens, never assume one.
 
 // Fetch the order and process events of both resolution paths from a block
 // range: FigaroCore's (direct) and, when `addresses.batchVerifier` is set,
@@ -545,7 +520,7 @@ const addresses = addressesFromDeploymentRecord(deploymentRecord);
 // typed array — NOT one flat log list. (Attestations are NOT in here: they live on
 // the AttestationCoordinator, a separate contract — read those with
 // EV_ATTESTATION + parseAttestationLogs; see @figaro-protocol/sdk/derive.)
-// `fetchCoreEvents` (and `fetchDiscoveryEvents`, `fetchUsageRecords`) chunk
+// `fetchCoreEvents` (and `fetchDiscoveryEvents`) chunk
 // `getLogs` internally in sub-ranges of
 // `DEFAULT_LOG_CHUNK_SIZE` (9,500 blocks) so a wide range doesn't exceed a
 // public RPC provider's block-range cap; pass a trailing `chunkSize` to tune
@@ -1400,8 +1375,7 @@ await seq.submitSignedAttestation("buyer", at, signature);
 // on the magic value; any other answer reverts the whole batch.
 // The relay asks the same code at its door and refuses bytes it does not validate.
 await seq.submitAttestByWalletCode({ role: "Seller", target, clauseId, stage, contentRef, authorization: walletCodeBytes, clauseDataHash, inclusionProof });
-await seq.submitUsageClaim(claim);  // one seller's usage claim — build with buildProcessUsageClaims
-await seq.status();  // { state_root, pending_ops, pending_usage_claims, batches_settled, … }
+await seq.status();  // { state_root, pending_ops, batches_settled, … }
 
 // READING BATCHED TRADE BACK. Read the chain, never a relay: the verifier
 // emits FigaroCore's own OrderCommitted / OrderSeller /
@@ -1502,9 +1476,8 @@ relay's answers against its `$defs` the same way.
 | Route | Request | `200` body | Client method |
 |---|---|---|---|
 | `POST /submit` | `{ "operation": { "Commit" \| "Resolve" \| "ResolveByWalletCode" \| "AttestAsSeller" \| "AttestAsBuyer" \| "AttestByWalletCode": {…} } }` — a serde externally-tagged enum | `{ "id": n }` — a queue receipt, **not** resolution | `submitCommit` · `submitResolve` · `submitResolveByWalletCode` · `submitAttestAsSeller` · `submitAttestAsBuyer` · `submitAttestByWalletCode` |
-| `POST /submit-usage` | `{ "claim": <UsageClaim> }` | `{ "pending": n }` | `submitUsageClaim` |
-| `GET /health` | — | `{ status, pending_ops, pending_usage_claims, batches_settled }` | none — `isAvailable()` probes `/status` instead |
-| `GET /status` | — | what the relay proves for — `wire_format_version`, `chain_id`, `batch_verifier`, `program_vkey` — the page origins it lets submit from a browser (`browser_submit_origins`, empty by default), then the `/health` counts plus `state_root`, `dead_lettered_ops`, `last_settle_error`, `isolating_ops`, `dropped_usage_claims`, `last_dropped_claim_error` (usage claims dropped without landing, counted apart from the operations), and `dropped_ops`: each operation dropped without resolving, by the id `/submit` answered, with its own reason, the latest the relay keeps | `status()` |
+| `GET /health` | — | `{ status, pending_ops, batches_settled }` | none — `isAvailable()` probes `/status` instead |
+| `GET /status` | — | what the relay proves for — `wire_format_version`, `chain_id`, `batch_verifier`, `program_vkey` — the page origins it lets submit from a browser (`browser_submit_origins`, empty by default), then the `/health` counts plus `state_root`, `dead_lettered_ops`, `last_settle_error`, `isolating_ops` and `dropped_ops`: each operation dropped without resolving, by the id `/submit` answered, with its own reason, the latest the relay keeps | `status()` |
 
 Check a relay against the chain before you send it anything: its `chain_id`
 must be your chain's, its `batch_verifier` the `FigaroBatchVerifier` you
@@ -1517,15 +1490,14 @@ refuses. A page that submits from a browser also needs its own origin in
 
 `/submit` is idempotent on **on-chain identity** (order hash / process id /
 attestation identity): while the operation is pending, a retry, even a re-signed
-one, returns the original `id` and enqueues nothing. `/submit-usage` is idempotent on claim **bytes** only —
-weaker, so do not lean on it for identity dedup.
+one, returns the original `id` and enqueues nothing.
 
 Every failure is `{ "error": "<reason>" }` with one of these codes, and the
 client raises it as a `SequencerError` carrying `.statusCode`:
 
 | Code | When | Note |
 |---|---|---|
-| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer; a usage claim with no checkout hash, or whose provenance names a zero process design or sits on an order that is not its process's first), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
+| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
 | `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission) | the reason names the party and the shortfall; fund the bond and resubmit |
 | `408` | the relay's request timeout passed | retry |
 | `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
@@ -2349,9 +2321,9 @@ const assembly = anchored && await hydrateProcessDesign(anchored, async (agreeme
 if (!assembly) { /* absence: the process design is not offered */ }
 // What agreement i instantiates: its registered agreement, the agreement's fills over it.
 const clauses = agreementClauses(assembly, assembly.assembly.agreements[i]);
-// Its membership under the root. A reward claim carries none of this: it carries
-// the provenance leaf's proof under the first order's signed checkoutHash
-// (buildProvenanceInclusionProof, which buildUsageClaim calls).
+// Its membership under the root. An attestation to the provenance leaf carries
+// none of this: it carries the leaf's proof under the order's signed
+// checkoutHash (buildProvenanceInclusionProof).
 const { leaf, proof, agreementContentHash } = buildAgreementInclusionProof(assembly.assembly, i);
 ```
 
@@ -2477,9 +2449,9 @@ provenance leaf (`PROVENANCE_LEAF_KEY`, the keccak256 of
 It is a leaf of the agreement, never a clause: no spec declares it,
 and the walk writes it on every order, with or without `specs`. An agreement
 already naming a different key or hash is refused before hashing. The leaf is
-what `UsageCounter.recordUse` reproduces and proves on a process's first order
-to attribute the process to its process design, and what the buyer attests
-while the process is open (`provenanceLeafAttestation`).
+what the buyer attests while the process is open
+(`provenanceLeafAttestation`), which attributes the process to its process
+design (`attributeProcessDesigns`).
 
 For a single order outside a process design, use `buildOrderAgreement` (above) directly and
 feed its `checkoutHash` into `buildCommitment` as in the `@figaro-protocol/sdk` entry
@@ -3024,42 +2996,6 @@ for (const a of graph.getAssemblies()) {
 
 Fork it, compose your own, or compose none of it — a data sale needs no
 particular process design, only the clauses your buyer and you both sign.
-
-## Claiming the designer's mint — `RpgfMinter.claim`
-
-Who may claim, what each period releases, and every refusal of `claim` and
-`claimable` are the manual's
-[Designer rewards](https://figaroprotocol.com/docs/token/designer-rewards/#how-a-designer-claims).
-The calls, with the closure read beside `claimable`, which does not check it:
-
-```ts
-import { RPGF_MINTER_ABI, USAGE_COUNTER_ABI, computeRpgfAllocations } from "@figaro-protocol/sdk";
-
-// The process designs the wallet registered (`computeRpgfAllocations` hands
-// back this list per designer as `allocation.processDesigns`).
-const mine = [myProcessDesignHash];
-
-const closed = await client.readContract({
-  address: addresses.usageCounter!, abi: USAGE_COUNTER_ABI,
-  functionName: "periodClosed", args: [periodId],
-});
-const amount = await client.readContract({
-  address: addresses.rpgfMinter!, abi: RPGF_MINTER_ABI,
-  functionName: "claimable", args: [periodId, me, mine],
-});
-
-if (closed && amount > 0n) {
-  await walletClient.writeContract({
-    address: addresses.rpgfMinter!, abi: RPGF_MINTER_ABI,
-    functionName: "claim", args: [periodId, mine],   // periodId is uint8
-  });
-}
-// Every error RpgfMinter declares is in RPGF_MINTER_ABI, so a revert decodes by name.
-```
-
-To predict a claim before the period closes, or to audit one afterwards, run
-`finalizeRpgfPeriods`, then `computeRpgfAllocations`, over the counter's one
-`UsageRecorded` stream (Protocol Primitives above).
 
 ## Versioning
 

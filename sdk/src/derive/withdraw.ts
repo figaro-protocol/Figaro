@@ -4,8 +4,7 @@
  * The off-chain, advisory half of the K4 staked-intent model: the designer of
  * record of a clause, a registered agreement or an assembly (each registry's
  * `registeredBy`) must not reclaim their registration stake while trades
- * COMPOSED FROM it are still in flight. This is the read-side derivation RPGF attribution pays on — the same
- * count. It is ADVISORY today (surfaced as a disabled affordance); an on-chain
+ * COMPOSED FROM it are still in flight. It is ADVISORY today (surfaced as a disabled affordance); an on-chain
  * inclusion-proof withdraw lock would harden it if one is ever built — a
  * deliberate open item, not machinery that exists. Nothing here touches the
  * FigaroCore.

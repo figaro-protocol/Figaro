@@ -22,11 +22,10 @@ import { buildBuyerOffer } from "../src/agent/originate.js";
 import { candidateForm } from "../src/agent/dispatchRace.js";
 import { serializeCommitmentPayload, type CommitmentPayload } from "../src/agent/coordination.js";
 import { SequencerClient, toSequencerSig } from "../src/agent/sequencer.js";
-import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, USAGE_COUNTER_ABI } from "../src/abis.js";
-import { buildSignedClauseInclusionProof, hashClauseData, PROVENANCE_LEAF_KEY } from "../src/agreement.js";
+import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "../src/abis.js";
+import { buildSignedClauseInclusionProof, hashClauseData } from "../src/agreement.js";
 import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
-import { buildUsageClaim, recordUseArgs } from "../src/rpgf/index.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
@@ -121,7 +120,6 @@ const RELAY_SENDS: Record<string, (c: SequencerClient, offer: CommitmentPayload)
         return c.submitSignedAttestation("seller", { ...at, proof: inclusionProof }, SIG);
     },
     submitAttestByWalletCode: (c, o) => c.submitAttestByWalletCode({ ...attestationInputs(o), role: "Buyer", authorization: "0x01" }),
-    submitUsageClaim: (c, o) => c.submitUsageClaim(buildUsageClaim(o.commitment, o.agreement, { provenanceLeaf: PROVENANCE_LEAF_KEY })),
 };
 
 /** The request bodies `send` makes the relay client post. */
@@ -149,10 +147,6 @@ const SINKS: Record<string, Sink> = {
         return ["attestAsSeller", "attestAsBuyer"].map((functionName) =>
             encodeFunctionData({ abi: ATTESTATION_COORDINATOR_ABI, functionName: functionName as "attestAsSeller", args })).join("\n");
     },
-    "the direct-path usage record": async (o) => encodeFunctionData({
-        abi: USAGE_COUNTER_ABI, functionName: "recordUse",
-        args: recordUseArgs(o.commitment, buildUsageClaim(o.commitment, o.agreement, { provenanceLeaf: PROVENANCE_LEAF_KEY })),
-    }),
     ...Object.fromEntries(Object.entries(RELAY_SENDS).map(([method, send]): [string, Sink] => [
         `the relay request of SequencerClient.${method}`,
         async (o) => (await relayBodies((c) => send(c, o))).join("\n"),

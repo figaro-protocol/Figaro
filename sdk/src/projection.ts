@@ -1976,8 +1976,8 @@ export function fillDeployTimeCurrency<T extends { processClauses?: Record<strin
  * The token a WRITTEN reference assembly's unfilled denomination pin is filled
  * with at seeding (`fillDeployTimeCurrency`). A written file may name, beside
  * the pin, the deployment's own address the designer pins:
- * `"deployTimeCurrency": { "deployment": "florinToken" }` pins the
- * deployment's `FlorinToken`, read from `deployment`, the deployment's
+ * `"deployTimeCurrency": { "deployment": "<key>" }` pins the address the
+ * deployment holds under that key, read from `deployment`, the deployment's
  * addresses keyed as `deployments/<chainId>.json` keys them. A file that names
  * none takes `deploymentToken`, the deployment's token for every other pinned
  * reference. Read from the written file, never the built assembly:

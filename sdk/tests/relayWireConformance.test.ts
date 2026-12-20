@@ -22,7 +22,6 @@ import {
     RELAY_WIRE_FORMAT_VERSION,
     SequencerClient,
     SequencerError,
-    type SequencerUsageClaim,
 } from "../src/agent/sequencer.js";
 import type { Commitment } from "../src/types.js";
 
@@ -46,8 +45,8 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
         expect(schema.$defs.StatusResponse.properties.wire_format_version.const).toBe(RELAY_WIRE_FORMAT_VERSION);
     });
 
-    it("names the four routes the relay serves, and no other", () => {
-        expect(Object.keys(schema["x-routes"]).sort()).toEqual(["GET /health", "GET /status", "POST /submit", "POST /submit-usage"]);
+    it("names the three routes the relay serves, and no other", () => {
+        expect(Object.keys(schema["x-routes"]).sort()).toEqual(["GET /health", "GET /status", "POST /submit"]);
     });
 
     const requests = readdirSync(fixturesDir).filter((f) => f.startsWith("submit-request-"));
@@ -125,26 +124,6 @@ describe("SequencerClient speaks the published format", () => {
             const { ok, errors } = validator("SubmitRequest")(body);
             expect(ok, errors).toBe(true);
         }
-    });
-
-    it("a usage claim it sends is a SubmitUsageRequest", async () => {
-        const { client, sent } = capturing(() => ({ status: 200, body: { pending: 1 } }));
-        const claim: SequencerUsageClaim = {
-            order: {
-                process_id: ZERO, buyer: commitment.buyer, seller: commitment.seller, token: commitment.token,
-                payment: "100", running_total: "100", checkout_hash: commitment.checkoutHash, salt: "42", commit_deadline: "9999",
-            },
-            provenance: { agreement_hash: ZERO, process_design_hash: ZERO, inclusion_proof: [ZERO] },
-        };
-        expect(await client.submitUsageClaim(claim)).toEqual({ pending: 1 });
-        expect(await client.submitUsageClaim({ ...claim, provenance: null })).toEqual({ pending: 1 });
-        for (const { url, body } of sent) {
-            expect(url).toBe("http://relay.test/submit-usage");
-            const { ok, errors } = validator("SubmitUsageRequest")(body);
-            expect(ok, errors).toBe(true);
-        }
-        // The relay's serde shape, and nothing beside it: StrictJson refuses an unknown field.
-        expect(validator("SubmitUsageRequest")({ claim: { ...claim, kind: { Clause: {} } } }).ok).toBe(false);
     });
 
     it("parses the relay's status answer, and raises the relay's refusal with its reason", async () => {

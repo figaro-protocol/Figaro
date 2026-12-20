@@ -1,8 +1,7 @@
 /**
  * attributeProcessDesigns — which process design each process instantiated,
- * from the counter's attributions (`ProcessAttributed`) and the provenance leaf's
- * attestations by either party to the order. Conflicting attestations leave a
- * process contested and unattributed; the counter's record wins.
+ * from the provenance leaf's attestations by either party to the order.
+ * Conflicting attestations leave a process contested and unattributed.
  */
 import { describe, expect, it } from "vitest";
 import { keccak256, toHex, type Hex } from "viem";
@@ -13,7 +12,7 @@ import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "../src/agreement.js";
 const h = (label: string): Hex => keccak256(toHex(label));
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 const SELLER = "0x00000000000000000000000000000000000000c1" as const;
-const [P1, P2, P3] = [h("process-1"), h("process-2"), h("process-3")];
+const [P1, P2] = [h("process-1"), h("process-2")];
 const [DESIGN_A, DESIGN_B] = [h("design-a"), h("design-b")];
 const AGREEMENT = h("agreement");
 
@@ -73,16 +72,6 @@ describe("attributeProcessDesigns", () => {
         expect(agree.byProcess.get(P1.toLowerCase())?.processDesignHash).toBe(DESIGN_A);
     });
 
-    it("the counter's attribution wins over the attestations", () => {
-        const { byProcess, contested } = attributeProcessDesigns({
-            overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P1, DESIGN_B, SELLER)])],
-            counterAttributions: [{ processDesignHash: DESIGN_B, processId: P1 }],
-        });
-        expect(byProcess.get(P1.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "usage-counter" });
-        expect(contested.size).toBe(0);
-        expect(byProcess.has(P3.toLowerCase())).toBe(false);
-    });
-
     it("reads the provenance leaf's graph only", () => {
         const other: OverlayGraph = { ...graph([entry(P1, DESIGN_A, BUYER)]), clauseKey: h("a clause"), provenanceLeaf: false };
         expect(attributeProcessDesigns({ overlays: [other] }).byProcess.size).toBe(0);
@@ -102,14 +91,6 @@ describe("attributeProcessDesigns — the edges of each check", () => {
             ],
         });
         expect([...byProcess]).toEqual([[P1.toLowerCase(), { processDesignHash: DESIGN_A, source: "attestation" }]]);
-    });
-
-    it("passes over a counter record whose design hash is no 32 bytes, and reads the ones after it", () => {
-        const { byProcess } = attributeProcessDesigns({
-            overlays: [],
-            counterAttributions: [{ processDesignHash: BAD, processId: P1 }, { processDesignHash: DESIGN_B, processId: P2 }],
-        });
-        expect([...byProcess]).toEqual([[P2.toLowerCase(), { processDesignHash: DESIGN_B, source: "usage-counter" }]]);
     });
 
     it("reads the provenance leaf's graph wherever it stands among the overlays", () => {
@@ -132,12 +113,7 @@ describe("attributeProcessDesigns — the edges of each check", () => {
         expect([...byProcess.keys()]).toEqual([P2.toLowerCase()]);
     });
 
-    it("a process the counter attributes, or a contested one, does not end the reading of the ones after it", () => {
-        const counted = attributeProcessDesigns({
-            overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P2, DESIGN_B, BUYER)])],
-            counterAttributions: [{ processDesignHash: DESIGN_B, processId: P1 }],
-        });
-        expect(counted.byProcess.get(P2.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "attestation" });
+    it("a contested process does not end the reading of the ones after it", () => {
         const contested = attributeProcessDesigns({
             overlays: [graph([entry(P1, DESIGN_A, BUYER), entry(P1, DESIGN_B, SELLER), entry(P2, DESIGN_B, BUYER)])],
         });
