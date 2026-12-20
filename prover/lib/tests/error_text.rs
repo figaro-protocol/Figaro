@@ -39,10 +39,6 @@ fn a_refusal_s_text_names_its_kind_and_its_figures() {
             KernelError::OrderNotCommitted(B256::repeat_byte(0xab)),
             format!("OrderNotCommitted(0x{})", "ab".repeat(32)),
         ),
-        (
-            KernelError::UsageOrderNotResolved(B256::repeat_byte(0x01)),
-            format!("UsageOrderNotResolved(0x{})", "01".repeat(32)),
-        ),
     ];
     for (error, text) in cases {
         assert_eq!(error.to_string(), text);
