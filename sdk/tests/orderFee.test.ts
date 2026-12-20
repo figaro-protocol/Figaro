@@ -75,8 +75,17 @@ describe("the shares", () => {
         }
     });
 
+    it("give the designer's share to the DAO when there is no designer, so the fee is the same", () => {
+        expect(orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).toEqual([
+            { role: "dao", to: DAO, value: 900n },
+            { role: "founder", to: FOUNDER, value: 100n },
+        ]);
+        expect(orderFeeShares(7n, { dao: DAO, founder: FOUNDER }).map((s) => s.value)).toEqual([6n, 1n]);
+    });
+
     it("leave out a share with no recipient, and one of zero wei", () => {
-        expect(orderFeeShares(1000n, { dao: DAO, founder: FOUNDER }).map((s) => s.role)).toEqual(["dao", "founder"]);
+        expect(orderFeeShares(1000n, { designer: DESIGNER, founder: FOUNDER }).map((s) => s.role)).toEqual(["designer", "founder"]);
+        expect(orderFeeShares(1000n, { founder: FOUNDER }).map((s) => s.role)).toEqual(["founder"]);
         expect(orderFeeShares(1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([
             { role: "founder", to: FOUNDER, value: 1n },
         ]);

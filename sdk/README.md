@@ -199,7 +199,10 @@ const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, b
 // sent: { hash, baseFeePerGas, fee, shares, refused }
 ```
 
-A recipient left out is not paid, and its share is not charged. The bundle is
+An order that names no process design, or one nobody registered, has no
+designer: its designer's share goes to the DAO, so the fee is the same with or
+without a design. Any other recipient left out is not paid, and its share is
+not charged. The bundle is
 simulated first; a recipient whose transfer fails there, a contract that
 refuses ETH, is left out and reported in `refused`, so it never blocks the
 commit. A chain where Multicall3 has no code at its usual address is refused;
@@ -401,7 +404,7 @@ definition) constant is a **root** export.
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
-| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; a share with no recipient or of zero wei left out. |
+| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; with no designer the DAO takes 90%; any other share with no recipient, or of zero wei, left out. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |

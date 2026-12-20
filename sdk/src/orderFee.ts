@@ -39,8 +39,10 @@ export function orderFee(root: boolean, baseFeePerGas: bigint): bigint {
     return (commitAndResolveGasOfOrder(root) * baseFeePerGas) / ORDER_FEE_GAS_DIVISOR;
 }
 
-/** The three addresses the fee is paid to. One left out is not paid, and its
- *  share is not charged. */
+/** The three addresses the fee is paid to. With no designer (the order names
+ *  no process design, or it is not registered), the designer's share goes to
+ *  the DAO, so the fee is the same with or without a design. Any other
+ *  recipient left out is not paid, and its share is not charged. */
 export interface OrderFeeRecipients {
     designer?: Address;
     dao?: Address;
@@ -56,13 +58,17 @@ export interface OrderFeeShare {
 /**
  * The fee divided among its recipients. The designer and the DAO take their
  * percentage rounded down and the founder the rest, so the three add up to
- * the fee. A share with no recipient, or of zero wei, is left out.
+ * the fee. With no designer the designer's share is the DAO's. A share with
+ * no recipient, or of zero wei, is left out.
  */
 export function orderFeeShares(fee: bigint, recipients: OrderFeeRecipients): OrderFeeShare[] {
     if (fee < 0n) throw new Error(`fee is negative: ${fee}`);
     const designer = (fee * ORDER_FEE_SHARES.designer) / 100n;
     const dao = (fee * ORDER_FEE_SHARES.dao) / 100n;
-    const values: Record<OrderFeeRole, bigint> = { designer, dao, founder: fee - designer - dao };
+    const founder = fee - designer - dao;
+    const values: Record<OrderFeeRole, bigint> = recipients.designer === undefined
+        ? { designer: 0n, dao: designer + dao, founder }
+        : { designer, dao, founder };
     const shares: OrderFeeShare[] = [];
     for (const role of ["designer", "dao", "founder"] as const) {
         const to = recipients[role];
