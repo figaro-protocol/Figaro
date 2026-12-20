@@ -388,8 +388,6 @@ submitter gas that is never returned. A period's release is a fixed fraction of
 the reserve left and reads no amount of use, so fabricated counts take a share of
 a release and never enlarge it (`docs/DESIGN_DECISIONS.md` § 48). No formula tells
 real use from fabricated use; the answer to farming is that every count is public.
-The paper "Rewarding Public Designs by Counted Use"
-(`/papers/rewarding-public-designs`) treats the reward.
 
 ---
 
