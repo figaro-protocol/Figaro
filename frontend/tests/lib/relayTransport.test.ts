@@ -33,7 +33,7 @@ function answering(status: Record<string, unknown> | null, code = 200): typeof g
 const IDENTITY = {
     wire_format_version: 1, chain_id: 31337, batch_verifier: ADDR.verifier, program_vkey: VKEY,
     browser_submit_origins: ["http://page.test"],
-    state_root: `0x${"00".repeat(32)}`, pending_ops: 0, pending_usage_claims: 0, batches_settled: 0,
+    state_root: `0x${"00".repeat(32)}`, pending_ops: 0, batches_settled: 0,
 };
 
 describe("checkRelay — a relay is offered only when it proves for the chain's verifier", () => {

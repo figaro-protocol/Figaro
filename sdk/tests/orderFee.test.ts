@@ -11,8 +11,10 @@ import {
     ORDER_FEE_SHARES,
     commitWithOrderFee,
     orderFee,
+    orderFeeBundle,
     orderFeeCalls,
     orderFeeShares,
+    planOrderFee,
     readBaseFee,
     readProcessDesigner,
     type Call3Value,
@@ -238,5 +240,41 @@ describe("commitWithOrderFee", () => {
 
     it("reads the base fee of the latest block", async () => {
         await expect(readBaseFee({ getBlock: async () => ({ baseFeePerGas: 5n }) })).resolves.toBe(5n);
+    });
+});
+
+describe("planOrderFee", () => {
+    const COORDINATOR = `0x${"c5".repeat(20)}` as Address;
+    const SWAP_AND_COMMIT = { target: COORDINATOR, callData: "0x12345678" as Hex };
+    function client(refusing: Address[] = []) {
+        const simulations: { account: Address; calls: readonly Call3Value[] }[] = [];
+        return {
+            simulations,
+            getCode: vi.fn(async () => "0x6000" as Hex),
+            getBlock: vi.fn(async () => ({ baseFeePerGas: GWEI })),
+            simulateContract: vi.fn(async (args: { account: Address; args: readonly [readonly Call3Value[]] }) => {
+                simulations.push({ account: args.account, calls: args.args[0] });
+                return { result: args.args[0].map((c) => ({ success: !refusing.includes(c.target), returnData: "0x" as Hex })) };
+            }),
+        };
+    }
+
+    it("puts the fee before any committing call, such as the swap coordinator's, simulated from the sender", async () => {
+        const c = client();
+        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        expect(plan.fee).toBe(orderFee(false, GWEI));
+        expect(plan.value).toBe(plan.fee);
+        expect(plan.calls.at(-1)).toEqual({ target: COORDINATOR, allowFailure: false, value: 0n, callData: "0x12345678" });
+        expect(plan.calls.every((call) => call.allowFailure === false)).toBe(true);
+        expect(c.simulations[0].account).toBe(SENDER);
+        expect(plan.calls).toEqual(orderFeeBundle(plan.shares, SWAP_AND_COMMIT).calls);
+    });
+
+    it("moves a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
+        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        expect(plan.refused).toEqual(["founder"]);
+        expect(plan.shares.map((sh) => sh.role)).toEqual(["designer", "dao"]);
+        expect(plan.value).toBe(plan.fee);
+        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, { dao: DAO, founder: FOUNDER })).rejects.toThrow(/DAO's address/);
     });
 });

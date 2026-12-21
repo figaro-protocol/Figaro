@@ -44,7 +44,7 @@ export default function Assemblies() {
 
             <MarketingSection title="How one is composed.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. That leaf, in the first order of a process, is what the <Link href="/rpgf" className="underline">designer rewards</Link> read.
+                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. That leaf is where this site reads the process design an order runs on when it sends <Link href="#order-fee" className="underline">the order fee</Link>, a share of which goes to its designer.
                 </p>
                 <DesignGraphCollapseFigure
                     idPrefix="assemblies-design-collapse"
@@ -110,8 +110,14 @@ export default function Assemblies() {
                     from IPFS, its designer of record the wallet that anchored it.
                 </p>
                 <RegistryCountLink family="assemblies" />
-                <p className="text-sm text-ink-body leading-relaxed mt-6">
-                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved processes run from a process design, its designer of record draws a share of the florins reserved for designers. The count, the release, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer rewards</Link>.
+            </MarketingSection>
+
+            <MarketingSection title="The order fee." sectionId="order-fee">
+                <p className="text-sm text-ink-body leading-relaxed">
+                    Drawing a shape once is work the whole network reuses, and this site pays for it with each order that runs on it. When the site sends an order to FigaroCore on the direct path, it sends a fee in the same transaction: a third of the gas of that order&apos;s commit and resolve, at the base fee. 60% goes to the designer of record of the order&apos;s process design, 30% to the DAO&apos;s Safe and 10% to the founder, and the order and the fee land together or not at all.
+                </p>
+                <p className="text-sm text-ink-body leading-relaxed mt-4">
+                    The fee is the same for every order of its kind at the same base fee. An order with no registered process design, one whose designer withdrew its deposit, or one whose designer's address refuses ETH, sends that share to the DAO. Before the wallet opens, the site shows the fee, each recipient&apos;s address and where it read each one: the designer from the list of keys, the DAO from the deployment record, and the founder from the site&apos;s release. No contract charges the fee and the Core takes none. An order sent on the batch path carries none.
                 </p>
             </MarketingSection>
 

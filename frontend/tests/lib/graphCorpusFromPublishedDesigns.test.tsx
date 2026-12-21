@@ -17,7 +17,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, COUNTER, CLIENT, SPECS, PUBLISHED } = vi.hoisted(() => {
+const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, CLIENT, SPECS, PUBLISHED } = vi.hoisted(() => {
     const at = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as `0x${string}`;
     return {
         cachedGetLogsMock: vi.fn(),
@@ -25,7 +25,6 @@ const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, COUNT
         CORE: "0x1111111111111111111111111111111111111111",
         COORDINATOR: "0x3333333333333333333333333333333333333333",
         VERIFIER: "0x2222222222222222222222222222222222222222",
-        COUNTER: "0x4444444444444444444444444444444444444444",
         CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
         SPECS: { version: 0, loaded: true },
         // One stable answer of the registry's scan: two published designs.
@@ -51,10 +50,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/rewards/contracts")>()),
-    getUsageCounter: () => COUNTER,
-}));
 vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));

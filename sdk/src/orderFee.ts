@@ -137,12 +137,35 @@ export interface Call3Value {
     callData: Hex;
 }
 
+/** The call that commits the order, made last in the bundle: `commit` on
+ *  the Core, or a contract that commits on the parties' signatures and reads
+ *  no sender, such as the swap coordinator's `swapAndCommit`. */
+export interface CommittingCall {
+    target: Address;
+    callData: Hex;
+}
+
+/** `FigaroCore.commit` of one fully signed commitment, as the bundle's last call. */
+export function coreCommittingCall(core: Address, commitment: Commitment, buyerSig: Hex, sellerSig: Hex): CommittingCall {
+    return { target: core, callData: encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [commitment, buyerSig, sellerSig] }) };
+}
+
 /**
  * The calls of the bundle: one ETH transfer for each share, then the
- * `commit`. Every call must succeed (`allowFailure` false), and the
+ * committing call. Every call must succeed (`allowFailure` false), and the
  * transaction's value is the sum of the shares (`value`), which Multicall3
  * requires.
  */
+export function orderFeeBundle(
+    shares: readonly OrderFeeShare[],
+    committing: CommittingCall,
+): { calls: Call3Value[]; value: bigint } {
+    const calls: Call3Value[] = shares.map((s) => ({ target: s.to, allowFailure: false, value: s.value, callData: "0x" }));
+    calls.push({ target: committing.target, allowFailure: false, value: 0n, callData: committing.callData });
+    return { calls, value: shares.reduce((sum, s) => sum + s.value, 0n) };
+}
+
+/** `orderFeeBundle` with `FigaroCore.commit` as the committing call. */
 export function orderFeeCalls(
     core: Address,
     commitment: Commitment,
@@ -150,14 +173,7 @@ export function orderFeeCalls(
     sellerSig: Hex,
     shares: readonly OrderFeeShare[],
 ): { calls: Call3Value[]; value: bigint } {
-    const calls: Call3Value[] = shares.map((s) => ({ target: s.to, allowFailure: false, value: s.value, callData: "0x" }));
-    calls.push({
-        target: core,
-        allowFailure: false,
-        value: 0n,
-        callData: encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [commitment, buyerSig, sellerSig] }),
-    });
-    return { calls, value: shares.reduce((sum, s) => sum + s.value, 0n) };
+    return orderFeeBundle(shares, coreCommittingCall(core, commitment, buyerSig, sellerSig));
 }
 
 // ── Sending it ─────────────────────────────────────────────────────────────
@@ -182,17 +198,70 @@ export async function readBaseFee(client: { getBlock(args: { blockTag: "latest" 
     return baseFeePerGas;
 }
 
+/** The reads and the simulation `planOrderFee` makes. */
+export interface OrderFeePlanClient {
+    getCode(args: { address: Address }): Promise<Hex | undefined>;
+    getBlock(args: { blockTag: "latest" }): Promise<{ baseFeePerGas?: bigint | null }>;
+    simulateContract(args: {
+        account: Address;
+        address: Address;
+        abi: typeof MULTICALL3_ABI;
+        functionName: "aggregate3Value";
+        args: readonly [readonly Call3Value[]];
+        value: bigint;
+    }): Promise<{ result: readonly { success: boolean; returnData: Hex }[] }>;
+}
+
 /**
- * Send `commit` with the order fee, in one transaction through Multicall3.
+ * The bundle to send from `account`: the fee of an order that opens a process
+ * (`root`) or joins one, divided among `recipients`, then `committing`.
  *
  * The bundle is simulated first with every transfer allowed to fail. The
  * share of a designer or a founder whose transfer fails there goes to the
  * DAO, reported in `refused`, so the fee stays the same and a recipient that
- * refuses ETH never blocks the commit. When the DAO's transfer fails, nothing
- * is sent. The bundle then sent allows no call to fail: the transfers and the
- * commit land together or not at all. A commit that would fail fails the
- * simulation, and nothing is sent. Refuses a chain where Multicall3 has no
- * code at `multicall3`.
+ * refuses ETH never blocks the commit. When the DAO's transfer fails, it
+ * throws. A committing call that would fail fails the simulation. Refuses a
+ * chain where Multicall3 has no code at `multicall3`. The bundle returned
+ * allows no call to fail.
+ */
+export async function planOrderFee(
+    client: OrderFeePlanClient,
+    account: Address,
+    root: boolean,
+    committing: CommittingCall,
+    recipients: OrderFeeRecipients,
+    multicall3: Address = MULTICALL3_ADDRESS,
+): Promise<{ calls: Call3Value[]; value: bigint } & OrderFeeQuote> {
+    const code = await client.getCode({ address: multicall3 });
+    if (code === undefined || code === "0x") throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
+
+    const baseFeePerGas = await readBaseFee(client);
+    const fee = orderFee(root, baseFeePerGas);
+    const offered = orderFeeShares(fee, recipients);
+
+    const trial = orderFeeBundle(offered, committing);
+    const { result } = await client.simulateContract({
+        account,
+        address: multicall3,
+        abi: MULTICALL3_ABI,
+        functionName: "aggregate3Value",
+        args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < offered.length }))],
+        value: trial.value,
+    });
+    const failed = offered.filter((_, i) => result[i]?.success !== true).map((s) => s.role);
+    if (failed.includes("dao")) {
+        throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
+    }
+    const refused = failed.filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
+    const shares = orderFeeShares(fee, recipients, refused);
+    return { ...orderFeeBundle(shares, committing), baseFeePerGas, fee, shares, refused };
+}
+
+/**
+ * Send `commit` with the order fee, in one transaction through Multicall3:
+ * the bundle `planOrderFee` gives, whose transfers and commit land together
+ * or not at all. When the DAO's transfer fails, or the commit would, nothing
+ * is sent.
  *
  * Refuses, as `commit` does, a sub-order that would push its process past
  * the resolve ceiling (`assertOrderFitsResolveCap`).
@@ -210,38 +279,22 @@ export async function commitWithOrderFee(
     const account = walletClient.account;
     if (!account) throw new Error("the wallet client has no account to send the bundle from");
     await assertOrderFitsResolveCap(publicClient, core, commitment.processId);
-    const code = await publicClient.getCode({ address: multicall3 });
-    if (code === undefined || code === "0x") throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
-
-    const baseFeePerGas = await readBaseFee(publicClient);
-    const fee = orderFee(isNewProcessId(commitment.processId), baseFeePerGas);
-    const offered = orderFeeShares(fee, recipients);
-
-    const trial = orderFeeCalls(core, commitment, buyerSig, sellerSig, offered);
-    const { result } = await publicClient.simulateContract({
-        account,
-        address: multicall3,
-        abi: MULTICALL3_ABI,
-        functionName: "aggregate3Value",
-        args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < offered.length }))],
-        value: trial.value,
-    });
-    const failed = offered.filter((_, i) => result[i]?.success !== true).map((s) => s.role);
-    if (failed.includes("dao")) {
-        throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
-    }
-    const refused = failed.filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
-    const shares = orderFeeShares(fee, recipients, refused);
-
-    const bundle = orderFeeCalls(core, commitment, buyerSig, sellerSig, shares);
+    const { calls, value, baseFeePerGas, fee, shares, refused } = await planOrderFee(
+        publicClient as unknown as OrderFeePlanClient,
+        account.address,
+        isNewProcessId(commitment.processId),
+        coreCommittingCall(core, commitment, buyerSig, sellerSig),
+        recipients,
+        multicall3,
+    );
     const hash = await walletClient.writeContract({
         account,
         chain: walletClient.chain ?? null,
         address: multicall3,
         abi: MULTICALL3_ABI,
         functionName: "aggregate3Value",
-        args: [bundle.calls],
-        value: bundle.value,
+        args: [calls],
+        value,
     });
     return { hash, baseFeePerGas, fee, shares, refused };
 }

@@ -24,7 +24,7 @@ import { checkContentAddress } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
-    MEMBERS_REGISTRY_ABI, RPGF_MINTER_ABI, USAGE_COUNTER_ABI,
+    MEMBERS_REGISTRY_ABI,
     anchorProcessDesign,
     canonicalize,
     computeClauseKey,
@@ -147,7 +147,7 @@ export const VENUE_ABI = parseAbi([
  *  drives (anvil[4], the audit-relay spec's settle signer too), its nonce read
  *  from the chain at `pending` for each write and the write repeated once on
  *  "nonce too low": the buyer's key sends from the browser while a spec
- *  restores the rate (the usage records after a resolve), and two senders on
+ *  restores the rate, and two senders on
  *  one key met at the same nonce in full-suite runs. `venue` defaults to the
  *  router the deployment's swap coordinator states. */
 export async function setVenueRate(num: bigint, den: bigint, venue?: `0x${string}`): Promise<void> {
@@ -232,127 +232,6 @@ export async function advanceChainClock(seconds: bigint): Promise<void> {
     }
 }
 
-/** What `UsageCounter` decides for one seller of a resolved process: counted,
- *  or refused with the name of the error its first failing gate raises. */
-export type UsageGate =
-    | 'count'
-    | 'ProcessDesignNotLive'
-    | 'ProcessDesignNotSeasoned'
-    | 'SellerNotStaked'
-    | 'SellerNotSeasoned'
-    | 'AlreadyCounted';
-
-/** The counter's gates for each seller of `processId` under `design`, read
- *  out of band from the chain at the latest block and applied in the order
- *  `UsageCounter._refusal` applies them: the process design's standing in
- *  the list of keys and its seasoning, the seller's live member stake and its
- *  seasoning, the process's period and the once-ever rule per seller. A
- *  seller named twice is refused the second time. Reads only the counter, the
- *  list of keys and the members registry the counter itself names; no SDK
- *  helper decides anything here. The gates compare against the latest
- *  block's timestamp: a call sent a second later sees the same verdict unless
- *  a stake is within that second of its seasoning. */
-export async function usageGates(
-    counter: `0x${string}`,
-    design: `0x${string}`,
-    processId: `0x${string}`,
-    sellers: readonly `0x${string}`[],
-): Promise<Map<string, UsageGate>> {
-    const client = localPublicClient();
-    const [seasoning, period, keys, members, use, block] = await Promise.all([
-        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' }),
-        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' }),
-        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'processDesigns' }),
-        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'members' }),
-        client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'processUse', args: [processId] }),
-        client.getBlock({ blockTag: 'latest' }),
-    ]);
-    const now = block.timestamp;
-    const [registeredBy, registeredAt, withdrawn] = await client.readContract({
-        address: keys, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
-    });
-    // The process's stored attribution, carried forward as `_count` writes it:
-    // the first seller counted here gives the process the open period, so a
-    // later seller of the same process passes the period gate in that period.
-    let processCounted = use[1];
-    let processPeriod = use[2];
-    const out = new Map<string, UsageGate>();
-    for (const seller of sellers) {
-        const key = seller.toLowerCase();
-        let gate: UsageGate;
-        if (registeredBy === ZERO_ADDRESS || registeredAt === 0n || withdrawn) gate = 'ProcessDesignNotLive';
-        else if (BigInt(registeredAt) + BigInt(seasoning) > now) gate = 'ProcessDesignNotSeasoned';
-        else {
-            const since = await client.readContract({ address: members, abi: MEMBERS_REGISTRY_ABI, functionName: 'liveSince', args: [seller] });
-            if (since === 0n) gate = 'SellerNotStaked';
-            else if (BigInt(since) + BigInt(seasoning) > now) gate = 'SellerNotSeasoned';
-            else if (processCounted && processPeriod !== period) gate = 'AlreadyCounted';
-            else if (out.get(key) === 'count' || await client.readContract({
-                address: counter, abi: USAGE_COUNTER_ABI, functionName: 'sellerCounted', args: [processId, seller],
-            })) gate = 'AlreadyCounted';
-            else {
-                gate = 'count';
-                if (!processCounted) { processCounted = true; processPeriod = period; }
-            }
-        }
-        if (!out.has(key) || gate === 'count') out.set(key, gate);
-    }
-    return out;
-}
-
-/** The sellers `usageGates` says the counter counts, lowercased and sorted. */
-export function countedSellers(gates: Map<string, UsageGate>): string[] {
-    return [...gates].filter(([, g]) => g === 'count').map(([s]) => s).sort();
-}
-
-/** What the designer rewards' rule gives `designer` for a closed `period`,
- *  computed out of band from the minter's and the counter's own reads. The
- *  minter releases, for each period with a counted use, a `divisor`-th of
- *  the reserve left, finalizing periods in order; the designer's share is
- *  that release times the tally of its process designs (registered under the
- *  process design kind, stake live, not yet claimed in the period) over the
- *  period's total tally, rounded down. A period the minter already
- *  finalized takes its stored release. */
-export async function expectedClaimShare(designer: `0x${string}`, period: number): Promise<{
-    release: bigint; designerTally: bigint; totalTally: bigint; share: bigint;
-}> {
-    const client = localPublicClient();
-    const config = readLocalDeploymentConfig();
-    const minter = config.rpgfMinter as `0x${string}`;
-    const counter = config.usageCounter as `0x${string}`;
-    const keys = config.keyRegistry as `0x${string}`;
-    const [reserve, divisor, releasedStored, finalizedThrough] = await Promise.all(
-        (['reserve', 'divisor', 'released', 'finalizedThrough'] as const).map((fn) =>
-            client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: fn }) as Promise<bigint>),
-    );
-    let release = 0n;
-    if (finalizedThrough > BigInt(period)) {
-        release = await client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'alloc', args: [period] });
-    } else {
-        let releasedSoFar = releasedStored;
-        for (let q = Number(finalizedThrough); q <= period; q++) {
-            const totalQ = await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [q] });
-            release = totalQ === 0n ? 0n : (reserve - releasedSoFar) / divisor;
-            releasedSoFar += release;
-        }
-    }
-    const designs = (await scanContractEvents(client, {
-        address: keys, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND, registeredBy: designer },
-    })).map((e) => e.args.key as `0x${string}`);
-    let designerTally = 0n;
-    for (const design of new Set(designs)) {
-        const [, , withdrawn] = await client.readContract({
-            address: keys, abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, design],
-        });
-        const claimed = await client.readContract({ address: minter, abi: RPGF_MINTER_ABI, functionName: 'claimed', args: [period, design] });
-        if (withdrawn || claimed) continue;
-        designerTally += await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period] });
-    }
-    const totalTally = await client.readContract({ address: counter, abi: USAGE_COUNTER_ABI, functionName: 'totalTallyIn', args: [period] });
-    return { release, designerTally, totalTally, share: totalTally === 0n ? 0n : (release * designerTally) / totalTally };
-}
-
-
 type DeploymentConfig = {
     figaroCore?: `0x${string}`;
     tokenAddress?: `0x${string}`;
@@ -362,9 +241,6 @@ type DeploymentConfig = {
     keyRegistry?: `0x${string}`;
     clauseRegistrationHelper?: `0x${string}`;
     membersRegistry?: `0x${string}`;
-    florinToken?: `0x${string}`;
-    usageCounter?: `0x${string}`;
-    rpgfMinter?: `0x${string}`;
     batchVerifier?: `0x${string}`;
 };
 
@@ -400,9 +276,6 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
             if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
             if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
             if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
-            if (key === 'NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS') config.florinToken = value;
-            if (key === 'NEXT_PUBLIC_USAGE_COUNTER') config.usageCounter = value;
-            if (key === 'NEXT_PUBLIC_RPGF_MINTER') config.rpgfMinter = value;
             if (key === 'NEXT_PUBLIC_BATCH_VERIFIER') config.batchVerifier = value;
         }
     }
@@ -1068,8 +941,7 @@ export function referenceProcessDesignHash(name: string): `0x${string}` {
  *  `process-designs/*.json` cannot ship a real one). The seeding fills the pin
  *  BEFORE anchoring (the SDK's `fillDeployTimeCurrency`) with the deployment's
  *  token, or with the record's entry the written file names
- *  (`deployTimeCurrency`, read by `deployTimeCurrencyOf`: the florin-gated
- *  twins name `florinToken`), so a spec wanting such a reference's slug hashes
+ *  (`deployTimeCurrency`, read by `deployTimeCurrencyOf`), so a spec wanting such a reference's slug hashes
  *  the FILLED, key-resolved assembly — the raw file's hash never matches what
  *  is anchored. `name` is the file in `process-designs/`; `record` is the
  *  deployment the seeding read, keyed as the record is. */
@@ -1161,9 +1033,7 @@ export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]
 /** The token an anchored assembly's designer pins (its assembly-scoped
  *  utility-token term, read by the clause's declared field); undefined for a
  *  design open to any token. A shape finder for a scenario that trades in the
- *  devnet's own token keeps to the open designs: a pinned twin composes the
- *  same agreements (the florin-gated `*-florin` references) and shares the
- *  shape. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
+ *  devnet's own token keeps to the open designs. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
 export function designerPinnedToken(a: DiscoveredAssembly): Hex | undefined {
     return readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource()) as Hex | undefined;
 }

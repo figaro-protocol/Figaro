@@ -38,7 +38,6 @@ const m = vi.hoisted(() => ({
     // Set per case in beforeEach; one object per case, as the hooks keep theirs.
     workspaceRead: undefined as unknown,
     listingsRead: undefined as unknown,
-    rewardsRead: undefined as unknown,
     balanceRead: undefined as unknown,
     decimals: undefined as number | undefined,
     ordersRead: undefined as unknown,
@@ -81,10 +80,6 @@ vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.listingsRead }) }));
 
-// /rewards
-vi.mock("@/lib/rewards/useRpgfRewards", () => ({
-    useRpgfRewards: () => ({ available: true, account: WALLET, read: m.rewardsRead, claim: async () => undefined, refresh: () => undefined }),
-}));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: m.balanceRead, refetch: () => undefined }) }));
 
@@ -104,7 +99,6 @@ vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => m.corpusRead })
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import RewardsPage from "@/app/(app)/rewards/page";
 import AuditPage from "@/app/(app)/audit/page";
 import DataExplorePage from "@/app/(app)/data/explore/page";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
@@ -156,7 +150,6 @@ function setReads(c: ReadCase) {
     const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? FAILED : c === "pending" ? PENDING : present(value));
     m.workspaceRead = read(null);
     m.listingsRead = read([]);
-    m.rewardsRead = read({ periods: [], memberLive: null, genesis: 1_900_000_000n, minter: { reserve: 1n, divisor: 32n, released: 0n, finalizedThrough: 0 }, seller: null });
     m.balanceRead = read(0n);
     m.decimals = c === "empty" ? 18 : undefined;
     m.ordersRead = read([]);
@@ -224,16 +217,6 @@ const PAGES: PageRow[] = [
         viewIsThePlace: true,
         failedNotice: "order-timeline-read-failed",
         readTestIds: ["order-status-pill", "order-process-capacity", "order-modality", "order-timeline"],
-    },
-    {
-        route: "/rewards",
-        view: () => <RewardsPage />,
-        emptyState: /No reward period is open yet/,
-        loading: /Reading periods and your accrual/,
-        viewIsThePlace: false,
-        failedNotice: "rewards-read-failed",
-        frame: "rewards-page",
-        readTestIds: ["florin-balance", "rewards-no-periods", "rewards-loading", "rewards-error"],
     },
     {
         route: "/audit/view",

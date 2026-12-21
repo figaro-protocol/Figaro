@@ -79,12 +79,9 @@ export function useRegisterClause() {
         const cid = await DEFAULT_IPFS_SERVICE.pinBlob(new Blob([bytes], { type: "application/json" }));
         const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
 
-        // No reward tag is anchored: the 600M reward is UNIFORM
-        // — every clause and assembly scores on its real usage
-        // alone, with no category or weight — so the registry stores no
-        // incentive input. The only classification a clause carries is
-        // `block.design.article`, a reader grouping that stays off-chain
-        // entirely.
+        // The registry stores no classification of a clause. The only one
+        // a clause carries is `block.design.article`, a reader grouping that
+        // stays off-chain entirely.
         const deposit = await reader.readContract({
             address: registry,
             abi: KEY_REGISTRY_ABI,

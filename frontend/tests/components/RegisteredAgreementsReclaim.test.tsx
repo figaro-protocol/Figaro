@@ -138,7 +138,7 @@ describe("RegisteredAgreementsReclaim", () => {
         render(<RegisteredAgreementsReclaim />);
         const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
         expect(button.disabled).toBe(false);
-        expect(button.title).toMatch(/Claim its closed reward periods on \/rewards first: withdrawing the stake forfeits any not yet claimed\./);
+        expect(button.title).toBe("Reclaim your registration stake. The binding stays anchored; the agreement de-surfaces for new compositions.");
         fireEvent.click(button);
         await waitFor(() => expect(mocks.withdraw).toHaveBeenCalledWith(KEY_A));
         await waitFor(() =>

@@ -15,7 +15,7 @@
  * never stored. Stood in for: the event cache's network call, the relay's
  * HTTP answers (`fetch`), the wallet's signature and writes, the verifier's
  * `programVKey` read, the token's metadata, the agreement read, the profile
- * read, the witness pin and the direct path's resolve and usage writes.
+ * read, the witness pin and the direct path's resolve.
  *
  * Proves, on the batch path: the buyer of an open process is offered its
  * resolve and its attestation, signs each under the verifier's domain, sends
@@ -124,10 +124,6 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" 
 // The direct path's writes: never reached on the batch path.
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: resolveDirectMock, hash: undefined, isPending: false }) }));
-// The usage write the resolve is sending, while it is sent (`sendingCall`):
-// none unless a case holds one.
-const usage = vi.hoisted(() => ({ sendingCall: null as unknown }));
-vi.mock("@/lib/rewards/useUsageRecorder", () => ({ useUsageRecorder: () => ({ sendingCall: usage.sendingCall }) }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
     useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
@@ -164,7 +160,7 @@ function relayAnswers(identity: { batch_verifier: string; program_vkey: string; 
         if (url.endsWith("/status")) {
             return new Response(JSON.stringify({
                 wire_format_version: 1, chain_id: 31337, browser_submit_origins: [window.location.origin], ...identity,
-                state_root: word(1), pending_ops: 0, pending_usage_claims: 0, batches_settled: 0,
+                state_root: word(1), pending_ops: 0, batches_settled: 0,
             }), { status: 200 });
         }
         return new Response(JSON.stringify({ id: next++ }), { status: 200 });
@@ -467,47 +463,6 @@ describe("/orders/view — what the page says of gas on each path", () => {
         await openOrderAs(BUYER, CORE);
         await screen.findByTestId("capability-resolve-process");
         expect(screen.queryByTestId("batch-path-gas-note")).toBeNull();
-    });
-});
-
-// A usage count exists only once the resolve has landed: the counter refuses
-// an order not yet resolved. While the buyer's app sends one, the page shows
-// that call's gas cost, and none when the estimate fails.
-describe("/orders/view — the gas cost of a usage count, while it is sent", () => {
-    const COUNT = {
-        address: "0x00000000000000000000000000000000000c0c01", abi: [], functionName: "recordUse",
-        args: ["order", `0x${"0a".repeat(32)}`, `0x${"0d".repeat(32)}`, []], account: BUYER,
-    };
-    const priced = CLIENT as unknown as Record<string, unknown>;
-    afterEach(() => {
-        usage.sendingCall = null;
-        delete priced.estimateContractGas;
-        delete priced.getGasPrice;
-    });
-
-    it("shows the estimate for the count being sent", async () => {
-        const estimated: unknown[] = [];
-        priced.estimateContractGas = async (config: unknown) => { estimated.push(config); return 70_000n; };
-        priced.getGasPrice = async () => 1_000_000_000n;
-        usage.sendingCall = COUNT;
-        await openOrderAs(BUYER, CORE);
-        expect((await screen.findByTestId("usage-count-gas-cost-figure")).textContent).toBe("0.00007");
-        expect(estimated).toContainEqual(expect.objectContaining({ functionName: "recordUse", account: BUYER }));
-    });
-
-    it("shows nothing when the estimate fails", async () => {
-        priced.estimateContractGas = async () => { throw new Error("execution reverted"); };
-        priced.getGasPrice = async () => 1_000_000_000n;
-        usage.sendingCall = COUNT;
-        await openOrderAs(BUYER, CORE);
-        await waitFor(() => expect(screen.queryByTestId("usage-count-gas-cost-reading")).toBeNull());
-        expect(screen.queryByTestId("usage-count-gas-cost")).toBeNull();
-    });
-
-    it("shows nothing while no count is sent", async () => {
-        await openOrderAs(BUYER, CORE);
-        expect(screen.queryByTestId("usage-count-gas-cost")).toBeNull();
-        expect(screen.queryByTestId("usage-count-gas-cost-reading")).toBeNull();
     });
 });
 

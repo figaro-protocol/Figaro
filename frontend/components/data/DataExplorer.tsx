@@ -233,10 +233,10 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             </p>
             {corpus.market.unattributedProcessCount > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-unattributed">
-                    A process is attributed to a process design when the usage counter recorded
-                    a use of that process design for it, or when a party to one of its orders
-                    attested the provenance its agreement carries &mdash; that attestation is
-                    public, and its fingerprint names the process design. Where neither is
+                    A process is attributed to a process design when the provenance its agreement
+                    carries was attested, by a party to one of its orders or, for an order a batch
+                    carried, by the batch verifier &mdash; that attestation is public, and its
+                    fingerprint names the process design. Where neither is
                     recoverable here, the process is counted and left unattributed: the
                     resolution skeleton is public, the body that says <em>which</em> composition
                     produced it stays party-private until someone discloses or sells it.

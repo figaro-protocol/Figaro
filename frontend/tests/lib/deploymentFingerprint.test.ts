@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
-// A deployment record's nine operative address fields, each a contract
+// A deployment record's six operative address fields, each a contract
 // Figaro's deploy created: the Sepolia record's, with the one list of keys standing at the address the clause
 // registry held before the list replaced the three registries. The expected
 // fingerprint is the sha256 of the canonical serialization, and it is byte-
@@ -15,13 +15,10 @@ const SEPOLIA_ENV: Record<string, string> = {
     NEXT_PUBLIC_BATCH_VERIFIER: "0x832d3816afda8863878435762d0b4c0e3aCb85D2",
     NEXT_PUBLIC_KEY_REGISTRY: "0xC250F52beea79A4A8d44e3ac4Feb466530E6606E",
     NEXT_PUBLIC_FIGARO_CORE: "0x7537B979D92d2964e9c504429065a0FCde12f528",
-    NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS: "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB",
     NEXT_PUBLIC_MEMBERS_REGISTRY: "0xFF252dE4c9Af4D65f41730CC45eE528c7b45790a",
-    NEXT_PUBLIC_RPGF_MINTER: "0x15AED66e387532D93b3f7082F76268260a19F4bf",
-    NEXT_PUBLIC_USAGE_COUNTER: "0x47d4878a96Bd1e5191E724bDc7C0f9121A3f3cDd",
     NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR: "0x695c50706F6445780DC40397EaFff66DfBb02998",
 };
-const EXPECTED = "b2c86142eefa991f80b4c237ff847dfe0390a74f9004fd4db11840380613b813";
+const EXPECTED = "b55f97833a30cc6cb23339a651976db1c416e691af67bb7f9e907afbea649caa";
 
 async function importFresh() {
     vi.resetModules();

@@ -228,11 +228,14 @@ export {
     orderFee,
     orderFeeShares,
     orderFeeCalls,
+    orderFeeBundle,
+    coreCommittingCall,
+    planOrderFee,
     readBaseFee,
     readProcessDesigner,
     commitWithOrderFee,
 } from "./orderFee.js";
-export type { OrderFeeRole, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value } from "./orderFee.js";
+export type { OrderFeeRole, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // Held values — which values of an enum field a chain holds, read from the
 // contracts a spec's `block.checkout.heldValues` hint names, by the reader

@@ -42,11 +42,9 @@ export function buildRecord(chainId: number): DeploymentRecord {
         attestationCoordinator: address(process.env.NEXT_PUBLIC_ATTESTATION_COORDINATOR),
         keyRegistry: address(process.env.NEXT_PUBLIC_KEY_REGISTRY),
         membersRegistry: address(process.env.NEXT_PUBLIC_MEMBERS_REGISTRY),
-        florinToken: address(process.env.NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS),
-        usageCounter: address(process.env.NEXT_PUBLIC_USAGE_COUNTER),
-        rpgfMinter: address(process.env.NEXT_PUBLIC_RPGF_MINTER),
         batchVerifier: address(process.env.NEXT_PUBLIC_BATCH_VERIFIER),
         witnessSwapAndCommitCoordinator: address(process.env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR),
+        daoTreasury: address(process.env.NEXT_PUBLIC_DAO_TREASURY),
         deploymentBlock: block ? Number(block) : undefined,
     };
 }

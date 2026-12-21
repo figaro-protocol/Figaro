@@ -36,7 +36,7 @@ const DOORS: { label: string; line: string; href: string }[] = [
     },
     {
         label: "Build",
-        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and you are rewarded in florins by how much they are used.",
+        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and each order this site sends on one of them pays you a share of its fee.",
         href: "/terms",
     },
     {

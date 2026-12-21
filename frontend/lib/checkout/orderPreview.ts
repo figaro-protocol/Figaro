@@ -21,6 +21,7 @@ import {
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
 import { publicClient } from "@/lib/shared/publicClient";
+import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
 // ── The buyer's preview (what the confirm gate + sign flow consume) ─────────
 // Built by the checkout walk (`assemblyCheckout` drives the SDK's
@@ -103,6 +104,11 @@ export interface PendingPreview {
     swap?: SwapConfirmationDetails | null;
     /** The legs already signed that the send carries — every one is shown. */
     carriedSwaps?: readonly SwapConfirmationDetails[];
+    /** The order fee this site sends with a direct-path commit from this
+     *  wallet, its shares and how each recipient was checked. Absent when
+     *  this wallet sends no commit (a sign whose send is the counterparty's,
+     *  or the batch path). */
+    fee?: OrderFeeConfirmation | null;
 }
 
 /**
@@ -137,6 +143,7 @@ function requestConfirmation(
     agreement: Agreement | null,
     swap: SwapConfirmationDetails | null = null,
     carriedSwaps: readonly SwapConfirmationDetails[] = [],
+    fee: OrderFeeConfirmation | null = null,
 ): Promise<boolean> {
     if (testMode === "auto-approve") return Promise.resolve(true);
     if (testMode === "auto-reject") return Promise.resolve(false);
@@ -144,7 +151,7 @@ function requestConfirmation(
     // cancel returns, or the caller drops the order under a false "canceled".
     if (current !== null) return Promise.reject(new SignConfirmationBusyError());
     return new Promise<boolean>((resolve) => {
-        current = { id: nextId++, intent, commitment, agreement, swap, carriedSwaps };
+        current = { id: nextId++, intent, commitment, agreement, swap, carriedSwaps, fee };
         resolveCurrent = (approved) => {
             current = null;
             resolveCurrent = null;
@@ -161,29 +168,33 @@ function requestConfirmation(
  * When the bond is swap-funded, pass `swap` so the modal surfaces the swap leg
  * (its `maxInput`) alongside the agreement — one confirm gates BOTH the
  * commitment sign and the Permit2 witness sign that follows. Pass
- * `carriedSwaps` for every leg already signed that the send will carry.
+ * `carriedSwaps` for every leg already signed that the send will carry, and
+ * `fee` when this wallet sends the commit right after the sign.
  */
 export function requestSignConfirmation(
     commitment: Commitment,
     agreement: Agreement | null,
     swap: SwapConfirmationDetails | null = null,
     carriedSwaps: readonly SwapConfirmationDetails[] = [],
+    fee: OrderFeeConfirmation | null = null,
 ): Promise<boolean> {
-    return requestConfirmation("sign", commitment, agreement, swap, carriedSwaps);
+    return requestConfirmation("sign", commitment, agreement, swap, carriedSwaps, fee);
 }
 
 /**
  * Request confirmation before broadcasting an already fully-signed commitment
  * on-chain — the standalone COMMIT step, the moment both bonds lock. Same
  * gate, same modal, commit wording. `carriedSwaps` lists every swap leg the
- * broadcast carries, so each is reviewed before it is sent.
+ * broadcast carries, so each is reviewed before it is sent, and `fee` the
+ * order fee a direct-path commit sends with it.
  */
 export function requestCommitConfirmation(
     commitment: Commitment,
     agreement: Agreement | null,
     carriedSwaps: readonly SwapConfirmationDetails[] = [],
+    fee: OrderFeeConfirmation | null = null,
 ): Promise<boolean> {
-    return requestConfirmation("commit", commitment, agreement, null, carriedSwaps);
+    return requestConfirmation("commit", commitment, agreement, null, carriedSwaps, fee);
 }
 
 /** Provider calls this on Confirm. */

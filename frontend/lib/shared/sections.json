@@ -129,18 +129,6 @@
             ]
         ],
         [
-            "/rpgf",
-            [
-                "build"
-            ]
-        ],
-        [
-            "/rewards",
-            [
-                "build"
-            ]
-        ],
-        [
             "/sdk-api",
             [
                 "build"
@@ -196,12 +184,6 @@
         ],
         [
             "/data/explore",
-            [
-                "research"
-            ]
-        ],
-        [
-            "/tokenomics",
             [
                 "research"
             ]

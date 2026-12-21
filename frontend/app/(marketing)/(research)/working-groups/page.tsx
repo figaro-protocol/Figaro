@@ -58,8 +58,8 @@ export default function WorkingGroups() {
                         .
                     </li>
                     <li>
-                        <span className="text-ink-heading font-medium">Build.</span> Process designs the network uses earn{" "}
-                        <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Designer rewards</Link>, in proportion to use.
+                        <span className="text-ink-heading font-medium">Build.</span> A process design&apos;s designer takes 60% of{" "}
+                        <Link href="/processes#order-fee" className="text-ink-heading font-medium hover:underline">the order fee</Link> of each order this site sends on it.
                     </li>
                 </ol>
             </MarketingSection>

@@ -1,0 +1,237 @@
+/**
+ * The direct-path commit is sent with the order fee, in one Multicall3
+ * `aggregate3Value`: the designer's, the DAO's and the founder's shares, then
+ * the committing call, all or nothing. Both write sites that commit send this
+ * way, FigaroCore's `commit` (`useFigaroActions.commit`) and the swap
+ * coordinator's `swapAndCommit` (`useSwapAndCommitActions`).
+ *
+ * The fee is the same for every order of the same kind at the same base fee:
+ * a designer the order lacks, or one whose address refuses ETH, has its share
+ * sent to the DAO. A chain whose DAO or founder is not stated sends nothing,
+ * and a committing call that would revert is reported by its contract's error
+ * name before the wallet opens.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { decodeFunctionData, encodeFunctionData, type Abi } from "viem";
+import {
+    CORE_ABI,
+    DISABLED_SWAP_FUNDING_LEG,
+    MULTICALL3_ADDRESS,
+    PROCESS_DESIGN_KIND,
+    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+    orderFee,
+    type Agreement,
+    type Commitment,
+} from "@figaro-protocol/sdk";
+import { revertOf } from "../support/contractRevert";
+import devnet from "../../../deployments/31337.expected.json";
+
+const w = vi.hoisted(() => {
+    process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
+    process.env.NEXT_PUBLIC_KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
+    process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
+    process.env.NEXT_PUBLIC_DAO_TREASURY = "0x00000000000000000000000000000000000da001";
+    return {
+        address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
+        client: {} as Record<string, unknown>,
+        write: undefined as unknown as ReturnType<typeof vi.fn>,
+        /** The share recipients whose transfer the simulated bundle fails. */
+        refusing: new Set<string>(),
+        /** The list of keys' answer for the process design: its registrant, or none. */
+        designer: "0x00000000000000000000000000000000000de501" as `0x${string}` | null,
+        /** Whether that registrant withdrew the deposit. */
+        withdrawn: false,
+    };
+});
+
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
+    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
+    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
+}));
+vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
+vi.mock("@/lib/composability/contracts", () => ({
+    getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000c0a01",
+}));
+
+import { useFigaroActions } from "@/lib/core/useFigaroActions";
+import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
+
+const CORE = "0x00000000000000000000000000000000000c0e01";
+const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
+const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
+const DAO = "0x00000000000000000000000000000000000da001";
+const DESIGNER = "0x00000000000000000000000000000000000de501";
+const FOUNDER = devnet.wallets.founder;
+const DESIGN_HASH = `0x${"ab".repeat(32)}` as `0x${string}`;
+const TX = `0x${"77".repeat(32)}` as `0x${string}`;
+const BASE_FEE = 3n * 10n ** 9n;
+const COMMITMENT: Commitment = {
+    processId: `0x${"00".repeat(32)}`,
+    buyer: "0x1111111111111111111111111111111111111111",
+    seller: "0x2222222222222222222222222222222222222222",
+    token: "0x3333333333333333333333333333333333333333",
+    payment: 100n,
+    runningTotal: 100n,
+    checkoutHash: `0x${"cc".repeat(32)}`,
+    salt: 1n,
+    commitDeadline: 9_999_999_999n,
+};
+const AGREEMENT = { clauses: [], provenance: { agreementHash: DESIGN_HASH, processDesignHash: DESIGN_HASH } } as unknown as Agreement;
+const FEE = orderFee(true, BASE_FEE);
+
+type Call3Value = { target: string; allowFailure: boolean; value: bigint; callData: `0x${string}` };
+
+beforeEach(() => {
+    process.env.NEXT_PUBLIC_DAO_TREASURY = DAO;
+    w.refusing = new Set();
+    w.designer = DESIGNER;
+    w.withdrawn = false;
+    w.client = {
+        chain: { id: 31337 },
+        getCode: vi.fn(async () => "0x6001"),
+        getBlock: vi.fn(async () => ({ baseFeePerGas: BASE_FEE, timestamp: 50n })),
+        readContract: vi.fn(async ({ address, functionName, args }: { address: string; functionName: string; args: readonly unknown[] }) => {
+            if (address.toLowerCase() !== KEY_REGISTRY || functionName !== "standing") throw new Error(`unstubbed read ${functionName}`);
+            expect(args).toEqual([PROCESS_DESIGN_KIND, DESIGN_HASH]);
+            return w.designer ? [w.designer, 1n, w.withdrawn] : ["0x0000000000000000000000000000000000000000", 0n, false];
+        }),
+        simulateContract: vi.fn(async ({ functionName, args }: { functionName: string; args: readonly [readonly Call3Value[]] }) => {
+            if (functionName !== "aggregate3Value") return { request: {} };
+            return { result: args[0].map((c) => ({ success: !w.refusing.has(c.target.toLowerCase()), returnData: "0x" })) };
+        }),
+        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
+    };
+    w.write = vi.fn(async () => TX);
+});
+
+const simulate = () => w.client.simulateContract as ReturnType<typeof vi.fn>;
+
+/** The one transaction sent: its target, function, value and the calls it carries. */
+function sentBundle() {
+    expect(w.write).toHaveBeenCalledTimes(1);
+    const [config] = w.write.mock.calls[0];
+    const calls = (config.args as [readonly Call3Value[]])[0];
+    return { config, calls };
+}
+
+/** The transfers of a bundle by recipient, lowercased, and the committing call. */
+function sharesOf(calls: readonly Call3Value[]) {
+    const transfers = calls.slice(0, -1);
+    for (const t of transfers) {
+        expect(t.callData).toBe("0x");
+        expect(t.allowFailure).toBe(false);
+    }
+    return Object.fromEntries(transfers.map((t) => [t.target.toLowerCase(), t.value]));
+}
+
+const commitWith = (agreement: Agreement | null) => renderHook(() => useFigaroActions()).result.current.commit(COMMITMENT, "0x01", "0x02", agreement);
+
+describe("useFigaroActions.commit — the order fee and FigaroCore's commit in one Multicall3 transaction", () => {
+    it("sends aggregate3Value to Multicall3 with the fee as its value: 60% designer, 30% DAO, 10% founder, then the commit", async () => {
+        await expect(commitWith(AGREEMENT)).resolves.toBe(TX);
+        const { config, calls } = sentBundle();
+        expect(config.address).toBe(MULTICALL3_ADDRESS);
+        expect(config.functionName).toBe("aggregate3Value");
+        expect(config.value).toBe(FEE);
+        expect(sharesOf(calls)).toEqual({
+            [DESIGNER]: (FEE * 60n) / 100n,
+            [DAO]: (FEE * 30n) / 100n,
+            [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
+        });
+        const committing = calls.at(-1)!;
+        expect(committing.target.toLowerCase()).toBe(CORE);
+        expect(committing.allowFailure).toBe(false);
+        expect(committing.value).toBe(0n);
+        expect(committing.callData).toBe(encodeFunctionData({ abi: CORE_ABI as Abi, functionName: "commit", args: [COMMITMENT, "0x01", "0x02"] }));
+    });
+
+    it("simulates the commit alone before the bundle, and the bundle it sends before sending it", async () => {
+        await commitWith(AGREEMENT);
+        const simulated = simulate().mock.calls.map(([c]) => `${String(c.address).toLowerCase()}.${c.functionName}`);
+        expect(simulated[0]).toBe(`${CORE}.commit`);
+        expect(simulated.slice(1)).toEqual([`${MULTICALL3_ADDRESS.toLowerCase()}.aggregate3Value`, `${MULTICALL3_ADDRESS.toLowerCase()}.aggregate3Value`]);
+        expect(simulate().mock.invocationCallOrder.at(-1)).toBeLessThan(w.write.mock.invocationCallOrder[0]);
+    });
+
+    it("the fee is the same without a designer: an order naming no design, or one nobody registered, sends that share to the DAO", async () => {
+        for (const [agreement, designer] of [[null, DESIGNER], [AGREEMENT, null]] as const) {
+            w.write.mockClear();
+            w.designer = designer;
+            await commitWith(agreement);
+            const { config, calls } = sentBundle();
+            expect(config.value).toBe(FEE);
+            expect(sharesOf(calls)).toEqual({
+                [DAO]: (FEE * 60n) / 100n + (FEE * 30n) / 100n,
+                [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
+            });
+        }
+    });
+
+    it("a designer who withdrew the process design's deposit is not paid: that share goes to the DAO, and the fee is the same", async () => {
+        w.withdrawn = true;
+        await commitWith(AGREEMENT);
+        const { config, calls } = sentBundle();
+        expect(config.value).toBe(FEE);
+        expect(sharesOf(calls)).toEqual({
+            [DAO]: (FEE * 60n) / 100n + (FEE * 30n) / 100n,
+            [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
+        });
+    });
+
+    it("a designer whose address refuses ETH has its share sent to the DAO; the fee is the same", async () => {
+        w.refusing.add(DESIGNER);
+        await commitWith(AGREEMENT);
+        const { config, calls } = sentBundle();
+        expect(config.value).toBe(FEE);
+        expect(sharesOf(calls)[DESIGNER]).toBeUndefined();
+        expect(sharesOf(calls)[DAO]).toBe((FEE * 60n) / 100n + (FEE * 30n) / 100n);
+    });
+
+    it("a DAO that refuses ETH stops the send", async () => {
+        w.refusing.add(DAO);
+        await expect(commitWith(AGREEMENT)).rejects.toThrow(/DAO's address .* refused its share/);
+        expect(w.write).not.toHaveBeenCalled();
+    });
+
+    it("a deployment that names no DAO treasury sends nothing", async () => {
+        delete process.env.NEXT_PUBLIC_DAO_TREASURY;
+        await expect(commitWith(AGREEMENT)).rejects.toThrow(/names no DAO treasury/);
+        expect(w.write).not.toHaveBeenCalled();
+    });
+
+    it("a DAO treasury with no code on the chain sends nothing", async () => {
+        (w.client.getCode as ReturnType<typeof vi.fn>).mockImplementation(async ({ address }: { address: string }) => (address.toLowerCase() === DAO ? "0x" : "0x6001"));
+        await expect(commitWith(AGREEMENT)).rejects.toThrow(/holds no code/);
+        expect(w.write).not.toHaveBeenCalled();
+    });
+
+    it("a commit that would revert is reported by FigaroCore's error name, and nothing is sent", async () => {
+        simulate().mockImplementationOnce(async () => { throw revertOf(CORE_ABI, "DeadlineExpired"); });
+        await expect(commitWith(AGREEMENT)).rejects.toThrow("The deadline in the signed commitment has passed, so it can no longer be submitted.");
+        expect(w.write).not.toHaveBeenCalled();
+    });
+});
+
+describe("useSwapAndCommitActions — the order fee and the coordinator's swapAndCommit in one Multicall3 transaction", () => {
+    it("carries the coordinator's swapAndCommit as the last call, after the same shares", async () => {
+        const h = renderHook(() => useSwapAndCommitActions()).result.current;
+        await expect(h.swapAndCommit(COMMITMENT, "0x01", "0x02", AGREEMENT)).resolves.toBe(TX);
+        const { config, calls } = sentBundle();
+        expect(config.value).toBe(FEE);
+        expect(Object.values(sharesOf(calls)).reduce((a, b) => a + b, 0n)).toBe(FEE);
+        const committing = calls.at(-1)!;
+        expect(committing.target.toLowerCase()).toBe(SWAP_COORDINATOR);
+        const decoded = decodeFunctionData({ abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI as Abi, data: committing.callData });
+        expect(decoded.functionName).toBe("swapAndCommit");
+        expect(decoded.args).toEqual([COMMITMENT, "0x01", "0x02", DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG]);
+    });
+
+    it("a swap that would revert is reported by the coordinator's error name, and nothing is sent", async () => {
+        simulate().mockImplementationOnce(async () => { throw revertOf(WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, "OutputBelowBond", [1n, 2n]); });
+        const h = renderHook(() => useSwapAndCommitActions()).result.current;
+        await expect(h.swapAndCommit(COMMITMENT, "0x01", "0x02", AGREEMENT)).rejects.toThrow("The swap produced less of the process token than the bond needs.");
+        expect(w.write).not.toHaveBeenCalled();
+    });
+});
+

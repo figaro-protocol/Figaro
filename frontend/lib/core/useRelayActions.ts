@@ -13,7 +13,6 @@
  * with the relay and not yet on the chain, and the order's readers show it
  * once its batch lands.
  */
-import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCallback } from "react";
 import { useChainId, useSignTypedData } from "wagmi";
 import { RESOLVE_PROCESS_TYPES, buildDomain, type Commitment } from "@figaro-protocol/sdk";
@@ -21,7 +20,6 @@ import {
     batchAttestationTypedData,
     type BatchAttestation,
     type SequencerClient,
-    type SequencerUsageClaim,
 } from "@figaro-protocol/sdk/agent";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
@@ -85,26 +83,7 @@ export function useRelayActions(relay: KnownRelay | null) {
         return { act: "attest", operationId: id, relayUrl: url };
     }, [known, chainId, signTypedDataAsync]);
 
-    /** Send each usage claim of a resolved batched process to the relay. A
-     *  claim is a request to be counted: the proof re-proves it and the
-     *  counter applies its own gates. Returns the claims the relay admitted
-     *  and the reason of each it refused. */
-    const submitUsageClaims = useCallback(async (claims: readonly SequencerUsageClaim[]) => {
-        const { client } = known();
-        let admitted = 0;
-        const refused: string[] = [];
-        for (const claim of claims) {
-            try {
-                await client.submitUsageClaim(claim);
-                admitted++;
-            } catch (error) {
-                refused.push(`seller ${claim.order.seller}: ${extractErrorMessage(error, String(error))}`);
-            }
-        }
-        return { admitted, refused };
-    }, [known]);
-
-    return { relay, resolveProcess, attest, submitUsageClaims };
+    return { relay, resolveProcess, attest };
 }
 
 /** Send a fully signed commitment, both signatures under the verifier's

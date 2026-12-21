@@ -5,7 +5,7 @@
 // `pageRecord`). A page whose URL names an unlisted deployment has none.
 // ABIs are re-exported from the canonical SDK (@figaro-protocol/sdk).
 // Each other layer keeps its contracts' addresses in its own folder:
-// `lib/registries/contracts.ts`, `lib/rewards/contracts.ts`,
+// `lib/registries/contracts.ts`,
 // `lib/composability/contracts.ts`. This file imports none of them.
 
 import { recordAddress, validAddressOrNull } from "@/lib/shared/evm";

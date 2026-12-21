@@ -159,6 +159,22 @@ drop_env() {
   fi
 }
 
+# ── Multicall3, which carries the order fee with each commit ────────────────
+# A public chain holds it at its one address; a local chain does not. On a
+# local Anvil with no code there, the canonical runtime code is set at that
+# address (scripts/fixtures/multicall3-runtime-code.json, read from a public
+# chain), and its hash is checked against the one the fixture states.
+MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
+MULTICALL3_ADDR=$(jq -r .address "$MULTICALL3_FIXTURE")
+if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ] && [ "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")" = "0x" ]; then
+  cast rpc anvil_setCode "$MULTICALL3_ADDR" "$(jq -r .code "$MULTICALL3_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
+  if [ "$(cast keccak "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")")" != "$(jq -r .codeHash "$MULTICALL3_FIXTURE")" ]; then
+    echo "❌ Multicall3's code at $MULTICALL3_ADDR does not hash to the fixture's codeHash"
+    exit 1
+  fi
+  echo "   Multicall3 set at $MULTICALL3_ADDR"
+fi
+
 # ── Write frontend/.env.local ─────────────────────────────────────────────────
 echo ""
 echo "✍️  Updating $CORE_ENV ..."
@@ -171,6 +187,7 @@ update_env "$CORE_ENV" "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_
 update_env "$CORE_ENV" "NEXT_PUBLIC_KEY_REGISTRY"              "$KEY_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_MEMBERS_REGISTRY"         "$MEMBERS_ADDR"
 update_env "$CORE_ENV" "NEXT_PUBLIC_BATCH_VERIFIER"            "$BATCH_VERIFIER_ADDR"
+update_env "$CORE_ENV" "NEXT_PUBLIC_DAO_TREASURY"              "$DAO_TREASURY_ADDR"
 # The build names no contract Figaro did not deploy: the swap coordinator
 # states its router and Permit2, and a seller names its own payout-routing
 # contract (scripts/devnet-payout-routing.sh gives the devnet one).
@@ -242,6 +259,7 @@ echo "   NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=$SWAP_COORD_ADDR"
 echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR"
 echo "   NEXT_PUBLIC_MEMBERS_REGISTRY=$MEMBERS_ADDR"
 echo "   NEXT_PUBLIC_BATCH_VERIFIER=$BATCH_VERIFIER_ADDR"
+echo "   NEXT_PUBLIC_DAO_TREASURY=$DAO_TREASURY_ADDR"
 echo "   NEXT_PUBLIC_IPFS_API_URL / NEXT_PUBLIC_IPFS_GATEWAY_URL / NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL — local Kubo defaults (set only if absent)"
 echo "   Deployment: $CORE_DEPLOYMENT"
 

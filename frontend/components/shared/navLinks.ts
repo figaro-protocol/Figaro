@@ -73,7 +73,6 @@ export const MARKETING_MAP: NavDoor[] = [
             { href: "/clauses", label: "Clauses" },
             { href: "/processes", label: "Process designs" },
             { href: "/composition", label: "Composition" },
-            { href: "/rpgf", label: "Designer rewards" },
             { href: "/terms/faq", label: "Designers' questions" },
             { href: "/agents", label: "Software agents" },
             { href: "/docs/", label: "Builder manual", external: true },
@@ -89,7 +88,6 @@ export const MARKETING_MAP: NavDoor[] = [
             { href: "/core", label: "The Core's contracts" },
             { href: "/security", label: "Security" },
             { href: "/data", label: "Evidence" },
-            { href: "/tokenomics", label: "The florin" },
         ],
     },
 ];
@@ -115,10 +113,6 @@ export const NAV_LINKS_APP_PRIMARY: NavLink[] = [
     // buyer OR seller, plus anything awaiting its action).
     { href: "/orders", label: "Your orders" },
     { href: "/members/manage", label: "Manage membership" },
-    // The designer rewards' runtime surface (read your accrual, claim a
-    // closed period) — the composed UsageCounter + RpgfMinter; claiming is
-    // permissionless network participation.
-    { href: "/rewards", label: "Claim rewards" },
     { href: "/audit", label: "Audit a trade" },
     // The graphs' query surface — a READING tool, open with no wallet.
     { href: "/data/explore", label: "Data explorer" },

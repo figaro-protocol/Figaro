@@ -3,6 +3,7 @@
     "about": "What must hold on a devnet after scripts/deploy-local.sh (script/Deploy.s.sol, then frontend/scripts/populate-clauses.mjs). Read by scripts/check-deployment.mjs; the rehearsal of deployments/1.expected.json.",
     "wallets": {
         "seeder": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "founder": "0x00000000000000000000000000000000000f0de5",
         "dao": { "record": "daoTreasury" }
     },
     "witnessSwapAndCommitCoordinator": {

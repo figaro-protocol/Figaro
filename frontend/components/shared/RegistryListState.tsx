@@ -7,7 +7,7 @@
  *
  * `OneAddressList` names the address. Reading needs no wallet: the address is
  * the connected wallet's, or the one `?wallet=0x…` names (`useViewedWallet`,
- * the helper `/orders` and `/rewards` read it with). With neither, a list that
+ * the helper `/orders` reads it with). With neither, a list that
  * is by definition one address's has nothing to show: its place carries one
  * line saying so, with a link to `/registries`, where every registration is
  * listed. No connect button stands in for content, and the list's per-address
