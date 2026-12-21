@@ -35,8 +35,8 @@ const PARTS: readonly WholeSystemPart[] = [
     { n: 2, name: "The stake", gloss: ["the base chain’s own currency, locked", "to register; placed and reclaimable"], y: 492 },
     {
         n: 3,
-        name: "The designs and the order fee",
-        gloss: ["terms and process designs; a tool’s order", "fee, 60% of it to the design’s designer"],
+        name: "The designs",
+        gloss: ["terms and process designs, registered", "once and run as many processes"],
         y: 424,
     },
     { n: 4, name: "The DAO", gloss: ["governs its own treasury and", "reaches nothing else"], y: 356 },
@@ -53,7 +53,7 @@ const TITLE = "The whole of Figaro";
 const DESC =
     "Bottom to top: the base chain, with gas; 1, the bonded commitment: commit and resolve, the only " +
     "operations, the buyer bonding 2P and each seller 2G, only the buyer resolving and resolution atomic; " +
-    "2, the stake; 3, the designs and the order fee; 4, the DAO; 5, the " +
+    "2, the stake; 3, the designs; 4, the DAO; 5, the " +
     "denominations; 7, the composition with law and the market: clauses name the law, a forum, a filing, " +
     "a license; the data meets a norm. The rules fix the bond and the resolution and nothing else. Above " +
     "them, the graph: the designs published, the bindings sellers make, the selections buyers make; and " +

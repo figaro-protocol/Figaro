@@ -354,7 +354,7 @@ describe("WholeSystemFigure", () => {
     const PART_TITLES = [
         "The bonded commitment",
         "The stake",
-        "The designs and the order fee",
+        "The designs",
         "The DAO",
         "The denominations",
         "The composition with law and the market",
