@@ -34,8 +34,7 @@ pub struct ProveResult {
 /// inputs to the Succinct Prover Network (`NETWORK_PRIVATE_KEY` = the requester
 /// key that pays, in PROVE) and receives the proof — a LIVENESS dependency only: the proof still verifies
 /// against the program vkey, so no prover can forge a resolving proof. Whoever
-/// requests a proof pays for it (the relay operator) — never the protocol,
-/// never its users. The inputs it submits are the batch's operations
+/// requests a proof pays for it (the relay's operator), never the protocol. The inputs it submits are the batch's operations
 /// and the witness of the state entries it touches (never the
 /// whole state); an attestation carries its fingerprints alone, so no
 /// party's content reaches the network's provers. The proof FORM is `SP1_PROOF_MODE`:
