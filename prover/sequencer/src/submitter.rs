@@ -8,14 +8,17 @@ use alloy::network::EthereumWallet;
 /// FigaroBatchVerifier contract via alloy.
 use alloy::primitives::{Address, Bytes, B256};
 use alloy::providers::{Provider, ProviderBuilder};
+use alloy::rpc::types::TransactionRequest;
 use alloy::signers::local::PrivateKeySigner;
 use alloy::sol;
+use alloy::sol_types::SolCall;
 use tracing::info;
 
 use alloy::primitives::U256;
 use figaro_kernel::types::{BatchEvents, Commitment, KernelOp, NetPosition};
 
 use crate::mempool::PendingOp;
+use crate::payment::{self, Charge, PaymentGate};
 use crate::prover::ProveResult;
 
 /// A resolve failure, classified. DETERMINISTIC means the chain evaluated the
@@ -737,6 +740,15 @@ sol! {
     }
 }
 
+/// The account of the relay's key: what it sends from, and what a party
+/// grants its allowance to.
+pub fn operator_of(private_key: &str) -> Result<Address, String> {
+    private_key
+        .parse::<PrivateKeySigner>()
+        .map(|signer| signer.address())
+        .map_err(|e| format!("SEQUENCER_PRIVATE_KEY is not a private key: {e}"))
+}
+
 /// Configuration for the on-chain submitter.
 #[derive(Clone, Debug)]
 pub struct SubmitterConfig {
@@ -781,6 +793,38 @@ pub fn planned_settle_gas(result: &ProveResult) -> Result<u64, String> {
     )
 }
 
+/// The gas the payments of these operations are planned at: their commits',
+/// where the relay is paid for them.
+pub fn planned_payments_gas(payments: Option<&PaymentGate>, operations: &[KernelOp]) -> u64 {
+    if payments.is_none() {
+        return 0;
+    }
+    let commits = operations
+        .iter()
+        .filter(|op| matches!(op, KernelOp::Commit { .. }))
+        .count();
+    crate::gas::payments_gas(commits as u64)
+}
+
+/// The transaction that lands `settle` with the payments of `charges`: with
+/// none, the `settleBatch` call itself; with any, the operator account's call
+/// to its own `execute`, which draws the allowances, pays the shares and
+/// makes that call, all or nothing (`payment::bundle_calldata`).
+pub fn landing_call(
+    payments: Option<&PaymentGate>,
+    charges: &[Charge],
+    verifier: Address,
+    settle: Bytes,
+) -> (Address, Bytes) {
+    match payments {
+        Some(gate) if !charges.is_empty() => (
+            gate.operator,
+            payment::bundle_calldata(gate, charges, Some((verifier, settle))),
+        ),
+        _ => (verifier, settle),
+    }
+}
+
 /// Submit a proved batch to the on-chain FigaroBatchVerifier, its gas limit
 /// the node's estimate with headroom, capped at the batch's own ceiling: its
 /// plan (`planned_settle_gas`) with the margin `gas::settle_ceiling` states,
@@ -792,10 +836,19 @@ pub fn planned_settle_gas(result: &ProveResult) -> Result<u64, String> {
 /// transaction, be refused at the send with an error that is not a revert
 /// and read as transient. The ceiling is derived here, from the batch sent,
 /// so no caller can hold a batch to the tick's whole budget.
+///
+/// `payments` is what the relay is paid by, with the operations the batch
+/// proves, in its order. The commits among them pay in this transaction
+/// (`landing_call`), planned at the latest block's base fee: each its fee,
+/// and as its share of the gas the node's estimate over the batch's commits,
+/// never past what the operator quotes (`gas::ORDER_GAS_SHARE_MAX`). A batch
+/// that commits nothing carries no payment: an order pays once, at its
+/// commit, for its resolve too.
 pub async fn submit_batch(
     config: &SubmitterConfig,
     result: &ProveResult,
     budget: u64,
+    payments: Option<(&PaymentGate, &[PendingOp])>,
 ) -> Result<alloy::primitives::B256, SettleError> {
     let transient = |message: String| SettleError {
         message,
@@ -807,6 +860,14 @@ pub async fn submit_batch(
         message: format!("tx submission refused: the batch's plan could not be read: {e}"),
         deterministic: true,
     })?;
+    let gate = payments.map(|(gate, _)| gate);
+    let (mut charges, base_fee) = match payments {
+        Some((gate, ops)) if ops.iter().any(|p| matches!(p.op, KernelOp::Commit { .. })) => {
+            payment::plan_charges(gate, ops).await.map_err(transient)?
+        }
+        _ => (Vec::new(), 0),
+    };
+    let planned = planned + crate::gas::payments_gas(charges.len() as u64);
     let gas_ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
     // Build provider with signer
     let signer: PrivateKeySigner = config
@@ -824,15 +885,22 @@ pub async fn submit_batch(
 
     let (positions, events_call) = settle_call_args(&result.positions, &result.events);
 
-    let contract = IFigaroBatchVerifier::new(config.verifier_address, &provider);
-
-    let tx = contract.settleBatch(
-        Bytes::from(result.proof_bytes.clone()),
-        Bytes::from(result.public_values_bytes.clone()),
+    let settle: Bytes = IFigaroBatchVerifier::settleBatchCall {
+        proof: Bytes::from(result.proof_bytes.clone()),
+        publicValues: Bytes::from(result.public_values_bytes.clone()),
         positions,
-        events_call,
-        Bytes::from(result.operations_bytes.clone()),
-    );
+        events: events_call,
+        operations: Bytes::from(result.operations_bytes.clone()),
+    }
+    .abi_encode()
+    .into();
+    let landing = |charges: &[Charge]| {
+        let (to, input) = landing_call(gate, charges, config.verifier_address, settle.clone());
+        TransactionRequest::default()
+            .from(from)
+            .to(to)
+            .input(input.into())
+    };
 
     // A send-path revert is the chain's evaluated refusal (the node
     // simulates before accepting) — deterministic, never retried.
@@ -844,9 +912,10 @@ pub async fn submit_batch(
             message: msg,
         }
     };
-    let tx = tx.from(from);
-    let estimate = tx
-        .estimate_gas()
+    // Estimated with each order charged the most its share can be: the
+    // amounts change a transfer's value, not what it costs.
+    let estimate = provider
+        .estimate_gas(landing(&charges))
         .await
         .map_err(|e| refused(e.to_string()))?;
     if estimate > gas_ceiling {
@@ -860,11 +929,17 @@ pub async fn submit_batch(
             deterministic: true,
         });
     }
-    let tx = tx.gas(crate::gas::settle_gas_limit(estimate, gas_ceiling));
+    if !charges.is_empty() {
+        let share = (estimate / charges.len() as u64).min(crate::gas::ORDER_GAS_SHARE_MAX);
+        for charge in &mut charges {
+            charge.gas_share = U256::from(share) * U256::from(base_fee);
+        }
+    }
+    let tx = landing(&charges).gas_limit(crate::gas::settle_gas_limit(estimate, gas_ceiling));
 
-    info!(verifier = ?config.verifier_address, %estimate, %planned, %gas_ceiling, "Submitting settleBatch transaction");
+    info!(verifier = ?config.verifier_address, %estimate, %planned, %gas_ceiling, paid_orders = charges.len(), "Submitting settleBatch transaction");
 
-    let pending = match tx.send().await {
+    let pending = match provider.send_transaction(tx).await {
         Ok(p) => p,
         Err(e) => return Err(refused(e.to_string())),
     };
@@ -1115,6 +1190,7 @@ mod tests {
             },
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         };
         let mut funds = HashMap::new();
         funds.insert((c.token, c.buyer), (U256::MAX, U256::MAX));
@@ -1147,6 +1223,7 @@ mod tests {
             },
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         }];
         let (valid, dropped) = filter_funded_commits(None, ops).await;
         assert_eq!(valid.len(), 1);
@@ -1189,6 +1266,7 @@ mod tests {
                 },
                 deferred_since: None,
                 behind: Vec::new(),
+                payment: None,
             },
             PendingOp {
                 id: 2,
@@ -1201,6 +1279,7 @@ mod tests {
                 },
                 deferred_since: None,
                 behind: Vec::new(),
+                payment: None,
             },
         ];
         let (valid, dropped) = filter_funded_commits(Some(&gate), ops).await;
@@ -1248,6 +1327,7 @@ mod tests {
             },
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         };
         let unread = c(Address::repeat_byte(0x21), 1);
         let short = c(Address::repeat_byte(0x22), 2);
@@ -1430,6 +1510,7 @@ mod tests {
             op,
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         }
     }
 
@@ -1716,7 +1797,7 @@ mod tests {
 
         let double = submit_double(Chain::Lands).await;
         let result = proved_canonical_batch();
-        let hash = submit_batch(&submit_config(double.url.clone()), &result, u64::MAX)
+        let hash = submit_batch(&submit_config(double.url.clone()), &result, u64::MAX, None)
             .await
             .expect("the batch lands");
 
@@ -1771,6 +1852,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
             u64::MAX,
+            None,
         )
         .await
         .unwrap_err();
@@ -1788,6 +1870,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
             u64::MAX,
+            None,
         )
         .await
         .unwrap_err();
@@ -1802,6 +1885,7 @@ mod tests {
             &submit_config("http://127.0.0.1:1/v2/SECRETKEY".to_string()),
             &proved_canonical_batch(),
             u64::MAX,
+            None,
         )
         .await
         .unwrap_err();
@@ -1840,6 +1924,8 @@ mod tests {
             other => panic!("a commit, got {other:?}"),
         }
     }
+
+    use crate::rpc_double::block_at;
 
     fn landed_receipt(hash: &serde_json::Value, status: bool) -> serde_json::Value {
         serde_json::json!({
@@ -1893,30 +1979,40 @@ mod tests {
         refuse_next: usize,
     }
 
-    /// The latest block the doubles answer: its time is `timestamp`, its
-    /// gas limit 30,000,000.
-    fn block_at(timestamp: u64) -> serde_json::Value {
-        serde_json::json!({
-            "hash": B256::repeat_byte(0x0b),
-            "parentHash": B256::ZERO,
-            "sha3Uncles": B256::ZERO,
-            "miner": Address::ZERO,
-            "stateRoot": B256::ZERO,
-            "transactionsRoot": B256::ZERO,
-            "receiptsRoot": B256::ZERO,
-            "logsBloom": format!("0x{}", "00".repeat(256)),
-            "difficulty": "0x0",
-            "number": "0x2",
-            "gasLimit": format!("0x{:x}", 30_000_000u64),
-            "gasUsed": "0x0",
-            "timestamp": format!("0x{timestamp:x}"),
-            "extraData": "0x",
-            "mixHash": B256::ZERO,
-            "nonce": "0x0000000000000000",
-            "baseFeePerGas": "0x3b9aca00",
-            "uncles": [],
-            "transactions": [],
-        })
+    fn relay_account() -> Address {
+        operator_of(SIGNING_KEY).unwrap()
+    }
+
+    /// The `settleBatch` call a landing makes: the transaction itself, or the
+    /// last call of the operator account's own `execute`.
+    fn settle_of(input: &[u8]) -> IFigaroBatchVerifier::settleBatchCall {
+        if let Ok(call) = IFigaroBatchVerifier::settleBatchCall::abi_decode(input) {
+            return call;
+        }
+        let calls = payment::calls_of(input);
+        let last = calls.last().unwrap();
+        assert_eq!(last.target, VERIFIER);
+        IFigaroBatchVerifier::settleBatchCall::abi_decode(&last.callData).unwrap()
+    }
+
+    /// What the tick double's relay is paid by, on the chain at `rpc_url`.
+    fn paid_gate(rpc_url: String) -> PaymentGate {
+        PaymentGate {
+            operator: relay_account(),
+            ..payment::test_gate(rpc_url)
+        }
+    }
+
+    fn payer() -> Address {
+        match signed_root_commit(1) {
+            KernelOp::Commit { commitment, .. } => commitment.buyer,
+            other => panic!("a commit, got {other:?}"),
+        }
+    }
+
+    /// The allowance of the tick double's chain that pays nothing.
+    fn unpaying_delegation() -> Bytes {
+        payment::test_delegation(relay_account(), payer(), 0xba)
     }
 
     /// A chain double for `batch_loop::tick`, the relay's batch loop: the
@@ -1931,6 +2027,24 @@ mod tests {
         use alloy::sol_types::{SolCall, SolValue};
         serve(move |method, params| match method {
             "eth_call" => {
+                let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
+                if to == relay_account() {
+                    // The payments' simulation: an allowance marked 0xbad pays nothing.
+                    let (_, input) = call_of(params);
+                    let calls = payment::calls_of(&input);
+                    let unpaid = payment::redemptions_of(&calls)
+                        .iter()
+                        .any(|(context, _)| *context == unpaying_delegation());
+                    return if unpaid {
+                        reverted()
+                    } else {
+                        Ok(serde_json::json!("0x"))
+                    };
+                }
+                if params[0]["value"].is_string() {
+                    // A share's transfer to a recipient that takes it.
+                    return Ok(serde_json::json!("0x"));
+                }
                 let (_, input) = call_of(params);
                 let selector: [u8; 4] = input[..4].try_into().unwrap();
                 if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
@@ -1942,8 +2056,7 @@ mod tests {
             "eth_getBlockByNumber" => Ok(block_at(chain.lock().unwrap().timestamp)),
             "eth_estimateGas" => {
                 let (_, input) = call_of(params);
-                let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(&input)
-                    .expect("a settleBatch call");
+                let call = settle_of(&input);
                 let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
                         .unwrap();
@@ -1962,8 +2075,7 @@ mod tests {
                 use alloy::eips::eip2718::Decodable2718;
                 let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
                 let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
-                let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input())
-                    .expect("a settleBatch call");
+                let call = settle_of(tx.input());
                 let pv = figaro_kernel::types::PublicValues::abi_decode(&call.publicValues)
                     .expect("public values");
                 chain.lock().unwrap().root = pv.new_state_root;
@@ -2021,6 +2133,7 @@ mod tests {
             config,
             submitter_config: submit_config(rpc_url),
             funding: None,
+            payments: None,
             chain_id: figaro_test_support::CHAIN_ID,
             verifying_contract: figaro_test_support::CORE,
             prove: executed,
@@ -2052,7 +2165,7 @@ mod tests {
             .flat_map(|p| {
                 let raw = alloy::primitives::hex::decode(p[0].as_str().unwrap()).unwrap();
                 let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
-                let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input()).unwrap();
+                let call = settle_of(tx.input());
                 let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
                         .unwrap();
@@ -2117,6 +2230,119 @@ mod tests {
         // ⌈log2 10⌉ = 4 levels at most — never more than 9 `settleBatch` calls.
         assert!(tries <= 9, "{tries} settles");
         assert_eq!(mempool.len().await, 0, "nothing is left waiting");
+    }
+
+    /// The paid landing is the relay's transaction to its own account, whose
+    /// own code draws the party's allowance, pays the three shares and calls
+    /// `settleBatch`, in that order: never a call to Multicall3, which would
+    /// draw the allowances of whoever named it for anyone. Each order pays
+    /// its fee and the estimate over the batch's commits.
+    #[tokio::test]
+    async fn a_paid_batch_lands_through_the_operators_own_account_and_never_multicall3() {
+        use alloy::consensus::{Transaction, TxEnvelope};
+        use alloy::eips::eip2718::Decodable2718;
+        let double = tick_double(tick_chain(1_000, vec![], 0)).await;
+        let gate = paid_gate(double.url.clone());
+        let mempool = queued([]).await;
+        let delegation = payment::test_delegation(relay_account(), payer(), 0x01);
+        for salt in [1, 2] {
+            mempool
+                .submit_with(
+                    signed_root_commit(salt),
+                    Some(payment::OrderPayment {
+                        provenance: None,
+                        delegation: Some(delegation.clone()),
+                    }),
+                )
+                .await
+                .unwrap();
+        }
+        let relay = crate::batch_loop::Relay {
+            payments: Some(gate.clone()),
+            ..relay_on(&mempool, double.url.clone()).await
+        };
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
+
+        assert_eq!(landed_salts(&double), vec![1, 2]);
+        let sent = double.calls_to("eth_sendRawTransaction");
+        assert_eq!(sent.len(), 1, "one transaction pays and settles");
+        let raw = alloy::primitives::hex::decode(sent[0][0].as_str().unwrap()).unwrap();
+        let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+        assert_eq!(
+            tx.to(),
+            Some(relay_account()),
+            "to the operator's own account"
+        );
+        assert_eq!(tx.value(), U256::ZERO);
+        let calls = payment::calls_of(tx.input());
+        let multicall3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11"
+            .parse()
+            .unwrap();
+        assert!(calls.iter().all(|c| c.target != multicall3));
+        let base_fee = U256::from(1_000_000_000u64);
+        let fee = crate::fee::order_fee(true, 1_000_000_000);
+        // The double's estimate over the two commits.
+        let gas_share = U256::from(0x100000u64 / 2) * base_fee;
+        assert_eq!(
+            payment::redemptions_of(&calls),
+            vec![
+                (delegation.clone(), fee + gas_share),
+                (delegation, fee + gas_share)
+            ]
+        );
+        let paid = |to: Address| {
+            calls
+                .iter()
+                .filter(|c| c.target == to)
+                .fold(U256::ZERO, |sum, c| sum + c.value)
+        };
+        assert_eq!(paid(gate.dao) + paid(gate.founder), fee * U256::from(2u64));
+        assert_eq!(
+            calls.last().unwrap().target,
+            VERIFIER,
+            "the batch settles last"
+        );
+    }
+
+    /// A commit whose allowance pays nothing never reaches the prover or the
+    /// chain: it is dead-lettered with the reason, and the others land.
+    #[tokio::test]
+    async fn an_unpaid_commit_is_never_batched() {
+        let double = tick_double(tick_chain(1_000, vec![], 0)).await;
+        let mempool = queued([]).await;
+        let good = payment::test_delegation(relay_account(), payer(), 0x01);
+        for (salt, delegation) in [(1, Some(good)), (2, Some(unpaying_delegation())), (3, None)] {
+            mempool
+                .submit_with(
+                    signed_root_commit(salt),
+                    Some(payment::OrderPayment {
+                        provenance: None,
+                        delegation,
+                    }),
+                )
+                .await
+                .unwrap();
+        }
+        let relay = crate::batch_loop::Relay {
+            payments: Some(paid_gate(double.url.clone())),
+            ..relay_on(&mempool, double.url.clone()).await
+        };
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
+        assert_eq!(landed_salts(&double), vec![1]);
+        assert_eq!(mempool.len().await, 0);
+        let dropped = relay.failures.dropped_ops().await;
+        assert_eq!(
+            dropped.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![3, 2]
+        );
+        assert!(
+            dropped[0].1.contains("carries no payment"),
+            "{}",
+            dropped[0].1
+        );
+        assert!(dropped[1].1.contains("payment fails"), "{}", dropped[1].1);
     }
 
     // Every operation reverts alone: each is dead-lettered alone, with the
@@ -2354,6 +2580,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
             16_777_216,
+            None,
         )
         .await;
         assert!(
@@ -2378,6 +2605,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
             estimate + 1_000,
+            None,
         )
         .await
         .unwrap();
@@ -2407,6 +2635,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &proved_canonical_batch(),
             estimate - 1_000,
+            None,
         )
         .await
         .unwrap_err();
@@ -2444,7 +2673,8 @@ mod tests {
         for burned in [0, planned / 4, planned, 4_000_000, budget - planned] {
             let estimate = planned + burned;
             let (double, limit) = rising_cost_double(estimate, estimate).await;
-            let outcome = submit_batch(&submit_config(double.url.clone()), &result, budget).await;
+            let outcome =
+                submit_batch(&submit_config(double.url.clone()), &result, budget, None).await;
             let sent = double.calls_to("eth_sendRawTransaction");
             match outcome {
                 Ok(_) => {
@@ -2491,7 +2721,7 @@ mod tests {
             "the ceiling ({ceiling}) does not cut the headroom"
         );
         let (double, limit) = rising_cost_double(estimate, estimate).await;
-        submit_batch(&submit_config(double.url.clone()), &result, budget)
+        submit_batch(&submit_config(double.url.clone()), &result, budget, None)
             .await
             .unwrap();
         assert_eq!(
@@ -2516,6 +2746,7 @@ mod tests {
             &submit_config(double.url.clone()),
             &result,
             crate::gas::DEFAULT_SETTLE_GAS_CAP,
+            None,
         )
         .await;
         assert!(landed.is_ok(), "{:?}", landed.err());

@@ -17,10 +17,16 @@
  * a buyer signature for FigaroCore keeps the direct broadcast. The wallet's
  * own presentations are kept before it signs, under the order's hash for the
  * contract of the path it signs for (`keepOwnPresentations`).
+ *
+ * What the order costs on the batch path is shown in the confirm before the
+ * wallet signs; the wallet is then asked for one ETH allowance to the relay's
+ * operator, and its delegation goes with the order. A wallet that cannot grant
+ * one, and a relay that pays another DAO, sign and send nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
+import { GRANTED, OPERATOR, QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     COMMITMENT_TYPES,
@@ -29,6 +35,7 @@ import {
     buildOrderAgreement,
     computeCheckoutHash,
     computeOrderHash,
+    orderFee,
     type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
@@ -45,16 +52,23 @@ const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
-const sellerAccount = privateKeyToAccount(ANVIL_KEYS[2]);
+// The connected wallet of the wagmi stand-in.
+const sellerAccount = privateKeyToAccount(ANVIL_KEYS[5]);
 
 const s = vi.hoisted(() => ({
+    wallet: null as unknown,
+    client: {
+        chain: { id: 31337 },
+        getCode: async () => "0x6001",
+        getBlock: async () => ({ timestamp: 5_000n, baseFeePerGas: 1_000_000_000n }),
+    },
     walletPrompts: [] as Array<{ domain: { verifyingContract: string }; primaryType: string }>,
     bindingPaths: [] as (string | undefined)[],
     heldPath: null as "direct" | "batch" | null,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }, {
-    useWalletClient: () => ({ data: null }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, {
+    useWalletClient: () => ({ data: s.wallet }),
     useSignTypedData: () => ({
         signTypedDataAsync: async (typedData: { domain: { verifyingContract: string }; primaryType: string }) => {
             s.walletPrompts.push(typedData);
@@ -85,10 +99,13 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: async (...args: unknown[]) => { confirmed.push(args); return true; },
+    requestCommitConfirmation: async (...args: unknown[]) => { committed.push(args); return true; },
 }));
 // The arguments of each sign confirm: its last is the order fee the send
-// carries, a confirmation on the direct path and null on the batch path.
+// carries.
 const confirmed: unknown[][] = [];
+/** The arguments of each commit confirm: its last is the same. */
+const committed: unknown[][] = [];
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
@@ -114,12 +131,14 @@ const buyerSignsFor = (contract: Hex, commitment: Commitment) => buyerAccount.si
     domain: buildDomain(CHAIN_ID, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
 });
 
-/** A relay that admits every commitment, keeping each it was sent. */
-function relay() {
+/** A relay that quotes `quote` and admits every commitment, keeping each it
+ *  was sent. */
+function relay(quote: Record<string, unknown> = quoteBody()) {
     const sent: unknown[] = [];
     const client = new SequencerClient({
         url: "http://relay.test",
-        fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith("/quote")) return new Response(JSON.stringify(quote), { status: 200 });
             sent.push(JSON.parse(String(init?.body)));
             return new Response(JSON.stringify({ id: 7 }), { status: 200 });
         }) as typeof globalThis.fetch,
@@ -136,8 +155,13 @@ async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unk
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
+let wallet: ReturnType<typeof payingWallet>;
 beforeEach(() => {
+    process.env.NEXT_PUBLIC_DAO_TREASURY = QUOTE_DAO;
+    wallet = payingWallet();
+    s.wallet = wallet.wallet;
     confirmed.length = 0;
+    committed.length = 0;
     s.walletPrompts = [];
     s.bindingPaths = [];
     s.heldPath = null;
@@ -159,8 +183,67 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect(Object.keys((r.sent[0] as { operation: object }).operation)).toEqual(["Commit"]);
         expect(commitSignedOrder).not.toHaveBeenCalled();
         expect(result.current.relayReceipt?.operationId).toBe(7);
-        // The batch path carries no order fee: the confirm shows none.
-        expect(confirmed.map((args) => args[4])).toEqual([null]);
+        // The direct path's fee and the order's share of the batch's gas, in
+        // the confirm before the signature.
+        const fee = orderFee(true, 1_000_000_000n);
+        const allowance = orderFee(true, 2_000_000_000n) + 1_000_000n * 2_000_000_000n;
+        expect(confirmed.map((args) => args[4])).toEqual([expect.objectContaining({
+            feeWei: fee,
+            batch: { operator: OPERATOR, gasShareWei: 10n ** 15n, allowanceWei: allowance, landingSecs: 3600 },
+        })]);
+        // The wallet is asked once, for this order's cost, for as long as the
+        // operator takes to land it, and what it grants goes with the order.
+        const asked = wallet.calls.filter((c) => c.method === "wallet_requestExecutionPermissions");
+        expect(asked).toHaveLength(1);
+        expect(asked[0].params).toEqual([expect.objectContaining({
+            to: OPERATOR,
+            permission: expect.objectContaining({ isAdjustmentAllowed: true, data: expect.objectContaining({ allowanceAmount: `0x${allowance.toString(16)}` }) }),
+            rules: [{ type: "expiry", data: { timestamp: 8_600 } }],
+        })]);
+        expect((r.sent[0] as { payment: unknown }).payment).toEqual({ delegation: GRANTED });
+    });
+
+    it.each([
+        ["a wallet that does not know ERC-7715", () => { s.wallet = payingWallet({ grants: false }).wallet; }, quoteBody(), /does not offer the ETH allowance.*Ask for the order on the direct path/],
+        ["no wallet client", () => { s.wallet = null; }, quoteBody(), /does not offer the ETH allowance/],
+        ["a relay that pays another DAO", () => {}, quoteBody({ dao: OPERATOR }), /another DAO or founder than this site states/],
+        ["a relay that pays another founder", () => {}, quoteBody({ founder: OPERATOR }), /another DAO or founder than this site states/],
+    ])("%s: nothing is signed or sent", async (_name, arrange, quote, message) => {
+        arrange();
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const r = relay(quote);
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
+        expect(String((out.caught as Error).message)).toMatch(message);
+        expect(s.walletPrompts).toHaveLength(0);
+        expect(r.sent).toHaveLength(0);
+    });
+
+    it("a party that declines the allowance in its wallet: the order is not sent", async () => {
+        s.wallet = { request: async (call: { method: string; params?: unknown }) => {
+            if (call.method === "wallet_requestExecutionPermissions") throw new Error("User rejected the request.");
+            return wallet.wallet.request(call);
+        } };
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
+        expect(String((out.caught as Error).message)).toMatch(/rejected/);
+        expect(r.sent).toHaveLength(0);
+    });
+
+    it("the relay's own operator sends an order: it is asked for no allowance", async () => {
+        s.wallet = null;
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const r = relay(quoteBody({ operator: ANVIL_ACCOUNTS[5] }));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
+        expect(out.caught).toBeUndefined();
+        expect((confirmed[0][4] as { batch: { allowanceWei: unknown } }).batch.allowanceWei).toBeNull();
+        expect((r.sent[0] as { payment: unknown }).payment).toEqual({});
     });
 
     it("a buyer signature for the verifier with no checked relay: nothing is signed or sent", async () => {
@@ -195,6 +278,38 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect(commitSignedOrder).toHaveBeenCalledTimes(1);
         // The direct path's send carries the order fee, shown in the confirm.
         expect(confirmed.map((args) => args[4])).toEqual([FEE_CONFIRMATION]);
+    });
+});
+
+describe("commitOrder on the batch path", () => {
+    /** An order both parties signed for the verifier. */
+    const signedByBoth = async (seller = sellerAccount) => {
+        const base = order(ZERO_PROCESS_ID as Hex);
+        const commitment = { ...base.commitment, seller: seller.address };
+        const sellerSig = await seller.signTypedData({
+            domain: buildDomain(CHAIN_ID, VERIFIER), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
+        });
+        return { ...base, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment), sellerSig } as CommitmentPayload;
+    };
+
+    it("shows the cost, asks the wallet for the allowance and sends the delegation with the order", async () => {
+        const r = relay();
+        const payload = await signedByBoth();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.commitOrder(payload, { relay: r.known }));
+        expect(out.caught).toBeUndefined();
+        expect((committed[0][3] as { batch: { operator: string } }).batch.operator).toBe(OPERATOR);
+        expect((r.sent[0] as { payment: unknown }).payment).toEqual({ delegation: GRANTED });
+    });
+
+    it("a wallet that is no party of the order is refused before its wallet is asked", async () => {
+        const r = relay();
+        const payload = await signedByBoth(privateKeyToAccount(ANVIL_KEYS[3]));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.commitOrder(payload, { relay: r.known }));
+        expect(String((out.caught as Error).message)).toMatch(/buyer or its seller pays/);
+        expect(wallet.calls).toHaveLength(0);
+        expect(r.sent).toHaveLength(0);
     });
 });
 

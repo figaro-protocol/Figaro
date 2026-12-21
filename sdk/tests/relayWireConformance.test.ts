@@ -22,6 +22,8 @@ import {
     RELAY_WIRE_FORMAT_VERSION,
     SequencerClient,
     SequencerError,
+    parseSequencerQuote,
+    type SequencerPayment,
 } from "../src/agent/sequencer.js";
 import type { Commitment } from "../src/types.js";
 
@@ -45,8 +47,8 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
         expect(schema.$defs.StatusResponse.properties.wire_format_version.const).toBe(RELAY_WIRE_FORMAT_VERSION);
     });
 
-    it("names the three routes the relay serves, and no other", () => {
-        expect(Object.keys(schema["x-routes"]).sort()).toEqual(["GET /health", "GET /status", "POST /submit"]);
+    it("names the four routes the relay serves, and no other", () => {
+        expect(Object.keys(schema["x-routes"]).sort()).toEqual(["GET /health", "GET /quote", "GET /status", "POST /submit"]);
     });
 
     const requests = readdirSync(fixturesDir).filter((f) => f.startsWith("submit-request-"));
@@ -60,6 +62,7 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
 
     it.each([
         ["submit-response.json", "SubmitResponse"],
+        ["quote-response.json", "QuoteResponse"],
         ["status-response.json", "StatusResponse"],
         ["health-response.json", "HealthResponse"],
         ["error-response.json", "ErrorResponse"],
@@ -112,17 +115,44 @@ describe("SequencerClient speaks the published format", () => {
         const witness = { clauseId: ZERO, stage: 1, contentRef: ZERO, clauseDataHash: ZERO, inclusionProof: [ZERO] };
         const receipts = [
             await client.submitCommit(commitment, SIG, SIG),
+            await client.submitCommit(commitment, SIG, SIG, {
+                provenance: { agreement_hash: ZERO, process_design_hash: ZERO, inclusion_proof: [ZERO] },
+                delegation: "0xabcd",
+            }),
             await client.submitResolve(ZERO, 100n, [commitment], SIG),
             await client.submitResolveByWalletCode(ZERO, 100n, [commitment], "0xabcd"),
             await client.submitAttestAsSeller({ target: commitment, sellerSig: SIG, ...witness }),
             await client.submitAttestAsBuyer({ target: commitment, buyerSig: SIG, ...witness }),
             await client.submitAttestByWalletCode({ role: "Buyer", target: commitment, authorization: "0x01", ...witness }),
         ];
-        expect(receipts.map((r) => r.id)).toEqual(Array(6).fill((fixture("submit-response.json") as { id: number }).id));
+        expect(receipts.map((r) => r.id)).toEqual(Array(7).fill((fixture("submit-response.json") as { id: number }).id));
         for (const { url, body } of sent) {
             expect(url).toBe("http://relay.test/submit");
             const { ok, errors } = validator("SubmitRequest")(body);
             expect(ok, errors).toBe(true);
+        }
+    });
+
+    it("sends what pays for a commit as the relay writes it", async () => {
+        const paid = fixture("submit-request-paid.json") as { payment: SequencerPayment };
+        const { client, sent } = capturing(() => ({ status: 200, body: fixture("submit-response.json") }));
+        await client.submitCommit(commitment, SIG, SIG, paid.payment);
+        expect((sent[0].body as { payment: unknown }).payment).toEqual(paid.payment);
+        expect(paid.payment.provenance?.inclusion_proof.length).toBeGreaterThan(0);
+    });
+
+    it("reads the relay's quote, and refuses one that names no operator or no amount", async () => {
+        const served = fixture("quote-response.json") as Record<string, unknown>;
+        const { client, sent } = capturing(() => ({ status: 200, body: served }));
+        const quote = await client.quote();
+        expect(sent[0].url).toBe("http://relay.test/quote");
+        expect(quote.operator).toBe(served.operator);
+        expect(quote.base_fee_per_gas).toBe(BigInt(served.base_fee_per_gas as string));
+        expect(quote.max_gas_share).toBe(served.max_gas_share);
+        for (const field of Object.keys(served)) {
+            const { [field]: _gone, ...rest } = served;
+            expect(() => parseSequencerQuote(rest), field).toThrow(SequencerError);
+            expect(validator("QuoteResponse")(rest).ok, field).toBe(false);
         }
     });
 

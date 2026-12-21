@@ -15,8 +15,10 @@
  * (`docs/DESIGN_DECISIONS.md` § 53). A party that calls `commit` itself pays
  * no fee, and the Core treats its order the same.
  *
- * The batch path charges no fee: there the relay sends the transaction and
- * pays its gas.
+ * On the batch path a relay pays the same fee, by the same rule
+ * (`prover/sequencer/src/fee.rs`, held to this module by
+ * `test/fixtures/order-fee-vectors.json`), out of the allowance the party
+ * grants its operator (`orderPayment.ts`).
  */
 
 import { encodeFunctionData, parseAbi, type PublicClient, type WalletClient } from "viem";

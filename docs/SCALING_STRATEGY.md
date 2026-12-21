@@ -107,8 +107,8 @@ read both paths and mark each order with the path whose contract emitted it (`pa
   - draft a dispatch race or a quote request on the batch path, since a draft carries no signature
     that names a path;
   - pay a bond through a swap on the batch path, for the reason above;
-  - charge the order fee on the batch path, where a commit is a signed operation the relay sends, not
-    a transaction the wallet sends (`docs/DESIGN_DECISIONS.md` § 62);
+  - offer the batch path at checkout to a wallet that cannot grant the relay's operator the allowance
+    an order is paid from (`docs/DESIGN_DECISIONS.md` § 62);
   - show the operations a relay holds in its queue for one process.
   It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`,
   `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`,
@@ -330,7 +330,8 @@ from a resolution sent in the same round lands in a later batch, once the payout
 
 ### What a batch may cost the relay
 
-The relay pays the gas of every `settleBatch` it sends. The verifier forwards all the gas left to a
+The relay pays the gas of every `settleBatch` it sends, and charges each commit in it a share
+(`prover/sequencer/README.md` § "What an order pays"). The verifier forwards all the gas left to a
 party's wallet code (an EIP-7702 delegation or a contract wallet's `isValidSignature`) and to a
 token's `transferFrom`. Code that burns that gas and then answers yes lands the batch, and nothing
 names the party. So the relay bounds what it pays by the batch's own plan, never by the tick's whole

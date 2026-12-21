@@ -7,16 +7,20 @@
  * it declares none. Every named seller of the process, co-sellers included,
  * must accept the path too, since every order of a process is on its one
  * path (the two paths share no state). The batch path is offered only on a
- * deployment with a batch verifier and while a relay is in use whose report
- * matches the chain (`useCheckedRelay`): an order signed for it is sent to a
- * relay, and with none it could not be committed. The direct path needs no
- * relay.
+ * deployment with a batch verifier, while a relay is in use whose report
+ * matches the chain (`useCheckedRelay`), and to a wallet that can pay that
+ * relay's operator (`useBatchPayable`): an order signed for the batch path
+ * can be committed nowhere else, and whichever party sends it pays the
+ * operator, so the buyer can always send its own order. The direct path
+ * needs neither.
  */
 import { useEffect, useState } from "react";
-import { useChainId } from "wagmi";
+import { useChainId, usePublicClient, useWalletClient } from "wagmi";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { signedPath } from "@/lib/core/relayTransport";
+import type { KnownRelay } from "@/lib/core/useRelayActions";
+import { canPayThroughRelay, type BatchPayer } from "@/lib/fee/batchPayment";
 import { ABSENT, FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
@@ -37,16 +41,17 @@ export function batchShared(sellersPaths: readonly NetworkRead<readonly Resoluti
 /**
  * The paths offered to the buyer, as a read over every named seller's
  * binding (the lead seller and each co-seller, designated or picked) and the
- * relay check. Failed when a seller's binding could not be read, absent when one
+ * relay and wallet checks. Failed when a seller's binding could not be read, absent when one
  * answered with none; pending
  * while one is read, or while the relays are checked for a batch path every
  * seller accepts. Present: the intersection of the sellers' paths, the batch
- * path kept only on a deployment with a verifier and with a relay in use.
+ * path kept only on a deployment with a verifier and with a relay in use that
+ * the buyer's wallet can pay.
  * Present and empty is the one final refusal.
  */
 export function offeredPaths(
     sellersPaths: readonly NetworkRead<readonly ResolutionUniverse[]>[],
-    batch: { verifier: boolean; relayInUse: NetworkRead<boolean> },
+    batch: { verifier: boolean; relayInUse: NetworkRead<boolean>; payable: NetworkRead<boolean> },
 ): NetworkRead<ResolutionUniverse[]> {
     if (sellersPaths.length === 0) return PENDING;
     if (sellersPaths.some((r) => r.status === "absent" || r.status === "failed")) return unreadOf(sellersPaths);
@@ -55,7 +60,37 @@ export function offeredPaths(
     if (!shared.includes("batch") || !batch.verifier) return present(shared.filter((p) => p === "direct"));
     if (batch.relayInUse.status === "pending") return PENDING;
     const relay = batch.relayInUse.status === "present" && batch.relayInUse.value;
-    return present(relay ? shared : shared.filter((p) => p === "direct"));
+    if (relay && batch.payable.status === "pending") return PENDING;
+    const payable = batch.payable.status === "present" && batch.payable.value;
+    return present(relay && payable ? shared : shared.filter((p) => p === "direct"));
+}
+
+/** Whether `account`'s wallet can pay `relay`'s operator for an order: read
+ *  from the relay's quote and the wallet's own answer. Pending while they are
+ *  read, and with no relay in use; false with no wallet connected; failed
+ *  when the relay gives no quote this site can use. */
+export function useBatchPayable(relay: KnownRelay | null, account: `0x${string}` | undefined): NetworkRead<boolean> {
+    const chainId = useChainId();
+    const publicClient = usePublicClient();
+    const { data: walletClient } = useWalletClient();
+    const [read, setRead] = useState<NetworkRead<boolean>>(PENDING);
+    const changed = useDepsChanged([relay?.url, account, chainId, !!publicClient, walletClient]);
+    if (changed) setRead(relay && !account ? present(false) : PENDING);
+    const client = relay?.client;
+    useEffect(() => {
+        if (!client || !account || !publicClient) return;
+        let canceled = false;
+        void canPayThroughRelay(client, {
+            client: publicClient as unknown as BatchPayer["client"],
+            chainId,
+            account,
+            wallet: (walletClient ?? null) as BatchPayer["wallet"],
+        })
+            .then((payable) => { if (!canceled) setRead(present(payable)); })
+            .catch(() => { if (!canceled) setRead(FAILED); });
+        return () => { canceled = true; };
+    }, [client, account, chainId, publicClient, walletClient]);
+    return read;
 }
 
 /** `payloadPath` as a read: pending while the signature is checked, absent

@@ -55,17 +55,20 @@ import {
     ERC20_ABI,
     buildCommitment,
     buildDomain,
+    batchOrderCost,
     calculateBonds,
     computeOrderHash,
     computeDeadline,
     readChainTimestamp,
 } from "../src/index.js";
-import { SequencerClient } from "../src/agent/sequencer.js";
+import { SequencerClient, batchPayment } from "../src/agent/sequencer.js";
 import {
     ANVIL_URL,
     attachLogs,
     deployBatchStack,
     fundBonds,
+    grantAllowance,
+    installAccountCode,
     MOCK_ERC20_ABI,
     removeRelayState,
     requireAnvil,
@@ -139,8 +142,12 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         ];
         await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, fund);
 
+        // The buyer sends both orders and pays for both, from one allowance.
+        await installAccountCode(publicClient, wallet(privateKeyToAccount(relayKey)), buyerWallet);
+
         relay = {
             batchVerifierAddress,
+            keyRegistryAddress: stack.keyRegistryAddress,
             privateKey: relayKey,
             port: SEQUENCER_PORT,
             statePath: STATE_PATH,
@@ -199,6 +206,8 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         expect(before.batches_settled).toBe(0);
 
         // ── 3. Two commits: buyer × seller A, buyer × seller B ──
+        const quote = await sequencerClient.quote();
+        const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, 2n * batchOrderCost(quote, true).allowance);
         const domain = buildDomain(31337, batchVerifierAddress);
         const commitWith = async (seller: typeof sellerAWallet, salt: bigint) => {
             const { commitment, typedData } = buildCommitment(
@@ -218,7 +227,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             );
             const buyerSig = await buyerWallet.signTypedData(typedData);
             const sellerSig = await seller.signTypedData(typedData);
-            const submitted = await sequencerClient.submitCommit(commitment, buyerSig, sellerSig);
+            const submitted = await sequencerClient.submitCommit(commitment, buyerSig, sellerSig, batchPayment(undefined, allowance));
             expect(typeof submitted.id).toBe("number");
             return computeOrderHash(commitment, 31337, batchVerifierAddress);
         };

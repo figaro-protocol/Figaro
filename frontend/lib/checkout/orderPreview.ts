@@ -104,10 +104,9 @@ export interface PendingPreview {
     swap?: SwapConfirmationDetails | null;
     /** The legs already signed that the send carries — every one is shown. */
     carriedSwaps?: readonly SwapConfirmationDetails[];
-    /** The order fee this site sends with a direct-path commit from this
-     *  wallet, its shares and how each recipient was checked. Absent when
-     *  this wallet sends no commit (a sign whose send is the counterparty's,
-     *  or the batch path). */
+    /** The order fee of the commit this wallet sends, its shares and how each
+     *  recipient was checked, on either path. Absent when this wallet sends
+     *  no commit (a sign whose send is the counterparty's). */
     fee?: OrderFeeConfirmation | null;
 }
 

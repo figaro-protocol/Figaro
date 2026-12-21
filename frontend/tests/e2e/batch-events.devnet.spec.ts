@@ -62,11 +62,13 @@ import { createWalletClient, http, keccak256, maxUint256, parseEther, stringToHe
 import { privateKeyToAccount } from 'viem/accounts';
 import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
+import { grantAllowance, installAccountCode } from './allowanceWallet';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
     ERC20_ABI,
+    batchOrderCost,
     buildCommitment,
     buildDomain,
     buildOrderAgreement,
@@ -77,7 +79,7 @@ import {
     hashClauseData,
     RESOLVE_PROCESS_TYPES,
 } from '@figaro-protocol/sdk';
-import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
+import { ATTEST_SELLER_TYPES, SequencerClient, batchPayment } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import { TEST_TOKEN_ABI, tokenBalance } from './devnet-steps';
@@ -160,7 +162,11 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             }, domain);
             const buyerSig = await BUYER.signTypedData(typedData);
             const sellerSig = await SELLER.signTypedData(typedData);
-            const submitted = await client.submitCommit(commitment, buyerSig, sellerSig);
+            // The buyer grants the relay's operator what this order costs.
+            const quote = await client.quote();
+            await installAccountCode(BUYER, LOCAL_ANVIL, RPC_URL);
+            const delegation = await grantAllowance(BUYER, quote.operator, batchOrderCost(quote, true).allowance, LOCAL_ANVIL.id, Number(commitment.commitDeadline));
+            const submitted = await client.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, delegation));
             expect(typeof submitted.id, 'the relay admits the commit').toBe('number');
             const processId = computeCommitmentProcessId(commitment, 31337, verifier);
             const orderHash = computeOrderHash(commitment, 31337, verifier);

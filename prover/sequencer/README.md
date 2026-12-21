@@ -16,7 +16,7 @@ over BN254, a curve now advised insecure: `docs/DESIGN_DECISIONS.md` § 51.) The
 resolution to the EIP-712 structs both parties signed, and every admission
 pre-check here (signature recovery, the mirror's witness gates) is the same
 code the proof enforces — the mempool can only reject earlier, never accept
-more. The endpoint holds the key of the account that signs `settleBatch` and pays its gas (`SEQUENCER_PRIVATE_KEY`), and under `SP1_PROVER=network` the key that pays the prover network (`NETWORK_PRIVATE_KEY`). Neither grants a privilege. A new process can
+more. The endpoint holds the key of the operator's account, which signs `settleBatch`, pays its gas and draws what each order pays (`SEQUENCER_PRIVATE_KEY`, § "What an order pays"), and under `SP1_PROVER=network` the key that pays the prover network (`NETWORK_PRIVATE_KEY`). Neither grants a privilege. A new process can
 always go to `FigaroCore` directly; a process opened on the batch path
 resolves on the batch path, through any relay that holds the state behind the
 verifier's root, and any relay can rebuild that state from the chain
@@ -82,7 +82,7 @@ proof and the chain — never the provenance of a download.
 ## Proving cost
 
 Proving is paid once per batch, never once per order, by whoever runs the
-sequencer; no contract passes it on. The
+sequencer; no contract passes it on, and this relay charges no party for it. The
 guest's cost in cycles is in `docs/VERIFICATION_MAP.md` § 14. No proof times
 are published here: proof time, memory, and proof size
 depend on your hardware, the batch size, and whether the k256 precompile
@@ -132,8 +132,13 @@ cd prover
 RPC_URL=http://127.0.0.1:8545 \
 FIGARO_CORE_ADDRESS=0x... \
 BATCH_VERIFIER_ADDRESS=0x... \
+DAO_ADDRESS=0x... FOUNDER_ADDRESS=0x... KEY_REGISTRY_ADDRESS=0x... \
+SEQUENCER_PRIVATE_KEY=0x... \
 cargo run -p figaro-sequencer --bin sequencer
 ```
+
+The operator's account needs its EIP-7702 code first (§ "What an order pays").
+`scripts/deploy-local.sh` sets the Delegation Framework on the local chain.
 
 Against a `FigaroBatchVerifier` bound to `MockSP1Verifier`, the SP1 mock prover
 suffices. For a real verifier, set `SP1_PROVER=cpu` so the sequencer self-proves
@@ -164,7 +169,11 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `BATCH_VERIFIER_ADDRESS` | zero | `FigaroBatchVerifier`; zero = prove-only dry run |
 | `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE, the relay operator's cost); the names are exact and in lower case, and any other stops the relay at startup — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to |
-| `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
+| `SEQUENCER_PRIVATE_KEY` | none — required | The operator's account: it signs `settleBatch`, pays its gas and draws what each order pays (no protocol privilege); the relay refuses to start without it |
+| `DAO_ADDRESS`, `FOUNDER_ADDRESS` | unset | The recipients of the DAO's and the founder's shares of the order fee. The project's site sends no order to a relay whose quote names others than its own |
+| `KEY_REGISTRY_ADDRESS` | unset | The deployment's `KeyRegistry`, which the designer of an order's process design is read from. With all three unset the relay takes resolves and attestations and no commit; with some of them set it refuses to start |
+| `BASE_FEE_HEADROOM_PCT` | `100` | How far over the latest base fee `GET /quote` reaches, in percent: the allowance a party grants covers a base fee that rises that much before its batch lands |
+| `LANDING_SECS` | `3600` | How long the operator asks an allowance to stand, in seconds. Keep it over the time a batch takes to form, prove and land |
 | `LISTEN_ADDR` | `0.0.0.0:3001` | HTTP listen address |
 | `BATCH_INTERVAL_SECS` | `10` | Batch assembly tick |
 | `MAX_BATCH_OPS` | `100` | Most operations one batch takes, oldest first — the operator's bound on what the prover finishes in one sitting; the rest wait for the next tick. The chain's bound is derived, never set (see The batch's bound) |
@@ -186,7 +195,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
 
 ### Submission
 
-- `POST /submit` — body `{ "operation": <KernelOp> }` where `KernelOp` is the
+- `POST /submit` — body `{ "operation": <KernelOp>, "payment": {…} }`, `payment`
+  with a commit alone (§ "What an order pays"), where `KernelOp` is the
   serde externally-tagged enum (`{"Commit":{…}}`, `{"Resolve":{…}}`,
   `{"ResolveByWalletCode":{…}}`, `{"AttestAsSeller":{…}}`, `{"AttestAsBuyer":{…}}`, `{"AttestByWalletCode":{…}}`); the SDK's
   `SequencerClient` (`@figaro-protocol/sdk/agent`) emits exactly this wire format.
@@ -227,10 +237,20 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   first), or on a resolve not signed by the process's root buyer, `422` on valid JSON that is not a `KernelOp` (wrong shape, unknown
   variant, missing field), `402` for a commit whose bonds do not fund
   (balance and allowance to the verifier, read at the door — see Funding
-  below), `408` past `REQUEST_TIMEOUT_SECS`, `413` over `MAX_BODY_BYTES`,
+  below) or that nobody pays for, `400` for a provenance proof that does not
+  open the signed `checkout_hash` and for a `payment` beside another operation,
+  `408` past `REQUEST_TIMEOUT_SECS`, `413` over `MAX_BODY_BYTES`,
   `415` on a wrong content type, `429` past `SUBMITS_PER_MINUTE_PER_IP`,
-  `503` when the mempool is full, or when a commit's bonds or the account
+  `503` when the mempool is full, when this relay is not configured to be paid
+  and so takes no commit, or when a commit's bonds, its payment or the account
   code behind a wallet-code resolve or attestation could not be read from the chain (retry).
+
+- `GET /quote` — the operator's terms for a commit:
+  `{ "operator", "delegation_manager", "dao", "founder", "base_fee_per_gas",
+  "max_base_fee_per_gas", "max_gas_share", "landing_secs" }`. A party grants
+  `operator` an allowance of the order fee plus `max_gas_share` gas, both at
+  `max_base_fee_per_gas`, for `landing_secs`. `503` when this relay takes no
+  commit or the base fee could not be read.
 
 ### Status
 
@@ -362,6 +382,66 @@ parse is a refusal to start, never a silent start from less than this host
 held. With `STATE_PATH=` (empty) the state lives in memory and a restart
 holds nothing. The journal carries one full state per held batch and is
 bounded by the batches proved since the last one landed.
+
+## What an order pays
+
+A commit pays the order fee and its share of the batch's gas, in the
+transaction that lands its batch (`docs/DESIGN_DECISIONS.md` § 62). A resolve
+and an attestation pay nothing, and a batch without a commit is at the
+operator's cost.
+
+- **The fee** is the direct path's: a third of the gas of the order's commit and
+  resolve there (`src/fee.rs`, held to the SDK's by
+  `test/fixtures/order-fee-vectors.json`), 60% to the designer, 30% to the DAO,
+  10% to the founder. It is worked out at the latest block's base fee, right
+  before the send.
+- **The gas share** is the node's estimate for the batch's transaction divided
+  by the commits in it, at the same base fee, and never above `max_gas_share`,
+  what this relay plans for a batch of one order (`gas::ORDER_GAS_SHARE_MAX`).
+
+A commit's `payment` is `{ "provenance", "delegation" }`:
+
+- `provenance` is the agreement's provenance leaf opened:
+  `{ "agreement_hash", "process_design_hash", "inclusion_proof" }`, checked
+  against the signed `checkout_hash`. It names the process design whose designer
+  is paid, read from `KEY_REGISTRY_ADDRESS`. Without it, or when nobody
+  registered the design or its deposit was withdrawn, that share goes to the DAO.
+- `delegation` is an ERC-7710 delegation of the order's buyer or seller to
+  `operator`, as the wallet returns it (the `context` of ERC-7715's
+  `wallet_requestExecutionPermissions`). At most `MAX_DELEGATION_BYTES` (4,096).
+  The relay reads nothing of the allowance's kind. It is absent only where the
+  operator is itself a party of the order, and pays from its own account.
+
+**How it lands.** The operator's account sends one transaction to itself, whose
+own EIP-7702 code runs the calls through ERC-7579's `execute`: every redemption,
+between two calls that revert unless the operator's balance grew by their sum;
+then the shares; then `settleBatch`. They land together or not at all. It never
+goes through Multicall3, which calls for whoever asks. A batch without a commit
+is `settleBatch` alone.
+
+**What the relay checks.** Each payment is simulated at the door, at batch
+formation (before proving), and once more after a reverted send. A commit
+whose payment fails is dead-lettered with its reason and is re-submittable; one
+whose payment could not be read is deferred. A recipient that refuses ETH, or
+takes more than 300,000 gas to accept it, has its share sent to the DAO; when the
+DAO refuses, nothing is sent. Sending a waiting commit again with another
+delegation replaces the first.
+
+**Before a relay starts.** The operator's account needs EIP-7702 code with
+ERC-7579's `execute`, callable by the account itself. The Delegation Framework's
+`EIP7702StatelessDeleGator` (v1.3.0,
+`0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B` on every chain it is deployed to,
+https://github.com/MetaMask/delegation-framework/blob/main/documents/Deployments.md)
+is one:
+
+```sh
+cast send "$(cast wallet address "$SEQUENCER_PRIVATE_KEY")" \
+  --auth 0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B \
+  --private-key "$SEQUENCER_PRIVATE_KEY" --rpc-url "$RPC_URL"
+```
+
+The relay refuses to start while that account, the DelegationManager, the
+balance enforcer or the `KeyRegistry` holds no code.
 
 ## Funding
 

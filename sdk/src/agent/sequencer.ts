@@ -22,6 +22,7 @@
 
 import { isPlainRecord, isSignature65Hex, isAddressHex, isBytes32Hex, type Hex, type Address, type Commitment, type EIP712Domain } from "../types.js";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../commitments.js";
+import { buildProvenanceInclusionProof, type Agreement } from "../agreement.js";
 import { readCappedBytes } from "../cappedRead.js";
 import { strippingReviver } from "../safeJson.js";
 
@@ -195,6 +196,97 @@ export function batchAttestationTypedData(
     }
     const processId = computeCommitmentProcessId(at.target, chainId, verifier);
     return { domain, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: { processId, ...signed } };
+}
+
+// ── What pays for a batched commit ──────────────────────────────────────────
+
+/** The agreement's provenance leaf, opened, in the wire format: the two
+ *  registered hashes and the leaf's Merkle proof under the signed
+ *  `checkoutHash`. */
+export interface SequencerProvenance {
+    agreement_hash: Hex;
+    process_design_hash: Hex;
+    inclusion_proof: Hex[];
+}
+
+/** What a commit's sender hands the relay beside the operation. */
+export interface SequencerPayment {
+    /** Names the process design whose designer is paid; absent, the
+     *  designer's share goes to the DAO. */
+    provenance?: SequencerProvenance;
+    /** The delegation a party of the order granted the relay's operator
+     *  (`requestOrderAllowance`). Absent only where the operator is itself a
+     *  party of the order. */
+    delegation?: Hex;
+}
+
+/** The payment of an order over `agreement`: its provenance leaf opened,
+ *  when the agreement names its design, and the delegation. */
+export function batchPayment(agreement: Agreement | undefined, delegation?: Hex): SequencerPayment {
+    const payment: SequencerPayment = {};
+    if (agreement?.provenance !== undefined) {
+        const { agreementHash, processDesignHash } = agreement.provenance;
+        payment.provenance = {
+            agreement_hash: agreementHash,
+            process_design_hash: processDesignHash,
+            inclusion_proof: buildProvenanceInclusionProof(agreement).proof,
+        };
+    }
+    if (delegation !== undefined) payment.delegation = delegation;
+    return payment;
+}
+
+/** The operator's terms for a commit, as `GET /quote` serves them, its
+ *  amounts read as numbers. */
+export interface SequencerQuote {
+    /** The account the allowance is granted to: it draws the payment and
+     *  lands the batch. */
+    operator: Address;
+    /** The DelegationManager the relay redeems at. */
+    delegation_manager: Address;
+    /** The recipients of the DAO's and the founder's shares. */
+    dao: Address;
+    founder: Address;
+    /** The latest block's base fee, in wei per gas. */
+    base_fee_per_gas: bigint;
+    /** The highest base fee the quote holds for. */
+    max_base_fee_per_gas: bigint;
+    /** The most gas an order is charged as its share of its batch. */
+    max_gas_share: number;
+    /** How long the allowance has to stand for the order to land, in seconds. */
+    landing_secs: number;
+}
+
+/** A `/quote` body read as {@link SequencerQuote}, or a SequencerError. */
+export function parseSequencerQuote(body: unknown, statusCode = 200): SequencerQuote {
+    const refuse = (what: string): never => {
+        throw new SequencerError(`the relay's /quote answer ${what}`, statusCode);
+    };
+    if (!isPlainRecord(body)) return refuse("is not an object");
+    const address = (field: string): Address => {
+        const value = body[field];
+        return isAddressHex(value) ? value : refuse(`names no ${field} address`);
+    };
+    const wei = (field: string): bigint => {
+        const value = body[field];
+        return typeof value === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(value) ? BigInt(value) : refuse(`carries no ${field}`);
+    };
+    const count = (field: string): number => {
+        const value = body[field];
+        return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : refuse(`carries no ${field}`);
+    };
+    const quote: SequencerQuote = {
+        operator: address("operator"),
+        delegation_manager: address("delegation_manager"),
+        dao: address("dao"),
+        founder: address("founder"),
+        base_fee_per_gas: wei("base_fee_per_gas"),
+        max_base_fee_per_gas: wei("max_base_fee_per_gas"),
+        max_gas_share: count("max_gas_share"),
+        landing_secs: count("landing_secs"),
+    };
+    if (quote.max_base_fee_per_gas < quote.base_fee_per_gas) refuse("holds for less than the latest base fee");
+    return quote;
 }
 
 // ── Response types ──────────────────────────────────────────────────────────
@@ -398,15 +490,17 @@ export class SequencerClient {
     /**
      * Submit a signed FigaroCore operation to the sequencer.
      * Returns the operation ID assigned by the sequencer's mempool.
+     * `payment` comes with a Commit alone: the relay refuses it beside any
+     * other operation.
      */
-    async submit(op: SequencerOp): Promise<SubmitResult> {
+    async submit(op: SequencerOp, payment?: SequencerPayment): Promise<SubmitResult> {
         // The Rust API expects { "operation": <KernelOp> } where KernelOp
         // is a tagged enum serialized as { "Commit": { ... } }.
         const operation = SequencerClient.toRustEnum(op);
         const res = await this._fetch(`${this.url}/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ operation }),
+            body: JSON.stringify(payment === undefined ? { operation } : { operation, payment }),
         });
         if (!res.ok) throw await sequencerRefusal(res);
         const body = await readSequencerJson<{ id: number }>(res);
@@ -415,19 +509,22 @@ export class SequencerClient {
 
     /**
      * Submit a Commit operation using SDK types.
-     * Convenience wrapper that converts Commitment + signatures.
+     * Convenience wrapper that converts Commitment + signatures. `payment`
+     * is what the order is paid by ({@link batchPayment}): a relay that lands
+     * batches refuses a commit that none of the order's parties pays for.
      */
     async submitCommit(
         commitment: Commitment,
         buyerSig: Hex,
         sellerSig: Hex,
+        payment?: SequencerPayment,
     ): Promise<SubmitResult> {
         return this.submit({
             type: "Commit",
             commitment: toSequencerCommitment(commitment),
             buyer_sig: toSequencerSig(buyerSig),
             seller_sig: toSequencerSig(sellerSig),
-        });
+        }, payment);
     }
 
     /**
@@ -607,6 +704,21 @@ export class SequencerClient {
             );
         }
         return parseSequencerStatus(await readSequencerJson<unknown>(res), res.status);
+    }
+
+    /**
+     * The operator's terms for a commit at the latest base fee: the account
+     * to grant the allowance to and the most an order's share of the gas
+     * comes to. A relay whose operator configured no payment refuses, and
+     * takes no commit.
+     */
+    async quote(): Promise<SequencerQuote> {
+        const res = await this._fetch(`${this.url}/quote`, {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+        });
+        if (!res.ok) throw await sequencerRefusal(res);
+        return parseSequencerQuote(await readSequencerJson<unknown>(res), res.status);
     }
 
     /** Check if the sequencer is reachable (returns true/false, never throws). */

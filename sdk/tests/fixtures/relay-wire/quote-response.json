@@ -1,0 +1,10 @@
+{
+  "base_fee_per_gas": "0x3b9aca00",
+  "dao": "0xdadadadadadadadadadadadadadadadadadadada",
+  "delegation_manager": "0xdb9b1e94b5b69df7e401ddbede43491141047db3",
+  "founder": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+  "landing_secs": 3600,
+  "max_base_fee_per_gas": "0x77359400",
+  "max_gas_share": 1068668,
+  "operator": "0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+}

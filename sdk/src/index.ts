@@ -233,6 +233,17 @@ export {
     readProcessDesigner,
     commitWithOrderFee,
 } from "./orderFee.js";
+// Paying for an order on the batch path (./orderPayment.ts).
+export {
+    DELEGATION_FRAMEWORK,
+    ETH_ALLOWANCE_PERMISSION,
+    batchOrderCost,
+    grantsOrderAllowance,
+    orderAllowanceRequest,
+    requestOrderAllowance,
+    signOrderAllowance,
+} from "./orderPayment.js";
+export type { BatchOrderCost, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
 export type { OrderFeeRole, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // Held values — which values of an enum field a chain holds, read from the

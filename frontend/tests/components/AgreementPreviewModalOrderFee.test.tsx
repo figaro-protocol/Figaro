@@ -2,8 +2,10 @@
  * Before this wallet sends a direct-path commit, the confirm shows the order
  * fee the send carries: the total, each share with its recipient's address,
  * and how the page checked each address. A designer the order lacks shows no
- * address and says its share goes to the DAO. With no fee (the batch path, or
- * a sign whose send is the counterparty's), the confirm shows none.
+ * address and says its share goes to the DAO. On the batch path it shows the
+ * fee, the order's share of the batch's gas and the allowance the wallet is
+ * asked for next. With no fee (a sign whose send is the counterparty's), the
+ * confirm shows none.
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -67,6 +69,25 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
         expect(designer).not.toContain("0x");
         expect(designer).toContain("goes to the DAO");
         expect(screen.getByTestId("preview-order-fee-dao").textContent).toContain("0.0009 ETH");
+    });
+
+    it("on the batch path, shows the fee, the gas share and the allowance to the operator, and no send in the same transaction", () => {
+        const batch = { operator: "0x00000000000000000000000000000000000000e1" as const, gasShareWei: 2n * 10n ** 15n, allowanceWei: 6n * 10n ** 15n, landingSecs: 3600 };
+        render(modal("sign", { ...fee(true), batch }));
+        expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
+        expect(screen.getByTestId("preview-order-gas-share").textContent).toBe("0.002 ETH");
+        expect(screen.getByTestId("preview-order-allowance").textContent).toBe("0.006 ETH");
+        const text = screen.getByTestId("preview-order-fee-batch").textContent ?? "";
+        expect(text).toContain(batch.operator);
+        expect(text).toContain("60 minutes");
+        expect(screen.getByTestId("preview-order-fee").textContent).not.toContain("in the same transaction");
+        expect(screen.getByTestId("preview-order-fee-designer").textContent).toContain("0.0006 ETH");
+    });
+
+    it("on the batch path, a wallet that is the operator is told of no allowance", () => {
+        render(modal("sign", { ...fee(true), batch: { operator: DAO, gasShareWei: 1n, allowanceWei: null, landingSecs: 3600 } }));
+        expect(screen.queryByTestId("preview-order-allowance")).toBeNull();
+        expect(screen.getByTestId("preview-order-gas-share")).toBeTruthy();
     });
 
     it("shows no fee when the send carries none", () => {

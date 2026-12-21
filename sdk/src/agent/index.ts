@@ -244,6 +244,8 @@ export {
     RELAY_WIRE_FORMAT_VERSION,
     parseSequencerStatus,
     batchAttestationTypedData,
+    batchPayment,
+    parseSequencerQuote,
 } from "./sequencer.js";
 export type {
     SequencerClientConfig,
@@ -257,4 +259,7 @@ export type {
     BatchAttestation,
     BatchAttestationRole,
     BatchAttestationTypedData,
+    SequencerPayment,
+    SequencerProvenance,
+    SequencerQuote,
 } from "./sequencer.js";

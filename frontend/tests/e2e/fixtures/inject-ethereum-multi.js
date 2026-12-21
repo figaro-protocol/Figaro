@@ -115,8 +115,10 @@
                     signerAddr = params && params[1];
                 } else if (method === 'eth_sign' || method === 'eth_signTypedData' || method === 'eth_signTypedData_v4') {
                     signerAddr = params && params[0];
-                } else if (method === 'eth_sendTransaction') {
+                } else if (method === 'eth_sendTransaction' || method === 'wallet_requestExecutionPermissions') {
                     signerAddr = params && params[0] && params[0].from;
+                } else if (method === 'wallet_getSupportedExecutionPermissions') {
+                    signerAddr = ACCOUNT;
                 }
                 if (signerAddr && localAccounts.indexOf(String(signerAddr).toLowerCase()) !== -1) {
                     return localSign(method, params);

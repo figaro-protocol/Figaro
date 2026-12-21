@@ -24,6 +24,13 @@ addr() { python3 -c "import json;print(json.load(open('$REC'))['$1'])"; }
 [ "$(addr chainId)" = "$CHAIN_ID" ] || { echo "$REC is chain $(addr chainId), RPC_TARGET is chain $CHAIN_ID"; exit 1; }
 BATCH_VERIFIER="${BATCH_VERIFIER:-$(addr batchVerifier)}"
 LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:3001}"
+# The recipients of the order fee and the list of keys its designer is read
+# from: the record's, and the founder the chain's expectations file states.
+# Without them the relay takes no commit.
+founder() { python3 -c "import json;print(json.load(open('$FIGARO/deployments/$CHAIN_ID.expected.json'))['wallets']['founder'])"; }
+DAO_ADDRESS="${DAO_ADDRESS:-$(addr daoTreasury)}"
+KEY_REGISTRY_ADDRESS="${KEY_REGISTRY_ADDRESS:-$(addr keyRegistry)}"
+FOUNDER_ADDRESS="${FOUNDER_ADDRESS:-$(founder)}"
 
 pkill -x sequencer 2>/dev/null || true
 sleep 1
@@ -32,6 +39,9 @@ cd "$FIGARO/prover"
 RPC_URL="$RPC_TARGET" \
 FIGARO_CORE_ADDRESS="$BATCH_VERIFIER" \
 BATCH_VERIFIER_ADDRESS="$BATCH_VERIFIER" \
+DAO_ADDRESS="$DAO_ADDRESS" \
+KEY_REGISTRY_ADDRESS="$KEY_REGISTRY_ADDRESS" \
+FOUNDER_ADDRESS="$FOUNDER_ADDRESS" \
 SP1_PROVER="${SP1_PROVER:-cpu}" \
 SP1_PROOF_MODE="${SP1_PROOF_MODE:-groth16}" \
 BATCH_INTERVAL_SECS="${BATCH_INTERVAL_SECS:-30}" \

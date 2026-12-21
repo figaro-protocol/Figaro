@@ -19,13 +19,16 @@
 import type { BrowserContext } from '@playwright/test';
 import { createWalletClient, http, type Chain, type Hex } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
+import type { ExecutionPermissionRequest } from '@figaro-protocol/sdk';
+import { grantRequest, supportedPermissions } from './allowanceWallet';
 
-export type LocalSignHandler = (method: string, params: unknown[]) => Promise<string>;
+export type LocalSignHandler = (method: string, params: unknown[]) => Promise<unknown>;
 
 /** Signs personal_sign / eth_sign / eth_signTypedData(_v4) with the matching
  *  local account, and SENDS eth_sendTransaction as a signed raw transaction
  *  through `rpcUrl` (the receipt hash returns to the page as any wallet's
- *  would). Unknown accounts and methods throw — silence would let a wrong
+ *  would). Grants the ETH allowance the batch path asks for
+ *  (`allowanceWallet.ts`). Unknown accounts and methods throw — silence would let a wrong
  *  signer pass unnoticed. */
 export function makeLocalSignHandler(accounts: PrivateKeyAccount[], chain: Chain, rpcUrl: string): LocalSignHandler {
     const byAddress = new Map(accounts.map((a) => [a.address.toLowerCase(), a]));
@@ -56,6 +59,11 @@ export function makeLocalSignHandler(accounts: PrivateKeyAccount[], chain: Chain
                 value: tx.value ? BigInt(tx.value) : undefined,
                 gas: tx.gas ? BigInt(tx.gas) : undefined,
             });
+        }
+        if (method === 'wallet_getSupportedExecutionPermissions') return supportedPermissions(chain.id);
+        if (method === 'wallet_requestExecutionPermissions') {
+            const [request] = params as [ExecutionPermissionRequest];
+            return grantRequest(resolve(request.from), request, chain, rpcUrl);
         }
         throw new Error(`local signer bridge: unhandled method ${method}`);
     };

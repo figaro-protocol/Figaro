@@ -1,0 +1,439 @@
+{
+    "fees": [
+        {
+            "root": true,
+            "baseFeePerGas": "0",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "0",
+            "shares": []
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "0",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "0",
+            "shares": []
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "1",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "162000",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "97200"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "48600"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "16200"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "1",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "137666",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "82599"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "41299"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "13768"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "7",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "1134000",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "680400"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "340200"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "113400"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "7",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "963666",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "578199"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "289099"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "96368"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "1000000007",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "162000001134000",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "97200000680400"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "48600000340200"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "16200000113400"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "1000000007",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "137666667630333",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "82600000578199"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "41300000289099"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "13766666763035"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "123456789012345678",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "19999999819999999836000",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "11999999891999999901600"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "5999999945999999950800"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "1999999981999999983600"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "123456789012345678",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "16995884620699588338000",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "10197530772419753002800"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "5098765386209876501400"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "1699588462069958833800"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "1000000007",
+            "designer": null,
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [],
+            "fee": "162000001134000",
+            "shares": [
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "145800001020600"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "16200000113400"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "1000000007",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [
+                "designer"
+            ],
+            "fee": "162000001134000",
+            "shares": [
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "145800001020600"
+                },
+                {
+                    "role": "founder",
+                    "to": "0x3333333333333333333333333333333333333333",
+                    "value": "16200000113400"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "1000000007",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [
+                "founder"
+            ],
+            "fee": "137666667630333",
+            "shares": [
+                {
+                    "role": "designer",
+                    "to": "0x1111111111111111111111111111111111111111",
+                    "value": "82600000578199"
+                },
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "55066667052134"
+                }
+            ]
+        },
+        {
+            "root": false,
+            "baseFeePerGas": "1000000007",
+            "designer": "0x1111111111111111111111111111111111111111",
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [
+                "designer",
+                "founder"
+            ],
+            "fee": "137666667630333",
+            "shares": [
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "137666667630333"
+                }
+            ]
+        },
+        {
+            "root": true,
+            "baseFeePerGas": "1000000007",
+            "designer": null,
+            "dao": "0x2222222222222222222222222222222222222222",
+            "founder": "0x3333333333333333333333333333333333333333",
+            "refuses": [
+                "founder"
+            ],
+            "fee": "162000001134000",
+            "shares": [
+                {
+                    "role": "dao",
+                    "to": "0x2222222222222222222222222222222222222222",
+                    "value": "162000001134000"
+                }
+            ]
+        }
+    ],
+    "provenance": [
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0xbc78fd882326659b8e9a34bd117831db9707fffe834681ae18bf4f26efc6fc9c"
+            ],
+            "checkoutHash": "0x82cadcd63032c8b12ec9233254459248697eec8174357c8854f6d4e7bd6ddae6",
+            "opens": true
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x4f603eed3114494ef1eb180918c3d442d8b431a64c554054e285bf82aa66ced0",
+                "0xbc78fd882326659b8e9a34bd117831db9707fffe834681ae18bf4f26efc6fc9c"
+            ],
+            "checkoutHash": "0xec4d11a1786ee4bbe51696300c0aaef6830a5822b9ecb27297291ce21d41c99d",
+            "opens": true
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x1055c6593e3b3c93d8d52f5ce96f15e210fbf7cc91d396ebf899a11bd03d7568",
+                "0xdf1547afbe68925d6f9cd0a22d316f4d670a59108eee4753491329844f7a7fc4"
+            ],
+            "checkoutHash": "0xaa8a4270e1b6e7bc493e1e63c135fc1d9a851610207ce71c98503405da392bb6",
+            "opens": true
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x2640082dc1a476b64ee4da07fe6418e3bc8c1660d3327f8a8584497f98fa70c6",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9",
+                "0x377f046a68a0f09e49aa71bc48a1c283186f1e9e4f07e63d5676eccfa56cc91e"
+            ],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": true
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x772eb7cfff96d15107f15ae4e7411849ab37734b1466fef20e27acec41321896",
+            "inclusionProof": [
+                "0x2640082dc1a476b64ee4da07fe6418e3bc8c1660d3327f8a8584497f98fa70c6",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9",
+                "0x377f046a68a0f09e49aa71bc48a1c283186f1e9e4f07e63d5676eccfa56cc91e"
+            ],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": false
+        },
+        {
+            "agreementHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "processDesignHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "inclusionProof": [
+                "0x2640082dc1a476b64ee4da07fe6418e3bc8c1660d3327f8a8584497f98fa70c6",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9",
+                "0x377f046a68a0f09e49aa71bc48a1c283186f1e9e4f07e63d5676eccfa56cc91e"
+            ],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": false
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x46e18c38aef60459ce3e6a6cec3d072756d60239d83345a350ed4f85bda6305f",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9",
+                "0x377f046a68a0f09e49aa71bc48a1c283186f1e9e4f07e63d5676eccfa56cc91e"
+            ],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": false
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x2640082dc1a476b64ee4da07fe6418e3bc8c1660d3327f8a8584497f98fa70c6",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9"
+            ],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": false
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [],
+            "checkoutHash": "0xc35db4e9ae6a5b44c295c8c21d60d9a97e427d3c2800516ee40d2dd651a3e0cf",
+            "opens": false
+        },
+        {
+            "agreementHash": "0xc4116b55b100be2336d6dee3fb3f2d4a68fa25480b872bbd454fdfd2d6fa9223",
+            "processDesignHash": "0x6173e46d1ed38d01aaa2ab887d08bd27782dd69e41353dfda8ce7b103b16d7e5",
+            "inclusionProof": [
+                "0x2640082dc1a476b64ee4da07fe6418e3bc8c1660d3327f8a8584497f98fa70c6",
+                "0x41892aab2060337a96787d9687681e8e9e07618055e2f651fd26f96def5f76c9",
+                "0x377f046a68a0f09e49aa71bc48a1c283186f1e9e4f07e63d5676eccfa56cc91e"
+            ],
+            "checkoutHash": "0xec4d11a1786ee4bbe51696300c0aaef6830a5822b9ecb27297291ce21d41c99d",
+            "opens": false
+        }
+    ]
+}

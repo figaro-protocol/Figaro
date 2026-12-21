@@ -24,6 +24,7 @@ use figaro_sequencer::assembler::AssemblerConfig;
 use figaro_sequencer::batch_loop;
 use figaro_sequencer::gas;
 use figaro_sequencer::mempool::Mempool;
+use figaro_sequencer::payment::{self, PaymentGate};
 use figaro_sequencer::prover;
 use figaro_sequencer::state::{StateMirror, StateStore};
 use figaro_sequencer::submitter::{self, FundingGate, SubmitterConfig};
@@ -344,6 +345,73 @@ async fn main() {
     });
     let loop_funding = funding.clone();
 
+    // What each order pays, and to whom. The recipients are the operator's
+    // configuration, the addresses the site's build and the SDK name; without
+    // them the relay carries no commit, since a batch would land with its fee
+    // unpaid.
+    let recipients = [
+        ("DAO_ADDRESS", env_address("DAO_ADDRESS")),
+        ("FOUNDER_ADDRESS", env_address("FOUNDER_ADDRESS")),
+        ("KEY_REGISTRY_ADDRESS", env_address("KEY_REGISTRY_ADDRESS")),
+    ];
+    let set = recipients
+        .iter()
+        .filter(|(_, address)| *address != Address::ZERO)
+        .count();
+    if set != 0 && set != recipients.len() {
+        let missing: Vec<&str> = recipients
+            .iter()
+            .filter(|(_, address)| *address == Address::ZERO)
+            .map(|(name, _)| *name)
+            .collect();
+        error!(
+            ?missing,
+            "refusing to start: the order payment is configured in part"
+        );
+        std::process::exit(2);
+    }
+    let operator = match submitter::operator_of(&submitter_config.private_key) {
+        Ok(operator) => operator,
+        Err(reason) => {
+            error!(%reason, "refusing to start");
+            std::process::exit(2);
+        }
+    };
+    let payments = (funding.is_some() && set == recipients.len()).then(|| PaymentGate {
+        rpc_url: rpc_url.clone(),
+        operator,
+        dao: recipients[0].1,
+        founder: recipients[1].1,
+        key_registry: recipients[2].1,
+        delegation_manager: payment::DELEGATION_MANAGER,
+        balance_enforcer: payment::NATIVE_BALANCE_CHANGE_ENFORCER,
+        base_fee_headroom_pct: env_parsed("BASE_FEE_HEADROOM_PCT", "100"),
+        landing_secs: env_parsed("LANDING_SECS", "3600"),
+    });
+    match &payments {
+        // The operator's account draws the allowances and lands the batch
+        // through its own `execute`; the contracts it calls must be there.
+        Some(gate) => match payment::missing_code(gate).await {
+            Ok(missing) if missing.is_empty() => {
+                info!(%operator, "Orders pay their fee and their share of the gas through this relay's operator account");
+            }
+            Ok(missing) => {
+                error!(
+                    ?missing,
+                    "refusing to start: these accounts hold no code — the operator's own account needs EIP-7702 code with ERC-7579's execute, and the chain the Delegation Framework v1.3.0"
+                );
+                std::process::exit(2);
+            }
+            Err(e) => {
+                warn!(%e, "Could not read the operator account's code");
+            }
+        },
+        None if funding.is_some() => {
+            warn!("No order payment configured (DAO_ADDRESS, FOUNDER_ADDRESS, KEY_REGISTRY_ADDRESS): this relay takes resolves and attestations, and no commitment");
+        }
+        None => {}
+    }
+
     // ── Spawn batch loop ──────────────────────────────────────────
     let failures = FailureLog::default();
     let loop_mempool = mempool.clone();
@@ -361,6 +429,7 @@ async fn main() {
         config: assembler_config,
         submitter_config,
         funding: loop_funding,
+        payments: payments.clone(),
         chain_id,
         verifying_contract,
         prove: batch_loop::sp1_prove,
@@ -386,6 +455,7 @@ async fn main() {
         batch_count,
         failures,
         funding,
+        payments,
         identity: api::RelayIdentity {
             chain_id,
             batch_verifier: verifier_addr,

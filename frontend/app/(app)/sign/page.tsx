@@ -1097,8 +1097,8 @@ function SignPageContent() {
                         </Button>
                     )}
                     {/* The broadcast's gas cost, on the direct path only: on
-                        the batch path the relay takes the order and whoever
-                        submits the batch pays its gas. The commit pulls both
+                        the batch path the relay takes the order and this
+                        wallet sends no transaction. The commit pulls both
                         bonds, so its estimate fails, and nothing shows, until
                         both approvals are on the chain. */}
                     {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (

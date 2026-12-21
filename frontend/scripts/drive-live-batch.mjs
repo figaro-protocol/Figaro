@@ -22,7 +22,8 @@
  *      the trade needs is a gap (drive-live-batch-preflight.mjs).
  *   2. Approve bonds to FigaroBatchVerifier (buyer 2×payment, seller
  *      2×runningTotal).
- *   3. Submit the Commit and each selected attestation form (EIP-712 over the
+ *   3. Submit the Commit with what pays for it, and each selected attestation
+ *      form (EIP-712 over the
  *      VERIFIER's domain — the batch universe's domain, never FigaroCore's).
  *   4. Wait until the chain carries the order's OrderCommitted and every
  *      selected attestation's Attestation, in whatever batches the relay put
@@ -95,6 +96,13 @@
  *     window above for those test keys.
  * Nothing here is a production surface: the mock is never deployed by any
  * deploy script, and no app path reads it.
+ *
+ * What the order pays. One party grants the relay's operator the allowance
+ * its quote states (`signOrderAllowance`), from an account that carries the
+ * Delegation Framework's EIP-7702 code: the seller, or the buyer when the
+ * seller carries the test wallet code. When both carry it, the seller pays
+ * first and takes the test code once the commit has landed. The code is
+ * removed at the end, as every delegation is.
  *
  * The walkaway test (WALKAWAY=1). The process is opened through the project's
  * relay (step 3 and 4 above), then every project relay is stopped and its
@@ -173,14 +181,14 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    BATCH_VERIFIER_ABI, ERC20_ABI,
+    BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, ERC20_ABI, batchOrderCost, signOrderAllowance,
     buildCommitment, buildDomain, calculateBonds, computeOrderHash,
     computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
     buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
-import { SequencerClient, batchAttestationTypedData } from '@figaro-protocol/sdk/agent';
+import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figaro-protocol/sdk/agent';
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
 import { mined } from '../../scripts/mined.mjs';
 import { preflightFindings } from './drive-live-batch-preflight.mjs';
@@ -234,6 +242,10 @@ const buyerNeedsCode = FORMS.resolveByWalletCode || FORMS.refusalCheck
     || FORMS.walletCodeAttest.includes('Buyer');
 const sellerNeedsCode = FORMS.walletCodeAttest.includes('Seller');
 const needsCode = buyerNeedsCode || sellerNeedsCode;
+// The party that pays for the order: one whose account is free to carry the
+// allowance's code, else the seller, before it takes the test code.
+const buyerPays = sellerNeedsCode && !buyerNeedsCode;
+const payerNeedsCodeToo = sellerNeedsCode && buyerNeedsCode;
 
 const record = JSON.parse(fs.readFileSync(RECORD_PATH, 'utf-8'));
 // The chain's own token: the one its registration plan fills the reference
@@ -350,6 +362,10 @@ try {
     process.exit(1);
 }
 
+// What the order can cost, and to whom: the operator's own terms.
+const quote = await sequencer.quote();
+const cost = batchOrderCost(quote, true);
+
 const [stateRoot, batchCount, tokenDecimals, tokenSymbol] = await Promise.all([
     read(verifier, BATCH_VERIFIER_ABI, 'stateRoot'),
     read(verifier, BATCH_VERIFIER_ABI, 'batchCount'),
@@ -390,6 +406,8 @@ if (sellerToken < bonds.sellerBond) {
 const GAS_FLOOR = needsCode ? 6_000_000_000_000_000n : 2_000_000_000_000_000n;
 if (buyerEth < GAS_FLOOR) gaps.push(`buyer ETH ${buyerEth} below the ~${Number(GAS_FLOOR) / 1e18} gas floor`);
 if (sellerEth < GAS_FLOOR) gaps.push(`seller ETH ${sellerEth} below the ~${Number(GAS_FLOOR) / 1e18} gas floor`);
+const payerEth = buyerPays ? buyerEth : sellerEth;
+if (payerEth < GAS_FLOOR + cost.allowance) gaps.push(`${buyerPays ? 'buyer' : 'seller'} ETH ${payerEth} below the gas floor and the ${cost.allowance} wei the order can cost`);
 if (WALKAWAY) {
     const strangerEth = await publicClient.getBalance({ address: strangerAccount.address });
     if (strangerEth < GAS_FLOOR) gaps.push(`stranger ETH ${strangerEth} below the ~${Number(GAS_FLOOR) / 1e18} gas floor (it pays settleBatch)`);
@@ -405,6 +423,7 @@ console.log(`process design:    ${PROCESS_DESIGN ?? '(none: no provenance leaf)'
 console.log(`buyer:             ${buyerAccount.address}  ${fmt(buyerToken)}`);
 console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}`);
 console.log(`payment:           ${fmt(PAYMENT)}  bonds: buyer ${fmt(bonds.buyerBond)}, seller ${fmt(bonds.sellerBond)}`);
+console.log(`order fee:         ${cost.fee} wei, gas share at most ${cost.gasShare} wei, allowance ${cost.allowance} wei from the ${buyerPays ? 'buyer' : 'seller'} to ${quote.operator}`);
 console.log(`forms:             signed attestation ${FORMS.signed}, wallet-code attestation [${FORMS.walletCodeAttest.join(', ')}], wallet-code resolve ${FORMS.resolveByWalletCode}, refusal check ${FORMS.refusalCheck}`);
 if (batchCount === 0n) {
     console.log('NOTE: batchCount is 0 — no batch has ever resolved here; this run is the genesis-root proof.');
@@ -436,19 +455,15 @@ async function approveIfNeeded(wallet, who, allowance, bond) {
 
 /** EIP-7702: the party signs an authorization to `target` with its own key
  *  and sends it in a type-4 transaction to itself. `target` zero removes the
- *  delegation. */
-async function setDelegation(wallet, account, target) {
+ *  delegation. `data` is a call the code answers, when it needs one. */
+async function setDelegation(wallet, account, target, data = '0x') {
     const authorization = await wallet.signAuthorization({
         account, contractAddress: target, executor: 'self',
     });
     const hash = await wallet.sendTransaction({
         authorizationList: [authorization],
         to: account.address,
-        // A call the delegate answers (a no-op ceiling reset); empty when
-        // removing, since the account then has no code.
-        data: target === zeroAddress ? '0x' : encodeFunctionData({
-            abi: WALLET_CODE_ABI, functionName: 'setBalanceCeiling', args: [zeroAddress, 0n],
-        }),
+        data,
     });
     await minedHere(hash, `delegation of ${account.address} to ${target}`);
     const code = (await publicClient.getCode({ address: account.address })) ?? '0x';
@@ -583,6 +598,21 @@ const delegated = [];
 let walkawaySettled;
 let automineHeld = false;
 try {
+    // ── The order, and what pays for it ─────────────────────────────────────
+    const [payerWallet, payerAccount, payer] = buyerPays
+        ? [buyerWallet, buyerAccount, 'buyer'] : [sellerWallet, sellerAccount, 'seller'];
+    delegated.push([payerWallet, payerAccount, payer]);
+    await setDelegation(payerWallet, payerAccount, DELEGATION_FRAMEWORK.accountCode);
+    const delegation = await signOrderAllowance(payerAccount, {
+        operator: quote.operator, amount: cost.allowance, chainId, expiry: Number(commitment.commitDeadline), salt,
+    });
+    const commitResult = await sequencer.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, delegation));
+    console.log(`\nsubmitted Commit (op ${commitResult.id})  order ${orderHash}  process ${processId}, paid by the ${payer}`);
+    if (payerNeedsCodeToo) {
+        await waitUntil('the order commit on chain, before the seller takes the test wallet code',
+            async () => ((await events('OrderCommitted', { orderHash }, startBlock)).length > 0 ? true : null));
+    }
+
     // ── The wallet code (only when a wallet-code form is selected) ───────────
     if (needsCode) {
         let delegate = process.env.WALLET_CODE_DELEGATE;
@@ -605,16 +635,16 @@ try {
             [sellerNeedsCode, sellerWallet, sellerAccount, 'seller'],
         ]) {
             if (!needed) continue;
-            delegated.push([wallet, account, who]);
-            const hash = await setDelegation(wallet, account, delegate);
+            if (!delegated.some(([, a]) => a === account)) delegated.push([wallet, account, who]);
+            // The call the test code answers is a no-op ceiling reset.
+            const hash = await setDelegation(wallet, account, delegate, encodeFunctionData({
+                abi: WALLET_CODE_ABI, functionName: 'setBalanceCeiling', args: [zeroAddress, 0n],
+            }));
             console.log(`${who} ${account.address} delegated to ${delegate} (EIP-7702, ${hash})`);
         }
     }
 
-    // ── Commit + the attestation forms ──────────────────────────────────────
-
-    const commitResult = await sequencer.submitCommit(commitment, buyerSig, sellerSig);
-    console.log(`\nsubmitted Commit (op ${commitResult.id})  order ${orderHash}  process ${processId}`);
+    // ── The attestation forms ───────────────────────────────────────────────
 
     // Each expected Attestation: who attests, under which contentRef.
     const expected = [];

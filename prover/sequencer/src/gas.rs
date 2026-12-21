@@ -71,6 +71,51 @@ pub const WALLET_CODE_EXECUTION_GAS: u64 = 500_000;
 /// bound is a `u16` length.
 pub const MAX_WALLET_AUTHORIZATION_BYTES: usize = 2_048;
 
+/// What the orders' payments add to a batch's transaction (`payment.rs`):
+/// once, the operator account's own `execute`, the balance enforcer's two
+/// hooks and the DelegationManager's call with their calldata.
+pub const PAYMENT_FIXED_GAS: u64 = 75_000;
+/// And for each order, its delegation redeemed and its three shares paid, the
+/// delegation's calldata included. A redemption after the first costs about
+/// 110,000 gas against the framework's v1.3.0 code, with a signature by the
+/// party's key and a fixed ETH allowance; the rest is the first use of an
+/// allowance, whose storage slot EIP-8037 prices as new state, and a dearer
+/// signature or allowance.
+pub const ORDER_PAYMENT_GAS: u64 = 260_000;
+
+/// The gas the payments of `orders` commits are planned at.
+pub const fn payments_gas(orders: u64) -> u64 {
+    if orders == 0 {
+        return 0;
+    }
+    PAYMENT_FIXED_GAS + orders * ORDER_PAYMENT_GAS
+}
+
+/// The most gas an order is charged as its share of a batch: what a batch
+/// that commits this order alone is planned at, its payment included. The
+/// operator quotes it (`GET /quote`), and an order's share is the batch's
+/// estimate over its commits, never past this.
+pub const ORDER_GAS_SHARE_MAX: u64 = {
+    // The entry's tag, the commitment and the two signatures.
+    let stream_bytes = 1
+        + figaro_kernel::operation_stream::COMMITMENT_BYTES as u64
+        + 2 * figaro_kernel::operation_stream::SIGNATURE_BYTES as u64;
+    let items = SettleItems {
+        positions: 2,
+        stream_words: stream_bytes.div_ceil(32) as usize,
+        stream_commits: 1,
+        ..SettleItems::NONE
+    };
+    TX_BASE_GAS
+        + SETTLE_FRAMING_CALLDATA_GAS
+        + 2 * POSITION_CALLDATA_GAS
+        + stream_bytes * CALLDATA_NONZERO_BYTE_GAS
+        + items.exec_gas()
+        + payments_gas(1)
+};
+// A batch of one commit fits every cap this relay starts under.
+const _: () = assert!(ORDER_GAS_SHARE_MAX <= MIN_SETTLE_GAS_CAP);
+
 /// The execution gas of an operation stream of `words` 32-byte words.
 pub const fn stream_exec_gas(words: u64) -> u64 {
     words * SETTLE_GAS_PER_STREAM_WORD + words * words / SETTLE_STREAM_QUADRATIC_DIVISOR

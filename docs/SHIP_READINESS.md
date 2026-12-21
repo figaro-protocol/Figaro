@@ -29,7 +29,7 @@ history. A test's or a proof's last result is in `docs/VERIFICATION_MAP.md`
    ERC-1271).
 2. **Settle the open decisions** below. Each can change a contract.
 3. **Finish the code** (Tasks 15 and 19): no duplicates, one name for each thing,
-   the test gaps closed, the order fee on the batch path, and the proof program
+   the test gaps closed, the order fee on the batch path checked, and the proof program
    built on the SP1 release that is current then, which is the re-key.
 4. **Finish the papers, the site and the app** (Tasks 16 and 17). This can run
    beside steps 1 to 3, except for a text that describes a decision still open.
@@ -375,31 +375,20 @@ Each passage was found wrong, and is still there unless its line says otherwise.
 
 ### Task 19: The order fee on the batch path
 
-Today the batch path carries no order fee (`docs/DESIGN_DECISIONS.md` § 62): the
-relay sends `settleBatch`, and the party sends no transaction a fee could ride
-with. The fee is part of the incentive system: it puts a cost on sending fake
-orders to the network, and a path that carries none is the cheaper path for them.
+The code is written: the relay charges each commit the order fee and its share of
+the batch's gas, from an allowance the party's wallet grants its operator, and
+lands both with the batch (`docs/DESIGN_DECISIONS.md` § 62,
+`prover/sequencer/README.md` § "What an order pays"). Left:
 
-The decided way: the relay's operator charges the party directly, and the
-operator's account sends the batch and the three shares together in one
-transaction. The party pays through its own wallet: its EIP-7702 code carries an
-ERC-7710 delegation to the operator, limited by an allowance in ETH (MetaMask's
-`NativeTokenTransferAmountEnforcer`), and the operator redeems it for each
-order's fee and gas share in the same transaction as `settleBatch`. Nothing is
-held for the party, and no Figaro contract or key changes. A party whose wallet
-carries no such code takes the direct path, which sends its own fee. The batch
-names each order's designer from the agreement's provenance leaf, which the party
-hands the relay with its proof against the signed `checkoutHash`; a refused share
-goes to the DAO, as on the direct path (`planOrderFee`, `sdk/src/orderFee.ts`).
-
-The allowance does not tie a pull to a landed order: the party's exposure is the
-unspent allowance, and every pull is public. The party pays the fee, never the operator for it: if someone else pays
-the fee, a wallet that is designer, buyer and seller at once earns the designer's
-share on every fake order.
-
-The fee is a third of the gas the direct path would spend on the order; the party
-pays its share of the batch's gas. The party keeps the gas the batch saves, and the
-designer, the DAO and the founder receive what the direct path pays them.
+- **The check below, in a browser.** The devnet specs of the `devnet-relay`
+  project send paid orders through a stand-in wallet; run them in CI.
+- **A real wallet.** One order paid through MetaMask on Sepolia. Its
+  documentation lists the kind the site asks for, `native-token-allowance`, from
+  version 13.32.1
+  (https://docs.metamask.io/smart-accounts-kit/get-started/supported-advanced-permissions/).
+- **An operator's account** needs EIP-7702 code with ERC-7579's `execute` before
+  its relay starts (`prover/sequencer/README.md` § "What an order pays").
+- **The data explorer**, below.
 
 A fee puts a cost on a fake order, never one sized to what the fake buys. Nothing
 on the chain pays for use; a fake buys only what a reader off the chain credits.
@@ -471,6 +460,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   designer of record the order fee pays.
 - `MembersRegistry.registrationDeposit` == 0.05 ETH and `.withdrawalCooldown` == 28 days; `KeyRegistry.registrationDeposit` == 0.05 ETH, the one stake for every kind (clause, agreement, process design) (NOT the devnet `0.001 ether` stakes and `0` wait, `_deployRegistries` `script/Deploy.s.sol:107`). Every one is immutable and cannot be corrected after deploy.
 - The order fee's recipients, which no contract names (`docs/DESIGN_DECISIONS.md` § 62). `wallets.founder` in `deployments/<chainId>.expected.json` is the founder's own address before the site is built: the site ships it for that chain (`FOUNDER_BY_CHAIN`, `frontend/lib/fee/orderFee.ts`), and a change is a new release. The deployment record's `daoTreasury` is the DAO's Safe: `scripts/check-deployment.mjs` holds it to the owners, threshold and salt the expectations file states (Task 9). A build for its own deployment reads the DAO from `NEXT_PUBLIC_DAO_TREASURY` (`buildRecord`, `frontend/lib/shared/deploymentRecords.ts`), which must equal the record's. Where the founder or the DAO is unset the site sends no order.
+- The Delegation Framework v1.3.0 has code on the chain at the two addresses the relay calls (`DELEGATION_MANAGER`, `NATIVE_BALANCE_CHANGE_ENFORCER`, `prover/sequencer/src/payment.rs`). A relay refuses to start without them, and no commit is batched there.
 - Multicall3 has code at `0xcA11bde05977b3631167028862bE2a173976CA11` on the chain (`cast code` against `RPC_URL`). The SDK refuses to plan the order fee without it (`planOrderFee`, `sdk/src/orderFee.ts`), and only the local chain's script sets it (`scripts/deploy-local.sh`).
 - Every token a process can be denominated in is non-rebasing and non-fee-on-transfer.
 - **No test members on mainnet — ever.** A
@@ -639,7 +629,7 @@ All six blocks are marked `memory-safe`. A pattern search for `sstore`, `sload`,
 | `req-3-intended-replay` Intended Replay | [Q] | Any signature that can be reused must be reusable by intent, documented and safe. | Holds | `docs/DESIGN_DECISIONS.md` § 21 documents the batch resolve authorization without nonce or deadline. § 27 documents a state-neutral batch landing twice and re-emitting the same attestations. Added and passing locally: `test_settleBatch_aStateNeutralBatchLandsTwiceAndMovesNoToken` (`test/core/verifier/FigaroBatchVerifierTest.t.sol`), run with `forge test --via-ir --match-test test_settleBatch_aStateNeutralBatchLandsTwiceAndMovesNoToken`. The guest does not deduplicate a signed attestation (`apply_attestation` `prover/lib/src/kernel.rs:458`). So a new batch can land the same signed attestation again while its order is open. § 27 now states that case, with the same shape on the direct path. Held by a test: `the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_open` (`prover/lib/tests/attestation_vectors.rs`). It passes in prover CI run 49324144138. | None. |
 | `req-3-documented` Document Contract Logic | [Q] | A specification of the business logic must be available to anyone who can call the code. | Not proven | A reviewer's reading names the public document that states each contract's logic, and checks one fact of each against the code (reading 2 of § "The reviewer's readings" below, at `b60cbb5df`). | A second reader. |
 | `req-3-document-system` Document System Architecture | [Q] | The architecture, privileged roles, security assumptions and intended use must be documented. | Not proven | A reviewer's reading found each part documented, the sizes of variables and data structures among them (reading 3 of § "The reviewer's readings" below, at `b60cbb5df`). The gap that reading named is closed: the handover's table of external dependencies names the process's token and the parties' wallet code. | A second reader. |
-| `req-3-document-threats` Document Threat Models | [Q] | The threats considered, the assumptions and the expected responses must be documented. | Holds | `docs/THREAT_MODEL.md` names 89 threats across the Core, the registries, the order fee, composability, the SDK, the site, the relay and its host, and the chain and the token. Each row gives who can carry the threat out, the assumption, the expected outcome (refused, accepted, not held or not proven) and the file, symbol, test or owner section that holds it. | None. A row changes when the code or its owner document changes. |
+| `req-3-document-threats` Document Threat Models | [Q] | The threats considered, the assumptions and the expected responses must be documented. | Holds | `docs/THREAT_MODEL.md` names 97 threats across the Core, the registries, the order fee, composability, the SDK, the site, the relay and its host, and the chain and the token. Each row gives who can carry the threat out, the assumption, the expected outcome (refused, accepted, not held or not proven) and the file, symbol, test or owner section that holds it. | None. A row changes when the code or its owner document changes. |
 | `req-3-annotate` Annotate Code with NatSpec | [Q] | Every public function, parameter, event and return value must carry NatSpec. | Holds | `python3 scripts/list-natspec-gaps.py` lists no external or public function and no event under `src/` (mocks and fuzzing harnesses excluded) without NatSpec, a `@param` for each parameter and a `@return` for each return value. It lists sixteen public state variables without NatSpec, which this row does not count. | None. |
 | `req-3-implement-as-documented` Implement as Documented | [Q] | The code must behave as its logic and architecture documents say. | Not proven | The Foundry suite holds many documented behaviors (Foundry CI run 47009764299). | A reviewer must compare the documents of the two rows above with the code. |
 | `req-3-access-control` Enforce Least Privilege | [Q] | Each privileged role must have only the access it needs. | N/A by design | No contract has a privileged role: no owner, admin or other address any key can set (the NatSpec of `FigaroCore` `src/core/kernel/FigaroCore.sol:27`, `KeyRegistry` `src/registries/KeyRegistry.sol:69` and `MembersRegistry` `src/registries/MembersRegistry.sol:49`). Each gated call is a party's own: the root buyer resolves its process, an order's parties attest to it, a registrant withdraws its own deposit. Tests in Foundry CI run 47009764299: `test_noOwnerNoPauseNoUpgradeNoOtherOperation`, `test_noOwner_noPauseNoUpgrade`, `test_outsider_cannotResolve`. | None. |

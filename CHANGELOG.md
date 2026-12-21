@@ -30,8 +30,29 @@ verifier no longer carries uses, so the guest and its program key change. The Co
 their place the SDK and the site charge an order fee when they send a commit: a third of the gas of
 commit and resolve at the base fee, 60% to the designer of record of the order's process design while
 its registration stake stands, 30% to the DAO's treasury and 10% to the founder, in one Multicall3
-transaction with the commit. A share that cannot be paid goes to the DAO, so the fee is the same. The
-batch path charges none (`docs/DESIGN_DECISIONS.md` § 41 and § 62).
+transaction with the commit. A share that cannot be paid goes to the DAO, so the fee is the same
+(`docs/DESIGN_DECISIONS.md` § 41 and § 62).
+
+### The order fee on the batch path
+
+The relay charges each commit the same order fee, and its share of the batch's gas, from the wallet of
+the party that sends it. The party grants the relay's operator an allowance in ETH (ERC-7715, ERC-7710),
+and the operator's account draws the payments, pays the shares and calls `settleBatch` in one transaction
+through its own EIP-7702 code. The proof program and its key do not change.
+
+- **Relay.** `POST /submit` takes `payment` beside a commit and answers `402` for one nobody pays for.
+  `GET /quote` states the operator, the recipients, the base fee and the most an order's gas share comes
+  to. `DAO_ADDRESS`, `FOUNDER_ADDRESS`, `KEY_REGISTRY_ADDRESS`, `BASE_FEE_HEADROOM_PCT` and `LANDING_SECS`
+  configure it; without the first three the relay takes no commit. The operator's account needs
+  EIP-7702 code.
+- **SDK.** Root: `batchOrderCost`, `orderAllowanceRequest`, `grantsOrderAllowance`,
+  `requestOrderAllowance`, `signOrderAllowance`, `ETH_ALLOWANCE_PERMISSION`, `DELEGATION_FRAMEWORK`,
+  `BatchOrderCost`, `ExecutionPermissionRequest`,
+  `WalletRpc`. `/agent`: `batchPayment`, `parseSequencerQuote`, `SequencerPayment`,
+  `SequencerProvenance`, `SequencerQuote`, `SequencerClient.quote`, and the payment argument of
+  `SequencerClient.submitCommit` and `submit`.
+- **Site.** The confirmation shows the fee, the gas share and the allowance on the batch path. The
+  checkout offers the batch path only to a wallet that grants the allowance.
 
 ### SDK since `sdk-v0.1.2`
 

@@ -26,7 +26,7 @@ import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import type { ConfirmationIntent, SwapConfirmationDetails } from "@/lib/checkout/orderPreview";
-import { feeInEther, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
+import { feeInEther, type BatchPathCost, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
@@ -46,8 +46,9 @@ interface Props {
      *  with the order), each shown with its party, so every leg the send
      *  carries is reviewed in this confirm. */
     carriedSwaps?: readonly SwapConfirmationDetails[];
-    /** The order fee the send carries, when this wallet sends a direct-path
-     *  commit: shown with each recipient and how its address was checked. */
+    /** The order fee, when this wallet sends the commit: shown with each
+     *  recipient and how its address was checked, and on the batch path with
+     *  what the relay's operator draws. */
     fee?: OrderFeeConfirmation | null;
     onConfirm: () => void;
     onCancel: () => void;
@@ -142,15 +143,52 @@ function SwapLegFigures({ swap, own, onShown }: { swap: SwapConfirmationDetails;
 
 const FEE_ROLE_NAME = { designer: "Designer", dao: "DAO", founder: "Founder" } as const;
 
-/** The order fee the send carries: the total, each share with its recipient,
- *  and how the page checked each recipient's address. */
+/** How long an allowance stands, in words: whole minutes, rounded up. */
+const inMinutes = (secs: number) => `${Math.ceil(secs / 60)} minutes`;
+
+/** What the wallet pays for an order on the batch path: the fee and the
+ *  order's share of the batch's gas, drawn by the relay's operator, and the
+ *  allowance the wallet is asked for next. */
+function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost }) {
+    return (
+        <div className="text-sm text-ink-body mb-2 space-y-2" data-testid="preview-order-fee-batch">
+            <p>
+                The relay&apos;s operator draws this fee from your wallet in the transaction that lands
+                your order: a third of the gas this order&apos;s commit and resolve would take on the
+                direct path, about{" "}
+                <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(feeWei)}</span>{" "}
+                at the current base fee. It also draws the order&apos;s share of the batch&apos;s gas, at most{" "}
+                <span className="font-mono text-xs" data-testid="preview-order-gas-share">{feeInEther(batch.gasShareWei)}</span>{" "}
+                at that base fee. Both are worked out again when the batch lands.
+            </p>
+            {batch.allowanceWei !== null && (
+                <p>
+                    After you sign, your wallet asks you to allow the operator{" "}
+                    <span className="font-mono text-xs text-ink-primary break-all">{batch.operator}</span>{" "}
+                    to draw up to{" "}
+                    <span className="font-mono text-xs" data-testid="preview-order-allowance">{feeInEther(batch.allowanceWei)}</span>{" "}
+                    for the next {inMinutes(batch.landingSecs)}, which leaves room for the base fee to rise. You
+                    can change it there. The relay does not take an order the allowance does not cover.
+                </p>
+            )}
+            <p>
+                60% of the fee goes to the designer of the order&apos;s process design, 30% to the DAO
+                and 10% to the founder. A designer or founder whose address refuses ETH has its share
+                sent to the DAO.
+            </p>
+        </div>
+    );
+}
+
+/** The order fee: the total, each share with its recipient, and how the page
+ *  checked each recipient's address. */
 function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
     return (
         <section className="mt-5 border-t border-default pt-4" data-testid="preview-order-fee">
             <h3 className="text-xs font-semibold text-ink-muted mb-2">
                 Order fee
             </h3>
-            <p className="text-sm text-ink-body mb-2">
+            {fee.batch ? <BatchFeeText feeWei={fee.feeWei} batch={fee.batch} /> : <p className="text-sm text-ink-body mb-2">
                 This site sends a fee with the commit, in the same transaction: a third of the
                 gas of this order&apos;s commit and resolve at the current base fee, about{" "}
                 <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(fee.feeWei)}</span>.
@@ -158,7 +196,7 @@ function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
                 to the designer of the order&apos;s process design, 30% to the DAO and 10% to the
                 founder. A designer or founder whose address refuses ETH has its share sent to the
                 DAO.
-            </p>
+            </p>}
             <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
                 {fee.checks.map((check) => {
                     const share = fee.shares.find((s) => s.role === check.role);

@@ -60,7 +60,11 @@ SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> \
 `run-sequencer.sh` reads every address from the deployment record of the chain
 `RPC_TARGET` answers for (`DEPLOYMENT_RECORD`, default
 `deployments/<chainId>.json`); `BATCH_VERIFIER` overrides the
-verifier it names, for a fork-deployed validation verifier.
+verifier it names, for a fork-deployed validation verifier. The founder's address
+is the chain's expectations file's. The account of `SEQUENCER_PRIVATE_KEY` needs
+its EIP-7702 code once, before the first start
+(`prover/sequencer/README.md` § "What an order pays"): the relay refuses to start
+without it.
 
 **Layer 3 — live** (same launcher, live RPC and the verifier the committed deployment record names):
 

@@ -21,6 +21,8 @@ use figaro_kernel::kernel::{
 };
 use figaro_kernel::types::*;
 
+use crate::payment::OrderPayment;
+
 /// Default cap on pending operations. The mempool is a PUBLIC,
 /// unauthenticated surface — it must be bounded.
 pub const DEFAULT_MAX_PENDING_OPS: usize = 10_000;
@@ -47,6 +49,10 @@ pub struct PendingOp {
     /// then; it rides on the operation through its deferrals and is cleared
     /// when the operation is given back or re-queued.
     pub behind: Vec<B256>,
+    /// What a commit's sender handed beside it: the provenance leaf that
+    /// names the designer, and the delegation the order's fee and share of
+    /// the gas are drawn on (`payment.rs`). `None` on every other operation.
+    pub payment: Option<OrderPayment>,
 }
 
 /// What [`Mempool::refilter_behind_deferred`] returns.
@@ -158,6 +164,15 @@ struct Suspect {
 }
 
 impl MempoolInner {
+    /// The operation of `key` where it waits: queued, deferred or isolated.
+    fn waiting(&mut self, key: &B256) -> Option<&mut PendingOp> {
+        self.pending
+            .iter_mut()
+            .chain(self.deferred.iter_mut().flatten())
+            .chain(self.isolating.iter_mut().flat_map(|s| s.ops.iter_mut()))
+            .find(|p| p.key == *key)
+    }
+
     fn deferred_len(&self) -> usize {
         self.deferred.iter().map(Vec::len).sum()
     }
@@ -267,12 +282,30 @@ impl Mempool {
     /// re-submitting an op with the same semantic key returns the original
     /// id with `duplicate: true` and enqueues nothing.
     pub async fn submit(&self, op: KernelOp) -> Result<Admission, SubmitError> {
+        self.submit_with(op, None).await
+    }
+
+    /// [`Mempool::submit`], with what pays for a commit. A commit submitted
+    /// again while it waits keeps its id and takes the new delegation, with
+    /// what came beside it: a party whose first allowance ran out grants
+    /// another and sends the order again. A resubmission that carries no
+    /// delegation replaces nothing.
+    pub async fn submit_with(
+        &self,
+        op: KernelOp,
+        payment: Option<OrderPayment>,
+    ) -> Result<Admission, SubmitError> {
         // Pre-check: verify signatures are well-formed
         self.pre_check(&op).map_err(SubmitError::Invalid)?;
 
         let key = self.op_key(&op);
         let mut inner = self.inner.lock().await;
         if let Some(&id) = inner.index.get(&key) {
+            if payment.as_ref().is_some_and(|p| p.delegation.is_some()) {
+                if let Some(waiting) = inner.waiting(&key) {
+                    waiting.payment = payment;
+                }
+            }
             return Ok(Admission {
                 id,
                 duplicate: true,
@@ -303,6 +336,7 @@ impl Mempool {
             op,
             deferred_since: None,
             behind: Vec::new(),
+            payment,
         });
         Ok(Admission {
             id,

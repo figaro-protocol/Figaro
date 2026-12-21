@@ -341,6 +341,7 @@ fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
             op,
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         })
         .collect()
 }
@@ -609,7 +610,24 @@ fn test_app_state() -> AppState {
         batch_count: std::sync::Arc::new(tokio::sync::RwLock::new(0)),
         failures: figaro_sequencer::api::FailureLog::default(),
         funding: None,
+        payments: None,
         identity: TEST_IDENTITY,
+    }
+}
+
+/// What a test relay is paid by, on the chain at `rpc_url`.
+fn payment_gate(rpc_url: String) -> figaro_sequencer::payment::PaymentGate {
+    use figaro_sequencer::payment;
+    payment::PaymentGate {
+        rpc_url,
+        operator: Address::repeat_byte(0x0f),
+        dao: Address::repeat_byte(0xda),
+        founder: Address::repeat_byte(0xf0),
+        key_registry: Address::repeat_byte(0x6e),
+        delegation_manager: payment::DELEGATION_MANAGER,
+        balance_enforcer: payment::NATIVE_BALANCE_CHANGE_ENFORCER,
+        base_fee_headroom_pct: 100,
+        landing_secs: 3_600,
     }
 }
 
@@ -856,6 +874,65 @@ fn json_post(uri: &str, body: &serde_json::Value) -> Request<Body> {
         .unwrap()
 }
 
+/// A JSON-RPC node whose latest block's base fee is one gwei.
+async fn base_fee_node() -> String {
+    let zero = B256::ZERO;
+    let block = serde_json::json!({
+        "hash": zero, "parentHash": zero, "sha3Uncles": zero, "miner": Address::ZERO,
+        "stateRoot": zero, "transactionsRoot": zero, "receiptsRoot": zero, "mixHash": zero,
+        "logsBloom": format!("0x{}", "00".repeat(256)), "extraData": "0x",
+        "nonce": "0x0000000000000000", "difficulty": "0x0", "number": "0x1",
+        "gasLimit": "0x1c9c380", "gasUsed": "0x0", "timestamp": "0x1",
+        "baseFeePerGas": "0x3b9aca00", "uncles": [], "transactions": [],
+    });
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::post(move |axum::Json(req): axum::Json<serde_json::Value>| {
+            let block = block.clone();
+            async move {
+                assert_eq!(req["method"], "eth_getBlockByNumber");
+                axum::Json(
+                    serde_json::json!({ "jsonrpc": "2.0", "id": req["id"], "result": block }),
+                )
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+/// With a verifier and no payment configured the relay carries no commit and
+/// quotes none, and says so; a payment beside any other operation is refused.
+#[tokio::test]
+async fn a_relay_nobody_pays_takes_no_commit() {
+    let state = AppState {
+        funding: Some(figaro_sequencer::submitter::FundingGate {
+            rpc_url: "http://127.0.0.1:1".to_string(),
+            verifier: CORE,
+            chain_id: CHAIN_ID,
+        }),
+        ..test_app_state()
+    };
+    let app = api::router(state.clone(), ApiConfig::default());
+    let (status, refused) = submit_status(&app, &canonical_ops()[0]).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{refused}");
+    let error = refused["error"].as_str().unwrap();
+    assert!(error.contains("takes no commitment"), "{error}");
+    let quote = Request::builder()
+        .uri("/quote")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _) = answer(&app, quote).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    let beside = serde_json::json!({ "operation": canonical_ops()[3], "payment": {} });
+    let (status, refused) = answer(&app, json_post("/submit", &beside)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(state.mempool.len().await, 0);
+}
+
 #[tokio::test]
 async fn relay_wire_fixtures_are_the_relays_own_answers() {
     let app = api::router(test_app_state(), ApiConfig::default());
@@ -869,6 +946,39 @@ async fn relay_wire_fixtures_are_the_relays_own_answers() {
             serde_json::json!({ "operation": op }),
         ));
     }
+    // A commit with what pays for it: the provenance leaf opened and the
+    // party's delegation. The dry run this router serves reads no payment.
+    let paid = api::SubmitRequest {
+        operation: ops[0].clone(),
+        payment: Some(figaro_sequencer::payment::OrderPayment {
+            provenance: Some(figaro_sequencer::fee::ProvenanceProof {
+                agreement_hash: B256::repeat_byte(0xa9),
+                process_design_hash: B256::repeat_byte(0xde),
+                inclusion_proof: vec![B256::repeat_byte(0x01)],
+            }),
+            delegation: Some(vec![0xab; 4].into()),
+        }),
+    };
+    let paid = serde_json::to_value(&paid).unwrap();
+    let (status, taken) = answer(&app, json_post("/submit", &paid)).await;
+    assert_eq!(status, StatusCode::OK, "{taken}");
+    produced.push(("submit-request-paid.json".into(), paid));
+
+    let quoting = AppState {
+        payments: Some(payment_gate(base_fee_node().await)),
+        ..test_app_state()
+    };
+    let (status, quote) = answer(
+        &api::router(quoting, ApiConfig::default()),
+        Request::builder()
+            .uri("/quote")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{quote}");
+    produced.push(("quote-response.json".into(), quote));
+
     let (status, submitted) = answer(
         &app,
         json_post("/submit", &serde_json::json!({ "operation": ops[0] })),
@@ -1979,6 +2089,7 @@ fn commit_from(base: &Commitment, salt: u64, payment: u64) -> PendingOp {
         },
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     }
 }
 
@@ -2378,6 +2489,7 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
         },
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     };
     let ops = vec![commit(1), commit(2), commit(3), resolve, commit(4)];
     let (kept, dropped) =
@@ -2541,6 +2653,7 @@ async fn an_operation_dropped_at_batch_formation_is_recorded_with_its_reason() {
                 op: ops[0].clone(),
                 deferred_since: None,
                 behind: Vec::new(),
+                payment: None,
             },
             "OrderAlreadyExists".to_string(),
         ),
@@ -2551,6 +2664,7 @@ async fn an_operation_dropped_at_batch_formation_is_recorded_with_its_reason() {
                 op: ops[1].clone(),
                 deferred_since: None,
                 behind: Vec::new(),
+                payment: None,
             },
             "UnknownOrder".to_string(),
         ),
@@ -3521,6 +3635,7 @@ fn never_applying_resolve(process_id: B256, n: u8) -> PendingOp {
         },
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     }
 }
 
@@ -3730,6 +3845,7 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
             op: ops[2].clone(),
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         })
         .collect();
     let landed = padded(empty_snapshot(), 500);
@@ -3772,6 +3888,7 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
             op,
             deferred_since: None,
             behind: Vec::new(),
+            payment: None,
         })
         .collect();
     let landed = padded(landed_after(vec![root_op]), 500);
@@ -4070,6 +4187,7 @@ fn an_unnamed_refusal_dead_letters_the_wallet_code_resolves_alone() {
         ),
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     };
     let other_partys_commit = commit_from(&root, 91, 10);
     // The re-reads name no revoker, and the re-ask (an eth_call) answers yes.
@@ -4162,6 +4280,7 @@ fn what_the_refusal_leaves_to_retry_keeps_the_batch_s_order() {
         ),
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     };
     let order = vec![commit.key, built_on_it.key, resolve.key, other.key];
     let verdict = classify_deterministic_revert(
@@ -4564,6 +4683,7 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
             verifier: CORE,
             chain_id: CHAIN_ID,
         }),
+        payments: Some(payment_gate("http://127.0.0.1:1/v2/secret-key".to_string())),
         ..test_app_state()
     };
     let app = api::router(state.clone(), ApiConfig::default());
@@ -4735,6 +4855,7 @@ fn an_unnamed_refusal_dead_letters_a_wallet_code_attestation_and_names_its_party
         op,
         deferred_since: None,
         behind: Vec::new(),
+        payment: None,
     };
     let (_, _, root, _, _, _) = two_order_process();
     let verdict = classify_deterministic_revert(

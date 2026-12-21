@@ -86,6 +86,7 @@ import { carriedLegRefusal, quoteFundingLeg, signFundingLeg, type FundingQuote, 
 import { swapAndCommitCall, useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { quoteOrderFee, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
+import { priceBatchOrder, type BatchPayer, type PricedBatchOrder } from "@/lib/fee/batchPayment";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
 
 /** The buyer's checkout-time choice to fund their bond by swap: which
@@ -169,7 +170,7 @@ export function broadcastFundingLegs(
  *  gas cost a page shows before the send. Null without both signatures, without
  *  an account, or for a funded payload where no coordinator is configured.
  *  The batch path has no such call: the relay takes the signed order, and
- *  whoever submits the batch pays its gas. */
+ *  its operator draws the order's cost (`priceBatchOrder`). */
 export function commitBroadcastCall(payload: CommitmentPayload, account: Hex | undefined, sellerFunding?: SwapFundingLeg): ContractCall | null {
     if (!account || !payload.buyerSig || !payload.sellerSig) return null;
     const { commitment, buyerSig, sellerSig } = payload;
@@ -397,7 +398,7 @@ export function useOrderCommitmentFlow() {
     // seller's signature makes it exist until the send ends: the page shows
     // its gas cost while the wallet asks (`commitBroadcastCall`). Null at
     // every other moment, and on the batch path, where the relay takes the
-    // order and the signer pays no gas.
+    // order and this wallet sends no transaction.
     const [broadcastCall, setBroadcastCall] = useState<ContractCall | null>(null);
 
     const reset = useCallback(() => {
@@ -684,13 +685,31 @@ export function useOrderCommitmentFlow() {
         return (c: Commitment, buyerSig: Hex, sellerSig: Hex) => commit(c, buyerSig, sellerSig, payload.agreement);
     }, [commit, swapAndCommit]);
 
-    // The order fee the confirm shows before this wallet sends a direct-path
-    // commit, at the latest base fee. A chain where the fee cannot be paid
-    // (no founder or DAO stated) is refused here, before anything is signed.
-    const feeConfirmation = useCallback(async (commitment: Commitment, agreement: Agreement): Promise<OrderFeeConfirmation> => {
+    // What this wallet pays for the commit it is about to send, shown in the
+    // confirm: the order fee, at the latest base fee, and on the batch path the
+    // order's share of the batch's gas and the act that has the wallet pay
+    // the operator (`pay`). A chain where the fee cannot be paid (no founder
+    // or DAO stated), and a wallet that cannot pay a relay's operator, are
+    // refused here, before anything is signed.
+    const priceCommit = useCallback(async (
+        commitment: Commitment,
+        agreement: Agreement,
+        path: ResolutionUniverse,
+        relay: KnownRelay | null | undefined,
+    ): Promise<{ confirmation: OrderFeeConfirmation; pay: PricedBatchOrder["pay"] | null }> => {
         if (!publicClient) throw new Error("No chain connection — cannot read the order fee.");
-        return quoteOrderFee(publicClient as unknown as Parameters<typeof quoteOrderFee>[0], chainId, commitment, agreement);
-    }, [publicClient, chainId]);
+        if (path !== "batch" || !relay) {
+            const client = publicClient as unknown as Parameters<typeof quoteOrderFee>[0];
+            return { confirmation: await quoteOrderFee(client, chainId, commitment, agreement), pay: null };
+        }
+        if (!address) throw new Error("Connect a wallet to send this order.");
+        return priceBatchOrder(relay.client, {
+            client: publicClient as unknown as BatchPayer["client"],
+            chainId,
+            account: address,
+            wallet: (walletClient ?? null) as BatchPayer["wallet"],
+        }, commitment, agreement);
+    }, [publicClient, chainId, address, walletClient]);
 
     /**
      * COUNTER-PARTY side (usually the seller): an incoming pending payload →
@@ -701,7 +720,9 @@ export function useOrderCommitmentFlow() {
      * card); a throw there broadcasts nothing. A seller short of the process
      * denomination may pass `funding` — their swap-funded bond leg is quoted,
      * route-built, and witness-signed here at accept, then rides the same
-     * atomic `swapAndCommit`. Returns the tx hash.
+     * atomic `swapAndCommit`. Returns the tx hash. On the batch path the
+     * wallet is asked for the operator's allowance after it signs and
+     * before the order goes to the relay, whose receipt is returned.
      */
     const acceptOrder = useCallback(async (
         incoming: CommitmentPayload,
@@ -771,14 +792,15 @@ export function useOrderCommitmentFlow() {
             ? await quoteBondFundingLeg(publicClient, chainId, funding, incoming.commitment, "seller")
             : null;
         // The broadcast below also carries any leg already signed in the
-        // payload (the buyer's relayed leg), and on the direct path the order
-        // fee: the same confirm shows them.
+        // payload (the buyer's relayed leg) and the order fee: the same
+        // confirm shows them.
+        const price = await priceCommit(incoming.commitment, incoming.agreement, path, opts?.relay);
         const sig = await signAs(
             incoming.commitment, incoming.agreement,
             swapDetails(sellerQuote, incoming.commitment.seller),
             carriedSwapDetails(incoming),
             path,
-            path === "direct" ? await feeConfirmation(incoming.commitment, incoming.agreement) : null,
+            price.confirmation,
         );
 
         const payload: CommitmentPayload = {
@@ -793,9 +815,11 @@ export function useOrderCommitmentFlow() {
 
         setStep("committing");
         if (path === "batch") {
-            // The batch path: the relay takes the signed commitment, and the
-            // verifier pulls both bonds when its batch lands.
-            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex);
+            // The batch path: the wallet grants the operator's allowance, the
+            // relay takes the signed commitment, and the verifier pulls both
+            // bonds when its batch lands.
+            const payment = await price.pay?.() ?? {};
+            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex, payment);
             setRelayReceipt(receipt);
             setStep("done");
             return receipt;
@@ -824,7 +848,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [address, broadcasterFor, feeConfirmation, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
+    }), [address, broadcasterFor, priceCommit, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
 
     /**
      * CANDIDATE side (dispatch race): an inbound UNSIGNED draft → counter-sign
@@ -1036,19 +1060,21 @@ export function useOrderCommitmentFlow() {
         await assertPathAccepted(payload.commitment, path, !!payload.buyerFunding?.enabled, opts?.relay);
         if (path !== "batch") await assertCarriedLegSendable(payload);
         // Every swap leg the broadcast carries is shown before it is sent,
-        // and on the direct path the order fee it carries.
+        // and the order fee it carries.
+        const price = await priceCommit(payload.commitment, payload.agreement, path, opts?.relay);
         const approved = await requestCommitConfirmation(
             payload.commitment,
             payload.agreement,
             carriedSwapDetails(payload),
-            path === "direct" ? await feeConfirmation(payload.commitment, payload.agreement) : null,
+            price.confirmation,
         );
         if (!approved) throw new Error("Commit canceled by user.");
         await opts?.beforeBroadcast?.();
         setStep("committing");
         if (path === "batch") {
             if (!payload.buyerSig || !payload.sellerSig) throw new Error("Both signatures are required before an order can be committed.");
-            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig, payload.sellerSig);
+            const payment = await price.pay?.() ?? {};
+            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig, payload.sellerSig, payment);
             setRelayReceipt(receipt);
             setStep("done");
             return receipt;
@@ -1063,7 +1089,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [broadcasterFor, feeConfirmation, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
+    }), [broadcasterFor, priceCommit, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
 
     return {
         step,
