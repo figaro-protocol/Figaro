@@ -380,10 +380,20 @@ relay sends `settleBatch`, and the party sends no transaction a fee could ride
 with. The fee is part of the incentive system: it puts a cost on sending fake
 orders to the network, and a path that carries none is the cheaper path for them.
 
-The decided way: the relay's operator charges the party directly, on terms the two
-set, and the relay sends the three shares in the same Multicall3 transaction as
-`settleBatch` (`prover/sequencer/src/submitter.rs`). No contract and no key
-changes. The party pays the fee, never the operator for it: if someone else pays
+The decided way: the relay's operator charges the party directly, and the
+operator's account sends the batch and the three shares together in one
+transaction. The party pays through its own wallet: its EIP-7702 code carries an
+ERC-7710 delegation to the operator, limited by an allowance in ETH (MetaMask's
+`NativeTokenTransferAmountEnforcer`), and the operator redeems it for each
+order's fee and gas share in the same transaction as `settleBatch`. Nothing is
+held for the party, and no Figaro contract or key changes. A party whose wallet
+carries no such code takes the direct path, which sends its own fee. The batch
+names each order's designer from the agreement's provenance leaf, which the party
+hands the relay with its proof against the signed `checkoutHash`; a refused share
+goes to the DAO, as on the direct path (`planOrderFee`, `sdk/src/orderFee.ts`).
+
+The allowance does not tie a pull to a landed order: the party's exposure is the
+unspent allowance, and every pull is public. The party pays the fee, never the operator for it: if someone else pays
 the fee, a wallet that is designer, buyer and seller at once earns the designer's
 share on every fake order.
 
