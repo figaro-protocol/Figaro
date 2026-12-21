@@ -266,7 +266,7 @@ model.
 The relay is a convenience, not a trust assumption. It cannot fabricate an operation: the guest
 checks each signature, and the verifier asks the account's own code for each operation that code
 authorizes. It cannot keep a new process out: any process can open on
-`FigaroCore`. It cannot collect anything: `FigaroCore` takes no cut, and the relay's order chooses
+`FigaroCore`. It cannot take anything from a trade: `FigaroCore` takes no cut, and the relay's order chooses
 only among what the parties authorized. A process already open on the batch path resolves only
 through a batch built on the state behind the verifier's root, which any relay rebuilds from the
 verifier's logs.

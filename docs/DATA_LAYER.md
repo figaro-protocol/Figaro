@@ -324,9 +324,7 @@ Every mechanism proposal for the protocol is checked against three tests:
 
 They are why the protocol is permissionless, identity-free and
 adjudication-free end to end. A proposal that fails one of the three is wrong
-here. A tool's own fee stands outside the protocol: no contract and no path
-needs it, and a party that sends its order another way pays none
-(`docs/DESIGN_DECISIONS.md` § 62).
+here.
 
 ## Why the flow-map gets built by use
 
@@ -334,11 +332,7 @@ The payments and the topology show *that* value was added and *by whom*, never
 *where* the work moved. That flow-map must be attested by clauses that carry it
 (geolocation, proximity, hand-off), and nothing forces it into existence. So it
 is built by use: a process design whose buyers need to know where value moved
-composes such a clause, and its designer is paid by the orders that run on it,
-by the same rule as every other design: the order fee this project's tools send
-pays the designer of record a share, with no tag, category or weight
-(`docs/DESIGN_DECISIONS.md` § 62). Whoever develops the clause itself is funded,
-when it is, by the DAO's judgment (`docs/DAO.md`).
+composes such a clause.
 
 **The counter-signer is the first reader of the edges, and checks them before
 it signs.** The check sits with the party that reads the chain, never in the
@@ -350,25 +344,6 @@ cannot read is refused. A reader names an edge only from an agreement it holds
 registered agreement it binds, so two parentless entries that bind the same
 agreement are one entry to it; a designer who wants them told apart gives each
 its own registered agreement.
-
-## What the stake does and does not do
-
-**Neutrality comes from the stake, not from the weight.** The order fee pays
-every designer by one rule, and what it reads of a designer is a stake in the
-chain's own currency, never a category: the designer of record is paid only
-while its process design's registration stake stands (`docs/DESIGN_DECISIONS.md`
-§ 41). A member is surfaced in discovery only while its `MembersRegistry` stake
-is live. Each stake stays reclaimable by the wallet that placed it. Procedural
-neutrality (the same rule for every designer, no committee, no category) and the
-price of an identity then live in the same mechanism.
-
-State it this way, never stronger. The stake ALIGNS the honest majority; it does
-not DETER a determined Sybil. One member stake may serve one party in many
-processes, so a stake prices an identity, never a trade. The members registry's
-withdrawal wait makes each stake serve a bounded number of identities over time.
-A party that registers a process design of its own and runs its orders on it is
-paid the designer's share of its own fee (`docs/DESIGN_DECISIONS.md` § 62); the
-answer to that is that every registration and every order is public.
 
 ---
 

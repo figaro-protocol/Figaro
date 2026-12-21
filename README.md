@@ -21,8 +21,7 @@ capacity is any wallet, a person's or an agent's, registered under a stake;
 legality composes in, or an outside forum rules on the same data while the
 process stands open;
 the data a process leaves is public in aggregate and the parties' own in
-detail; a designer is paid a share of the order fee this project's tools charge
-on each order that runs its process design. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs/THEORY.md` derives it;
+detail. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs/THEORY.md` derives it;
 `docs/LEXICON.md` is the vocabulary every document here uses.
 
 ## What this repository contains
@@ -42,10 +41,6 @@ on each order that runs its process design. The paper at `/papers/figaro-as-a-cr
 - **Protocol contracts** — `src/registries/` and `src/composability/`: the two registries
   (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
   stake) and the swap-and-commit coordinator. Each contract's NatSpec states its surface.
-- **The order fee** — charged by the SDK and the site, never by a contract: a third
-  of the gas of commit and resolve, sent with the commit in one transaction, 60% to
-  the designer of record, 30% to the DAO's treasury, 10% to the founder.
-  `docs/DESIGN_DECISIONS.md` § 62, `docs/DAO.md` (the treasury).
 - **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
   seed data) and `process-designs/` (reference assemblies, anchored at deploy).
   `docs/CLAUSES.md` (adding a clause here), `process-designs/README.md`.

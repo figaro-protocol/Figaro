@@ -121,7 +121,7 @@ differs.
 - `test/`, `certora/`, `formal/`: the verification harnesses, evidence for the audit, not its subject
 - `prover/script/`: the host-side proving harness, except its `build.rs`, which the relay's build runs; `prover/test-support/`: what the Rust tests share
 - `script/DeploySepolia.s.sol`, `script/DeployBatchVerifier.s.sol`, `script/MintTokens.s.sol`: testnet and devnet scripts
-- `frontend/`, `sdk/`: the client. `@figaro-protocol/sdk/clauses` validates a clause's content before a party signs; no contract and no proof in this scope validates content. The order fee is the client's too: the frontend and the SDK send it beside a direct-path commit in one Multicall3 transaction, and no contract charges or reads it (`docs/DESIGN_DECISIONS.md` #62).
+- `frontend/`, `sdk/`: the client. `@figaro-protocol/sdk/clauses` validates a clause's content before a party signs; no contract and no proof in this scope validates content. The order fee is the client's too: no contract charges or reads it (`docs/DESIGN_DECISIONS.md` #62).
 
 ### Change policy
 
@@ -261,7 +261,7 @@ The properties the review is asked to break, by the ids
 - **A-9** Resolution moves exactly the payment buyer → seller and refunds both bonds whole (§ 4)
 - **E-1** Only a party to the order attests on it (§ 5)
 - **E-2** A registration is never overwritten (§ 5)
-- **E-4, E-5** The member stake's two-step reclaim, and the stake mechanics the Sybil bound assumes (§ 5)
+- **E-4, E-5** The member stake's two-step reclaim, and the stake machine behind it (§ 5)
 - **E-9** Every persistent effect of `settleBatch` is bound by a public value (§ 5)
 - **E-10** Every immutable the deploy scripts set reads back as given (§ 5)
 - **E-12** Membership in an agreement is proved, never looked up (§ 5; § 2 does not list it)

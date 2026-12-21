@@ -172,8 +172,8 @@ Left to do:
 - **Formal proof** covers none of four parts: the proof program beyond its Kani
   harnesses, the relay beyond its models, the SDK and the frontend. Each gets a
   proof, or its row says what holds in place of one.
-- **The walkaway test:** show with a real proof that a trade closes when every
-  service of the project is stopped (`.github/workflows/walkaway-dispatch.yml`,
+- **The walkaway test:** show with a real proof that a trade closes when the
+  relay that carried it is stopped (`.github/workflows/walkaway-dispatch.yml`,
   which has never run).
 - **A pre-mortem,** once the rest is closed: suppose Figaro failed, and write down
   why. Each risk it names gets a task or a stated acceptance.
@@ -186,7 +186,6 @@ Left to do:
 
 - Name, in the domain's DNS (a CAA record), the one certificate authority that may
   issue for it. It names none on 2026-12-19.
-- A status page for the relay and the services it depends on.
 - Alerts raised by contract events beside the daily scan (`SECURITY.md` § Monitoring).
 - The daily monitor of Sepolia fails until the redeployment (GitHub issue #445).
 - Require two-factor authentication in the GitHub organization, and forbid moving
@@ -281,9 +280,7 @@ design, from its own balance (`deployments/<chainId>.expected.json`
 § registrations). Later, the DAO is the designer of record of what it registers
 itself. Each member registers its own profile: the founder as a buyer, and the DAO
 through its operator account (Task 9). The wallet that registers is the designer
-of record. For a process design, that is the wallet the order fee pays the
-designer's share to while the registration's deposit stands
-(`docs/DESIGN_DECISIONS.md` § 41, § 62). A registration is first come and
+of record (`docs/DESIGN_DECISIONS.md` § 41). A registration is first come and
 permanent.
 
 Before anything is registered on a public chain:
@@ -295,8 +292,6 @@ Before anything is registered on a public chain:
    exactly those clauses for `populate-clauses.mjs`.
 2. Rehearse the plan on a copy of the target chain, with the real devices
    (`scripts/fork-rehearsal.sh`).
-3. If the rule changes, change `sdk/src/orderFee.ts`,
-   `frontend/lib/fee/orderFee.ts` and `docs/DAO.md` with it.
 
 ### Task 15: Finish the code
 
@@ -322,10 +317,9 @@ Each passage was found wrong, and is still there unless its line says otherwise.
 - **A lost key** does not always lock the bonds: code installed beforehand can
   resolve. Three papers say it always does: `behavioral-game-theory`,
   `corridors-without-a-hegemon`, `verified-resolution-kernel`.
-- **A designer is paid by the order fee** the project's tools send
-  (`docs/DESIGN_DECISIONS.md` § 62). `after-tradelens` ("breadth") and
-  `transaction-scoped-institutions` ("measured use") tell a reward by counted use
-  instead.
+- **A reward by counted use**, which does not exist, is told in `after-tradelens`
+  ("breadth") and `transaction-scoped-institutions` ("measured use"). Each paper's
+  own argument decides what stands in its place.
 - **The fingerprint.** The Core carries one fingerprint, and building it as a merkle
   tree is this design's choice. `on-chain-evidence` and
   `self-authenticating-data-sales` tell the tree as the mechanism.

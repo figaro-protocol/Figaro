@@ -330,8 +330,7 @@ if (closed.sent !== "transaction") throw new Error("not a direct-path resolve");
 await publicClient.waitForTransactionReceipt({ hash: closed.hash });
 ```
 
-The resolve pays the parties and no one else. A process design's designer is paid at commit, by
-the order fee a client sends with the commit, never at resolution.
+The resolve pays the parties and no one else.
 
 ## Trading the wallet's data — an ordinary bonded order
 

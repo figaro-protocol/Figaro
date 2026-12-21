@@ -78,8 +78,8 @@ cd frontend && RPC_URL=<chain rpc or http://127.0.0.1:18546> \
   BATCH_BUYER_KEY=… BATCH_SELLER_KEY=… npm run batch:drive
 ```
 
-**The walkaway test** — the process is opened through this relay, then every
-project relay is stopped and its state deleted, and a stranger's machine
+**The walkaway test** — the process is opened through this relay, then the
+relay is stopped and its state deleted, and a stranger's machine
 proves and lands the resolve with its own key, from the chain alone:
 
 ```sh

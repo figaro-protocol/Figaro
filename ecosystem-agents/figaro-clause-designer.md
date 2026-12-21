@@ -223,10 +223,6 @@ A tool in another language applies the limits the published format states
    permanently. A behavior change is a NEW spec — bump its `version` label so readers can
    tell the revisions apart — and therefore a new key and a new registration; a registered
    key never changes.
-   There is no tag, category or weight to declare — the spec carries no
-   such field and `register` takes no such argument. The order fee pays the designer
-   of a process design only: if the user wants to be paid for their clause, they compose
-   it into a process design they register themselves (`figaro-assembly-designer`).
 3. If the user prefers to sign in their own wallet UI, hand them the exact calldata.
 
 ## Step 6 — Output (the user owns this)

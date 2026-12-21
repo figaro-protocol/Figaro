@@ -189,8 +189,9 @@ there is fixed and republished within the hour, nothing on the chain changes,
 and it becomes an advisory only if the page misrepresented what a participant
 signed. The batch sequencer (`prover/sequencer`, off-chain) is trusted for
 liveness, which includes keeping the state its batches are built on: if it
-stops or misbehaves, every new process can open on `FigaroCore` directly, a
-process open on the batch path waits for a sequencer that holds that state,
-and the incident is to stop the sequencer, keep its state file, and say so.
+stops or misbehaves, every new process can open on `FigaroCore` directly,
+and a process open on the batch path waits for a sequencer that holds that
+state. The sequencer is software anyone runs: a defect in it is fixed in its
+next release.
 
 No time to respond is promised (§ "Reporting a vulnerability"). Every report is read.

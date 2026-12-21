@@ -54,8 +54,8 @@ the whole model first.
   bought.
 
 All four are **prompts** (frontmatter + body). They drive `@figaro-protocol/sdk` (the SDK), act for
-a user's key, and never touch this repo. The clauses, agreements and process designs a user writes belong to that user (a process
-design's designer of record is paid a share of the order fee on the orders that run it); forks are first-class.
+a user's key, and never touch this repo. The clauses, agreements and process designs a user writes belong to that user; forks are
+first-class.
 
 ## Two things the chain does not hold
 

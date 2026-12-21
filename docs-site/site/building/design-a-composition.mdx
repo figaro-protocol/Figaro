@@ -158,7 +158,7 @@ node publish-clause.mjs
 cast call "$(jq -r .keyRegistry "$DEPLOYMENT_FILE")" "bindings(bytes32,bytes32)(address,uint64,bool,string)" "$(cast keccak figaro:clause)" <clauseKey> --rpc-url "$RPC_URL"
 ```
 
-The clause is one of the network's: any designer composes it. The project's frontend pays the designer's share of its order fee to the designer of record of an order's process design, never of a clause, so that share comes to you as the designer of record of a process design that composes it, such as the one this tutorial registers ([A fee is the tool's own](/building/another-frontend/#a-fee-is-the-tools-own)).
+The clause is one of the network's: any designer composes it.
 
 ## 5. Compose the agreements and anchor the process design
 

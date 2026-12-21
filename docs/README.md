@@ -37,13 +37,13 @@ Each answers one question for one reader, under `frontend/app/(marketing)/`. The
 | `/communities/agreements` | the seller or buyer a designer brings | What does closing ask of the buyer, and what do one process's agreements say? |
 | `/members` | the seller or buyer a designer brings | How does a wallet become a member, and what does its profile publish? |
 | `/data/yours` | the seller or buyer a designer brings | What data does a trade leave me, and how do I sell it? |
-| `/faq` | the seller or buyer a designer brings | What do I ask before my first trade? |
+| `/faq` | the seller or buyer a designer brings | What do I ask before my first trade, and what does it cost? |
 | `/agents` | the designer | Can software take part, on what footing, and how does it operate a wallet? |
 | `/agents/worked-example` | the seller or buyer a designer brings | What does each party lock and get back in one process, amount by amount, and what if the buyer never closes? |
 | `/terms` | the designer | What can I publish, and how is a designer paid? |
 | `/terms/faq` | the designer | What does a designer ask about registration, the stake and forking? |
 | `/clauses` | the designer | What is a clause, and which are registered? |
-| `/processes` | the designer | What is a process design, which are registered, and what does the order fee pay its designer? |
+| `/processes` | the designer | What is a process design, and which are registered? |
 | `/composition` | the designer | Which contracts already on the chain can work with a process? |
 | `/registries` | the designer | What is registered on the network right now, and what does a stake do? |
 | `/core` | the reader who checks | What are the Core's contracts, and what does each one do? |

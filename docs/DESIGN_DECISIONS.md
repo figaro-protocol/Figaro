@@ -248,10 +248,8 @@ is the coordination commons: namespacing keys under the designer's address
 would fragment it, and signature-based registration breaks the designer-is-staker
 assumption the fee's live-stake rule rests on (§ 41). Second, the stake prices
 the registration: a front-runner that keeps the key keeps its stake live to be
-paid. The stake stops nothing. A wallet that controls a buyer and staked
-sellers can close processes of its own under a key it took, as under any key,
-and a front-runner that registers a key and withdraws it in the same transaction pays
-only gas (§ 41). Nothing on the chain guards a registration before it lands:
+paid. The stake stops nothing: a front-runner that registers a key and
+withdraws it in the same transaction pays only gas (§ 41). Nothing on the chain guards a registration before it lands:
 the content is public first (the header of `src/registries/KeyRegistry.sol`).
 The reference frontend pins the spec to the designer's own node and sends the
 registration in one action, which is one builder's choice. No registry has a
@@ -1706,7 +1704,7 @@ with no pattern.
    guest runs that encoder (`kernel.rs`), so a batch that holds more cannot be
    proven. The verifier reads the same 16-bit word (`_countAt`, and the
    stream's layout above `_walkOperations` in
-   `src/core/verifier/FigaroBatchVerifier.sol`). The relay this project runs
+   `src/core/verifier/FigaroBatchVerifier.sol`). This project's relay program
    admits an authorization of at most `MAX_WALLET_AUTHORIZATION_BYTES`, 2,048
    bytes (`prover/sequencer/src/gas.rs`), a plan of its own (§ 21).
 

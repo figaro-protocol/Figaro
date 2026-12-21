@@ -9,9 +9,7 @@ Figaro is a decentralized, permissionless protocol of general purpose. On it, pe
 
 - Writes terms as **clauses**, composes clauses into **agreements** and agreements into **process designs**, and registers each in the list of keys without asking anyone: [Clauses and agreements](/protocol/clauses/), [Composition](/protocol/composition/). A registration takes a stake in the chain's own currency, which no one can seize and which returns on withdrawal.
 - Picks the token a process runs in: any ERC-20 token, and no trade requires or favors one.
-- Builds another frontend, agent or tool on the same contracts ([Another frontend or tool](/building/another-frontend/)), or deploys the contracts itself, the Core alone if it wants ([Deploy your own set](/building/deploy-your-own/)).
-
-No contract pays a designer. The project's frontend, and the SDK's `commitWithOrderFee`, send an order fee with each direct-path commit, in the same transaction: a third of the order's gas at the base fee, 60% of it to the designer of record of the order's process design while its deposit stands, 30% to the DAO's Safe and 10% to the founder. Another frontend or tool may charge its own fee or none ([Another frontend or tool](/building/another-frontend/)).
+- Builds another frontend, agent or tool on the same contracts charging its own fee or none ([Another frontend or tool](/building/another-frontend/)), or deploys the contracts itself, the Core alone if it wants ([Deploy your own set](/building/deploy-your-own/)).
 
 ## What one process is
 
@@ -25,7 +23,7 @@ Two operations move a bond, and no others: the commit, which both parties sign a
 
 A trade runs on the **direct path**, through `FigaroCore`, where one process holds only as many orders as one transaction can resolve. Or it runs on the **batch path**, through `FigaroBatchVerifier`, where one proof lands many commits, resolutions and attestations at once. The two contracts share no state, and each commitment is signed for one of them, so the signature fixes the path; a registration and a bond paid through a swap are direct path only ([Scaling](/protocol/scaling/)).
 
-Beyond one process stand two separate things: the tokens processes run in, and the data each party keeps ([The data](/protocol/data/)).
+Beyond one process stands the data each party keeps ([The data](/protocol/data/)).
 
 <Cards>
   <Card title="The protocol" href="/protocol/nouns/">

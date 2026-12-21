@@ -33,7 +33,7 @@ A trade made through `FigaroBatchVerifier` never appears in `FigaroCore`'s stora
 
 ## A fee is the tool's own
 
-No contract charges a fee, and the Core treats an order the same whoever sends it. The project's frontend, and the SDK's `commitWithOrderFee`, send one with each direct-path commit: a third of the order's gas at the base fee, 60% to the designer of record of the order's process design while its deposit stands, 30% to the DAO's Safe and 10% to the founder, in one Multicall3 `aggregate3Value` with the commit, so the transfers and the commit land together or not at all. A share whose recipient is missing or refuses ETH goes to the DAO, so the fee is the same for every order of the same gas. A tool of yours may send the same fee, its own, or none ([the SDK manual's order fee](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md)).
+No contract charges a fee, and the Core treats an order the same whoever sends it. The project's frontend and the SDK's `commitWithOrderFee` send one beside each direct-path commit, in the same transaction ([the SDK manual's order fee](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-order-fee)). A tool of yours may send the same fee, its own, or none.
 
 ## Keep the phases apart
 

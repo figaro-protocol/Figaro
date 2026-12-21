@@ -10,21 +10,10 @@ cannot reach.
 ## What it receives
 
 The DAO's treasury is a Safe, named in each deployment record as
-`daoTreasury`. It receives 30% of the order fee that the project's frontend
-and the SDK's `commitWithOrderFee` send with each direct-path commit, and the
-designer's 60% of an order whose designer is not paid: an order that names no
-process design, one nobody registered, one whose designer withdrew the
-registration's deposit, or one whose designer's address refuses ETH; and the
-founder's 10% when the founder's address refuses it. The fee is a third of the
-gas of the order's commit and resolve at the base fee, sent in the same
-Multicall3 transaction as the commit (`sdk/src/orderFee.ts`,
-`frontend/lib/fee/orderFee.ts`; `docs/DESIGN_DECISIONS.md` § 62).
-
-No contract charges the fee and the Core takes none. The DAO's share comes only
-from orders sent through a tool that sends the fee, and only when they are
-sent: an order sent another way pays the DAO nothing, and the batch path
-carries no fee. When the DAO's address refuses ETH, the tool sends nothing, so
-an order the fee would reach is never sent without the DAO's share.
+`daoTreasury`. It receives 30% of the order fee the project's frontend and SDK
+send with a direct-path commit, and every share of that fee no other recipient
+can be paid (`docs/DESIGN_DECISIONS.md` § 62). No contract charges the fee: an
+order sent another way pays the DAO nothing.
 
 ---
 
