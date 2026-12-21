@@ -1,9 +1,11 @@
 # The prover box — a rented Groth16 host for the batch universe
 
-The relay operator's machine: builds the reproducible guest, runs the
-sequencer with a real prover, and resolves batches against `FigaroBatchVerifier`
-— the role the protocol's cost model assigns to whoever operates a relay,
-never to the protocol or its users. The laptop is not a proving host
+The machine of whoever operates a relay: builds the reproducible guest, runs
+the sequencer with a real prover, and resolves batches against
+`FigaroBatchVerifier`. Users pay their own costs. A relay is run by a party for
+its own trades, or by an operator that parties choose and pay on terms they
+set between them, and its operator pays the box, the gas and the proving. No
+contract takes a share, and no one else pays them. The laptop is not a proving host
 (Succinct's Groth16 wrap floor is ~14 GB through the `sp1-gnark` docker image;
 measured peak ~18 GB, ~6–7 min per wrap on 16 CPU cores).
 
