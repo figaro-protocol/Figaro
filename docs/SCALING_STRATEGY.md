@@ -175,8 +175,10 @@ ceiling several-fold and removes the batch path's advantage.
 2. **The state is two maps** (processes and order statuses) under one sparse merkle tree
    (`prover/lib/src/state_tree.rs`). The guest reads only the entries a batch touches, proved against
    the previous root, so its work grows with the batch and the logarithm of the state.
-3. **One relay instance per deployment is enough.** It cannot fabricate, steal or break a rule, and
-   the direct path stays open beside it (§ "The Batch Sequencer").
+3. **Any number of relays may serve a deployment, and none is needed.** Each batch is built on the
+   root the last one left, so a batch built on an older root reverts (`StateRootMismatch`) and its
+   relay rebuilds from the verifier's logs. A relay cannot fabricate, steal or break a rule, and the
+   direct path stays open beside every one (§ "The Batch Sequencer").
 4. **The verifier pins one SP1 verifier contract and one program key** (§ "Proving Infrastructure —
    Succinct (SP1)"). A devnet wires `MockSP1Verifier`.
 5. **The event order.** The verifier emits the Core's order and process events from the operation

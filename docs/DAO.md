@@ -1,9 +1,8 @@
 # The DAO — Design Document
 
-The DAO pays for what the network needs that no single party pays for, by
-human judgment, at a tier where human judgment is appropriate. This document
-owns what the DAO is for, where its funds come from, how it acts, and what it
-cannot reach.
+The DAO is a multisig wallet whose signers spend its treasury by their own
+judgment. This document owns what the DAO is, where its funds come from, how
+it acts, and what it cannot reach.
 
 ---
 
