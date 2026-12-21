@@ -27,7 +27,7 @@ export default function Dao() {
 
             <MarketingSection title="What it can do">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    The DAO pays for what the network needs that no single party pays for. It spends in three ways. It can fund a grant, a bounty or another public good by an ordinary token transfer. It can pay a third party for work done, by an ordinary transfer that rests on trust, as any invoice does. It can buy as the buyer of a process, when the payment should be bonded and paid at the closing.
+                    The DAO pays for what the network needs that no single party pays for. It spends in three ways. It can fund a grant or another public good by an ordinary token transfer. It can pay a third party for work done, by an ordinary transfer that rests on trust, as any invoice does. It can buy as the buyer of a process, when the payment should be bonded and paid at the closing.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     Every spend is the signers&apos; judgment, case by case, and no formula decides it. A decision is the signers&apos; act under the wallet&apos;s threshold, and the signer set changes only by the signers&apos; own act. No token carries a vote. The signers, the threshold and the addresses are recorded for each network when it deploys.
