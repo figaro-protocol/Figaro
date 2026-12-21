@@ -234,7 +234,7 @@ contract HalmosKeyRegistry is Test {
         r.withdrawDeposit(KIND, keyA);
 
         (,, bool withdrawnAfter,) = r.bindings(KIND, keyA);
-        assertTrue(withdrawnAfter, "eligibility ends at withdraw (depositWithdrawn == true)");
+        assertTrue(withdrawnAfter, "a withdrawal is final (depositWithdrawn == true)");
 
         if (attemptReRegister) {
             vm.prank(BOB);
