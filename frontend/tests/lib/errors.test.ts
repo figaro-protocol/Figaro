@@ -17,7 +17,6 @@ import { CORE_ABI } from "@figaro-protocol/sdk";
 import {
     FIGARO_ERROR_MESSAGES,
     extractErrorMessage,
-    revertErrorName,
     translateContractRevert,
 } from "@/lib/shared/errors";
 import { revertOf } from "../support/contractRevert";
@@ -113,13 +112,12 @@ describe("extractErrorMessage", () => {
     });
 });
 
-describe("translateContractRevert and revertErrorName", () => {
-    it("the translated error reads as the table's sentence and still names the revert it came from", () => {
+describe("translateContractRevert", () => {
+    it("the translated error reads as the table's sentence and keeps the thrown error as its cause", () => {
         const thrown = thrownRevert("OrderNotCommitted", [`0x${"ab".repeat(32)}`]);
         const translated = translateContractRevert(thrown, (name) => (name ? FIGARO_ERROR_MESSAGES[name] ?? null : null));
         expect(translated.message).toBe(FIGARO_ERROR_MESSAGES.OrderNotCommitted);
-        // A caller that decides by the revert (a deferred count) reads the name, never the text.
-        expect(revertErrorName(translated)).toBe("OrderNotCommitted");
+        expect(translated.cause).toBe(thrown);
     });
 
     it("hands the decoded arguments to the table", () => {
@@ -131,16 +129,9 @@ describe("translateContractRevert and revertErrorName", () => {
         expect(seen).toEqual([3n, 2n]);
     });
 
-    it("a table with nothing to say leaves the original error, with no name made up", () => {
+    it("a table with nothing to say leaves the original error", () => {
         const rejected = new UserRejectedRequestError(new Error("User denied transaction signature."));
         const out = translateContractRevert(rejected, () => null);
         expect(out).toBe(rejected);
-        expect(revertErrorName(out)).toBeUndefined();
-    });
-
-    it("anything that is not a decoded revert has no name", () => {
-        expect(revertErrorName(new Error("fetch failed"))).toBeUndefined();
-        expect(revertErrorName(undefined)).toBeUndefined();
-        expect(revertErrorName({ cause: { cause: "x" } })).toBeUndefined();
     });
 });

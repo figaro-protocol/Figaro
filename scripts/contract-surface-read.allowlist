@@ -8,6 +8,7 @@
 # Checked by scripts/lint-contract-surface-read.sh.
 
 MembersRegistry.MemberWithdrawn DESIGN_DECISIONS.md § 29
+MembersRegistry.liveSince DESIGN_DECISIONS.md § 29
 
 FigaroBatchVerifier.PUBLIC_VALUES_LENGTH awaiting the maintainer's ruling
 FigaroBatchVerifier.genesisRoot awaiting the maintainer's ruling
