@@ -114,7 +114,7 @@ export default function Assemblies() {
 
             <MarketingSection title="The order fee." sectionId="order-fee">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A party that sends an order through this site on the direct path pays a fee with it, and 60% of the fee goes to the designer of record of the order&apos;s process design while its registration&apos;s deposit stands (<Link href="/faq#compatibility" className="underline">what a trade costs</Link>).
+                    A party that sends an order through this site pays a fee with it, and 60% of the fee goes to the designer of record of the order&apos;s process design while its registration&apos;s deposit stands (<Link href="/faq#compatibility" className="underline">what a trade costs</Link>).
                 </p>
             </MarketingSection>
 

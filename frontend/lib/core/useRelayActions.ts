@@ -20,6 +20,7 @@ import {
     batchAttestationTypedData,
     type BatchAttestation,
     type SequencerClient,
+    type SequencerPayment,
 } from "@figaro-protocol/sdk/agent";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
@@ -88,15 +89,17 @@ export function useRelayActions(relay: KnownRelay | null) {
 
 /** Send a fully signed commitment, both signatures under the verifier's
  *  domain, to `relay`. The verifier pulls both bonds when a batch carries it, and the
- *  relay refuses a commitment whose bonds are not funded to the verifier. No
- *  signature is made here: either party, or anyone, may send it. */
+ *  relay refuses a commitment whose bonds are not funded to the verifier.
+ *  `payment` is what the operator draws the order's cost from
+ *  (`priceBatchOrder`): the relay takes no commit without one. */
 export async function commitThroughRelay(
     relay: KnownRelay | null,
     commitment: Commitment,
     buyerSig: `0x${string}`,
     sellerSig: `0x${string}`,
+    payment: SequencerPayment,
 ): Promise<RelayReceipt> {
     if (!relay) throw new Error(NO_CHECKED_RELAY);
-    const { id } = await relay.client.submitCommit(commitment, buyerSig, sellerSig);
+    const { id } = await relay.client.submitCommit(commitment, buyerSig, sellerSig, payment);
     return { act: "commit", operationId: id, relayUrl: relay.url, commitDeadline: commitment.commitDeadline };
 }

@@ -8,7 +8,9 @@
  * `SequencerClient.status`) and the page are real.
  *
  * Proves: a seller whose binding accepts both paths gives the buyer the
- * choice once its relay passes the check, and the batch pick moves the bond
+ * choice once its relay passes the check and the buyer's wallet can pay the
+ * relay's operator; a wallet that cannot, or a relay with no terms, leaves the
+ * direct path alone; and the batch pick moves the bond
  * approval to the batch verifier; a seller whose binding declares none
  * gives the direct path alone, and no relay is read; a relay whose verifier
  * differs from the chain's leaves the direct path alone.
@@ -17,6 +19,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DENOM, SELLER } from "../support/checkoutPageMock";
+import { QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 
 const m = vi.hoisted(() => ({
     paths: undefined as ("direct" | "batch")[] | undefined,
@@ -33,10 +36,16 @@ const m = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
     VKEY: `0x${"5a".repeat(32)}`,
     // One client across renders, as wagmi's is.
-    client: { chain: { id: 31337 }, readContract: async () => `0x${"5a".repeat(32)}` },
+    client: { chain: { id: 31337 }, readContract: async () => `0x${"5a".repeat(32)}`, getCode: async () => "0x6001" },
+    // What wagmi answers for the wallet's client: one object across renders.
+    walletClient: { data: undefined as unknown },
+    /** The relay's `/quote` answer; null: it serves none. */
+    quote: null as Record<string, unknown> | null,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x00000000000000000000000000000000000000bb", client: () => m.client }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x00000000000000000000000000000000000000bb", client: () => m.client }, {
+    useWalletClient: () => m.walletClient,
+}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: m.CORE, batchVerifier: m.VERIFIER }, batchVerifier: () => m.VERIFIER }));
 // The seller's profile names its relay among its services.
@@ -118,7 +127,13 @@ import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 let statusReads = 0;
 beforeEach(() => {
     statusReads = 0;
+    process.env.NEXT_PUBLIC_DAO_TREASURY = QUOTE_DAO;
+    m.walletClient = { data: payingWallet().wallet };
+    m.quote = quoteBody();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/quote")) {
+            return m.quote ? new Response(JSON.stringify(m.quote), { status: 200 }) : new Response("{}", { status: 503 });
+        }
         if (String(input).endsWith("/status")) statusReads++;
         return new Response(JSON.stringify({
             wire_format_version: 1, chain_id: 31337, batch_verifier: m.relayVerifier, program_vkey: m.VKEY,
@@ -227,6 +242,25 @@ describe("CheckoutView — the buyer picks the path among those the seller accep
         // The relay failed: the direct path alone, its reason stated.
         expect(screen.getByTestId("checkout-path-direct")).toBeTruthy();
         expect(screen.getByTestId("checkout-relay-failed-checks")).toBeTruthy();
+    });
+
+    it("a wallet that cannot grant the operator's allowance is given the direct path alone, and told why", async () => {
+        m.paths = ["direct", "batch"];
+        m.walletClient = { data: payingWallet({ grants: false }).wallet };
+        await renderCheckout();
+        expect((await screen.findByTestId("checkout-path-batch-unpayable")).textContent).toMatch(/wallet does not offer the ETH allowance/);
+        expect(screen.queryByTestId("checkout-path-option-batch")).toBeNull();
+        expect(screen.getByTestId("checkout-path-direct")).toBeTruthy();
+        expect(m.useCheckoutSpender.at(-1)).toBe(m.CORE);
+    });
+
+    it("a relay that serves no terms leaves the direct path alone", async () => {
+        m.paths = ["direct", "batch"];
+        m.quote = null;
+        await renderCheckout();
+        expect((await screen.findByTestId("checkout-path-batch-unpayable")).textContent).toMatch(/gave no terms/);
+        expect(screen.queryByTestId("checkout-path-option-batch")).toBeNull();
+        expect(screen.getByTestId("checkout-path-direct")).toBeTruthy();
     });
 
     it("a relay that settles to another verifier is not offered: the direct path alone", async () => {

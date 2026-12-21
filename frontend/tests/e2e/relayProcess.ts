@@ -16,7 +16,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Hex } from 'viem';
-import { RPC_URL, readLocalDeploymentConfig } from './devnet-helpers';
+import { privateKeyToAccount } from 'viem/accounts';
+import devnet from '../../../deployments/31337.expected.json';
+import { installAccountCode } from './allowanceWallet';
+import { LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig } from './devnet-helpers';
 
 export const SEQUENCER_BIN = path.resolve(__dirname, '../../../prover/target/release/sequencer');
 
@@ -57,12 +60,15 @@ async function stopRelay(child: ChildProcess): Promise<void> {
     if (child.exitCode === null) child.kill('SIGKILL');
 }
 
-/** Start the relay on `port`, sending its batches from `signerKey` (gas only),
- *  and wait for its `/status`. The first start derives the guest fingerprint
+/** Start the relay on `port`, sending its batches from `signerKey`, and wait for its `/status`. The first start derives the guest fingerprint
  *  (minutes); later starts read it from the cache. `browserOrigins` are the
  *  page origins the relay lets submit from a browser
  *  (`BROWSER_SUBMIT_ORIGINS`): the app under test's origin, for a spec whose
  *  page sends to the relay; none for a spec that submits from Node.
+ *
+ *  `signerKey`'s account is the operator the orders pay: it is given the
+ *  EIP-7702 code it lands a paid batch through, and pays the shares to the
+ *  devnet's own DAO and founder, the ones the site checks.
  *
  *  The relay refuses to start unless the devnet's verifier pins the key of
  *  this binary's proof program: the devnet deploy pins the key the built
@@ -71,6 +77,8 @@ async function stopRelay(child: ChildProcess): Promise<void> {
 export async function startRelay(opts: { port: number; signerKey: Hex; scratchPrefix: string; browserOrigins?: string[] }): Promise<StartedRelay> {
     const config = readLocalDeploymentConfig();
     const verifier = config.batchVerifier as Hex;
+    if (!config.daoTreasury || !config.keyRegistry) throw new Error('the devnet names no DAO treasury or key registry (run ./scripts/deploy-local.sh)');
+    await installAccountCode(privateKeyToAccount(opts.signerKey), LOCAL_ANVIL, RPC_URL);
     const url = `http://127.0.0.1:${opts.port}`;
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), opts.scratchPrefix));
     const exit = { code: null as number | null, lines: [] as string[] };
@@ -82,6 +90,9 @@ export async function startRelay(opts: { port: number; signerKey: Hex; scratchPr
             // The batch path's EIP-712 verifyingContract is the verifier.
             FIGARO_CORE_ADDRESS: verifier,
             SEQUENCER_PRIVATE_KEY: opts.signerKey,
+            DAO_ADDRESS: config.daoTreasury,
+            FOUNDER_ADDRESS: devnet.wallets.founder,
+            KEY_REGISTRY_ADDRESS: config.keyRegistry,
             STATE_PATH: path.join(scratch, 'state.json'),
             REBUILD_FROM_CHAIN: '1',
             LISTEN_ADDR: `127.0.0.1:${opts.port}`,

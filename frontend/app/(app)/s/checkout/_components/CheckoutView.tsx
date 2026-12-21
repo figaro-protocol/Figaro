@@ -40,7 +40,7 @@ import { processDesignHashOf, planSubOrderSellers, rootAgreementOf, readUtilityT
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
-import { batchShared, offeredPaths } from "@/lib/checkout/pathChoice";
+import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { PENDING, mapRead, present, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -215,8 +215,9 @@ export function CheckoutView({ sellerAddress }: Props) {
     // a read: the lead's from its bound assembly, each co-seller's from its
     // discovered profile. The batch path is offered only while a relay is in
     // use whose report matches the chain, read from the buyer's own setting
-    // and the named sellers' profiles. The direct path needs no relay and is
-    // the pick until the buyer changes it.
+    // and the named sellers' profiles, and whose operator the buyer's wallet
+    // can pay. The direct path needs neither and is the pick until the buyer
+    // changes it.
     const [pathPick, setPathPick] = useState<ResolutionUniverse>("direct");
     const namedCoSellers = useMemo(
         () => [
@@ -248,8 +249,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
     const batchPossible = verifierNamed && batchShared(sellersPaths);
     const checkoutRelays = useCheckedRelay(relayParties, batchPossible);
+    const checkoutRelay = checkoutRelays.read.status === "present" ? checkoutRelays.read.value.relay : null;
+    const batchPayable = useBatchPayable(checkoutRelay, buyer as `0x${string}` | undefined);
     const pathsOffered = offeredPaths(sellersPaths, {
         verifier: verifierNamed,
+        payable: batchPayable,
         relayInUse: mapRead(checkoutRelays.read, (r) => r.relay !== null),
     });
     const orderPath: ResolutionUniverse | null = pathsOffered.status !== "present"
@@ -1555,7 +1559,8 @@ export function CheckoutView({ sellerAddress }: Props) {
                         {buyerSellsAnOrder && <OneWalletBothSidesNote testId="checkout-one-wallet-both-sides" />}
 
                         {/* The path: the paths every named seller accepts,
-                            the batch path only with a relay in use. A read in
+                            the batch path only with a relay in use the
+                            buyer's wallet can pay. A read in
                             flight is a loading line; a failed read leaves the
                             place empty; present and empty is the refusal. */}
                         {pickedAssembly && pathsOffered.status !== "absent" && pathsOffered.status !== "failed" && (
@@ -1578,6 +1583,13 @@ export function CheckoutView({ sellerAddress }: Props) {
                                         {p === "direct" ? "Direct path (FigaroCore)" : "Batch path (through a relay)"}
                                     </label>
                                 ))}
+                                {batchPossible && checkoutRelay && (batchPayable.status === "failed" || (batchPayable.status === "present" && !batchPayable.value)) && (
+                                    <p data-testid="checkout-path-batch-unpayable">
+                                        {batchPayable.status === "failed"
+                                            ? "The relay gave no terms this page can use, so the batch path is not offered."
+                                            : "Your wallet does not offer the ETH allowance a relay's operator needs, so the batch path is not offered."}
+                                    </p>
+                                )}
                                 {orderPath === "direct" && (
                                     <p data-testid="checkout-path-direct">This order is signed for FigaroCore at {CONTRACTS.core}, and your bond is approved to it.</p>
                                 )}

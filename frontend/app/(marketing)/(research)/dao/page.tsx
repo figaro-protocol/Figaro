@@ -20,7 +20,7 @@ export default function Dao() {
                 title="The DAO is a shared wallet. It spends, and it governs nothing."
                 lead={
                     <>
-                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives a share of the <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">order fee</Link> this site sends with each order on the direct path.
+                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives a share of the <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">order fee</Link> this site sends with each order.
                     </>
                 }
             />

@@ -175,6 +175,25 @@ if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ] && [ "$(cast code "$MUL
   echo "   Multicall3 set at $MULTICALL3_ADDR"
 fi
 
+# ── The Delegation Framework, which an order on the batch path pays through ──
+# As Multicall3 above: a public chain holds its contracts at one address each,
+# and a local Anvil gets their runtime code from the fixture
+# (scripts/fixtures/delegation-framework-runtime-code.json), each checked
+# against the hash the fixture states.
+FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
+if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
+  for name in $(jq -r '.contracts | keys[]' "$FRAMEWORK_FIXTURE"); do
+    addr=$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")
+    if [ "$(cast code "$addr" --rpc-url "$RPC_URL")" != "0x" ]; then continue; fi
+    cast rpc anvil_setCode "$addr" "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
+    if [ "$(cast keccak "$(cast code "$addr" --rpc-url "$RPC_URL")")" != "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")" ]; then
+      echo "❌ $name's code at $addr does not hash to the fixture's codeHash"
+      exit 1
+    fi
+    echo "   $name set at $addr"
+  done
+fi
+
 # ── Write frontend/.env.local ─────────────────────────────────────────────────
 echo ""
 echo "✍️  Updating $CORE_ENV ..."

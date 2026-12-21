@@ -243,6 +243,7 @@ type DeploymentConfig = {
     clauseRegistrationHelper?: `0x${string}`;
     membersRegistry?: `0x${string}`;
     batchVerifier?: `0x${string}`;
+    daoTreasury?: `0x${string}`;
 };
 
 export function readLocalDeploymentConfig(): DeploymentConfig {
@@ -278,6 +279,7 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
             if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
             if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
             if (key === 'NEXT_PUBLIC_BATCH_VERIFIER') config.batchVerifier = value;
+            if (key === 'NEXT_PUBLIC_DAO_TREASURY') config.daoTreasury = value;
         }
     }
 
@@ -290,6 +292,7 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
         config.clauseRegistrationHelper = config.clauseRegistrationHelper ?? (contents as any).clauseRegistrationHelper;
         config.membersRegistry = config.membersRegistry ?? contents.membersRegistry;
         config.batchVerifier = config.batchVerifier ?? (contents as any).batchVerifier;
+        config.daoTreasury = config.daoTreasury ?? contents.daoTreasury;
     }
 
     return config;

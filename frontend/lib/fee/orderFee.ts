@@ -5,7 +5,8 @@
  * design the order runs on, 30% to the DAO's Safe and 10% to the founder. No
  * contract charges it: the transfers and the committing call go in one
  * Multicall3 transaction, which lands whole or not at all. The batch path
- * charges none.
+ * charges the same fee to the same recipients through its relay
+ * (`batchPayment.ts`).
  *
  * Each recipient is read, and checked, where the page can check it:
  *   - the founder: the address `deployments/<chainId>.expected.json` states
@@ -116,13 +117,29 @@ export async function readOrderFeeRecipients(
     };
 }
 
-/** What the confirmation shows before a direct-path send: the fee at the
- *  latest base fee, its shares, and how each recipient was checked. The send
- *  computes the fee again at the base fee then. */
+/** What the confirmation shows before this wallet sends a commit: the fee at
+ *  the latest base fee, its shares, and how each recipient was checked. The
+ *  fee is worked out again when the commit lands. */
 export interface OrderFeeConfirmation {
     feeWei: bigint;
     shares: OrderFeeShare[];
     checks: FeeRecipientCheck[];
+    /** Present on the batch path: what the relay's operator draws from this
+     *  wallet beside the fee, and the allowance the wallet is asked for. */
+    batch?: BatchPathCost;
+}
+
+/** The batch path's part of the confirmation. */
+export interface BatchPathCost {
+    /** The relay's operator, whom the allowance is granted to. */
+    operator: Address;
+    /** The most the order's share of the batch's gas comes to now. */
+    gasShareWei: bigint;
+    /** The allowance the wallet is asked for; null where this wallet is the
+     *  operator and grants none. */
+    allowanceWei: bigint | null;
+    /** How long the allowance stands, in seconds. */
+    landingSecs: number;
 }
 
 /** The fee of `commitment` at the latest base fee, for the confirmation. */

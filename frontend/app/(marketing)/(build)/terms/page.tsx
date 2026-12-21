@@ -63,7 +63,7 @@ const SUBJECTS: Subject[] = [
     },
     {
         line: "A designer is paid by the orders that run on its process designs.",
-        body: "Each order this site sends on the direct path carries a fee, and most of it goes to the designer of record of the order's process design.",
+        body: "Each order this site sends carries a fee, and most of it goes to the designer of record of the order's process design.",
         cta: "The order fee",
         href: "/faq#compatibility",
     },

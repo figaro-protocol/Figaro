@@ -21,7 +21,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 import { checkRelay, signedPath } from "@/lib/core/relayTransport";
 import { batchShared, offeredPaths } from "@/lib/checkout/pathChoice";
 import { relayInUse } from "@/lib/registries/useCheckedRelay";
-import { ABSENT, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 
 const VKEY = `0x${"5a".repeat(32)}` as const;
@@ -102,21 +102,25 @@ describe("offeredPaths — the intersection of every named seller's paths, as a 
     const P = (paths: ("direct" | "batch")[]): NetworkRead<readonly ("direct" | "batch")[]> => present(paths);
     const relay = present(true);
     const noRelay = present(false);
-    const withVerifier = (relayInUse: NetworkRead<boolean>) => ({ verifier: true, relayInUse });
+    const withVerifier = (relayInUse: NetworkRead<boolean>, payable: NetworkRead<boolean> = present(true)) => ({ verifier: true, relayInUse, payable });
     it.each([
         ["a seller accepting both, with a relay in use", [P(["direct", "batch"])], withVerifier(relay), present(["direct", "batch"])],
         ["a seller declaring none (the direct path)", [P(["direct"])], withVerifier(relay), present(["direct"])],
         ["a seller accepting both, with no relay in use", [P(["direct", "batch"])], withVerifier(noRelay), present(["direct"])],
-        ["a seller accepting both, on a deployment with no verifier", [P(["direct", "batch"])], { verifier: false, relayInUse: relay }, present(["direct"])],
+        ["a seller accepting both, on a deployment with no verifier", [P(["direct", "batch"])], { verifier: false, relayInUse: relay, payable: relay }, present(["direct"])],
         ["a lead accepting the direct path alone beside a co-seller accepting the batch path alone", [P(["direct"]), P(["batch"])], withVerifier(relay), present([])],
         ["a lead accepting both beside a co-seller declaring none", [P(["direct", "batch"]), P(["direct"])], withVerifier(relay), present(["direct"])],
         ["a seller accepting the batch path alone, with no relay in use", [P(["batch"])], withVerifier(noRelay), present([])],
         ["a co-seller whose binding is still read", [P(["direct", "batch"]), PENDING], withVerifier(relay), PENDING],
         ["a co-seller whose binding could not be read", [P(["direct"]), ABSENT], withVerifier(relay), ABSENT],
         ["a batch path every seller shares, while the relays are checked", [P(["direct", "batch"])], withVerifier(PENDING), PENDING],
+        ["a relay in use the buyer's wallet cannot pay", [P(["direct", "batch"])], withVerifier(relay, present(false)), present(["direct"])],
+        ["a relay in use whose terms could not be read", [P(["direct", "batch"])], withVerifier(relay, FAILED), present(["direct"])],
+        ["a relay in use, while the wallet is asked", [P(["direct", "batch"])], withVerifier(relay, PENDING), PENDING],
+        ["no relay in use, whatever the wallet answers", [P(["direct", "batch"])], withVerifier(noRelay, PENDING), present(["direct"])],
         ["no seller named yet", [], withVerifier(relay), PENDING],
     ] as const)("%s", (_name, sellers, batch, offered) => {
-        expect(offeredPaths(sellers as unknown as NetworkRead<readonly ("direct" | "batch")[]>[], batch as { verifier: boolean; relayInUse: NetworkRead<boolean> })).toEqual(offered);
+        expect(offeredPaths(sellers as unknown as NetworkRead<readonly ("direct" | "batch")[]>[], batch as Parameters<typeof offeredPaths>[1])).toEqual(offered);
     });
 
     it("reads the relays only once every seller's binding is read and all share the batch path", () => {
