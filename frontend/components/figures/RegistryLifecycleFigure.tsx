@@ -43,8 +43,8 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    composition subset of an assembly document — and that is why this
  *    panel's subheading names each family's key on its own line.)
  *  - The withdraw gate lives at the PROTOCOL SURFACE, not in the contract:
- *    "SDK/frontend refuse while commits > resolves", because the usage count is
- *    the indexer's and "FigaroCore carries no composition
+ *    "SDK/frontend refuse while commits > resolves", because the count of orders
+ *    still in flight is the indexer's and "FigaroCore carries no composition
  *    provenance, so there is no on-chain hardening of this gate."
  *  - `withdrawDeposit(key)` is callable ONLY by the recorded `registeredBy`
  *    (`NotRegisteredBy`), exactly once (`AlreadyWithdrawn`), with no cooldown
@@ -54,7 +54,7 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    already committed still resolve
  *    while readers de-surface the entry for NEW compositions.
  *
- * Prose counterpart: /faq § "Can someone hijack your registration or clause?"
+ * Prose counterpart: /terms/faq § "Can someone hijack your registration or clause?"
  * — this figure is drawn beside it and states the same thing as a shape.
  */
 

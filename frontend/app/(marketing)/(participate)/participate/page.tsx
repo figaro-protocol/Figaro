@@ -56,7 +56,7 @@ export default function ParticipateDoor() {
 
             <section className="container mx-auto px-6 pb-20 max-w-3xl">
                 <p className="border-t border-default pt-10 mb-8 text-base text-ink-body leading-relaxed">
-                    Each side locks a bond before the work and gets it back when the buyer closes; the cost is gas, the chain&apos;s charge for each transaction.{" "}
+                    Each side locks a bond before the work and gets it back when the buyer closes.{" "}
                     <Link href="/agents/worked-example" className={LINK_CLASS}>
                         What each party locks and gets back, amount by amount
                     </Link>

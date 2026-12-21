@@ -126,7 +126,7 @@ channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
 
 // 3. The buyer's loop: build, gate, sign, send, check the reply, approve, commit.
 // `originateProcess` returns the transaction alone, so keep each offer you send:
-// it carries the agreement you signed, which the count of the use needs.
+// it carries the agreement you signed.
 const sent = [];
 const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
 const tx = await originateProcess(buyerWallet, pub, addresses, {
@@ -171,11 +171,9 @@ manual's [Sharp edges](https://figaroprotocol.com/docs/protocol/sharp-edges/).
 
 ## The order fee
 
-A client that sends a `commit` charges a fee with it: a third of the gas the
-order costs the chain, at the latest block's base fee, in ETH. The gas is
-383,000 to commit the order and 30,000 to resolve it, plus 73,000 once for
-each process, counted on the order that opens it (`commitAndResolveGasOfOrder`,
-from the figures in `src/gasCeilings.ts`). Of the fee, 60% goes to the
+`commitWithOrderFee` sends a fee with a `commit`: a third of the order's gas
+(`commitAndResolveGasOfOrder`) at the latest block's base fee, in ETH. Of the
+fee, 60% goes to the
 designer of the process design the order runs on, 30% to the DAO's Safe and
 10% to the founder.
 

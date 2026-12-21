@@ -54,7 +54,7 @@ export default function Clauses() {
 
             <MarketingSection title="Add your own." bottomPad="wide">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    Anyone who meets those requirements can register a clause. No permission, no gatekeeper. A clause earns nothing of its own: only a process design&apos;s designer takes a share of <Link href="/processes#order-fee" className="underline">the order fee</Link>.
+                    Anyone who meets those requirements can register a clause. No permission, no gatekeeper.
                 </p>
                 <CtaLink href="/clauses/register" className="mt-5" data-testid="cta-register-clause">
                     Register a clause

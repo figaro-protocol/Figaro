@@ -54,7 +54,7 @@ export default function Faq() {
                     For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their process designs at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Adoption carries the other risk, and it is a tail rather than a flaw: one process design carrying a large share of the trade makes a defect in it a correlated stranding across every process run from it. Anyone may publish a rival process design, a seller&apos;s binding switches for a signature, and the order fee pays every designer by the same rule &mdash; mitigations that narrow that tail without removing it.
+                    Adoption carries the other risk, and it is a tail rather than a flaw: one process design carrying a large share of the trade makes a defect in it a correlated stranding across every process run from it. Anyone may publish a rival process design, and a seller&apos;s binding switches for a signature &mdash; mitigations that narrow that tail without removing it.
                 </p>
             </MarketingSection>
 
@@ -81,7 +81,7 @@ export default function Faq() {
                     Yes. Any published process design opens in the designer as a draft you can change.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    A fork is a new composition with its own hash. The original is untouched, and each earns on its own use.
+                    A fork is a new composition with its own hash. The original is untouched.
                 </p>
             </MarketingSection>
 

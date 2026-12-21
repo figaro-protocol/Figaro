@@ -118,7 +118,7 @@ export default function ResearchDoor() {
                         <strong className="text-ink-heading">The token.</strong> An issuer, a bank or a state can freeze a means of payment. A process runs in any token its parties choose, a community&apos;s own among them, and is as free as that token&apos;s issuer leaves it.
                     </p>
                     <p>
-                        <strong className="text-ink-heading">Growth.</strong> A platform subsidizes its users out of the rent it collects. Figaro&apos;s contracts collect nothing. This site sends a fee with each order it sends on the direct path, set by the order&apos;s gas and not by its value, and pays most of it to the designer of the process the order runs on.
+                        <strong className="text-ink-heading">Growth.</strong> A platform subsidizes its users out of the rent it collects. Figaro&apos;s contracts collect nothing.
                     </p>
                     <p>
                         <strong className="text-ink-heading">Change.</strong> Someone can fix, pause or upgrade a service after release. Nobody can change Figaro&apos;s smart contracts; a change is a new deployment that parties move to one trade at a time.
