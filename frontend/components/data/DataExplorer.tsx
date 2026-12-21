@@ -246,8 +246,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-contested">
                     {corpus.contestedProcesses.size} of the unattributed process
                     {corpus.contestedProcesses.size === 1 ? " is" : "es are"} contested: attestations
-                    name two process designs for it, and the counter names none, so no process design is shown
-                    for it.
+                    name two process designs for it, so no process design is shown for it.
                 </p>
             ) : null}
             {/* Unattributed is a POSTURE, not a hiding place: those processes
@@ -326,9 +325,8 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 FigaroCore fixes no order among sibling orders. Which order follows which is
                 in each agreement&apos;s topology leaf, which no event carries and this page
                 does not hold, so it names no edge between orders and counts no depth or width.
-                A process linked to a registered process design, by its buyer&apos;s provenance
-                attestation or by a counted use of the design, shows that design&apos;s own
-                edges between its entries. No entry is matched to an order.
+                A process linked to a registered process design by a provenance attestation shows
+                that design&apos;s own edges between its entries. No entry is matched to an order.
             </p>
         </div>
     );
