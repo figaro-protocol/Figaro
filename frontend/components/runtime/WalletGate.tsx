@@ -38,22 +38,13 @@ import { useAccount } from "wagmi";
 import { ConnectWallet } from "@/components/shared/ConnectWallet";
 import { useMounted } from "@/lib/shared/useMounted";
 
-/**
- * The shared stranger-facing explanation for wallet-scoped pages reached
- * from the top-level nav (probe move 10): the disconnected branch is what
- * the server renders, so this copy is what a cold visitor and a crawler
- * see. One constant, spelled here, so the three surfaces never drift.
- */
-export const STRANGER_EXPLAINER =
-    "There is no account to create: a wallet is the only identity the protocol knows. This page is a reading of the public chain state that belongs to whichever wallet connects — nothing on it is held by a platform.";
-
 export interface WalletGateProps {
     /** Short message explaining why a wallet is needed. */
     hint: string;
     /**
      * Optional longer explanation rendered above the hint in the
      * disconnected state — server-rendered, so it is the stranger/crawler
-     * view of the page. Pass `STRANGER_EXPLAINER` for nav-reachable pages.
+     * view of the page.
      */
     explainer?: string;
     /**

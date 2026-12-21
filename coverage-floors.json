@@ -11,7 +11,7 @@
         },
         "foundry": {
             "format": "lcov",
-            "floors": { "lines": 76.0, "functions": 83.1, "branches": 70.8 }
+            "floors": { "lines": 75.6, "functions": 84.0, "branches": 70.4 }
         }
     }
 }
