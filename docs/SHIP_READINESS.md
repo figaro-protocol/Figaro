@@ -387,18 +387,21 @@ changes. The party pays the fee, never the operator for it: if someone else pays
 the fee, a wallet that is designer, buyer and seller at once earns the designer's
 share on every fake order.
 
-Open [maintainer]:
+The fee is a third of the gas the direct path would spend on the order; the party
+pays its share of the batch's gas. The party keeps the gas the batch saves, and the
+designer, the DAO and the founder receive what the direct path pays them.
 
-- **What a fake buys, and so what the fee must cover.** Nothing on the chain pays
-  for use. A fake buys only what a reader off the chain credits, such as a count of
-  use or a trading history. A fee the sender pays costs a designer faking its own
-  design the gas and 40% of the fee, and anyone else the gas and the whole fee.
-- **The basis:** the order's share of the batch's gas, or the gas the direct path
-  would spend. On the first, a fake costs less in a batch than sent directly, so
-  fakes move to the batch path. On the second, both paths cost a fake the same,
-  and an honest batched order saves nothing on the fee.
-- **Readers that count use:** whether the documents hold them to counting only what
-  is costly to fake, such as distinct counterparties and bonded value.
+A fee puts a cost on a fake order, never one sized to what the fake buys. Nothing
+on the chain pays for use; a fake buys only what a reader off the chain credits.
+A reader that counts orders, processes or pairs credits a fake with a whole unit
+at the price of one order. A reader that counts what each order's sender paid and
+did not get back (the gas, the fee's shares to others, the time value of the
+bonds) sells its credit to a faker at par, on either path.
+
+Open [maintainer]: whether the data explorer's market ranking
+(`frontend/lib/data/explorer.ts`), which ranks process designs by their count of
+processes, counts cost instead; and whether the bonds' time value enters that
+count, at a rate the reader chooses.
 
 Check: on the local chain, a batch the relay lands carries each committed order's
 three shares in the same transaction, and a batch whose shares fail does not land.
