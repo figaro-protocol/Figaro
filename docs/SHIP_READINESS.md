@@ -28,9 +28,9 @@ history. A test's or a proof's last result is in `docs/VERIFICATION_MAP.md`
    final, read them against every part that asks a wallet's code (EIP-7702,
    ERC-1271).
 2. **Settle the open decisions** below. Each can change a contract.
-3. **Finish the code** (Task 15): no duplicates, one name for each thing, the
-   test gaps closed, and the proof program built on the SP1 release that is
-   current then, which is the re-key.
+3. **Finish the code** (Tasks 15 and 19): no duplicates, one name for each thing,
+   the test gaps closed, the order fee on the batch path, and the proof program
+   built on the SP1 release that is current then, which is the re-key.
 4. **Finish the papers, the site and the app** (Tasks 16 and 17). This can run
    beside steps 1 to 3, except for a text that describes a decision still open.
 5. **Name a release candidate.** Rent the prover box, build the key on it, and
@@ -372,6 +372,36 @@ Each passage was found wrong, and is still there unless its line says otherwise.
   allows the old contract's call; measure the gas of closing a process again, one
   order and many; stand up the treasury's shared wallet and have the monitor watch
   it; delete the rented prover box and revoke its token.
+
+### Task 19: The order fee on the batch path
+
+Today the batch path carries no order fee (`docs/DESIGN_DECISIONS.md` § 62): the
+relay sends `settleBatch`, and the party sends no transaction a fee could ride
+with. The fee is part of the incentive system: it puts a cost on sending fake
+orders to the network, and a path that carries none is the cheaper path for them.
+
+The decided way: the relay's operator charges the party directly, on terms the two
+set, and the relay sends the three shares in the same Multicall3 transaction as
+`settleBatch` (`prover/sequencer/src/submitter.rs`). No contract and no key
+changes. The party pays the fee, never the operator for it: if someone else pays
+the fee, a wallet that is designer, buyer and seller at once earns the designer's
+share on every fake order.
+
+Open [maintainer]:
+
+- **What a fake buys, and so what the fee must cover.** Nothing on the chain pays
+  for use. A fake buys only what a reader off the chain credits, such as a count of
+  use or a trading history. A fee the sender pays costs a designer faking its own
+  design the gas and 40% of the fee, and anyone else the gas and the whole fee.
+- **The basis:** the order's share of the batch's gas, or the gas the direct path
+  would spend. On the first, a fake costs less in a batch than sent directly, so
+  fakes move to the batch path. On the second, both paths cost a fake the same,
+  and an honest batched order saves nothing on the fee.
+- **Readers that count use:** whether the documents hold them to counting only what
+  is costly to fake, such as distinct counterparties and bonded value.
+
+Check: on the local chain, a batch the relay lands carries each committed order's
+three shares in the same transaction, and a batch whose shares fail does not land.
 
 ## Deployment verification, on every chain
 
