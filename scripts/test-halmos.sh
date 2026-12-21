@@ -154,11 +154,11 @@ echo ""
 
 # ── Pass 3: the stake mechanics the economic bound assumes ────────────────
 #
-# The Sybil price `deposit · N · T / P` is a PAPER claim. These prove it is a
-# claim about THIS contract: solvency (the deposit is a stake, not a fee),
+# The Sybil price `deposit · N · T / P` is docs/DESIGN_DECISIONS.md § 14's.
+# These prove it is a claim about THIS contract: solvency (the deposit is a stake, not a fee),
 # no deposit recycling (or the `N` term vanishes), and de-surfacing at request
 # time (or the `T` term does). What they do NOT prove is that the deposit
-# is big enough — that stays paper work.
+# is big enough — that is § 14's argument, not a property of the machine.
 
 run_pass "Pass 3 (MembersRegistry)" \
     --contract HalmosMembersRegistry \

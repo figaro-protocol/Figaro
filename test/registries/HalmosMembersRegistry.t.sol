@@ -18,15 +18,12 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 ///
 ///           P1  no deposit is strandable      — the deposit is a STAKE, not a
 ///                                               fee; if it could be trapped the
-///                                               "cost" would be a transfer and
-///                                               the model's participation
-///                                               assumption fails.
+///                                               "cost" would be a transfer.
 ///           P2  re-registration while pending — THE anti-recycling property.
 ///               costs a SECOND deposit          Without it one deposit serves
 ///                                               N identities in sequence, the
 ///                                               `N` term vanishes, and
-///                                               fabricating breadth costs O(1)
-///                                               capital however wide it goes.
+///                                               N identities cost one deposit.
 ///           P3  de-surfacing is immediate      — the `T / P` term. Standing
 ///               and does not self-heal           must end at REQUEST time, not
 ///                                               at claim time, or the attacker
@@ -36,8 +33,8 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 ///
 /// @dev    WHAT THIS DOES NOT PROVE: the economic bound itself. No amount of
 ///         state-machine verification says the deposit is big ENOUGH — that is
-///         the Tullock rent-dissipation argument, and it is paper work. This
-///         proves the machine that argument describes is the machine that
+///         the bound of `docs/DESIGN_DECISIONS.md` § 14, not a property of the
+///         machine. This proves the machine § 14 describes is the machine that
 ///         shipped. Keep the two claims apart; conflating them is how a
 ///         mechanism ends up "formally verified" and still farmable.
 contract HalmosMembersRegistry is Test {
@@ -144,8 +141,8 @@ contract HalmosMembersRegistry is Test {
     /// This is the property the whole `deposit · N · T / P` bound stands on.
     /// If the pending balance could be re-used, an attacker would cycle ONE
     /// deposit through N identities: register, trade, request, re-register as
-    /// someone new. Capital cost would be O(1) no matter how much breadth was
-    /// fabricated, and the deposit would price nothing at all.
+    /// someone new. N identities would cost one deposit, and the deposit would
+    /// price nothing at all.
     function check_reRegisteringWhilePendingCostsASecondDeposit(uint96 deposit, uint32 cooldown) public {
         vm.assume(deposit > 0);
         MembersRegistry r = new MembersRegistry(deposit, cooldown);
