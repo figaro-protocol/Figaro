@@ -75,6 +75,7 @@ import {
     VENUE_ABI,
     swapCoordinatorStated,
     publishSealingKeys,
+    committedThrough,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -537,7 +538,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
                 const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
                 expect(receipt.status).toBe('success');
-                expect(receipt.to?.toLowerCase(), funded ? 'the funded accept routes through the coordinator' : 'a plain accept goes direct to FigaroCore')
+                expect(await committedThrough(publicClient, receipt.transactionHash), funded ? 'the funded accept routes through the coordinator' : 'a plain accept commits on FigaroCore')
                     .toBe((funded ? swapCoordinator : core).toLowerCase());
                 return { event, receipt };
             };

@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import {
     createPublicClient,
     createWalletClient,
+    decodeFunctionData,
     defineChain,
     hexToBytes,
     http,
@@ -20,7 +21,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import * as appPublishers from '@/lib/shared/contentPublishers';
-import { checkContentAddress } from '@figaro-protocol/sdk';
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
@@ -1455,8 +1456,25 @@ export async function holdIpfsApi(page: Page): Promise<{ release: () => void }> 
 }
 
 /**
- * Hold the page's first wallet send of a transaction to `to` until `whileHeld`
- * has run its check, then let it go on untouched. On the devnet the injected
+ * The contract an order's commit went through. The site sends `commit` or
+ * `swapAndCommit` beside the order fee in one Multicall3 `aggregate3Value`
+ * (docs/DESIGN_DECISIONS.md § 62): the transaction goes to Multicall3, and the
+ * one call in it that carries calldata is the commit. The fee's transfers carry
+ * none.
+ */
+export async function committedThrough(client: PublicClient, hash: Hex): Promise<string> {
+    const tx = await client.getTransaction({ hash });
+    expect(tx.to?.toLowerCase(), 'the commit went with the order fee, through Multicall3').toBe(MULTICALL3_ADDRESS.toLowerCase());
+    const { args } = decodeFunctionData({ abi: MULTICALL3_ABI, data: tx.input });
+    const calls = (args[0] as readonly { target: string; callData: Hex }[]).filter((c) => c.callData !== '0x');
+    expect(calls, 'one call in the bundle commits').toHaveLength(1);
+    return calls[0].target.toLowerCase();
+}
+
+/**
+ * Hold the page's first wallet send of a transaction to `to` (directly, or
+ * inside the order fee's Multicall3 bundle) until `whileHeld` has run its
+ * check, then let it go on untouched. On the devnet the injected
  * wallet answers at once, so what a page shows while a real wallet asks
  * (the gas cost of a call that exists only once an earlier step has run)
  * never stays on screen; holding the real request (nothing is faked: it is
@@ -1468,7 +1486,7 @@ export async function holdIpfsApi(page: Page): Promise<{ release: () => void }> 
  * once released, no later page of the tab holds a send.
  */
 export async function holdWalletSend(page: Page, to: Hex): Promise<{ whileHeld: (check: () => Promise<void>) => Promise<void> }> {
-    await page.addInitScript((target: string) => {
+    await page.addInitScript(({ target, multicall3 }: { target: string; multicall3: string }) => {
         type Provider = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown>; __figaroHeld?: true };
         const w = window as unknown as {
             ethereum?: Provider;
@@ -1486,8 +1504,11 @@ export async function holdWalletSend(page: Page, to: Hex): Promise<{ whileHeld: 
             provider.__figaroHeld = true;
             const original = provider.request.bind(provider);
             provider.request = async (args) => {
-                const tx = args.method === 'eth_sendTransaction' ? (args.params?.[0] as { to?: string } | undefined) : undefined;
-                if (tx && String(tx.to).toLowerCase() === target && sessionStorage.getItem(releasedKey) !== '1') {
+                const tx = args.method === 'eth_sendTransaction' ? (args.params?.[0] as { to?: string; data?: string } | undefined) : undefined;
+                // A commit goes inside the order fee's Multicall3 bundle, which carries its target in its calldata.
+                const reaches = tx && (String(tx.to).toLowerCase() === target
+                    || (String(tx.to).toLowerCase() === multicall3 && String(tx.data ?? '').toLowerCase().includes(target.slice(2))));
+                if (reaches && sessionStorage.getItem(releasedKey) !== '1') {
                     await new Promise<void>((resolve) => {
                         release = resolve;
                         w.__FIGARO_SEND_HELD__ = true;
@@ -1510,7 +1531,7 @@ export async function holdWalletSend(page: Page, to: Hex): Promise<{ whileHeld: 
                 wrap(provider);
             },
         });
-    }, to.toLowerCase());
+    }, { target: to.toLowerCase(), multicall3: MULTICALL3_ADDRESS.toLowerCase() });
     return {
         whileHeld: async (check) => {
             await page.waitForFunction(() => (window as unknown as { __FIGARO_SEND_HELD__?: boolean }).__FIGARO_SEND_HELD__ === true, null, { timeout: 120000 });
