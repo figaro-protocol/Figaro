@@ -266,21 +266,26 @@ front-runner can become designer of record there too, at the same stake.
 
 ---
 
-## 8. No competitive-pricing mechanism — pricing is a catalog concern
+## 8. Each order's price and counterparty are fixed when both parties sign it
 
-**Pattern**: there is no auction, order-book, or price-discovery contract
-anywhere in `src/`; every payment is a figure both parties sign.
+**Pattern**: `FigaroCore` takes an order only with its payment and its two
+parties fixed in what both of them signed, each with its own key. Nothing in
+`src/` sets a price or picks a counterparty after the signatures. How the parties
+reached the price and found each other happens before they sign, outside the
+Core: a catalog rate (for example rate × geohash distance), a public rule that
+matches parties, or an auction run off the chain whose result both sign.
 
-**Why it looks wrong**: a market protocol without a market-price primitive
-looks unfinished.
+**Why it looks wrong**: a market protocol with no price-setting contract looks
+unfinished.
 
-**Why it is correct**: a mid-chain order whose
-price or counterparty is unknown at signing is structurally incompatible with
-`FigaroCore`'s exact-match cumulative accumulator (`runningTotal`),
-and the workaround (a market contract standing in as the seller
-`FigaroCore` sees, bonds borrowed from a float vault) is banned three ways:
-ECDSA-only parties, no bond lending, no intermediary holding. Pricing is a catalog
-concern (e.g. rate × geohash distance).
+**Why it is correct**: each later order of a process signs the running total
+through it (`runningTotal`), which the Core matches exactly. An order whose
+price or counterparty is open at signing leaves every order after it unable to
+sign. The one way a contract could fill either in after the signatures is to
+stand as the seller the Core sees, and that is closed three ways: a contract's
+address cannot sign an order (ECDSA-only parties), no bond is lent, and no
+intermediary holds a party's tokens. So a price is found before signing, by
+whatever means the parties choose, and the Core sees only its result.
 
 ---
 
@@ -2954,7 +2959,7 @@ Foundry test deploys these contracts with the values above.
 | 5 | No prevrandao salt | Core-critical | Missing on-chain entropy | Validators predict prevrandao; party-chosen salt sufficient |
 | 6 | Attestation reverts on resolved orders | evidence-layer | Rejecting legitimate late evidence | Evidence window closes with the institution; forums get the closed data |
 | 7 | Permissionless clause registry | registry/discovery | Namespace squatting | The key is the hash of the canonical spec without its `block`: there is nothing to squat but bytes, two specs with one name are two clauses; integrity routes through the key, never the registry; garbage pollutes discovery only, priced by the stake |
-| 8 | No competitive-pricing contract | — | A market protocol without a price primitive looks unfinished | Mid-chain unknown price or counterparty is incompatible with the exact-match accumulator; pricing is a catalog concern |
+| 8 | Price and counterparty fixed at signing | — | A market protocol with no price-setting contract looks unfinished | An order open at signing breaks the exact-match running total; a contract filling it in would have to be the seller, which cannot sign; prices are found before signing, by any means |
 | 9 | Strict token compatibility rejection | Core-critical | Overly restrictive | Bond math requires exact amounts; the token is the parties' choice, and a non-rebasing wrapper keeps the bond |
 | 10 | Single currency per process | Core-critical | Can't do multi-token commerce | The bonds, twice the payment and twice the running total, are computed from chain state alone only in one currency; a trade in several tokens is several processes, or a swap at the commit |
 | 11 | No `transferTitle` / `endorse` / `nominate` for BoLs | Core-critical | Industry-standard MLETR-aligned eBLs are negotiable; CargoX / TradeTrust / TradeLens all implement this | Single-buyer invariant + parties-fixed-at-commit + no-escape-hatches each separately rule it out; cargo doesn't carry rights, the commitment does |
