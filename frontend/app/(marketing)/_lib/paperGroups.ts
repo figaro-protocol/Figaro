@@ -288,13 +288,6 @@ export const PAPER_GROUPS: PaperGroup[] = [
                 keywords: ["bookkeeping", "accounting", "auditing", "double-entry", "triple-entry", "trust accounting", "audit assertions", "Pacioli", "e-invoicing", "EN 16931"],
                 industries: ["Accounting and audit", "E-invoicing and tax"],
             },
-            {
-                title: "Rewarding Public Designs by Counted Use",
-                href: "/papers/rewarding-public-designs",
-                summary: "A fixed reserve of florins is shared among the designers of process designs by one count: each seller of each resolved process. No rule that reads only the chain can tell a real use from a fabricated one, and the paper proves it; what answers a fabricated count is the people who read the public counts.",
-                keywords: ["retroactive public goods funding", "mechanism design", "resource allocation", "permissionless counting", "Sybil attack", "wash trading", "Schelling point", "social layer"],
-                industries: ["Tokens and treasuries", "Builders"],
-            },
         ],
     },
     {
