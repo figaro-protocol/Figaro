@@ -6,7 +6,7 @@ name: Dependency Audit CI
 # and are not part of the public tree.)
 #
 # The `protocol-guards` job runs the nine guards that hold a property of the
-# protocol (one owner of the equilibrium's figures, the gas constants against
+# protocol (one owner of the two Nash equilibria's figures, the gas constants against
 # their Foundry anchors, every public piece of a contract read, the formal
 # runners' targets, every token move inventoried, the import direction of src/,
 # the signer policy against the deployment record, the SP1 release's one owner,

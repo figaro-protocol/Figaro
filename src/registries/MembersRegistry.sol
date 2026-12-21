@@ -59,22 +59,12 @@ contract MembersRegistry {
     /// @dev THE anti-rage-quit parameter, and what makes `registrationDeposit`
     ///      a real Sybil price. Without it a single deposit is recyclable:
     ///      register → transact → withdraw → re-register under a fresh address,
-    ///      so fabricating N identities costs O(1) capital however much breadth
-    ///      is fabricated. With it, an attacker must hold a deposit locked per
+    ///      so N identities cost one deposit. With it, an attacker must hold a deposit locked per
     ///      identity for the cooldown, and the capital cost of sustaining N
     ///      identities across a span of time P becomes `deposit · N · T / P`.
     ///
-    ///      The list of keys (`KeyRegistry`), which holds clauses, agreements
-    ///      and process designs under one rule, needs no wait. A key is the
-    ///      hash of its content and holds no name, so there is nothing to
-    ///      take but bytes: a designer whose bytes another
-    ///      registered first registers a changed content under a new key. A
-    ///      key a rival keeps costs the rival its stake, locked for as long as
-    ///      it holds the key, and a designer releases a new version by
-    ///      withdrawing the old key and registering the new one. A rival that
-    ///      registers a key and withdraws it in one transaction pays only gas
-    ///      and burns that key; that is the accepted residual
-    ///      (`docs/DESIGN_DECISIONS.md` § 41).
+    ///      The list of keys (`KeyRegistry`) needs no wait: a key holds no
+    ///      identity to recycle (`docs/DESIGN_DECISIONS.md` § 14, "Scope").
     uint256 public immutable withdrawalCooldown;
 
     /// @notice The block time at which `member`'s present stake began. Zero
