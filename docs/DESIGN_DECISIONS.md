@@ -897,6 +897,7 @@ chain without trusting this project's software or documents.
 | Piece | What it gives a stranger | Who would read it |
 |---|---|---|
 | `MembersRegistry.MemberWithdrawn(member, amount)` | The receipt of the release: the stake left the registry, to which wallet, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
+| `MembersRegistry.liveSince(member)` | The time the member's present stake began, or zero when it has none: how long the stake has stood, which `registered(member)` does not say | Anyone who weighs a member by how long it has kept its stake in place, a process design's own reader among them |
 | `registeredAt` in the list of keys' `bindings(kind, key)` | The block timestamp at which the key was registered, which our readers test only against zero | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
 | `amount` in the list of keys' `DepositWithdrawn`, for an entry of any kind | How much stake left the registry with this withdrawal, which the SDK's parsers skip | Anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
 
