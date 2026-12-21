@@ -1,0 +1,37 @@
+{
+  "operation": {
+    "Commit": {
+      "buyer_sig": {
+        "r": "0x5c3d7219057e2403018c7231fba874ad703c64c8c5351e7ad8fc9c9914536ca9",
+        "s": "0x4c0bdf64b8a4a7ee5b742f03498a1ddafef3b0b5574b80c187c83468d485b21d",
+        "v": 27
+      },
+      "commitment": {
+        "buyer": "0x0376aac07ad725e01357b1725b5cec61ae10473c",
+        "checkout_hash": "0xaea7601a08082de8dc32348637230a8f89f6560aa744ca6870ae84d5e870aab8",
+        "commit_deadline": "0x7d0",
+        "payment": "0x56bc75e2d63100000",
+        "process_id": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "running_total": "0x56bc75e2d63100000",
+        "salt": "0x2a",
+        "seller": "0xad29d7a8ad3639f97798c768202f27c1de81dc55",
+        "token": "0x5615deb798bb3e4dfa0139dfa1b3d433cc23b72f"
+      },
+      "seller_sig": {
+        "r": "0xb82b40a6fb667cf49159e6072bb85c59fa23dfdb678726ddfa0550c2c28a4661",
+        "s": "0x066e55bb9c00e08a8b10bc4f55b72cccc5029b053929ae00e1407c65aeef7d32",
+        "v": 28
+      }
+    }
+  },
+  "payment": {
+    "delegation": "0xabababab",
+    "provenance": {
+      "agreement_hash": "0xa9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9",
+      "inclusion_proof": [
+        "0x0101010101010101010101010101010101010101010101010101010101010101"
+      ],
+      "process_design_hash": "0xdededededededededededededededededededededededededededededededede"
+    }
+  }
+}

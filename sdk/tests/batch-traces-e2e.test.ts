@@ -87,9 +87,13 @@ import {
     sliceHex,
     stringToHex,
     toHex,
+    type Account,
     type Address,
+    type Chain,
     type Hex,
     type Log,
+    type Transport,
+    type WalletClient,
 } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
@@ -114,13 +118,15 @@ import {
     type Agreement,
     type Commitment,
 } from "../src/index.js";
-import { SequencerClient, batchAttestationTypedData } from "../src/agent/sequencer.js";
+import { SequencerClient, batchAttestationTypedData, batchPayment } from "../src/agent/sequencer.js";
 import { computeCommitmentProcessId, RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 
 import {
     MOCK_ERC20_ABI,
     attachLogs,
     deployBatchStack,
+    grantAllowance,
+    installAccountCode,
     loadBytecode,
     loadRuntimeBytecode,
     requireAnvilBinary,
@@ -196,7 +202,9 @@ interface Fixture {
 
 interface Party {
     account: PrivateKeyAccount;
-    wallet: ReturnType<typeof createWalletClient>;
+    wallet: WalletClient<Transport, Chain, Account>;
+    /** The sellers' ETH allowance to the relay's operator, which pays for the orders. */
+    allowance?: Hex;
 }
 
 interface OrderRec {
@@ -375,9 +383,11 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         walletCode = loadRuntimeBytecode("MockERC1271Wallet.sol/MockERC1271Wallet.json");
         startBlock = await publicClient.getBlockNumber();
 
+        await installAccountCode(publicClient, createWalletClient({ chain: foundry, transport, account: privateKeyToAccount(RELAY_KEY) }));
         relayProcess = startSequencer(
             {
                 batchVerifierAddress: verifier,
+                keyRegistryAddress: stack.keyRegistryAddress,
                 privateKey: RELAY_KEY,
                 port: SEQUENCER_PORT,
                 statePath: STATE_PATH,
@@ -427,6 +437,13 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         // The buyers' accounts carry code that answers ERC-1271 for the batch
         // path's wallet-code resolve; their keys still sign as before.
         for (const i of [0, 1]) await anvilCall("anvil_setCode", [parties[i].account.address, walletCode]);
+        // The sellers pay for the orders, through an EIP-7702 account and one
+        // allowance each. The chain's base fee is zero, so an order costs
+        // nothing here: the redemption still runs in every batch that commits.
+        for (const i of [2, 3]) {
+            await installAccountCode(publicClient, parties[i].wallet);
+            parties[i].allowance = await grantAllowance(publicClient, parties[i].wallet, privateKeyToAccount(RELAY_KEY).address, 10n ** 18n);
+        }
         return parties;
     }
 
@@ -518,8 +535,9 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         // The batch path: the same three, signed, to the relay.
         const bBuyerSig = await buyer.account.signTypedData(batch.typedData);
         const bSellerSig = await seller.account.signTypedData(batch.typedData);
+        const payment = batchPayment(agreement, seller.allowance);
         try {
-            await relay.submitCommit(order.b, bBuyerSig, bSellerSig);
+            await relay.submitCommit(order.b, bBuyerSig, bSellerSig, payment);
         } catch (e) {
             // The relay's door reads a commit's bonds from the landed chain
             // alone. A bond the model funds from a payout still queued in
@@ -527,7 +545,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             // what the round sent before it has landed.
             if (!(e instanceof Error) || !e.message.startsWith("unfunded commitment")) throw e;
             await landSentSoFar();
-            await relay.submitCommit(order.b, bBuyerSig, bSellerSig);
+            await relay.submitCommit(order.b, bBuyerSig, bSellerSig, payment);
             fundedByAQueuedPayout.push(`trace ${run.t} step ${j}: ${e.message}`);
         }
         expectEntry(run.t, concat(["0x01", packCommitment(order.b), bBuyerSig, bSellerSig]));
@@ -854,6 +872,8 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 c: built.commitment,
                 buyerSig: await (draft.buyerSigner ?? draft.buyer ?? b1).account.signTypedData(built.typedData),
                 sellerSig: await (draft.seller ?? s1).account.signTypedData(built.typedData),
+                // Paid for, so what refuses a step is the Core's rule alone.
+                payment: batchPayment(undefined, (draft.seller ?? s1).allowance),
             };
         };
         const resolveSig = (signer: Party, processId: Hex, runningTotal: bigint) =>
@@ -875,12 +895,12 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             const landed = new Set<string>();
             for (const p of ["direct", "batch"] as const) {
                 const draft: Draft = { processId: i === 1 ? undefined : ids[p], payment, runningTotal: total, salt: BigInt(i) };
-                const { c, buyerSig, sellerSig } = await signed(draft, p);
+                const { c, buyerSig, sellerSig, payment: paid } = await signed(draft, p);
                 if (i === 1) ids[p] = computeCommitmentProcessId(c, CHAIN_ID, p === "direct" ? core : verifier);
                 opened[p].push(c);
                 if (p === "direct") await send(null, core, CORE_ABI, "commit", [c, buyerSig, sellerSig]);
                 else {
-                    await relay.submitCommit(c, buyerSig, sellerSig);
+                    await relay.submitCommit(c, buyerSig, sellerSig, paid);
                     landed.add(computeOrderHash(c, CHAIN_ID, verifier).toLowerCase());
                 }
             }
@@ -944,7 +964,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 },
                 async () => {
                     const s = reuse?.batch ?? (await signed(draft("batch"), "batch"));
-                    await relay.submitCommit(s.c, s.buyerSig, s.sellerSig);
+                    await relay.submitCommit(s.c, s.buyerSig, s.sellerSig, s.payment);
                 },
             );
 

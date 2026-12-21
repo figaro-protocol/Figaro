@@ -11,7 +11,9 @@
 
 import { expect } from "vitest";
 import {
+    keccak256,
     parseAbi,
+    parseEther,
     type Address,
     type Hex,
     type PublicClient,
@@ -24,7 +26,9 @@ import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { BATCH_VERIFIER_ABI } from "../src/index.js";
+import { privateKeyToAccount } from "viem/accounts";
+
+import { BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, signOrderAllowance } from "../src/index.js";
 import { clauseKeyPreimage } from "../src/discovery.js";
 import type { SequencerClient } from "../src/agent/sequencer.js";
 
@@ -145,6 +149,8 @@ export interface BatchStack {
      *  paths' addresses; the batch path lands nothing on it. */
     coreAddress: Address;
     batchVerifierAddress: Address;
+    /** The list of keys the relay reads a design's designer from. */
+    keyRegistryAddress: Address;
 }
 
 type Wallet = WalletClient<Transport, Chain, Account>;
@@ -168,6 +174,14 @@ export async function deployBatchStack(
         [mockVerifierAddress, embeddedVkey()],
     );
 
+    const keyRegistryAddress = await deploy(
+        parseAbi(["constructor(uint256 _registrationDeposit)"]),
+        loadBytecode("KeyRegistry.sol/KeyRegistry.json"),
+        [REGISTRATION_DEPOSIT],
+    );
+    // The accounts and the contracts the orders pay through.
+    await installDelegationFramework(publicClient);
+
     // ── Verify genesis root matches ─────────────────────────
 
     const onChainRoot = await publicClient.readContract({
@@ -177,7 +191,63 @@ export async function deployBatchStack(
     });
     expect(onChainRoot).toBe(computeGenesisRoot());
 
-    return { tokenAddress, coreAddress, batchVerifierAddress };
+    return { tokenAddress, coreAddress, batchVerifierAddress, keyRegistryAddress };
+}
+
+// ── What the orders pay by ──────────────────────────────────────────────────
+
+/** The deposit a key registers with on the suites' stack. */
+export const REGISTRATION_DEPOSIT = parseEther("0.01");
+
+/** The accounts the suites' relays pay the DAO's and the founder's shares to. */
+export const ORDER_FEE_DAO: Address = "0x00000000000000000000000000000000000da000";
+export const ORDER_FEE_FOUNDER: Address = "0x00000000000000000000000000000000000f0000";
+
+interface DelegationFramework {
+    contracts: Record<
+        "DelegationManager" | "EIP7702StatelessDeleGator" | "NativeTokenTransferAmountEnforcer" | "NativeBalanceChangeEnforcer" | "TimestampEnforcer",
+        { address: Address; codeHash: Hex; code: Hex }
+    >;
+}
+
+/** The Delegation Framework v1.3.0's runtime code, as a public chain holds it. */
+const FRAMEWORK = (
+    JSON.parse(
+        fs.readFileSync(path.resolve(import.meta.dirname, "../../scripts/fixtures/delegation-framework-runtime-code.json"), "utf-8"),
+    ) as DelegationFramework
+).contracts;
+
+/** Set the framework's code at its own addresses on a local Anvil, where a
+ *  public chain already holds it. */
+async function installDelegationFramework(publicClient: PublicClient): Promise<void> {
+    for (const { address, code, codeHash } of Object.values(FRAMEWORK)) {
+        expect(keccak256(code)).toBe(codeHash);
+        await publicClient.request({ method: "anvil_setCode" as never, params: [address, code] as never });
+    }
+}
+
+/** Give each wallet's account the framework's EIP-7702 code, by an
+ *  authorization its own key signs, unless it holds code already. */
+export async function installAccountCode(publicClient: PublicClient, ...wallets: Wallet[]): Promise<void> {
+    for (const wallet of wallets) {
+        const address = wallet.account.address;
+        if ((await publicClient.getCode({ address })) !== undefined) continue;
+        const authorization = await wallet.signAuthorization({
+            contractAddress: DELEGATION_FRAMEWORK.accountCode,
+            executor: "self",
+        });
+        await publicClient.waitForTransactionReceipt({
+            hash: await wallet.sendTransaction({ to: address, authorizationList: [authorization] }),
+        });
+    }
+}
+
+/** The allowance a party grants a relay's operator for its orders, signed by
+ *  the party's own key (`signOrderAllowance`), for a day of the chain's time. */
+export async function grantAllowance(publicClient: PublicClient, party: Wallet, operator: Address, amount: bigint, salt = 0n): Promise<Hex> {
+    if (party.account.type !== "local") throw new Error("the party's key is the test's own");
+    const { timestamp } = await publicClient.getBlock();
+    return signOrderAllowance(party.account, { operator, amount, chainId: party.chain.id, expiry: Number(timestamp) + 86_400, salt });
 }
 
 // ── Sequencer process management ────────────────────────────────────────────
@@ -220,12 +290,16 @@ function embeddedVkey(): Hex {
 /** One relay's wiring: the stack it resolves against and its own process facts. */
 export interface RelayConfig {
     batchVerifierAddress: Address;
+    keyRegistryAddress: Address;
     /** The relay's signing key (it sends settleBatch). */
     privateKey: Hex;
     port: number;
     /** The relay's state file: the preimage of the verifier's root. */
     statePath: string;
 }
+
+/** The account a relay sends from and is granted allowances as. */
+export const operatorOf = (relay: RelayConfig): Address => privateKeyToAccount(relay.privateKey).address;
 
 export function startSequencer(
     relay: RelayConfig,
@@ -241,6 +315,9 @@ export function startSequencer(
             // For the batch path, it must be the batch verifier address.
             FIGARO_CORE_ADDRESS: relay.batchVerifierAddress,
             SEQUENCER_PRIVATE_KEY: relay.privateKey,
+            DAO_ADDRESS: ORDER_FEE_DAO,
+            FOUNDER_ADDRESS: ORDER_FEE_FOUNDER,
+            KEY_REGISTRY_ADDRESS: relay.keyRegistryAddress,
             // A fresh state file per run: one left in the sdk/ cwd would name
             // the PREVIOUS run's (dead) contract addresses' root, and the relay
             // would refuse to start against this run's verifier.

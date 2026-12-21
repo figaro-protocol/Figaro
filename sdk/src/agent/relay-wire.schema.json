@@ -2,10 +2,11 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://figaro-protocol.org/schemas/relay-wire/1.json",
     "title": "Figaro relay wire format, version 1",
-    "description": "The HTTP interface of a relay: the service that takes signed batch-path operations, has them proved, and submits the batch to FigaroBatchVerifier. Three routes. POST /submit takes SubmitRequest and answers SubmitResponse. GET /status answers StatusResponse. GET /health answers HealthResponse. Any refusal answers ErrorResponse with a non-2xx code. Amounts are hex quantities or decimal strings when sent; a relay writes them as hex quantities. Field names are snake_case. A relay serves its wire_format_version on /status; this file is version 1.",
+    "description": "The HTTP interface of a relay: the service that takes signed batch-path operations, has them proved, and submits the batch to FigaroBatchVerifier. Four routes. POST /submit takes SubmitRequest and answers SubmitResponse. GET /quote answers QuoteResponse. GET /status answers StatusResponse. GET /health answers HealthResponse. Any refusal answers ErrorResponse with a non-2xx code. Amounts are hex quantities or decimal strings when sent; a relay writes them as hex quantities. Field names are snake_case. A relay serves its wire_format_version on /status; this file is version 1.",
     "x-wire-format-version": 1,
     "x-routes": {
         "POST /submit": { "request": "#/$defs/SubmitRequest", "response": "#/$defs/SubmitResponse" },
+        "GET /quote": { "response": "#/$defs/QuoteResponse" },
         "GET /status": { "response": "#/$defs/StatusResponse" },
         "GET /health": { "response": "#/$defs/HealthResponse" }
     },
@@ -140,14 +141,48 @@
                 }
             ]
         },
+        "OrderPayment": {
+            "description": "What pays for a Commit. provenance opens the agreement's provenance leaf against the signed checkout_hash and names the process design whose designer is paid; absent, the designer's share goes to the DAO. delegation is the ERC-7710 permission context a party of the order granted the relay's operator, the context of ERC-7715's answer; absent only where the operator is a party of the order.",
+            "type": "object", "additionalProperties": false,
+            "properties": {
+                "provenance": {
+                    "type": "object", "required": ["agreement_hash", "process_design_hash", "inclusion_proof"], "additionalProperties": false,
+                    "properties": {
+                        "agreement_hash": { "$ref": "#/$defs/Bytes32" },
+                        "process_design_hash": { "$ref": "#/$defs/Bytes32" },
+                        "inclusion_proof": { "$ref": "#/$defs/Proof" }
+                    }
+                },
+                "delegation": { "$ref": "#/$defs/Bytes" }
+            }
+        },
         "SubmitRequest": {
+            "description": "One signed operation; payment comes with a Commit alone.",
             "type": "object", "required": ["operation"], "additionalProperties": false,
-            "properties": { "operation": { "$ref": "#/$defs/Operation" } }
+            "properties": {
+                "operation": { "$ref": "#/$defs/Operation" },
+                "payment": { "$ref": "#/$defs/OrderPayment" }
+            }
         },
         "SubmitResponse": {
             "description": "A queue receipt: the operation is with the relay and not yet on the chain.",
             "type": "object", "required": ["id"],
             "properties": { "id": { "$ref": "#/$defs/Count" } }
+        },
+        "QuoteResponse": {
+            "description": "The operator's terms for a Commit. An order costs its party the order fee and its share of its batch's gas; the allowance to grant the operator is both at max_base_fee_per_gas, ending landing_secs from now. A relay whose operator configured no payment refuses with 503 and takes no Commit.",
+            "type": "object",
+            "required": ["operator", "delegation_manager", "dao", "founder", "base_fee_per_gas", "max_base_fee_per_gas", "max_gas_share", "landing_secs"],
+            "properties": {
+                "operator": { "$ref": "#/$defs/Address" },
+                "delegation_manager": { "$ref": "#/$defs/Address" },
+                "dao": { "$ref": "#/$defs/Address" },
+                "founder": { "$ref": "#/$defs/Address" },
+                "base_fee_per_gas": { "$ref": "#/$defs/Uint256" },
+                "max_base_fee_per_gas": { "$ref": "#/$defs/Uint256" },
+                "max_gas_share": { "description": "The most gas an order is charged as its share of its batch.", "type": "integer", "minimum": 1 },
+                "landing_secs": { "description": "How long the allowance has to stand for the order to land, in seconds.", "type": "integer", "minimum": 1 }
+            }
         },
         "StatusResponse": {
             "description": "The relay's state and what it proves for. A wallet compares chain_id, batch_verifier and program_vkey with the verifier it reads on the chain before it sends anything, and a page reads browser_submit_origins to learn whether it may submit from a browser.",

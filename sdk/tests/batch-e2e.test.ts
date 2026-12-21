@@ -42,7 +42,7 @@ import {
     type Hex,
     type Address,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import type { ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
@@ -66,19 +66,30 @@ import {
     fetchCoreEvents,
     fetchProcessesResolved,
     fetchRunningTotal,
+    KEY_REGISTRY_ABI,
+    PROCESS_DESIGN_KIND,
+    batchOrderCost,
+    orderFee,
+    orderFeeShares,
 } from "../src/index.js";
 import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
-import { SequencerClient, batchAttestationTypedData } from "../src/agent/sequencer.js";
+import { SequencerClient, batchAttestationTypedData, batchPayment } from "../src/agent/sequencer.js";
 import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 import { proveAndSettle } from "../src/relay/index.js";
 
 import {
     ANVIL_URL,
+    ORDER_FEE_DAO,
+    ORDER_FEE_FOUNDER,
+    REGISTRATION_DEPOSIT,
     attachLogs,
     computeGenesisRoot,
     deployBatchStack,
     fundBonds,
+    grantAllowance,
+    installAccountCode,
     loadSpecJson,
+    operatorOf,
     removeRelayState,
     requireAnvil,
     requireSequencerBinary,
@@ -148,6 +159,14 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         account: sellerAccount,
     });
 
+    // The designer of the process design the orders name: an account that
+    // receives nothing but the fee's share, so its balance is what it was paid.
+    const designerWallet = createWalletClient({
+        chain: foundry,
+        transport,
+        account: privateKeyToAccount(generatePrivateKey()),
+    });
+
     let tokenAddress: Address;
     let coreAddress: Address;
     let batchVerifierAddress: Address;
@@ -201,10 +220,29 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
+        // ── The accounts the orders pay through ─────────────────
+        // The operator draws the payments and lands the batch through its own
+        // EIP-7702 code; the buyer, who sends the orders, grants the allowance.
+
+        await installAccountCode(publicClient, deployerWallet, buyerWallet);
+        await publicClient.waitForTransactionReceipt({
+            hash: await deployerWallet.sendTransaction({ to: designerWallet.account.address, value: 2n * REGISTRATION_DEPOSIT }),
+        });
+        await publicClient.waitForTransactionReceipt({
+            hash: await designerWallet.writeContract({
+                address: stack.keyRegistryAddress,
+                abi: KEY_REGISTRY_ABI,
+                functionName: "register",
+                args: [PROCESS_DESIGN_KIND, PROCESS_DESIGN, "ipfs://batch-e2e-process-design"],
+                value: REGISTRATION_DEPOSIT,
+            }),
+        });
+
         // ── Start sequencer ─────────────────────────────────────
 
         relay = {
             batchVerifierAddress,
+            keyRegistryAddress: stack.keyRegistryAddress,
             privateKey: DEPLOYER_KEY,
             port: SEQUENCER_PORT,
             // The relay's state, kept across the restart this test performs
@@ -260,10 +298,27 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const buyerSig = await buyerWallet.signTypedData(typedData);
         const sellerSig = await sellerWallet.signTypedData(typedData);
 
+        // What the order costs, from the operator's quote, and the allowance
+        // for it, granted by the buyer.
+        const quote = await sequencerClient.quote();
+        expect(quote.operator.toLowerCase()).toBe(operatorOf(relay).toLowerCase());
+        const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance);
+        const payment = batchPayment(agreement, allowance);
+
+        // The relay takes no commit nobody pays for, and no provenance leaf
+        // the signed agreement does not hold.
+        await expect(sequencerClient.submitCommit(commitment, buyerSig, sellerSig)).rejects.toThrow(/carries no payment/);
+        const elsewhere = { ...payment, provenance: { ...payment.provenance!, process_design_hash: keccak256("0x01") } };
+        await expect(sequencerClient.submitCommit(commitment, buyerSig, sellerSig, elsewhere)).rejects.toThrow(/provenance leaf/);
+
+        const ethOf = (who: Address) => publicClient.getBalance({ address: who });
+        const buyerEthBefore = await ethOf(buyerAccount.address);
+        const designerEthBefore = await ethOf(designerWallet.account.address);
         const commitResult = await sequencerClient.submitCommit(
             commitment,
             buyerSig,
             sellerSig,
+            payment,
         );
         expect(typeof commitResult.id).toBe("number");
 
@@ -322,6 +377,24 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             sellerAccount.address.toLowerCase(),
         );
         expect(attestationLogs[0].args.contentRef).toBe(contentRef);
+
+        // The same transaction carried the order's payment: sent to the
+        // operator's own account, it paid the designer, the DAO and the
+        // founder the direct path's fee at the latest base fee, out of the
+        // buyer's ETH, and drew the order's share of the gas for the operator.
+        const landing = await publicClient.getTransaction({ hash: attestationLogs[0].transactionHash });
+        expect(landing.to?.toLowerCase()).toBe(quote.operator.toLowerCase());
+        const planned = await publicClient.getBlock({ blockNumber: landing.blockNumber! - 1n });
+        const fee = orderFee(true, planned.baseFeePerGas!);
+        const shares = orderFeeShares(fee, { designer: designerWallet.account.address, dao: ORDER_FEE_DAO, founder: ORDER_FEE_FOUNDER });
+        expect(await ethOf(designerWallet.account.address) - designerEthBefore).toBe(shares[0].value);
+        expect(await ethOf(ORDER_FEE_DAO)).toBe(shares[1].value);
+        expect(await ethOf(ORDER_FEE_FOUNDER)).toBe(shares[2].value);
+        const receipt = await publicClient.getTransactionReceipt({ hash: landing.hash });
+        const gasShare = buyerEthBefore - (await ethOf(buyerAccount.address)) - fee;
+        console.log(`[payment] gas used ${receipt.gasUsed}, charged ${gasShare / planned.baseFeePerGas!}, fee ${fee / planned.baseFeePerGas!} gas`);
+        expect(gasShare).toBeGreaterThanOrEqual(receipt.gasUsed * planned.baseFeePerGas!);
+        expect(gasShare).toBeLessThanOrEqual(BigInt(quote.max_gas_share) * planned.baseFeePerGas!);
 
         // ── 4b. The relay's state is the preimage of the verifier's root ──
         // The bonds now sit in the verifier, and only a batch built on the
@@ -529,7 +602,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             );
             const buyerSig = await buyerWallet.signTypedData(typedData);
             const sellerSig = await sellerWallet.signTypedData(typedData);
-            await inStep.submitCommit(commitment, buyerSig, sellerSig);
+            const quote = await inStep.quote();
+            const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance, 1n);
+            await inStep.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, allowance));
             const processId = hashTypedData(typedData) as Hex;
             const orderHash = computeOrderHash(commitment, 31337, batchVerifierAddress);
             await waitForBatchCount(inStep, 2, 5 * 60_000);
