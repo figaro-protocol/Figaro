@@ -67,21 +67,18 @@ a batch.
 What follows from it:
 
 - **Anything gated on `orderStatus` cannot see batched trade.** `AttestationCoordinator` requires a
-  committed order and `UsageCounter.recordUse` a resolved one, so a batched process satisfies
-  neither. That is why the uses cross by their own bridge, below.
-- **One counted set serves both paths.** The counter's `sellerCounted` counts each pair of a process
-  id and a seller once, whichever path presents it, and the guest keeps no usage state of its own. A
-  batch-path process id is derived under the verifier's EIP-712 domain and a direct one under
-  `FigaroCore`'s, so no id names a process on both paths.
+  committed order, so a batched process attests through the batch, and the verifier re-emits its
+  attestations.
+- **No id names a process on both paths.** A batch-path process id is derived under the verifier's
+  EIP-712 domain and a direct one under `FigaroCore`'s.
 - **A reader must fold BOTH.** The verifier emits `FigaroCore`'s own order and process events for
   every batched order, and re-emits its attestations under the coordinator's topic. A reader that
   reads only `FigaroCore` sees the direct path alone. The two streams are told apart by contract
   address.
 
-**What crosses the boundary.** One thing crosses: the uses for designer rewards. `settleBatch` hands
-the uses the guest proved to `UsageCounter.applyBatchAccrual`, which counts them into the same tally
-a direct call feeds. Value crosses as net token positions, which is payment, not state. No status,
-no process and no attestation entry crosses. A registration in a registry never enters a batch.
+**What crosses the boundary.** Nothing but value: net token positions, which are payment, not state.
+No status, no process and no attestation entry crosses. A registration in a registry never enters a
+batch.
 
 **Pre-commit composition is direct-path only.** `WitnessSwapAndCommitCoordinator.swapAndCommit`
 pays a party's bond through a swap and calls `FigaroCore.commit` in the same transaction. A batch
@@ -110,6 +107,8 @@ read both paths and mark each order with the path whose contract emitted it (`pa
   - draft a dispatch race or a quote request on the batch path, since a draft carries no signature
     that names a path;
   - pay a bond through a swap on the batch path, for the reason above;
+  - charge the order fee on the batch path, where a commit is a signed operation the relay sends, not
+    a transaction the wallet sends (`docs/DESIGN_DECISIONS.md` § 62);
   - show the operations a relay holds in its queue for one process.
   It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`,
   `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`,
@@ -122,8 +121,6 @@ read both paths and mark each order with the path whose contract emitted it (`pa
     (`ExecuteActionConfig.relay`), and otherwise returns `sent: "nothing"`; it does not check that
     relay against the chain as the app's `checkRelay` does, and a relay that lands at another
     verifier, chain or key lands nothing the wallet signed (`buildDomain`, `sdk/src/agent/autonomous.ts`);
-  - `recordProcessUsage` counts a direct resolution's uses only; a batched one's go through
-    `buildProcessUsageClaims` and `SequencerClient.submitUsageClaim`, which the agent loop does not call;
   - no reader lists the operations a relay holds for one process.
 
 `SequencerClient` itself submits every batch-path operation, the commit included; the lists say what
@@ -187,8 +184,7 @@ ceiling several-fold and removes the batch path's advantage.
    `OrderCommitted`, then `OrderSeller`, as `FigaroCore.commit` does (`_emitCommitted`). A batch is one
    transaction, so its order of events across orders differs from the direct path. It emits every
    `Attestation` before any order event: a wallet-code attestation's during the walk that checks the
-   batch, then the proof's attestations, then the order events, then the counter's
-   `ProcessAttributed` and `UsageRecorded`. A reader that depends on the order of logs within a
+   batch, then the proof's attestations, then the order events. A reader that depends on the order of logs within a
    transaction treats the two paths apart. `CoreBatchEquivalenceTest` compares the two paths' whole
    sequences under one normalization.
 6. **The deadline clock.** The guest checks each `commitDeadline` against the clock the batch commits
@@ -208,8 +204,7 @@ ceiling several-fold and removes the batch path's advantage.
 ## The proof program reads no clause
 
 Permissionless clause composition is an axiom of the protocol, not a forecast. The list of keys'
-`register` is permissionless, and the designer rewards run for 256 periods over process designs that
-compose clauses anyone writes. An architecture is correct only if it serves an unbounded, growing set of clauses.
+`register` is permissionless, and process designs compose clauses anyone writes. An architecture is correct only if it serves an unbounded, growing set of clauses.
 
 Compiling specs into the guest fails that test. A new clause would change the guest's bytes, so the
 program key, so the verifier's address. Registering a clause would become a protocol migration, and
@@ -241,9 +236,8 @@ It re-emits the coordinator's event byte for byte (`prover/lib/tests/attestation
 neither the relay nor a proving network receives it.
 
 The reserved provenance leaf is attested on inclusion alone, as any leaf
-(`prover/lib/tests/usage.rs`). What it names is checked where it is used, at a first order's usage
-claim: the counter and the guest's `apply_usage_claims` rebuild the leaf from the claim's
-`agreementHash` and `processDesignHash`.
+(`prover/lib/tests/agreement_leaf.rs`). What it names is the attesting party's declaration, which a
+reader checks (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`).
 
 ## Proving Infrastructure — Succinct (SP1)
 
@@ -259,7 +253,7 @@ EVM chain: the deployment target is Figaro's choice, not an SP1 limit.
 (`prover/sequencer/src/prover.rs`). The proof verifies against the program key whoever made it, so a
 faulty prover can delay a batch and cannot forge one. Under `network` the whole batch input reaches
 the network's provers: the signed commitments, the signatures or wallet-code authorization bytes, the
-clause keys and stages, and the fingerprints (`KernelOp` and `UsageClaim`,
+clause keys and stages, and the fingerprints (`KernelOp`,
 `prover/lib/src/types.rs`). No clause content is among them. `SP1_PROOF_MODE` must name the proof form
 of the SP1 verifier the batch verifier pins.
 
@@ -302,8 +296,8 @@ verifier's logs.
 - **Break a rule:** a batch that breaks one of the properties above has no valid proof.
 - **Forge state:** the on-chain root chain refuses a proof against a fabricated prior state, and a
   second landing of a batch that moved the root. A batch that moves no state names the current root
-  twice, so anyone may land it again until the root moves; the counter's once-ever `sellerCounted`
-  then skips every use, and no token moves (`docs/DESIGN_DECISIONS.md` § 27).
+  twice, so anyone may land it again until the root moves; such a batch carries no net position, so
+  no token moves (`docs/DESIGN_DECISIONS.md` § 27).
 - **Replay across chains or contracts:** the chain id and the verifier's address are public values.
 
 So what resolves needs no trust in the relay. Liveness does. A slow or stopped relay delays payout on
@@ -346,14 +340,8 @@ budget:
 3. Above it nothing is sent, and the refusal is handled as one that names nobody
    (`classify_deterministic_revert`, `Mempool::isolate`).
 4. The send's limit is the estimate with its headroom, capped at the ceiling (`gas::settle_gas_limit`).
-5. A batch that carries a use is sent with at least its plan (`gas::settle_send_gas_limit`), since
-   the verifier reverts a batch whose call to the counter ran out of gas (`AccrualStarvedOfGas`,
-   `docs/DESIGN_DECISIONS.md` § 19). `test_settleBatch_gasStarvationProbe` holds the plan at or above
-   the lowest gas at which the batch lands.
 
 The tests that hold the ceiling are
 `a_batch_whose_code_burns_the_forwarded_gas_costs_the_relay_no_more_than_its_own_ceiling` and
 `a_batch_in_a_token_costing_twice_the_planned_transfer_lands` (`prover/sequencer/src/submitter.rs`).
-A use a batch leaves uncounted for a gate of the counter is not lost: whoever sends its claim again
-has a later batch prove it (`fetchSkippedBatchUses`, `SequencerClient.submitUsageClaim`). A stranger's
-relay may set its gas otherwise; a limit that starves the counter reverts only its own batch.
+A stranger's relay may set its gas otherwise.

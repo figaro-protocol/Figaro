@@ -2,7 +2,7 @@
 
 /**
  * useRelayActions — the batch path's acts, signed in the wallet and sent to a
- * relay: a commit, a resolve, an attestation and a usage claim.
+ * relay: a commit, a resolve and an attestation.
  *
  * Every signature is made under the batch verifier's EIP-712 domain
  * (`buildDomain(chainId, FigaroBatchVerifier)`), never FigaroCore's: the

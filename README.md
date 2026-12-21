@@ -21,8 +21,8 @@ capacity is any wallet, a person's or an agent's, registered under a stake;
 legality composes in, or an outside forum rules on the same data while the
 process stands open;
 the data a process leaves is public in aggregate and the parties' own in
-detail; designers are rewarded from the commons in proportion to real use of what
-they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs/THEORY.md` derives it;
+detail; a designer is paid a share of the order fee this project's tools charge
+on each order that runs its process design. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs/THEORY.md` derives it;
 `docs/LEXICON.md` is the vocabulary every document here uses.
 
 ## What this repository contains
@@ -39,15 +39,13 @@ they published. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says wh
   `ISP1Verifier.sol`, the SP1 verifier gateway's ABI. In the
   audit's scope with everything else the handover lists
   (`docs/AUDITOR_HANDOVER.md` § "Scope").
-- **Protocol contracts** — `src/registries/`, `src/rewards/` and `src/composability/`: the two registries
+- **Protocol contracts** — `src/registries/` and `src/composability/`: the two registries
   (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
-  stake), the swap-and-commit coordinator, and the usage counter. Each
-  contract's NatSpec states its surface.
-- **The florin and designer rewards** — `src/rewards/`: a
-  one-billion-cap ERC-20 and the minter that rewards designers of record in
-  proportion to the use of their process designs.
-  `docs/FLORIN_TOKEN.md` (the token), `docs/DESIGNER_REWARDS.md` (the reward),
-  `docs/DAO.md` (the treasury that bootstraps).
+  stake) and the swap-and-commit coordinator. Each contract's NatSpec states its surface.
+- **The order fee** — charged by the SDK and the site, never by a contract: a third
+  of the gas of commit and resolve, sent with the commit in one transaction, 60% to
+  the designer of record, 30% to the DAO's treasury, 10% to the founder.
+  `docs/DESIGN_DECISIONS.md` § 62, `docs/DAO.md` (the treasury).
 - **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
   seed data) and `process-designs/` (reference assemblies, anchored at deploy).
   `docs/CLAUSES.md` (adding a clause here), `process-designs/README.md`.
@@ -81,7 +79,6 @@ src/                        Solidity contracts (0.8.39, Foundry)
   core/attestation/         AttestationCoordinator
   core/verifier/            FigaroBatchVerifier, ISP1Verifier
   registries/               KeyRegistry (clauses, agreements, process designs), MembersRegistry
-  rewards/                  UsageCounter, RpgfMinter, FlorinToken
   composability/            WitnessSwapAndCommitCoordinator
   mocks/  echidna/          test contracts, never deployed to a public network
 
@@ -146,7 +143,7 @@ audit's handover is `docs/AUDITOR_HANDOVER.md`.
 
 All in `docs/`; `docs/README.md` is the map and states one owner per concept.
 Inventories: `CLAUSES.md`, `LOCAL_DEV.md`. Design: `THEORY.md`, `LEXICON.md`,
-`FLORIN_TOKEN.md`, `DESIGNER_REWARDS.md`, `DAO.md`, `SCALING_STRATEGY.md`,
+`DAO.md`, `SCALING_STRATEGY.md`,
 `OPEN_WORLD.md`,
 `DATA_LAYER.md`. Security: `DESIGN_DECISIONS.md` (patterns that look
 like vulnerabilities and are correct by design — read before raising a

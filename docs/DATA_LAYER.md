@@ -101,8 +101,7 @@ content behind it (`docs/DESIGN_DECISIONS.md` § 26).
 
 The rule above, applied to the chain itself. Each row is one field of an event a
 trade causes, from the ABIs the contracts compile to (`abi/*.json`): the Core's
-contracts that declare events and the designer-rewards counter `UsageCounter`,
-whose events a resolution causes. Each row says who reads the field, and the
+contracts that declare events. Each row says who reads the field, and the
 grain the chain carries it at. Where no code of ours reads a field, the cell says
 "no reader found" and names the question the field answers for a stranger's reader
 (`docs/DESIGN_DECISIONS.md` § 29). The events `FigaroCore` and
@@ -130,34 +129,21 @@ table against the compiled events and each pointer on the line of its symbol.
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderResolved` | 3 | `buyerPayout` | `uint256` | The same readers (`applyOrderResolved` `sdk/src/state.ts:197`, `buildProcessTimeline` `frontend/lib/data/audit/processTimeline.ts:129`) | The exact amount |
 | `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 0 | `processId` | `bytes32 indexed` | Any reader marks the process resolved (`applyProcessResolved` `sdk/src/state.ts:206`); a party waits on it after a batched resolution (`proveAndSettle` `sdk/src/relay/index.ts:116`) | A fingerprint |
 | `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 1 | `buyer` | `address indexed` | no reader found: decoded (`parseProcessResolvedLogs` `sdk/src/events.ts:104`) and never read. It answers a stranger's question: which processes did this wallet close as buyer? A filter on the indexed topic finds them without reading any order (`ProcessResolved` `src/core/kernel/FigaroCore.sol:291`) | The wallet's address, repeated from `OrderCommitted` |
-| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 2 | `orderCount` | `uint256` | no reader found: decoded (`parseProcessResolvedLogs` `sdk/src/events.ts:104`) and never read. It answers a stranger's question: how many orders did this one call pay? A reader checks it against the `OrderResolved` events it holds (`ProcessResolved` `src/core/kernel/FigaroCore.sol:291`, `ProcessResolved` `src/core/verifier/FigaroBatchVerifier.sol:824`) | A count |
+| `FigaroCore`, `FigaroBatchVerifier` | `ProcessResolved` | 2 | `orderCount` | `uint256` | no reader found: decoded (`parseProcessResolvedLogs` `sdk/src/events.ts:104`) and never read. It answers a stranger's question: how many orders did this one call pay? A reader checks it against the `OrderResolved` events it holds (`ProcessResolved` `src/core/kernel/FigaroCore.sol:291`, `ProcessResolved` `src/core/verifier/FigaroBatchVerifier.sol:601`) | A count |
 | `FigaroCore`, `FigaroBatchVerifier` | `EIP712DomainChanged` | — | — | — | no reader found: OpenZeppelin's `EIP712` declares the event and nothing in `src/` emits it. It answers the question ERC-5267 asks: did the signing domain change? The domain is fixed at construction, so the answer is never (`constructor` `src/core/kernel/FigaroCore.sol:119`) | No field |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 0 | `orderHash` | `bytes32 indexed` | Any reader groups attestations by order (`filterByOrder` `sdk/src/derive/attestation.ts:37`) | A fingerprint |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`filterByProcess` `sdk/src/derive/attestation.ts:27`); the data explorer attributes a process to its process design when the counter has not (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`filterByProcess` `sdk/src/derive/attestation.ts:27`); the data explorer attributes a process to its process design by the attestation of its provenance leaf (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:367`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | A small number |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:399`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
-| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`); the SDK's reader of the uses a batch left uncounted pairs it with the `BatchAccrualSkipped` of the same transaction and batch id (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:387`) | A counter |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:367`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:192`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
+| `FigaroBatchVerifier` | `BatchOperations` | 0 | `batchId` | `uint64 indexed` | A relay rebuilding the batch path's state from the chain pairs the log with its `BatchSettled` (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A counter |
 | `FigaroBatchVerifier` | `BatchOperations` | 1 | `blockTimestamp` | `uint64` | The same relay replays the batch at that clock (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A time in seconds |
-| `FigaroBatchVerifier` | `BatchOperations` | 2 | `usagePeriod` | `uint8` | The SDK's reader of the uses a batch left uncounted returns it as the period its claims were applied under (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:387`) | A period number |
-| `FigaroBatchVerifier` | `BatchOperations` | 3 | `provenanceLeaf` | `bytes32` | The same SDK reader returns it beside the period (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:387`) | A fixed key, the same for every batch |
-| `FigaroBatchVerifier` | `BatchOperations` | 4 | `operations` | `bytes` | The same relay decodes and replays them (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`); the same SDK reader reads each usage claim whole from them (`usageClaimsOfOperationStream` `sdk/src/operationStream.ts:113`, called at `usageClaimsOfOperationStream` `sdk/src/rpgf/index.ts:427`) | Every commit, resolve, usage claim and wallet-code attestation of the batch, with its signatures and fingerprints. An attestation a party signed is in the `Attestation` events instead, without its signature. No clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
+| `FigaroBatchVerifier` | `BatchOperations` | 2 | `operations` | `bytes` | The same relay decodes and replays them (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | Every commit, resolve and wallet-code attestation of the batch, with its signatures and fingerprints. An attestation a party signed is in the `Attestation` events instead, without its signature. No clause content (`sdk/tests/abiParity.test.ts`, "data: the chain holds a fingerprint") |
 | `FigaroBatchVerifier` | `BatchSettled` | 0 | `batchId` | `uint64 indexed` | A party waiting on its batched resolution (`proveAndSettle` `sdk/src/relay/index.ts:116`); a rebuilding relay (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A counter |
 | `FigaroBatchVerifier` | `BatchSettled` | 1 | `prevStateRoot` | `bytes32 indexed` | A rebuilding relay checks the chain of roots (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A fingerprint: a state root |
 | `FigaroBatchVerifier` | `BatchSettled` | 2 | `newStateRoot` | `bytes32 indexed` | The same relay (`rebuild_from_chain` `prover/sequencer/src/rebuild.rs:42`) | A fingerprint: a state root |
-| `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | `scripts/propose-gas-constants.mjs` prints it beside the relay's gas plan. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`BatchSettled` `src/core/verifier/FigaroBatchVerifier.sol:543`) | A count |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 0 | `batchId` | `uint64 indexed` | A party finding the uses a batch left uncounted, to send them again, reads the claims and uses from the `BatchOperations` log of the same transaction and batch id, on every call route (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:387`); the Sepolia monitor (`scripts/monitor-sepolia.mjs`) | A counter |
-| `FigaroBatchVerifier` | `BatchAccrualSkipped` | 1 | `reason` | `bytes` | The same reader passes it on unread (`fetchSkippedBatchUses` `sdk/src/rpgf/index.ts:387`); the Sepolia monitor reports it (`scripts/monitor-sepolia.mjs`) | The counter's revert data |
-| `UsageCounter` | `ProcessAttributed` | 0 | `processId` | `bytes32 indexed` | The SDK's attribution names the process design a process ran (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`); the data explorer's graph reads it (`readCounterAttributions` `frontend/lib/data/graphCorpus.ts:299`) | A fingerprint |
-| `UsageCounter` | `ProcessAttributed` | 1 | `processDesignHash` | `bytes32 indexed` | The same two readers (`attributeProcessDesigns` `sdk/src/derive/attribution.ts:68`, `readCounterAttributions` `frontend/lib/data/graphCorpus.ts:299`) | A fingerprint: the process design the first order's provenance leaf names |
-| `UsageCounter` | `UsageRecorded` | 0 | `processDesignHash` | `bytes32 indexed` | A designer's reward accrual keys each count by process design (`computeUsageAccruals` `sdk/src/rpgf/index.ts:87`) | A fingerprint: a `processDesignHash` |
-| `UsageCounter` | `UsageRecorded` | 1 | `period` | `uint8 indexed` | The same accrual (`computeUsageAccruals` `sdk/src/rpgf/index.ts:87`) | A period number |
-| `UsageCounter` | `UsageRecorded` | 2 | `processId` | `bytes32 indexed` | The same accrual counts each seller of a process once, and keeps the process in one period (`computeUsageAccruals` `sdk/src/rpgf/index.ts:87`) | A fingerprint |
-| `UsageCounter` | `UsageRecorded` | 3 | `seller` | `address` | The same accrual counts each seller of a process once (`computeUsageAccruals` `sdk/src/rpgf/index.ts:87`) | The wallet's address |
-| `UsageCounter` | `UsageRecorded` | 4 | `tally` | `uint256` | no reader found: decoded (`fetchUsageRecords` `sdk/src/rpgf/index.ts:225`); the accrual counts it again from the events. It answers a stranger's question: how many (process, seller) pairs has this process design counted in the period, after this count? A designer reads its standing from its latest event alone, and a reader checks its own count against it without replaying the period (`UsageRecorded` `src/rewards/UsageCounter.sol:563`) | A count |
-
-`UsageRecorded` carries one running figure, the tally; the counter keeps no score.
+| `FigaroBatchVerifier` | `BatchSettled` | 3 | `positionCount` | `uint256` | `scripts/propose-gas-constants.mjs` prints it beside the relay's gas plan. It answers a stranger's question: how many net token positions did this batch move, each with at most one transfer? (`BatchSettled` `src/core/verifier/FigaroBatchVerifier.sol:215`) | A count |
 
 ## The sealed side is the owner's asset
 
@@ -327,8 +313,7 @@ competition is "The Visibility of Coordination" (`/papers/visibility-of-coordina
 
 ## The design instrument — three stress tests
 
-The reward's design constraints are derived with this instrument. Every mechanism
-proposal is checked against three tests:
+Every mechanism proposal for the protocol is checked against three tests:
 
 1. **Operate on a public flow-map** — the mechanism must work where no private
    flow-map exists, because it builds the public one.
@@ -337,22 +322,23 @@ proposal is checked against three tests:
 3. **Operate off-planet** — no Earth committee, no KYC oracle: identity-free,
    self-contained, no trusted third party.
 
-These tests declined the per-count charge routed to the DAO, which inserts an
-institution into the identity-free path and fails tests 2 and 3
-(`docs/DESIGN_DECISIONS.md` § 17), and they are why the whole reward path is
-permissionless, identity-free and adjudication-free end to end. A proposal that
-fails one of the three is wrong here.
+They are why the protocol is permissionless, identity-free and
+adjudication-free end to end. A proposal that fails one of the three is wrong
+here. A tool's own fee stands outside the protocol: no contract and no path
+needs it, and a party that sends its order another way pays none
+(`docs/DESIGN_DECISIONS.md` § 62).
 
-## Why the flow-map gets built under a uniform reward
+## Why the flow-map gets built by use
 
-The reward is uniform: only a process design earns, by its count of sellers served,
-with no tag, category or weight (`docs/DESIGNER_REWARDS.md` § "The meter is
-uniform"). The payments and the topology show *that* value was added and *by
-whom*, never *where* the work moved. That flow-map must be attested by clauses that
-carry it (geolocation, proximity, hand-off), and nothing forces it into existence.
-So it is built by use: a process design whose buyers need to know where value moved
-composes such a clause, and earns when real, staked sellers run it. Whoever develops
-the clause itself is funded, when it is, by the DAO's judgment (`docs/DAO.md`).
+The payments and the topology show *that* value was added and *by whom*, never
+*where* the work moved. That flow-map must be attested by clauses that carry it
+(geolocation, proximity, hand-off), and nothing forces it into existence. So it
+is built by use: a process design whose buyers need to know where value moved
+composes such a clause, and its designer is paid by the orders that run on it,
+by the same rule as every other design: the order fee this project's tools send
+pays the designer of record a share, with no tag, category or weight
+(`docs/DESIGN_DECISIONS.md` § 62). Whoever develops the clause itself is funded,
+when it is, by the DAO's judgment (`docs/DAO.md`).
 
 **The counter-signer is the first reader of the edges, and checks them before
 it signs.** The check sits with the party that reads the chain, never in the
@@ -367,29 +353,22 @@ its own registered agreement.
 
 ## What the stake does and does not do
 
-**Neutrality comes from the stake, not from the weight.** What keeps the uniform
-reward honest is the two-sided live stake, in the chain's own currency, not a
-per-category multiplier. A use counts only when its seller holds a live, seasoned
-`MembersRegistry` stake and its process design's registration has stood the same
-time; a designer is rewarded only while it is itself a live member and its process
-design's stake is not withdrawn (`docs/DESIGNER_REWARDS.md` § "The two-sided live
-stake"). The stake stays reclaimable by the wallet that placed it. The florin is
-the reward; the stake is the alignment. Procedural neutrality (the same rule for
-every designer, no committee, no category) and the price of an identity then live
-in the same mechanism.
+**Neutrality comes from the stake, not from the weight.** The order fee pays
+every designer by one rule, and what it reads of a designer is a stake in the
+chain's own currency, never a category: the designer of record is paid only
+while its process design's registration stake stands (`docs/DESIGN_DECISIONS.md`
+§ 41). A member is surfaced in discovery only while its `MembersRegistry` stake
+is live. Each stake stays reclaimable by the wallet that placed it. Procedural
+neutrality (the same rule for every designer, no committee, no category) and the
+price of an identity then live in the same mechanism.
 
 State it this way, never stronger. The stake ALIGNS the honest majority; it does
-not DETER a determined Sybil, and the mechanism is not "non-farmable". One seller
-may be counted in many processes, so a stake prices an identity, never a count.
-Each seller of a process counts once and a process is attributed to one process
-design, so a registered key multiplies nothing. The withdrawal wait makes each
-stake serve a bounded number of identities per period. Every count costs its
-submitter gas that is never returned. A period's release is a fixed fraction of
-the reserve left and reads no amount of use, so fabricated counts take a share of
-a release and never enlarge it (`docs/DESIGN_DECISIONS.md` § 48). No formula tells
-real use from fabricated use; the answer to farming is that every count is public.
-The paper "Rewarding Public Designs by Counted Use"
-(`/papers/rewarding-public-designs`) treats the reward.
+not DETER a determined Sybil. One member stake may serve one party in many
+processes, so a stake prices an identity, never a trade. The members registry's
+withdrawal wait makes each stake serve a bounded number of identities over time.
+A party that registers a process design of its own and runs its orders on it is
+paid the designer's share of its own fee (`docs/DESIGN_DECISIONS.md` § 62); the
+answer to that is that every registration and every order is public.
 
 ---
 
@@ -443,9 +422,9 @@ is the built example: one layer at a time, each with its boundary named, and the
 layers themselves a census of what the corpus contains, never a menu the frontend
 knows in advance.
 
-The link from an order to the process design it ran is the counter's
-`ProcessAttributed`, where the process has one, or else a provenance attestation
-by the order's buyer or seller. That attestation is the attesting party's
+The link from an order to the process design it ran is a provenance
+attestation by the order's buyer or seller, or, for an order a batch carried,
+the verifier's re-emitted `Attestation` of it. That attestation is the attesting party's
 declaration, and a reader checks it (`attributeProcessDesigns`,
 `sdk/src/derive/attribution.ts`). Two attestations of one process that name two
 designs leave it unattributed, and so does none.

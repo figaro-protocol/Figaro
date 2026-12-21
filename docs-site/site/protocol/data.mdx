@@ -42,7 +42,6 @@ Every field of every event is public to anyone with a node, and the two paths em
 | `OrderResolved`, `ProcessResolved` | Each order's payouts; the process, its buyer and how many orders the one call paid |
 | `Attestation` | The order, the process, who attested, the clause key, the stage and `contentRef`, the hash of the content |
 | `BatchOperations` | A batch's whole operation stream: every commitment field and signature, and fingerprints; no clause content |
-| `ProcessAttributed`, `UsageRecorded` | Which process design a process ran, and each seller counted |
 | `Registered`, `MemberRegistered`, `MemberProfileUpdated` | Each key and member, with the address of its document |
 
 Argument lists are on [The contracts](/protocol/contracts/). The chain carries the agreement's root, never its body or the body's address: a stranger reads an agreement only where a party publishes it.

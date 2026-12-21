@@ -31,6 +31,10 @@ A member is surfaced while its stake in `MembersRegistry` is live; a request to 
 
 A trade made through `FigaroBatchVerifier` never appears in `FigaroCore`'s storage, and the verifier emits the Core's own events under its own address. A reader that folds only one contract's events misses the other path's trade ([Scaling](/protocol/scaling/#the-two-paths-share-no-state)).
 
+## A fee is the tool's own
+
+No contract charges a fee, and the Core treats an order the same whoever sends it. The project's frontend, and the SDK's `commitWithOrderFee`, send one with each direct-path commit: a third of the order's gas at the base fee, 60% to the designer of record of the order's process design while its deposit stands, 30% to the DAO's Safe and 10% to the founder, in one Multicall3 `aggregate3Value` with the commit, so the transfers and the commit land together or not at all. A share whose recipient is missing or refuses ETH goes to the DAO, so the fee is the same for every order of the same gas. A tool of yours may send the same fee, its own, or none ([the SDK manual's order fee](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md)).
+
 ## Keep the phases apart
 
 In the reference tooling a designer composes on the designer's surface; a seller binds a published process design in its profile; a buyer selects a bound process design and fills what is left at checkout; each party attests on its own order; only the buyer resolves. One wallet may hold every role, but composition never happens mid-checkout. A tool of yours may draw these lines elsewhere; what it cannot change is what the Core and the coordinator check.

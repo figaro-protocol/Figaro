@@ -129,11 +129,9 @@ with its own client (`readContract`, `getContractEvents`, `getBalance`), as a st
 chain would. A correct contract can still be fed nothing: a call that never happens, reverts, or is
 never read shows in no diff and raises no error. The UI's own figure is a second assertion, never the
 primary evidence. Contract behavior stays in Foundry; this covers whether the product calls the
-contract with the right arguments and reads the answer. The defects that only such assertions caught, while `UsageCounter` stayed correct:
-
-1. The usage call ran after a call that always reverts, so no process design was ever counted; the `UsageRecorded` events showed it.
-2. The audit's witness decode threw into a silent `catch`, and the page showed zero evidence rows; `toHaveCount(3)` showed it.
-3. The claim button compared `Date.now()` with a block timestamp and stayed disabled; driving the claim and asserting the ETH moved showed it.
+contract with the right arguments and reads the answer. One defect only such an assertion caught:
+the audit's witness decode threw into a silent `catch`, and the page showed zero evidence rows;
+`toHaveCount(3)` showed it.
 
 The mistakes a spec avoids:
 
@@ -147,11 +145,6 @@ The mistakes a spec avoids:
 8. Reading a figure after the action that hides it; read it before, then assert the chain moved that amount.
 9. Two specs registering one seller wallet; each spec owns its seller indices, or every sharer rewrites the whole profile on entry and says so. New indices go past the last, and `--accounts` in `scripts/devup.sh` and `.github/actions/devnet-chain/action.yml` grows with `frontend/tests/anvilAccounts.ts`.
 
-**Why a devnet can need a redeploy.** The devnet runs the same 256 half-year reward periods as every
-public deployment, and the rewards specs advance the chain's clock. Once the clock passes the last
-period, every usage recording reverts `AccrualClosed`. The preflight
-(`frontend/scripts/verify-devnet-deployment.mjs`) refuses such a chain, and `devup.sh` then redeploys it.
-
 ---
 
 ## Deployment scripts (`script/`)
@@ -160,7 +153,7 @@ Deploy through the `scripts/` wrappers, never by a bare `forge script`: the wrap
 chain and signer checks.
 
 - `script/Deploy.s.sol` — the devnet, with a mock proof verifier and mock tokens, which it mints to the Anvil accounts. `scripts/deploy-local.sh` deploys it from a random throwaway deployer funded from anvil[0], so each machine gets its own addresses: the default Anvil addresses are on wallet threat lists, and a wallet then flags the commit signature. An explicit `PRIVATE_KEY` replaces the throwaway deployer.
-- `script/DeployBase.s.sol` — the deployment every script shares, never run by itself: the schedule, the stakes, the counter and verifier pair, the florin's genesis, and the signer rule (`_signer`). Its header lists the env vars a public deployment reads.
+- `script/DeployBase.s.sol` — the deployment every script shares, never run by itself: the Core, the registries and their stakes, the batch verifier, the swap coordinator, and the signer rule (`_signer`). Its header lists the env vars a public deployment reads.
 - `script/DeployMainnet.s.sol` — the shared public deployment with nothing added; every other chain's script is stated against it.
 - `script/DeploySepolia.s.sol` — the same deployment, with the treasury read from `DAO_WALLET`, a Safe the wrapper derives and creates from the expectations file (`scripts/safe-treasury.mjs`).
 - `script/DeployBatchVerifier.s.sol` — redeploys only the batch verifier beside a live stack, under `deploy-sepolia.sh`'s `VERIFIER_ONLY=1`.
@@ -227,11 +220,11 @@ NEXT_PUBLIC_MEMBERS_REGISTRY=0x...
 # (lib/composability/payoutRoutingSetting.ts).
 NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=0x...
 
-# The florin and the designer rewards. No arbitrator address exists: nothing is
-# posted, bonded or challenged.
-NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS=0x...
-NEXT_PUBLIC_USAGE_COUNTER=0x...
-NEXT_PUBLIC_RPGF_MINTER=0x...
+# The DAO's treasury, a Safe: the order fee pays it its share, and the site
+# refuses to send an order with the fee when this address holds no code
+# (lib/fee/orderFee.ts). The founder's address is read from
+# deployments/<chainId>.expected.json, never from the environment.
+NEXT_PUBLIC_DAO_TREASURY=0x...
 
 # The batch path (FigaroBatchVerifier). On the devnet a mock proof verifier
 # accepts any proof, and the verifier pins the guest fingerprint of

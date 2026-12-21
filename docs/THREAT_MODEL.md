@@ -65,22 +65,20 @@ The invariants are `docs/VERIFICATION_MAP.md` § 2, the outside dependencies its
 | R-6 | A stake is withdrawn twice, or by another wallet. | Any wallet | None | **refused**: `NotRegisteredBy`, `AlreadyWithdrawn`, `NothingPending` | `KeyRegistry.withdrawDeposit`; `MembersRegistry.withdraw`; `docs/VERIFICATION_MAP.md` § 5, E-4 |
 | R-7 | A member's profile names an address it does not control. | A member | None | **accepted**: a registry lists and never admits | `docs/DESIGN_DECISIONS.md` § 57 |
 
-## 3. The designer rewards (`src/rewards/`)
+## 3. The order fee (`sdk/src/orderFee.ts`, `frontend/lib/fee/orderFee.ts`)
+
+The fee is a tool row: no contract charges it, and a party that sends its order another way pays none (`docs/DESIGN_DECISIONS.md` § 62).
 
 | # | Threat | Who | Assumption | Outcome | Held in |
 |---|---|---|---|---|---|
-| D-1 | A designer that controls a buyer and staked sellers closes processes through which nothing passed, to earn counts. | A designer with seasoned stakes | None | **accepted**: no formula tells real use from fabricated. A fabricated count takes a share of a release and never enlarges it. Every count is public | `docs/DESIGN_DECISIONS.md` § 16, § 17 and § 48; `RpgfMinter` release |
-| D-2 | A stake is placed just before a count. | A fabricator | None | **refused** until the stake has stood the seasoning time | `docs/DESIGN_DECISIONS.md` § 46; `UsageCounter`, `SellerNotSeasoned`, `ProcessDesignNotSeasoned` |
-| D-3 | A seller of a process is counted twice. | Any wallet | None | **refused**: `sellerCounted`, once ever, on both paths | `docs/DESIGN_DECISIONS.md` § 43; `docs/VERIFICATION_MAP.md` § 5, E-7 |
-| D-4 | The first seller presented just before a period's end shuts later sellers out of that design's tally. | Whoever submits the first count | None | **accepted**: a process belongs to the period of its first counted seller | `docs/DESIGN_DECISIONS.md` § 43 |
-| D-5 | A first order built outside the SDK carries two provenance leaves. | The buyer and the first seller | None | **accepted**: whichever is presented first, once | `docs/DESIGN_DECISIONS.md` § 47 |
-| D-6 | A designer's member stake is held for one block to claim. | A designer | None | **accepted**: priced by the cooldown, once for all the closed periods it claims | `docs/DESIGN_DECISIONS.md` § 20a |
-| D-7 | A withdrawn stake forfeits a designer's unclaimed periods. | The designer itself | None | **accepted**: claim first, then withdraw | `docs/DESIGN_DECISIONS.md` § 41 |
-| D-8 | A copied batch call, sent first with too little gas, makes the counter skip a batch's uses. | Any wallet | None | **refused**: a count starved of gas reverts the batch (`AccrualStarvedOfGas`), which is sent again | `docs/DESIGN_DECISIONS.md` § 19; `test/core/verifier/FigaroBatchVerifierTest.t.sol`, `test_settleBatch_aCopiedCallSentFirstAtAStarvingLimitRevertsAndTheRelaysSendLands` |
-| D-9 | A reward gate's refusal unwinds a batch's trades. | A defect | None | **refused**: a refused count is skipped and the batch lands | `docs/DESIGN_DECISIONS.md` § 19; `FigaroBatchVerifier._applyAccrual` |
-| D-10 | The minter mints past a period's allocation or the billion cap. | A defect in the counter | None | **refused**: two backstop checks | `docs/DESIGN_DECISIONS.md` § 28 and § 38; `docs/VERIFICATION_MAP.md` § 5, E-6 and E-28 |
-| D-11 | A minter is added after the genesis. | The deployer | The deploy renounced | **refused** after `renounceDeployerMint` | `src/rewards/FlorinToken.sol`; `docs/FLORIN_TOKEN.md` |
-| D-12 | A later batch verifier's uses earn nothing. | None: a limit | The florin's minter list is closed | **accepted**: the direct path keeps counting | `docs/DESIGN_DECISIONS.md` § 15; `test_aVerifierDeployedAfterTheFlorinEarnsNoFlorins` |
+| D-1 | A party sends its order without the fee. | Any party | None | **accepted**: the fee is the tool's, and the Core reads none of it | `docs/DESIGN_DECISIONS.md` § 62 |
+| D-2 | A party registers a process design of its own and runs its orders on it, to take back the designer's share. | A party, for the registration stake | None | **accepted**: the share is a rebate of its own fee, and every registration and order is public | `docs/DESIGN_DECISIONS.md` § 62 |
+| D-3 | A designer withdraws its process design's stake and is still paid. | The designer | None | **refused**: a withdrawn stake is not paid; the share goes to the DAO, and the fee is the same | `docs/DESIGN_DECISIONS.md` § 41; `frontend/tests/lib/orderFeeSend.test.tsx`, "a designer who withdrew the process design's deposit is not paid" |
+| D-4 | A designer's or the founder's address refuses ETH, and so blocks the commit. | That recipient | None | **refused**: its share goes to the DAO, and the fee is the same | `planOrderFee`; `sdk/tests/orderFee.test.ts`, "sends the share of a designer whose transfer fails in the simulation to the DAO" |
+| D-5 | The DAO's address refuses ETH, or names no contract. | A defect in the deployment record | None | **refused**: nothing is sent | `readOrderFeeRecipients`; `frontend/tests/lib/orderFeeSend.test.tsx`, "a DAO that refuses ETH stops the send" and "a DAO treasury with no code on the chain sends nothing" |
+| D-6 | The fee's transfers land and the commit does not, or the reverse. | A defect | Multicall3 is the canonical deployment at its canonical address | **refused**: one `aggregate3Value` transaction that allows no call to fail | `orderFeeBundle`; `sdk/tests/orderFee.test.ts`, "pays each share by a transfer, then commits, and allows no call to fail" |
+| D-7 | A recipient passes the simulation and refuses at the send. | That recipient | None | **accepted**: the whole transaction reverts and moves nothing; the party sends again | `docs/DESIGN_DECISIONS.md` § 62 |
+| D-8 | The base fee moves between the plan and the send. | None: a limit | None | **accepted**: the fee is read at plan time and shown to the party before it signs | `docs/DESIGN_DECISIONS.md` § 62 |
 
 ## 4. Composability (`src/composability/`)
 

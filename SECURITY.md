@@ -43,8 +43,7 @@ In scope:
   registries (`KeyRegistry.sol`, the list of keys, which holds clauses,
   agreements and process designs as kinds under one rule, and
   `MembersRegistry.sol`), the
-  swap-and-commit coordinator, the florin token, the usage counter and the
-  designer-rewards minter (`RpgfMinter.sol`). (Per-clause
+  swap-and-commit coordinator. (Per-clause
   validator contracts do not exist, permanently — clause content validation
   is off-chain, on both paths.)
 - `prover/program/`, `prover/lib/` — the guest: the Rust code
@@ -80,39 +79,14 @@ The code is secured in these ways (`docs/SHIP_READINESS.md` Task 2):
 the main comparisons behind the two Nash equilibria are proof-checked in Lean 4; the contracts are
 verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test
 them; the Rust is fuzzed against the Solidity; and agents attack the code in
-recurring security audits. The bug bounty is not active (§ "Bug bounty"). No
+recurring security audits. No
 firm has audited the code. `docs/AUDITOR_HANDOVER.md`
 is kept current, at the baseline commit its § "The baseline commit" names —
 the Solidity in `src/` and the Rust in `prover/` together — for anyone who
-audits the scope, a bounty hunter or a firm alike; findings and remediations
+audits the scope; findings and remediations
 are published when they exist. The surface is verified internally across Foundry, Halmos, Certora, TLA+, Echidna
 and Lean 4, and the Rust against the Solidity by differential fuzz
 (`docs/VERIFICATION_MAP.md`).
-
-## Bug bounty
-
-Bounties are denominated in florins, the protocol's ERC-20, and paid from the
-DAO treasury by its discretionary decision (`docs/DAO.md`). A florin is a
-Schelling point, and a utility token wherever a designer gates a process with
-it: the florin is then the door to that process. It carries no rights of any kind — no ownership interest, no
-vote, no claim on anyone's work — and has no guaranteed market; a bounty is a
-transfer of tokens, nothing more. The schedule applies to this project's own
-deployment on mainnet, at the addresses `deployments/<chainId>.json` names. A
-deployment of this code by anyone else is outside it, on every chain: the code is public and
-anyone may deploy it. A finding on a test network's deployment is not paid
-unless it holds on the mainnet addresses too. Show a finding on a local fork,
-never against a live deployment.
-
-| Severity | What it is | Florins |
-|---|---|---|
-| Critical | loss or theft of locked bonds; a resolution by anyone but the buyer; a batch resolution the direct path would refuse | 1,000,000 |
-| High | reward inflation or Sybil accrual; loss of a registry stake; a batch the proof did not commit to | 250,000 |
-| Medium | liveness of one process or one batch without loss | 50,000 |
-| Low | informational, with a concrete misuse | 10,000 |
-
-Severity is set by the maintainer on the report's demonstrated impact, in
-scope as defined above, first reporter paid. A report of a pattern listed in
-`docs/DESIGN_DECISIONS.md` is a design disagreement and earns nothing.
 
 ## Monitoring
 
@@ -136,14 +110,11 @@ the expected.
 
 | Watch | Expected | Alert when |
 |---|---|---|
-| `FlorinToken`: any `Transfer` from the zero address | mints only from `RpgfMinter.claim`; no minter is registered after genesis, which is proved, not watched: `registerMinter` reverts once `deployerMintRenounced` is set, the renounce is one-way (`certora/FlorinToken.spec`, rule `deployerMintRenouncedIsOneWayLatch`), and `scripts/check-deployment.mjs` asserts the renounce on the deployed token | a mint arrives from any other address |
 | `FigaroCore`: `OrderCommitted`, each order's `orderStatus`, and the contract's token balance | the balance equals the bonds of every order it reports open (invariant A-8 in `docs/VERIFICATION_MAP.md`) | the balance is below those bonds by any amount; a surplus is noted, not alerted |
-| `FigaroBatchVerifier`: `BatchSettled`, `BatchAccrualSkipped`; each relay the watcher is given: `GET /status` | accrual applies; a relay's queued work resolves within the wait its operator states | `BatchAccrualSkipped` (read the reason); a relay holding work with no batch resolved for longer than its stated wait, on the chain's clock; a relay that does not answer or does not report its queue |
+| `FigaroBatchVerifier`: `BatchSettled`; each relay the watcher is given: `GET /status` | a relay's queued work resolves within the wait its operator states | a relay holding work with no batch resolved for longer than its stated wait, on the chain's clock; a relay that does not answer or does not report its queue |
 | Registries: the list of keys' `DepositWithdrawn`; the members registry's `MemberWithdrawalRequested` | the occasional withdrawal | a burst of withdrawals, which is what a scare looks like from the chain |
 
-A state the contracts refuse is proved unreachable, not watched: a reward
-claim while its period is open, and a period's claims past its budget
-(`certora/RpgfMinter.spec`); a batch that does not resolve from the root the
+A state the contracts refuse is proved unreachable, not watched: a batch that does not resolve from the root the
 verifier holds, or a gap in the batch numbering
 (`certora/BatchVerifierStateRoot.spec`). That the deployed contract is the
 proved code is checked by `scripts/check-deployment.mjs`.

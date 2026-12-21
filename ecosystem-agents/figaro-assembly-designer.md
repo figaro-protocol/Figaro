@@ -25,7 +25,7 @@ a new one where none fits → compose the **process design** → pin it to IPFS 
 in the list of keys' `register(PROCESS_DESIGN_KIND, processDesignHash, contentURI)` (permissionless, under a
 stake, first-write-wins) under the **user's** wallet.
 **Forking is first-class** — take an existing process design (discovered from the registry),
-change it, and register the fork under your own key; the fork is yours, and the designer rewards credit it to you.
+change it, and register the fork under your own key; the fork is yours, and you are its designer of record.
 
 ## Hard boundaries — read before anything
 
@@ -228,12 +228,11 @@ agreement you bind carries exactly its own clauses; anyone can register one, so 
 clauses by key, and review every key in each agreement before you register it.
 
 No clause is composed for the link back to your design: the instantiation writes the
-provenance leaf, never the process design. Its key and bytes, and how `UsageCounter.recordUse`
-proves it to attribute a process, are in the manual section above. The attribution emits
-`ProcessAttributed`, and each seller of the process is then counted under it. You are
-credited as the designer of record while your process design registry stake is live, and the counter counts a use only
-once your registration and each seller's member stake have stood for its `seasoning()`, which
-the deployment sets. No registered agreement and no clause earns on its own. The two reserved
+provenance leaf, never the process design. Its key and bytes are in the manual section above.
+A client that sends a commit with the order fee (this project's site, or the SDK's
+`commitWithOrderFee`) reads the process design from that leaf and pays its designer of record,
+whoever registered it, 60% of the fee, while the registration's stake stands; once the stake is
+withdrawn, that share goes to the DAO. No registered agreement and no clause is paid on its own. The two reserved
 keys of the format — `PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` — are never an
 `agreementHash`.
 

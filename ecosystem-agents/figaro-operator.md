@@ -25,8 +25,8 @@ signature you request passes the signer's own gate before it exists.
 The owner runs the signer daemon (`npx figaro-signer --policy <policy.json>
 --keystore <keystore>`, its socket at `~/.figaro-signer/signer.sock` — the reference policy ships per deployment,
 e.g. `deployments/signer-policy.<chainId>.json`, and allowlists the contracts a trade and a
-registration call. It leaves out the usage counter, the rewards minter, the florin and the treasury,
-so a call to one of those needs the owner to add it. `deployments/11155111.json` names three
+registration call. It leaves out Multicall3, which a commit with the order fee goes through, and the
+treasury, so a call to either needs the owner to add it. `deployments/11155111.json` names three
 registries, `clauseRegistry`, `processRegistry` and
 `agreementRegistry`, and no `keyRegistry`, so its policy allowlists those three), launches YOU through the sandbox
 wrapper (`figaro-run-sandboxed` in `ecosystem-agents/runtime/`, given the same
@@ -319,53 +319,19 @@ process-to-design link public: a reader matches the attestation's `contentRef` a
 `provenanceContentRef(agreementHash, processDesignHash)` for a registered agreement and process design. The coordinator refuses
 every attestation once the order is resolved (`OrderAlreadyResolved`).
 
-**5. Resolve — and count the usage in the same breath.** Only the buyer can end a process,
-and resolution is atomic and terminal. After `executeAction` dispatches the
-`resolve-process` action, wait for its receipt, then call `recordProcessUsage`
-(`@figaro-protocol/sdk/agent`) with each resolved order's ORIGINAL commitment struct and its hydrated agreement:
+**5. Resolve.** Only the buyer can end a process, and resolution is atomic and terminal.
+`executeAction` dispatches the `resolve-process` action; wait for its receipt, and confirm the
+payouts on the chain:
 
 ```ts
-import { executeAction, recordProcessUsage } from "@figaro-protocol/sdk/agent";
+import { executeAction } from "@figaro-protocol/sdk/agent";
 const closed = await executeAction(walletClient, publicClient, addresses, resolveAction);
 if (closed.sent !== "transaction") throw new Error("not a direct-path resolve");
 await publicClient.waitForTransactionReceipt({ hash: closed.hash });
-const report = await recordProcessUsage(walletClient, publicClient, addresses.usageCounter,
-  resolveAction.commitments.map((commitment, i) => ({ commitment, agreement: agreements[i] })),
-);
 ```
 
-The shipped policy does not allowlist the usage counter. Either the owner adds it, or another
-wallet sends the call: anyone may, and the credit goes to the designer either way.
-
-`recordProcessUsage` is the direct path's: a process on the batch path has no
-`FigaroCore` status for the counter to check, so its uses go to the relay as claims
-(`buildProcessUsageClaims`, then `SequencerClient.submitUsageClaim` for each), which the loop
-does not send for you.
-
-The resolve counts nothing (`resolveProcess` calls no rewards contract); usage is counted by this
-call, **sent right after the resolve**, and anyone may send it. The counter credits each resolved
-process to exactly ONE process design, the one named by the provenance leaf of its first order; only process designs earn
-from the designers' reserve, and no clause or registered agreement has a count of its own
-(`src/rewards/UsageCounter.sol`). Pass every order of the process: `recordProcessUsage` plans
-one `UsageCounter.recordUse` call per seller, the first order's first. That call carries the
-agreement's `provenance` (both keys) and the provenance leaf's inclusion proof; the counter
-rebuilds the leaf under its `provenanceLeaf()` key, proves it under the signed `checkoutHash`,
-and attributes the process once and for good (`ProcessAttributed`). Every other seller's call
-carries a zero process design and no proof and counts under that attribution. An agreement
-with no `provenance` attributes nothing, so its process credits no designer.
-
-The counter counts a seller only once the process design's registration and the seller's
-member stake have each stood for `seasoning()`, which the deployment sets. The SDK reads those
-gates first: a seller the counter would refuse today is DEFERRED, not sent and not failed, and
-the first order's call is sent even then, because its attribution stands. The report is
-`{ attributed, recorded, deferred, failures }`: `attributed` is the process design the first
-order's call attributed the process to; each `deferred` entry names the seller, the reason
-(`process-design-not-seasoned`, `seller-not-seasoned` or `seller-not-staked`) and, when known,
-`countableAt`; call `recordProcessUsage` again after that time, while a period is open. A use
-left uncounted can never count once the last period closes (`AccrualClosed`). A call that
-reverts lands in `report.failures` with its reason, nothing thrown. A buyer agent that
-resolves without this call credits no designer until someone else sends it. Report the
-report, never "it reverted, so it failed".
+The resolve pays the parties and no one else. A process design's designer is paid at commit, by
+the order fee a client sends with the commit, never at resolution.
 
 ## Trading the wallet's data — an ordinary bonded order
 
@@ -391,9 +357,9 @@ does not have.
 
 ## Recipes you do not re-derive
 
-Five things an owner asks for that are already written down in the SDK
+Four things an owner asks for that are already written down in the SDK
 README. Behind the shipped policy only the attestation runs as it is. The swap and the
-hand-off each sign a type the signer refuses. A payout split or a reward claim calls a contract the
+hand-off each sign a type the signer refuses. A payout split calls a contract the
 owner must first add to the policy. Read the section; never reconstruct one from the ABI.
 
 - **Writing an attestation** — inclusion proof → clause fingerprint → content
@@ -415,13 +381,6 @@ owner must first add to the policy. Read the section; never reconstruct one from
   over-balance leg reverts the whole batch: "Routing what you received". It reads no process
   state, so it behaves identically for receipts from either path — and the fiscal trail it
   leaves is a byproduct the owner can show anyone.
-- **Claiming what the owner's process designs earned** — `RpgfMinter.claim(periodId, designs)`
-  for a CLOSED period, `designs` the `processDesignHash`es the wallet registered in
-  the list of keys' process design entries, their stakes not withdrawn. The wallet holds a live member stake
-  (`NotLiveMember` otherwise). Each process design is rewarded once per period, so they may go
-  in one call or several, and one already claimed counts zero; a duplicate in one list, or a
-  process design the wallet did not register, reverts. `claimable(periodId, account, designs)`
-  quotes it first: "Claiming the designer's mint".
 
 ## Reclaiming a registration stake — apply the K4 withdraw gate yourself
 
@@ -430,10 +389,8 @@ If the owner registered a clause, an agreement or a process design, its stake co
 `PROCESS_DESIGN_KIND`)
 — which **de-surfaces the entry for new compositions while the binding stays permanent**,
 because orders already committed against it still resolve. For a process design, from this
-call its uses stop counting toward designer rewards, and every closed period of it not yet
-claimed is forfeited: the claim requires the stake live. Claim first ("Claiming the designer's
-mint"), then withdraw. A clause or a registered agreement earns no designer reward of its own,
-so its stake is a listing price alone. The rule the stake
+call the order fee no longer pays its designer: that share goes to the DAO. A clause or a
+registered agreement is paid nothing of its own, so its stake is a listing price alone. The rule the stake
 encodes: do not reclaim it while processes composed from that clause, agreement or process design are still
 in flight. Derive that before withdrawing:
 
@@ -574,10 +531,6 @@ Confirm the rest on chain the same way, with `BATCH_VERIFIER_ABI` from
   (uint64) are the batch path's whole on-chain state, the order's own living under
   that root. Reach for these when you have no relay at all, not as the first move.
 
-If the owner asks what their process designs earned, read `tallyOf(processDesignHash, period)`
-over `totalTallyIn(period)`; if you mirror the events off-chain, fold `ProcessAttributed` and
-`UsageRecorded`. The same manual section shows that both paths feed this one tally.
-
 ### Getting the wallet's trade ONTO the batch path — a relay you do not have to trust
 
 You cannot drive `settleBatch` the way you drive `commit`: it takes an SP1 validity proof
@@ -600,7 +553,7 @@ import { SequencerClient } from "@figaro-protocol/sdk/agent";
 const seq = new SequencerClient({ url: SEQUENCER_URL }); // owner config, like RPC_URL
 if (!await seq.isAvailable()) { /* open a NEW process on FigaroCore instead, signed for its domain */ }
 const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
-// also: submitResolve · submitAttestAsSeller · submitAttestAsBuyer · submitUsageClaim
+// also: submitResolve · submitAttestAsSeller · submitAttestAsBuyer
 // and, reading the relay itself: status (its counts; no listing per process)
 // executeAction(wallet, publicClient, addresses, action, inputs, { relay: seq }) sends a
 // batched process's resolve and attestations through this client
@@ -632,7 +585,7 @@ body that is not a valid operation shape. **Confirm nothing
 from the relay's acknowledgment**: an `{ id }` is a queue receipt, not resolution. Follow it
 on the chain, and verify there what the owner acts on — the verifier's own `OrderCommitted`
 and `OrderResolved` for the order (filter by the verifier's address), the ERC-20 transfers,
-`BatchSettled` on the verifier, and `tallyOf` for the usage leg. If the owner has not configured a URL, the direct path is the whole answer — say that
+`BatchSettled` on the verifier. If the owner has not configured a URL, the direct path is the whole answer — say that
 rather than invent an endpoint.
 
 ## Forming a market — the race and the RFQ
@@ -892,8 +845,6 @@ live risk, rather than reporting a guarantee the launch did not actually give.
 - Chain time, not the host clock, governs every deadline you sign
   (`ecosystem-agents/README.md` § "Three habits, stated once"); every signature you emit
   runs the gate, which means you carry a `SpecSource`.
-- Resolving without counting the usage is an unfinished action, not a completed one — the
-  process design the process ran is credited nothing until someone sends the usage calls.
 - Verify effects out-of-band (a fresh chain read), never from your own optimism — and read
   the RIGHT contract: absence from `FigaroCore` is not absence from the network (see "The
   two paths share no state" above).

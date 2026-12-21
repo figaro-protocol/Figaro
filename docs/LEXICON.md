@@ -45,7 +45,7 @@ These words are not Figaro's nouns. A sentence uses one only when it tells the l
 | `warranty`, `representation` | a promise about a fact | an attestation |
 | `refund` (commerce) | a payment reversed | a refund: only of a bond, at resolution |
 | `deposit`, `collateral`, `escrow` | tokens held as security by someone | the bond: the Core holds it, and no third party does |
-| `fee`, `levy` | a charge or a tax | none: the Core takes nothing; designers are rewarded from the reserve, counted by use |
+| `fee`, `levy` | a charge or a tax | none in the protocol: the Core takes nothing. `order fee` names the charge this project's tools add to an order they send (`docs/DESIGN_DECISIONS.md` § 62) |
 | `breach` | walking away, at a price | a move that leaves the party worse off than keeping its word |
 | `remedy` | compensation after the fact | put right before the buyer resolves |
 | `enforcement` | the state compelling performance | the two Nash equilibria: keeping one's word is each party's best reply, between the buyer and each seller and among the sellers |

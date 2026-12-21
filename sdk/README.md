@@ -189,10 +189,11 @@ gas.
 ```ts
 import { commitWithOrderFee, readProcessDesigner } from "@figaro-protocol/sdk";
 
-// The designer is whoever registered the order's process design in the list of keys.
+// The designer is whoever registered the order's process design in the list of
+// keys, while the deposit of that registration stands.
 const designer = await readProcessDesigner(pub, addresses.keyRegistry!, agreement.provenance!.processDesignHash);
 const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, buyerSig, sellerSig, {
-  designer: designer?.registeredBy,
+  designer: designer && !designer.depositWithdrawn ? designer.registeredBy : undefined,
   dao: addresses.daoTreasury!,
   founder,                      // the founder's address, which the client holds
 });
@@ -200,8 +201,9 @@ const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, b
 ```
 
 The fee is the same for every order of the same gas, whoever receives it. An
-order that names no process design, or one nobody registered, has no
-designer, and the designer's share goes to the DAO. The bundle is simulated
+order that names no process design, one nobody registered, or one whose
+designer withdrew the registration's deposit, has no designer to pay, and the
+designer's share goes to the DAO. The bundle is simulated
 first: when the designer's or the founder's transfer fails there (a contract
 that refuses ETH), that share goes to the DAO too, reported in `refused`, so
 a refusing recipient never blocks the commit. A designer that refuses ETH is
@@ -1502,10 +1504,10 @@ wrong:
   wall-clock drift between a signer's machine and the chain expires offers
   that both parties signed in good faith.
 
-#### The relay wire: four routes, a published format
+#### The relay wire: three routes, a published format
 
 What `SequencerClient` speaks, so you can read a relay's answer (or a curl of
-it) without guessing, or check a relay of your own. Four routes: two submit,
+it) without guessing, or check a relay of your own. Three routes: one submits,
 two read the relay itself. The format is published as a JSON Schema,
 `src/agent/relay-wire.schema.json` (shipped in the package under `src/`), at
 version `RELAY_WIRE_FORMAT_VERSION` (1). A relay serves its version on

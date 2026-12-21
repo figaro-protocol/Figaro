@@ -62,7 +62,7 @@ function getRegistryAddress(): Hex {
 
 const publicClient = () => createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
-/** The live-stake guard the RPGF path reads — true only while surfaced. */
+/** The live-stake guard network-wide reads use — true only while surfaced. */
 async function isSurfaced(): Promise<boolean> {
     return await publicClient().readContract({
         address: getRegistryAddress(),
@@ -113,8 +113,8 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
         await expect(page.getByText(/You have left the registry/)).toBeVisible({ timeout: 30000 });
         await expect(page.getByText(/^Tx:\s+0x[0-9a-fA-F]+/)).toBeVisible();
 
-        // De-surfaced IMMEDIATELY — this is what ends discovery and RPGF
-        // eligibility, and it happens while the ETH is still held.
+        // De-surfaced IMMEDIATELY — this is what ends discovery, and it
+        // happens while the ETH is still held.
         expect(await isSurfaced(), 'de-surfaced at request, not at claim').toBe(false);
         expect(
             await client.getBalance({ address: registry }),

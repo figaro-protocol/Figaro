@@ -33,7 +33,7 @@
  *     SELF-AUTHENTICATING — their inclusion proofs verify against the
  *     on-chain committed checkoutHash, and a tampered clause does NOT.
  *   - Both members hold LIVE MembersRegistry stakes (registered if absent,
- *     idempotent — the rpgf-rewards pattern).
+ *     idempotent).
  *   - The open-record sibling (disclosure `open`) is anchored under a
  *     DISTINCT processDesignHash — regime variants are sibling assemblies.
  *
@@ -158,8 +158,8 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         }
 
         // ── LIVE STAKES: both members hold an un-withdrawn MembersRegistry
-        //    deposit (register if absent — the rpgf-rewards idempotency
-        //    pattern), asserted from the chain's own registered() view. ──
+        //    deposit (registered if absent, idempotent), asserted from the
+        //    chain's own registered() view. ──
         const deposit = await publicClient.readContract({
             address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
         });
