@@ -5,8 +5,7 @@
  * from event streams and pinned content: the family, an article
  * (`block.design.article`), a registeredBy wallet, the live-stake
  * state, the clauses an assembly composes. Nothing is a stored taxonomy or
- * a bundled roster, and no sort key ranks by usage or popularity: the list
- * shows what is registered and ranks none of it.
+ * a bundled roster.
  *
  * The URL query IS the state (permalinkable: `?family=clauses&article=…`,
  * `?registeredBy=0x…`, `?family=assemblies&clause=<clause key>`), parsed
