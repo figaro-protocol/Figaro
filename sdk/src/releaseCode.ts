@@ -81,14 +81,5 @@ export function splitMetadata(code: Hex): MetadataSplit | null {
  *  out of its code and the getter's answer are the same value. */
 export const DEPLOYMENT_LINKS: readonly (readonly [string, string, string])[] = [
     ["attestationCoordinator", "core", "figaroCore"],
-    ["usageCounter", "core", "figaroCore"],
-    ["usageCounter", "members", "membersRegistry"],
-    ["usageCounter", "processDesigns", "keyRegistry"],
-    ["usageCounter", "batchVerifier", "batchVerifier"],
-    ["batchVerifier", "usageCounter", "usageCounter"],
-    ["rpgfMinter", "florin", "florinToken"],
-    ["rpgfMinter", "counter", "usageCounter"],
-    ["rpgfMinter", "members", "membersRegistry"],
-    ["rpgfMinter", "processDesigns", "keyRegistry"],
     ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
 ];

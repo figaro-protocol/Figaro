@@ -24,7 +24,7 @@ describe("member profile metadata parser", () => {
         catalogURI: "ipfs://QmCatalog123",
         acceptedTokens: [
             { address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", symbol: "USDC", name: "USD Coin" },
-            { address: ANVIL_ACCOUNTS[1], symbol: "FLORIN" },
+            { address: ANVIL_ACCOUNTS[1], symbol: "EURC" },
         ],
         defaultTokenAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
         services: {
@@ -152,18 +152,18 @@ describe("member profile metadata parser", () => {
 
     describe("acceptedTokens and defaultTokenAddress", () => {
         const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
-        const FLORIN = ANVIL_ACCOUNTS[1];
+        const EURC = ANVIL_ACCOUNTS[1];
 
         it("a document whose accepted token carries poolFeeTier parses, and the field is dropped", () => {
             const parsed = parseMemberProfileDocument({
                 name: "Bob",
                 acceptedTokens: [
                     { address: USDC, symbol: "USDC" },
-                    { address: FLORIN, symbol: "FLORIN", poolFeeTier: 3000 },
+                    { address: EURC, symbol: "EURC", poolFeeTier: 3000 },
                 ],
                 defaultTokenAddress: USDC,
             });
-            expect(parsed.acceptedTokens?.[1]).toEqual({ address: FLORIN, symbol: "FLORIN" });
+            expect(parsed.acceptedTokens?.[1]).toEqual({ address: EURC, symbol: "EURC" });
             expect(parsed.acceptedTokens?.[1]).not.toHaveProperty("poolFeeTier");
         });
 
@@ -178,7 +178,7 @@ describe("member profile metadata parser", () => {
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
                 acceptedTokens: [{ address: USDC, symbol: "USDC" }],
-                defaultTokenAddress: FLORIN,
+                defaultTokenAddress: EURC,
             })).toThrow(/must be one of acceptedTokens/);
         });
     });

@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-tla.sh — Reproducible TLA+ model checking for FigaroCore invariants.
 #
-# Runs TLC (TLA+ model checker) against five models, the fifth in five
+# Runs TLC (TLA+ model checker) against four models, the fourth in five
 # configurations:
 #
 #   1. FigaroCore — via formal/MC.tla + formal/MC.cfg
@@ -14,16 +14,7 @@
 #      and evaluates 2 type corollaries, not counted (each follows from
 #      TypeOK alone): ContractSolvency, WalletNonNegative.
 #
-#   2. FlorinToken — via formal/FlorinToken.tla + formal/FlorinToken.cfg
-#      (MAX_SUPPLY=5, 3 minters, 6 recipients). Verifies 8 safety invariants:
-#        Inv_MaxSupply                    Inv_BalancesSumToSupply
-#        Inv_DeployerCannotMintAfterRenounce  Inv_SupplyEqualsSumMinted
-#        Inv_MinterCap                    Inv_RegisteredCapsWithinMaxSupply
-#        Inv_NonNegative                  Inv_NoMintToZero
-#      and evaluates 1 corollary, not counted: Inv_CapBelowMaxSupply follows
-#      from Inv_RegisteredCapsWithinMaxSupply with Inv_NonNegative.
-#
-#   3. WitnessSwapAndCommitCoordinator — via
+#   2. WitnessSwapAndCommitCoordinator — via
 #      formal/WitnessSwapAndCommitCoordinator.tla + .cfg
 #      (2 parties, 2 tokens, payments 1-2, 3 sequential calls; EVM-step
 #       granularity with explicit revert frames, so "swap landed, commit
@@ -35,30 +26,23 @@
 #        Inv_ZeroRetention       Inv_WitnessRouteBinding
 #        Inv_AllowanceHygiene    Inv_CoordinatorNotCounterparty
 #
-#   4. Composed resolution universes — via formal/ResolutionUniverses.tla
+#   3. Composed resolution universes — via formal/ResolutionUniverses.tla
 #      + formal/ResolutionUniverses.cfg (1 buyer, 2 sellers, 2 processes,
-#       1 sub-order, payments 1-2, 2 process designs, 2 periods).
-#      The CROSS-CONTRACT model: FigaroCore + FigaroBatchVerifier +
-#      UsageCounter + the off-chain guest mirror, under arbitrary
-#      interleavings — the only harness that can see the two-resolution-
-#      universes crease (Foundry/Halmos/Certora are all per-contract).
-#      Verifies 19 safety invariants (TypeOK counted) and 3 action
-#      properties exhaustively, and evaluates 3 type corollaries, not
-#      counted (CoreSolvency, VerifierSolvency, WalletNonNegative):
-#      no double payout across the universes; token conservation + exact
-#      per-pool escrow; the one usage tally both routes feed, a process
-#      attributed once by its first order to one process design
-#      (OneProcessDesignPerProcess), only seasoned sellers and process
-#      designs counted; FigaroCore blindness (settleBatch writes no
-#      FigaroCore orderStatus). Two NAMED assumptions are constants in the
-#      .cfg — AssumeDomainSeparation (contract-enforced: EIP-712
-#      verifyingContract disjointness) and AssumeAccrualGatesAligned
-#      (NOT contract-enforced: a dropped batch's accrual is forgone at
-#      process granularity, under-pay only). Flipping either to FALSE is
-#      the experiment the model exists for and is EXPECTED to fail — do
-#      not "fix" the violations those flips produce.
+#       2 sub-orders, payments 1-2).
+#      The CROSS-CONTRACT model: FigaroCore + FigaroBatchVerifier + the
+#      off-chain guest mirror, under arbitrary interleavings — the only
+#      harness that sees the two paths together (Foundry/Halmos/Certora are
+#      all per-contract). Verifies 8 safety invariants (TypeOK counted)
+#      exhaustively, and evaluates 3 type corollaries, not counted
+#      (CoreSolvency, VerifierSolvency, WalletNonNegative): no double payout
+#      across the universes; token conservation + exact per-pool escrow;
+#      FigaroCore blindness (settleBatch writes no FigaroCore orderStatus).
+#      One NAMED assumption is a constant in the .cfg:
+#      AssumeDomainSeparation (contract-enforced: EIP-712 verifyingContract
+#      disjointness). Flipping it to FALSE is the experiment the model exists
+#      for and is EXPECTED to fail — do not "fix" the violations it produces.
 #
-#   5. The relay's state lifecycle — via formal/RelayState.tla +
+#   4. The relay's state lifecycle — via formal/RelayState.tla +
 #      formal/RelayState.cfg (2 relays, 3 batches). The off-chain relay
 #      (prover/sequencer) under crashes at any step, kept-file write
 #      failures, refused batches, permissionless resends of a public proof,
@@ -123,11 +107,10 @@
 #   TLA2TOOLS=/path/to/tla2tools.jar ./scripts/test-tla.sh
 #
 # Exit codes:
-#   0  — all 70 invariants, each configuration's type invariant counted (the
-#        6 corollaries the configurations also evaluate are not counted; and
-#        five action properties: RelayState's two, ResolutionUniverses'
-#        three), hold across the
-#        explored state space (five models, nine configurations)
+#   0  — all 51 invariants, each configuration's type invariant counted (the
+#        5 corollaries the configurations also evaluate are not counted; and
+#        RelayState's two action properties), hold across the explored state
+#        space (four models, eight configurations)
 #   >0 — an invariant violation was found OR the environment is misconfigured
 
 set -e
@@ -161,7 +144,7 @@ echo ""
 # without fragile absolute paths.
 cd formal
 
-echo "▶ Pass 1/9 — FigaroCore (7 invariants + 2 type corollaries)"
+echo "▶ Pass 1/8 — FigaroCore (7 invariants + 2 type corollaries)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config MC.cfg \
@@ -171,17 +154,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 2/9 — FlorinToken (8 invariants + 1 corollary)"
-echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config FlorinToken.cfg \
-    -workers auto \
-    -cleanup \
-    FlorinToken.tla \
-    "$@"
-
-echo ""
-echo "▶ Pass 3/9 — WitnessSwapAndCommitCoordinator (10 invariants)"
+echo "▶ Pass 2/8 — WitnessSwapAndCommitCoordinator (10 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config WitnessSwapAndCommitCoordinator.cfg \
@@ -191,7 +164,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 4/9 — Composed resolution universes (19 invariants + 3 type corollaries + 3 action properties)"
+echo "▶ Pass 3/8 — Composed resolution universes (8 invariants + 3 type corollaries)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config ResolutionUniverses.cfg \
@@ -201,7 +174,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 5/9 — The relay's state lifecycle (8 invariants + 2 action properties)"
+echo "▶ Pass 4/8 — The relay's state lifecycle (8 invariants + 2 action properties)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayState.cfg \
@@ -211,7 +184,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 6/9 — The relay's deferral at batch formation (10 invariants)"
+echo "▶ Pass 5/8 — The relay's deferral at batch formation (10 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateDeferral.cfg \
@@ -221,7 +194,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 7/9 — The batch path's resolve authorization (3 invariants)"
+echo "▶ Pass 6/8 — The batch path's resolve authorization (3 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateResolve.cfg \
@@ -231,7 +204,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 8/9 — The batch path's attestation authorization (2 invariants: RTypeOK, OnlyPartyAttests)"
+echo "▶ Pass 7/8 — The batch path's attestation authorization (2 invariants: RTypeOK, OnlyPartyAttests)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateAttest.cfg \
@@ -241,7 +214,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 9/9 — The relay's isolation of a batch refused naming nobody (3 invariants: ITypeOK, HonestNeverDroppedForAnother, IsolationBounded)"
+echo "▶ Pass 8/8 — The relay's isolation of a batch refused naming nobody (3 invariants: ITypeOK, HonestNeverDroppedForAnother, IsolationBounded)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateIsolate.cfg \

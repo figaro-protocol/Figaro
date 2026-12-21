@@ -13,6 +13,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import {
     CORE_ABI,
+    MULTICALL3_ABI,
+    MULTICALL3_ADDRESS,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     DISABLED_SWAP_FUNDING_LEG,
     COMMITMENT_TYPES,
@@ -115,6 +117,18 @@ function verifyWith(client: PublicClient) {
 }
 const ctx = { chainId: CHAIN_ID, core: CORE };
 
+/** A commit sent with the order fee: a Multicall3 `aggregate3Value` bundle of
+ *  the fee's transfers (value, no calldata) and the committing calls. */
+const feeBundle = (...commits: { target: Hex; callData: Hex }[]): Hex =>
+    encodeFunctionData({
+        abi: MULTICALL3_ABI,
+        functionName: "aggregate3Value",
+        args: [[
+            { target: strangerAccount.address, allowFailure: false, value: 6n, callData: "0x" },
+            ...commits.map((c) => ({ ...c, allowFailure: false, value: 0n })),
+        ]],
+    });
+
 let buyerSig: Hex;
 let sellerSig: Hex;
 let commitInput: Hex;
@@ -200,6 +214,26 @@ describe("verdictsForCommitCalldata", () => {
     it("returns null for undecodable calldata", async () => {
         expect(await verdictsForCommitCalldata("0x12345678", orderHash, ctx)).toBeNull();
     });
+
+    it("reads the commit inside the order fee's Multicall3 bundle", async () => {
+        const verdicts = await verdictsForCommitCalldata(feeBundle({ target: CORE, callData: commitInput }), orderHash, ctx);
+        expect(verdicts).toEqual({ buyer: "valid", seller: "valid" });
+    });
+
+    it("binds the bundle's commit of this order, past another order's commit", async () => {
+        const other = { ...commitment, salt: 8n };
+        const otherInput = encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [other, "0x", "0x"] });
+        const verdicts = await verdictsForCommitCalldata(
+            feeBundle({ target: CORE, callData: otherInput }, { target: CORE, callData: commitInput }),
+            orderHash,
+            ctx,
+        );
+        expect(verdicts).toEqual({ buyer: "valid", seller: "valid" });
+    });
+
+    it("returns null for a bundle that commits no call of this order", async () => {
+        expect(await verdictsForCommitCalldata(feeBundle(), orderHash, ctx)).toBeNull();
+    });
 });
 
 describe("verifyOrderCommitSignatures", () => {
@@ -217,6 +251,15 @@ describe("verifyOrderCommitSignatures", () => {
             expect(hash).toBe(TX_HASH);
             return { input: commitInput, to: CORE };
         });
+        const verdicts = await verifyWith(client);
+        expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
+    });
+
+    it("reads a commit sent with the order fee, through Multicall3: valid where each signature recovers", async () => {
+        getAllOrderCommittedMock.mockResolvedValue([
+            { args: { orderHash }, transactionHash: TX_HASH },
+        ]);
+        const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: MULTICALL3_ADDRESS }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });

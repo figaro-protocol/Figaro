@@ -3,7 +3,7 @@
 //! (`KernelOp`'s doc comment in `src/types.rs`), so what a batch publishes —
 //! its operation stream, the only operation data `FigaroBatchVerifier`
 //! reads — holds the Core's entries and nothing else: a commit (`0x01`), a
-//! resolve (`0x02`), a usage claim (`0x03`), a wallet-code resolve (`0x04`)
+//! resolve (`0x02`), a wallet-code resolve (`0x04`)
 //! and a wallet-code attestation (`0x05`), the tags the stream's format
 //! documents (`src/operation_stream.rs`).
 //!
@@ -106,35 +106,27 @@ fn one_of_each() -> Vec<KernelOp> {
 }
 
 /// Each operation, encoded alone, is the entry the format documents for it
-/// (or none), and decodes back to one entry; a usage claim is `0x03`. The
-/// tags a batch can publish are exactly the five documented ones.
+/// (or none), and decodes back to one entry. The tags a batch
+/// can publish are exactly the four documented ones.
 #[test]
 fn every_operation_publishes_its_documented_entry_and_no_other() {
     let mut tags = std::collections::BTreeSet::new();
     for op in one_of_each() {
-        let stream = encode_operation_stream(std::slice::from_ref(&op), &[]);
+        let stream = encode_operation_stream(std::slice::from_ref(&op));
         match documented_tag(&op) {
             None => assert!(stream.is_empty(), "{op:?} publishes no entry"),
             Some(tag) => {
                 assert_eq!(stream[0], tag, "{op:?}");
-                let (ops, attestations, claims) =
+                let (ops, attestations) =
                     decode_operation_stream(&stream).expect("the entry decodes");
                 assert_eq!(ops.len() + attestations.len(), 1, "{op:?} is one entry");
-                assert!(claims.is_empty());
                 tags.insert(tag);
             }
         }
     }
-    let claim = UsageClaim {
-        order: commitment(),
-        provenance: None,
-    };
-    let stream = encode_operation_stream(&[], &[claim]);
-    assert_eq!(stream[0], 0x03, "a usage claim's entry");
-    tags.insert(stream[0]);
     assert_eq!(
         tags.into_iter().collect::<Vec<_>>(),
-        vec![0x01, 0x02, 0x03, 0x04, 0x05],
-        "a batch publishes the Core's five entries, and no registration"
+        vec![0x01, 0x02, 0x04, 0x05],
+        "a batch publishes the Core's four entries, and no registration"
     );
 }

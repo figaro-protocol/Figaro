@@ -20,7 +20,7 @@ type Entry = {
 // Publication surface — the `(marketing)/` tier, the two `(tools)/` tools
 // that are crawlable landings (they read walletlessly and enumerate live
 // registry state), and the `(app)`-tier landings the nav/footer advertises
-// (`/orders`, `/audit`, `/rewards`, `/members/manage`): each is a real,
+// (`/orders`, `/audit`, `/members/manage`): each is a real,
 // linked landing that prerenders a walletless-readable shell, so the
 // sitemap must agree with the nav in both directions — a nav-listed page
 // absent here is drift a blind probe flags.
@@ -66,8 +66,6 @@ const PUBLIC_ROUTES: Entry[] = [
     { path: "/processes/designer", changeFrequency: "weekly", priority: 0.7 },
     { path: "/clauses/register", changeFrequency: "weekly", priority: 0.7 },
     { path: "/trade", changeFrequency: "weekly", priority: 0.8 },
-    { path: "/rpgf", changeFrequency: "monthly", priority: 0.7 },
-    { path: "/tokenomics", changeFrequency: "monthly", priority: 0.7 },
     { path: "/dao", changeFrequency: "monthly", priority: 0.7 },
     { path: "/clauses", changeFrequency: "weekly", priority: 0.7 },
     { path: "/attestations", changeFrequency: "weekly", priority: 0.7 },
@@ -80,7 +78,6 @@ const PUBLIC_ROUTES: Entry[] = [
     // walletless-readable landing describing its surface.
     { path: "/orders", changeFrequency: "weekly", priority: 0.5 },
     { path: "/audit", changeFrequency: "weekly", priority: 0.5 },
-    { path: "/rewards", changeFrequency: "weekly", priority: 0.5 },
     { path: "/members/manage", changeFrequency: "weekly", priority: 0.5 },
     { path: "/contracts", changeFrequency: "monthly", priority: 0.5 },
     { path: "/endpoints", changeFrequency: "monthly", priority: 0.5 },

@@ -3,46 +3,38 @@ pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import {UsageCounter} from "src/rewards/UsageCounter.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @title HalmosMembersRegistry — the state machine the Sybil bound rests on
 ///
-/// @notice The RPGF Sybil price is an ECONOMIC claim: sustaining `N` fabricated
-///         identities across a reward period `P` costs `deposit · N · T / P`,
+/// @notice The Sybil price is an ECONOMIC claim: sustaining `N` fabricated
+///         identities across a span of time `P` costs `deposit · N · T / P`,
 ///         where `T` is the withdrawal cooldown. That claim is provable on
 ///         paper, but it is only *about this contract* if the contract actually
 ///         behaves the way the model assumes. These are those assumptions,
 ///         proved symbolically — for ALL inputs and orderings, not for the
 ///         paths a concrete test happened to walk.
 ///
-///         Four properties, each load-bearing for a different term:
+///         Three properties, each load-bearing for a different term:
 ///
 ///           P1  no deposit is strandable      — the deposit is a STAKE, not a
 ///                                               fee; if it could be trapped the
-///                                               "cost" would be a transfer and
-///                                               the model's participation
-///                                               assumption fails.
+///                                               "cost" would be a transfer.
 ///           P2  re-registration while pending — THE anti-recycling property.
 ///               costs a SECOND deposit          Without it one deposit serves
 ///                                               N identities in sequence, the
 ///                                               `N` term vanishes, and
-///                                               fabricating breadth costs O(1)
-///                                               capital however wide it goes.
-///           P3  de-surfacing is immediate      — the `T / P` term. Eligibility
+///                                               N identities cost one deposit.
+///           P3  de-surfacing is immediate      — the `T / P` term. Standing
 ///               and does not self-heal           must end at REQUEST time, not
 ///                                               at claim time, or the attacker
 ///                                               gets the cooldown for free.
-///           P4  the counter reads exactly      — the linkage. A perfect gate
-///               that gate                        the reward does not consult
-///                                               prices nothing.
 ///
 ///         Halmos convention: `check_` prefix, not `test_`.
 ///
 /// @dev    WHAT THIS DOES NOT PROVE: the economic bound itself. No amount of
 ///         state-machine verification says the deposit is big ENOUGH — that is
-///         the Tullock rent-dissipation argument, and it is paper work. This
-///         proves the machine that argument describes is the machine that
+///         the bound of `docs/DESIGN_DECISIONS.md` § 14, not a property of the
+///         machine. This proves the machine § 14 describes is the machine that
 ///         shipped. Keep the two claims apart; conflating them is how a
 ///         mechanism ends up "formally verified" and still farmable.
 contract HalmosMembersRegistry is Test {
@@ -149,8 +141,8 @@ contract HalmosMembersRegistry is Test {
     /// This is the property the whole `deposit · N · T / P` bound stands on.
     /// If the pending balance could be re-used, an attacker would cycle ONE
     /// deposit through N identities: register, trade, request, re-register as
-    /// someone new. Capital cost would be O(1) no matter how much breadth was
-    /// fabricated, and the deposit would price nothing at all.
+    /// someone new. N identities would cost one deposit, and the deposit would
+    /// price nothing at all.
     function check_reRegisteringWhilePendingCostsASecondDeposit(uint96 deposit, uint32 cooldown) public {
         vm.assume(deposit > 0);
         MembersRegistry r = new MembersRegistry(deposit, cooldown);
@@ -197,8 +189,8 @@ contract HalmosMembersRegistry is Test {
 
     /// `registered()` goes false at REQUEST time — while the ETH is still
     /// locked — and claiming does not turn it back on. The gap between request
-    /// and claim is the cooldown the economic model charges for; if
-    /// eligibility survived into it, the attacker would keep earning
+    /// and claim is the cooldown the economic model charges for; if the
+    /// member's standing survived into it, the attacker would keep it
     /// throughout and `T` would drop out of the bound.
     function check_registrationEndsAtRequestAndDoesNotComeBack(uint96 deposit, uint32 cooldown) public {
         MembersRegistry r = new MembersRegistry(deposit, cooldown);
@@ -270,51 +262,5 @@ contract HalmosMembersRegistry is Test {
         vm.prank(ALICE);
         (bool ok,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, ()));
         assertFalse(ok, "and the claim itself reverts, for every instant before releaseAt");
-    }
-
-    // ── P4: the counter reads exactly that gate ─────────────────────
-
-    /// The reward consults the SAME predicate this contract enforces. A
-    /// perfectly-priced identity that the counter never checks prices nothing,
-    /// so the linkage is part of the mechanism, not plumbing.
-    ///
-    /// Stated on the BATCH path because it is directly reachable: the direct
-    /// path needs a signed order resolved through FigaroCore, which symbolic ECDSA cannot
-    /// reach (it is covered concretely by
-    /// `UsageCounterTest.test_sellerLeavingTheRegistryStopsCounting`).
-    function check_theCounterAdmitsUsageExactlyWhileTheStakeIsLive(uint96 deposit, bool leaves) public {
-        MembersRegistry members = new MembersRegistry(deposit, 1 days);
-        vm.deal(ALICE, uint256(deposit) + 1 ether);
-        // A stake's start is its block time, and zero means none: register
-        // at a time after zero.
-        vm.warp(1_000);
-        vm.prank(ALICE);
-        members.register{value: deposit}("ipfs://a");
-
-        address verifier = address(this);
-        // No seasoning, so the stake's being live is the whole gate here;
-        // seasoning is proved in `HalmosUsageCounter`.
-        UsageCounter counter = new UsageCounter(
-            address(0xC0FFEE), address(members), address(new MockProcessDesignStake()), verifier, 0, 0, type(uint32).max
-        );
-
-        if (leaves) {
-            vm.prank(ALICE);
-            members.requestWithdrawal();
-        }
-
-        bytes32 design = keccak256("a-process-design");
-        UsageCounter.BatchUse[] memory uses = new UsageCounter.BatchUse[](1);
-        uses[0] = UsageCounter.BatchUse(design, keccak256("a-process"), ALICE);
-
-        counter.applyBatchAccrual(0, keccak256("figaro-agreement-provenance"), uses);
-
-        // THE LINKAGE, in both directions: the counter counts the use if and
-        // only if the registry still reports a live stake.
-        uint256 tally = counter.tallyOf(design, 0);
-        bool counted = tally == 1;
-        assertEq(counted, members.registered(ALICE), "counting tracks `registered` exactly");
-        assertEq(counted, !leaves, "and leaving is what turns it off");
-        assertEq(counter.totalTallyIn(0), tally, "nothing accrues for a use that was not counted");
     }
 }

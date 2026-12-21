@@ -22,10 +22,8 @@ if (E2E_CHAIN === 'sepolia') {
         NEXT_PUBLIC_ATTESTATION_COORDINATOR: String(record.attestationCoordinator),
         NEXT_PUBLIC_KEY_REGISTRY: String(record.keyRegistry ?? ''),
         NEXT_PUBLIC_MEMBERS_REGISTRY: String(record.membersRegistry),
-        NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS: String(record.florinToken),
-        NEXT_PUBLIC_USAGE_COUNTER: String(record.usageCounter),
-        NEXT_PUBLIC_RPGF_MINTER: String(record.rpgfMinter),
         NEXT_PUBLIC_BATCH_VERIFIER: String(record.batchVerifier),
+        NEXT_PUBLIC_DAO_TREASURY: String(record.daoTreasury ?? ''),
         NEXT_PUBLIC_DEPLOYMENT_BLOCK: String(record.deploymentBlock ?? ''),
         // The site's endpoint for each chain: the PUBLIC, keyless read endpoint
         // for Sepolia — never SEPOLIA_RPC_URL (the deploy key's endpoint: keyed,

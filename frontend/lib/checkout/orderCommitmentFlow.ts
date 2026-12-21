@@ -85,6 +85,7 @@ import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/co
 import { carriedLegRefusal, quoteFundingLeg, signFundingLeg, type FundingQuote, type QuoteFundingLegArgs } from "@/lib/composability/swapFunding";
 import { swapAndCommitCall, useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
+import { quoteOrderFee, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
 
 /** The buyer's checkout-time choice to fund their bond by swap: which
@@ -163,8 +164,9 @@ export function broadcastFundingLegs(
 
 /** The direct-path broadcast of a payload that carries both signatures, sent
  *  from `account`, with the seller's funding leg signed at accept when there
- *  is one: the call `commitOrder` and `acceptOrder` send there, whose gas
- *  cost a page shows before the send. Null without both signatures, without
+ *  is one: the committing call `commitOrder` and `acceptOrder` send there,
+ *  inside the order fee's Multicall3 transaction (`sendWithOrderFee`), whose
+ *  gas cost a page shows before the send. Null without both signatures, without
  *  an account, or for a funded payload where no coordinator is configured.
  *  The batch path has no such call: the relay takes the signed order, and
  *  whoever submits the batch pays its gas. */
@@ -482,6 +484,7 @@ export function useOrderCommitmentFlow() {
         swap: SwapConfirmationDetails | null = null,
         carriedSwaps: readonly SwapConfirmationDetails[] = [],
         path: ResolutionUniverse = "direct",
+        fee: OrderFeeConfirmation | null = null,
     ): Promise<Hex> => {
         const verifyingContract = pathContract(path);
         assertSigningDomain(verifyingContract, chainId);
@@ -500,8 +503,9 @@ export function useOrderCommitmentFlow() {
         // When the bond is swap-funded, `swap` surfaces the leg's maxInput in
         // the SAME confirm — one approval covers the commitment sign AND the
         // Permit2 witness sign the caller does right after. `carriedSwaps`
-        // shows every leg already signed that the caller's send carries.
-        const approved = await requestSignConfirmation(commitment, agreement, swap, carriedSwaps);
+        // shows every leg already signed that the caller's send carries, and
+        // `fee` the order fee when this wallet sends the commit next.
+        const approved = await requestSignConfirmation(commitment, agreement, swap, carriedSwaps, fee);
         if (!approved) throw new Error("Signing canceled by user.");
         // The party keeps its own private terms in this browser before it
         // signs: the public pin carries only their data hashes, and its
@@ -669,14 +673,24 @@ export function useOrderCommitmentFlow() {
     // tokens in place, then calls FigaroCore); everything else goes straight
     // to FigaroCore's `commit`. The routes are signature-bound, so either
     // party (or anyone) may safely broadcast the funded form.
+    // Either is sent with the order fee; the payload's agreement names the
+    // process design whose designer takes its share.
     const broadcasterFor = useCallback((payload: CommitmentPayload, sellerFunding?: SwapFundingLeg) => {
         const legs = broadcastFundingLegs(payload, sellerFunding);
         if (legs) {
             return (c: Commitment, buyerSig: Hex, sellerSig: Hex) =>
-                swapAndCommit(c, buyerSig, sellerSig, legs.buyer, legs.seller);
+                swapAndCommit(c, buyerSig, sellerSig, payload.agreement, legs.buyer, legs.seller);
         }
-        return commit;
+        return (c: Commitment, buyerSig: Hex, sellerSig: Hex) => commit(c, buyerSig, sellerSig, payload.agreement);
     }, [commit, swapAndCommit]);
+
+    // The order fee the confirm shows before this wallet sends a direct-path
+    // commit, at the latest base fee. A chain where the fee cannot be paid
+    // (no founder or DAO stated) is refused here, before anything is signed.
+    const feeConfirmation = useCallback(async (commitment: Commitment, agreement: Agreement): Promise<OrderFeeConfirmation> => {
+        if (!publicClient) throw new Error("No chain connection — cannot read the order fee.");
+        return quoteOrderFee(publicClient as unknown as Parameters<typeof quoteOrderFee>[0], chainId, commitment, agreement);
+    }, [publicClient, chainId]);
 
     /**
      * COUNTER-PARTY side (usually the seller): an incoming pending payload →
@@ -757,12 +771,14 @@ export function useOrderCommitmentFlow() {
             ? await quoteBondFundingLeg(publicClient, chainId, funding, incoming.commitment, "seller")
             : null;
         // The broadcast below also carries any leg already signed in the
-        // payload (the buyer's relayed leg): the same confirm shows it.
+        // payload (the buyer's relayed leg), and on the direct path the order
+        // fee: the same confirm shows them.
         const sig = await signAs(
             incoming.commitment, incoming.agreement,
             swapDetails(sellerQuote, incoming.commitment.seller),
             carriedSwapDetails(incoming),
             path,
+            path === "direct" ? await feeConfirmation(incoming.commitment, incoming.agreement) : null,
         );
 
         const payload: CommitmentPayload = {
@@ -808,7 +824,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [address, broadcasterFor, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
+    }), [address, broadcasterFor, feeConfirmation, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
 
     /**
      * CANDIDATE side (dispatch race): an inbound UNSIGNED draft → counter-sign
@@ -1019,11 +1035,13 @@ export function useOrderCommitmentFlow() {
         if (!path) throw new Error("The order's buyer signature is missing or verifies under neither path's domain, so it was not sent.");
         await assertPathAccepted(payload.commitment, path, !!payload.buyerFunding?.enabled, opts?.relay);
         if (path !== "batch") await assertCarriedLegSendable(payload);
-        // Every swap leg the broadcast carries is shown before it is sent.
+        // Every swap leg the broadcast carries is shown before it is sent,
+        // and on the direct path the order fee it carries.
         const approved = await requestCommitConfirmation(
             payload.commitment,
             payload.agreement,
             carriedSwapDetails(payload),
+            path === "direct" ? await feeConfirmation(payload.commitment, payload.agreement) : null,
         );
         if (!approved) throw new Error("Commit canceled by user.");
         await opts?.beforeBroadcast?.();
@@ -1045,7 +1063,7 @@ export function useOrderCommitmentFlow() {
         setCommitHash(hash);
         setStep("done");
         return hash;
-    }), [broadcasterFor, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
+    }), [broadcasterFor, feeConfirmation, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
 
     return {
         step,

@@ -117,7 +117,7 @@ function relayNames(batchVerifier: string) {
         return new Response(JSON.stringify({
             wire_format_version: 1, chain_id: CHAIN_ID, browser_submit_origins: [window.location.origin],
             batch_verifier: batchVerifier, program_vkey: VKEY,
-            state_root: `0x${"00".repeat(31)}01`, pending_ops: 0, pending_usage_claims: 0, batches_settled: 0,
+            state_root: `0x${"00".repeat(31)}01`, pending_ops: 0, batches_settled: 0,
         }), { status: 200 });
     }));
 }

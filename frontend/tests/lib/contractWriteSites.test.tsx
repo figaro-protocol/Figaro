@@ -28,8 +28,6 @@ import {
     ATTESTATION_COORDINATOR_ABI,
     CORE_ABI,
     MEMBERS_REGISTRY_ABI,
-    RPGF_MINTER_ABI,
-    USAGE_COUNTER_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     DISABLED_SWAP_FUNDING_LEG,
     PROVENANCE_LEAF_KEY,
@@ -44,7 +42,6 @@ const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
     process.env.NEXT_PUBLIC_KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    process.env.NEXT_PUBLIC_USAGE_COUNTER = "0x00000000000000000000000000000000000c0c01";
     return {
         address: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
         key: `0x${"ab".repeat(32)}` as `0x${string}`,
@@ -90,19 +87,12 @@ vi.mock("@/lib/composability/payoutRoutingSetting", () => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
-vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/rewards/contracts")>()),
-    getRpgfMinter: () => "0x00000000000000000000000000000000000f1001",
-    getUsageCounter: () => "0x00000000000000000000000000000000000c0c01",
-}));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(() => w.client),
-    // The page's node answers the rewards' point reads; it is the same node here.
     scanClient: () => w.client,
     cachedGetContractEvents: async (_chainId: number, { eventName }: { eventName: string }) => {
         // One list, one event: an entry of each kind the readers ask for.
         if (eventName === "Registered") return [CLAUSE_KIND, PROCESS_DESIGN_KIND].map((kind) => ({ args: { kind, registeredBy: w.address, key: w.key } }));
-        if (eventName === "UsageRecorded") return [{ args: { processDesignHash: w.key, period: 0 } }];
         return [];
     },
 }));
@@ -151,8 +141,6 @@ import { useRegisterClause } from "@/lib/registries/useRegisterClause";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
-import { useUsageRecorder, type UsageWrite } from "@/lib/rewards/useUsageRecorder";
-import { useRpgfRewards } from "@/lib/rewards/useRpgfRewards";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRequestWithdrawal, useWithdrawDeposit } from "@/lib/registries/useMembersRegistry";
 import { useWithdrawAgreement, useWithdrawAssembly, useWithdrawClause } from "@/lib/registries/useWithdrawStake";
@@ -164,11 +152,9 @@ const CORE = "0x00000000000000000000000000000000000c0e01";
 /** The one list of keys every kind is written to. */
 const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-const USAGE_COUNTER = "0x00000000000000000000000000000000000c0c01";
 const PAYOUT_ROUTER = "0x00000000000000000000000000000000000d1501";
 const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const ATTESTATION_COORDINATOR = "0x00000000000000000000000000000000000a7701";
-const RPGF_MINTER = "0x00000000000000000000000000000000000f1001";
 const PROBE_SPEC = { clauseId: "figaro-probe", version: 1, title: "Probe", description: "A clause with no field, registered to see the write.", fields: [] };
 // The signed agreement the `fetchAgreement` mock serves: no clause, its
 // provenance leaf naming KEY as both the agreement and the assembly.
@@ -181,10 +167,8 @@ const ABI_OF: Record<string, readonly unknown[]> = {
     [CORE]: CORE_ABI,
     [KEY_REGISTRY]: KEY_REGISTRY_ABI,
     [MEMBERS_REGISTRY]: MEMBERS_REGISTRY_ABI,
-    [USAGE_COUNTER]: USAGE_COUNTER_ABI,
     [SWAP_COORDINATOR]: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     [ATTESTATION_COORDINATOR]: ATTESTATION_COORDINATOR_ABI,
-    [RPGF_MINTER]: RPGF_MINTER_ABI,
 };
 
 /** A decoded custom-error revert of `contract`, from its own ABI. The
@@ -206,20 +190,6 @@ beforeEach(() => {
     w.reads = {
         registrationDeposit: STAKE,
         allowance: 0n,
-        periodCount: 256n,
-        genesis: 0n,
-        periodLength: 100n,
-        reserve: 6n * 10n ** 26n,
-        divisor: 32n,
-        released: 0n,
-        finalizedThrough: 0n,
-        registered: true,
-        allocation: [100n, 10n],
-        minted: 0n,
-        periodClosed: true,
-        claimed: false,
-        claimable: 5n,
-        tallyOf: 3n,
     };
     w.client = {
         chain: { id: 31337 },
@@ -236,7 +206,7 @@ beforeEach(() => {
             }
             return value;
         }),
-        // The chain's clock: inside period 0, the one period the page shows.
+        // The chain's clock.
         getBlock: vi.fn(async () => ({ timestamp: 50n })),
         // Every contract a write site names holds code.
         // PUSH4 of disperseToken(address,address[],uint256[]): the code answers the
@@ -356,41 +326,11 @@ const SITES: Array<{
         message: "BatchTooLarge",
     },
     {
-        site: "useSwapAndCommitActions",
-        prepare: async () => { const h = rendered(() => useSwapAndCommitActions()); return () => h.current.swapAndCommit(COMMITMENT, "0x01", "0x02"); },
-        writes: () => [{
-            address: SWAP_COORDINATOR,
-            functionName: "swapAndCommit",
-            args: [COMMITMENT, "0x01", "0x02", DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG],
-        }],
-        errorName: "OutputBelowBond",
-        errorArgs: [1n, 2n],
-        message: "The swap produced less of the process token than the bond needs.",
-    },
-    {
-        site: "useFigaroActions.commit",
-        prepare: async () => { const h = rendered(() => useFigaroActions()); return () => h.current.commit(COMMITMENT, "0x01", "0x02"); },
-        writes: () => [{ address: CORE, functionName: "commit", args: [COMMITMENT, "0x01", "0x02"] }],
-        errorName: "DeadlineExpired",
-        message: "The deadline in the signed commitment has passed, so it can no longer be submitted.",
-    },
-    {
         site: "useFigaroActions.resolveProcess",
         prepare: async () => { const h = rendered(() => useFigaroActions()); return () => h.current.resolveProcess(KEY, [COMMITMENT]); },
         writes: () => [{ address: CORE, functionName: "resolveProcess", args: [KEY, [COMMITMENT]] }],
         errorName: "NotProcessBuyer",
         message: "Only the buyer who opened the process can add an order to it (a later order must name that buyer) or resolve it.",
-    },
-    {
-        site: "useUsageRecorder.recordUsage",
-        prepare: async () => {
-            const write: UsageWrite = { order: COMMITMENT, agreementHash: ORDER_HASH, processDesignHash: KEY, proof: [KEY] };
-            const h = rendered(() => useUsageRecorder());
-            return () => h.current.recordUsage(write);
-        },
-        writes: () => [{ address: USAGE_COUNTER, functionName: "recordUse", args: [COMMITMENT, ORDER_HASH, KEY, [KEY]] }],
-        errorName: "AlreadyCounted",
-        message: "This seller of this process was already counted, or the process is a use of a period already closed.",
     },
     {
         site: "useAttestationCoordinatorActions.submitAttestation",
@@ -428,19 +368,6 @@ const SITES: Array<{
         }],
         errorName: "NotAuthorized",
         message: "Only the seller of the order can attest as its seller, and only its buyer as its buyer.",
-    },
-    {
-        site: "useRpgfRewards.claim",
-        prepare: async () => {
-            const h = rendered(() => useRpgfRewards());
-            await waitFor(() => expect(h.current.read).toMatchObject({ status: "present", value: { periods: [expect.anything()] } }));
-            return () => h.current.claim(0);
-        },
-        // The wallet's one accruing process design (the `UsageRecorded`
-        // fixture), for period 0.
-        writes: () => [{ address: RPGF_MINTER, functionName: "claim", args: [0, [KEY]] }],
-        errorName: "NothingToClaim",
-        message: "There is nothing to claim for this period.",
     },
 ];
 
@@ -503,7 +430,7 @@ describe("every write site — one simulate → send → verify", () => {
  * moved — changes the scan and fails this until it is listed with its test.
  */
 const WRITE_TOKENS = ["useWriteContract", "useSignTypedData", "signTypedDataAsync", "signTypedData", "sendTransaction", "simulateWriteVerify", "simulateWrite"] as const;
-type Census = Record<string, { tokens: Partial<Record<(typeof WRITE_TOKENS)[number], number>>; sites: string[]; pinnedBy: string } | { tokens: Partial<Record<(typeof WRITE_TOKENS)[number], number>>; notASite: string }>;
+type Census = Record<string, { tokens: Partial<Record<(typeof WRITE_TOKENS)[number], number>>; sites: string[]; pinnedBy: string; pinnedElsewhere?: Record<string, string> } | { tokens: Partial<Record<(typeof WRITE_TOKENS)[number], number>>; notASite: string }>;
 
 const THIS_FILE = "tests/lib/contractWriteSites.test.tsx";
 const CENSUS: Census = {
@@ -515,15 +442,14 @@ const CENSUS: Census = {
     "lib/core/useRelayActions.ts": { tokens: { useSignTypedData: 1, signTypedDataAsync: 2 }, sites: ["useRelayActions"], pinnedBy: "tests/components/OrderTimelineBatchPathActs.test.tsx" },
     "lib/core/useAttestationCoordinatorActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useAttestationCoordinatorActions.submitAttestation", "createCapabilityExecutors.attestProvenanceLeaf"], pinnedBy: THIS_FILE },
     "lib/composability/usePayoutRoutingActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 2 }, sites: ["usePayoutRoutingActions"], pinnedBy: THIS_FILE },
-    "lib/rewards/useRpgfRewards.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRpgfRewards.claim"], pinnedBy: THIS_FILE },
-    "lib/composability/useSwapAndCommitActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useSwapAndCommitActions"], pinnedBy: THIS_FILE },
+    "lib/composability/useSwapAndCommitActions.ts": { tokens: { useWriteContract: 1 }, sites: ["useSwapAndCommitActions"], pinnedBy: "tests/lib/orderFeeSend.test.tsx" },
     "lib/composability/useSwapFunding.ts": { tokens: {}, sites: ["useSwapFunding"], pinnedBy: "tests/lib/useSwapFunding.test.tsx" },
     "lib/designer/publishAssembly.ts": { tokens: { useWriteContract: 1, simulateWrite: 2, simulateWriteVerify: 3 }, sites: ["useRegisterDesignedAgreement", "usePublishAssembly"], pinnedBy: "tests/lib/publishAssemblyWrites.test.tsx" },
-    "lib/core/useFigaroActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useFigaroActions.commit", "useFigaroActions.resolveProcess"], pinnedBy: THIS_FILE },
+    "lib/core/useFigaroActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useFigaroActions.commit", "useFigaroActions.resolveProcess"], pinnedBy: THIS_FILE, pinnedElsewhere: { "useFigaroActions.commit": "tests/lib/orderFeeSend.test.tsx" } },
+    "lib/fee/orderFee.ts": { tokens: { simulateWrite: 1, simulateWriteVerify: 1 }, notASite: "the order fee's send, through which useFigaroActions.commit and useSwapAndCommitActions send (pinned in tests/lib/orderFeeSend.test.tsx)" },
     "lib/registries/useMembersRegistry.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterMember", "useUpdateProfile", "useRequestWithdrawal", "useWithdrawDeposit"], pinnedBy: THIS_FILE },
     "lib/registries/usePublishMemberProfile.ts": { tokens: { simulateWriteVerify: 1 }, sites: ["register", "updateProfile"], pinnedBy: "tests/lib/publishMemberProfileNoCatalog.test.tsx" },
         "lib/registries/useRegisterClause.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterClause"], pinnedBy: THIS_FILE },
-    "lib/rewards/useUsageRecorder.ts": { tokens: { useWriteContract: 1, simulateWrite: 1, simulateWriteVerify: 1 }, sites: ["useUsageRecorder.recordUsage"], pinnedBy: THIS_FILE },
     "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useWithdrawClause", "useWithdrawAssembly", "useWithdrawAgreement"], pinnedBy: THIS_FILE },
     "lib/shared/contractWrite.ts": { tokens: { simulateWrite: 2, simulateWriteVerify: 1 }, notASite: "the shared helper itself: its two definitions and simulateWriteVerify's own simulate" },
     "lib/shared/devShims.ts": { tokens: { sendTransaction: 1 }, notASite: "the dev signer's EIP-1193 transport, which forwards a write the wallet was asked for" },
@@ -569,17 +495,20 @@ describe("the write-site census", () => {
         for (const [file, entry] of Object.entries(CENSUS)) {
             expect(existsSync(file), file).toBe(true);
             if ("notASite" in entry) continue;
-            expect(existsSync(entry.pinnedBy), `${file} → ${entry.pinnedBy}`).toBe(true);
-            if (entry.pinnedBy === THIS_FILE) continue;
-            const titles = testCaseTitles(entry.pinnedBy);
             for (const site of entry.sites) {
-                expect(titles.some((title) => title.includes(site)), `${entry.pinnedBy} declares a case naming ${site}`).toBe(true);
+                const pinnedBy = entry.pinnedElsewhere?.[site] ?? entry.pinnedBy;
+                expect(existsSync(pinnedBy), `${file} → ${pinnedBy}`).toBe(true);
+                if (pinnedBy === THIS_FILE) continue;
+                const titles = testCaseTitles(pinnedBy);
+                expect(titles.some((title) => title.includes(site)), `${pinnedBy} declares a case naming ${site}`).toBe(true);
             }
         }
     });
 
     it("the sites this file pins are exactly the SITES above", () => {
-        const pinnedHere = Object.values(CENSUS).flatMap((entry) => ("pinnedBy" in entry && entry.pinnedBy === THIS_FILE ? entry.sites : []));
+        const pinnedHere = Object.values(CENSUS).flatMap((entry) => ("pinnedBy" in entry
+            ? entry.sites.filter((site) => (entry.pinnedElsewhere?.[site] ?? entry.pinnedBy) === THIS_FILE)
+            : []));
         expect(SITES.map((s) => s.site).sort()).toEqual([...pinnedHere].sort());
     });
 });

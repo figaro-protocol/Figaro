@@ -1,0 +1,292 @@
+/**
+ * The order fee: a third of an order's gas at the base fee, divided 60/30/10
+ * among the designer, the DAO's Safe and the founder, and sent with `commit`
+ * in one Multicall3 transaction (src/orderFee.ts).
+ */
+import { describe, expect, it, vi } from "vitest";
+import { decodeFunctionData, type PublicClient, type WalletClient } from "viem";
+import {
+    MULTICALL3_ABI,
+    MULTICALL3_ADDRESS,
+    ORDER_FEE_SHARES,
+    commitWithOrderFee,
+    orderFee,
+    orderFeeBundle,
+    orderFeeCalls,
+    orderFeeShares,
+    planOrderFee,
+    readBaseFee,
+    readProcessDesigner,
+    type Call3Value,
+} from "../src/orderFee.js";
+import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
+import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
+import type { Address, Commitment, Hex } from "../src/types.js";
+
+const GWEI = 10n ** 9n;
+const CORE = `0x${"c0".repeat(20)}` as Address;
+const DESIGNER = `0x${"d1".repeat(20)}` as Address;
+const DAO = `0x${"da".repeat(20)}` as Address;
+const FOUNDER = `0x${"f0".repeat(20)}` as Address;
+const SENDER = `0x${"5e".repeat(20)}` as Address;
+const SIG = `0x${"ab".repeat(65)}` as Hex;
+const ROOT: Commitment = {
+    processId: `0x${"00".repeat(32)}`,
+    buyer: `0x${"b1".repeat(20)}`,
+    seller: `0x${"51".repeat(20)}`,
+    token: `0x${"70".repeat(20)}`,
+    payment: 100n,
+    runningTotal: 100n,
+    checkoutHash: `0x${"cc".repeat(32)}`,
+    salt: 7n,
+    commitDeadline: 1_900_000_000n,
+};
+
+describe("the order's gas and the fee", () => {
+    it("is a third of commit and resolve, with the closing's fixed part on the order that opens the process", () => {
+        // Worked by hand from the measured figures: 383,000 to commit, 30,000
+        // to resolve each order, 73,000 once for each process.
+        expect(commitAndResolveGasOfOrder(true)).toBe(486_000n);
+        expect(commitAndResolveGasOfOrder(false)).toBe(413_000n);
+        expect(orderFee(true, GWEI)).toBe(162_000n * GWEI);
+        expect(orderFee(false, GWEI)).toBe(137_666_666_666_666n);
+    });
+
+    it("is zero at a base fee of zero, and refuses a negative one", () => {
+        expect(orderFee(true, 0n)).toBe(0n);
+        expect(() => orderFee(true, -1n)).toThrow(/negative/);
+    });
+});
+
+describe("the shares", () => {
+    it("are 60, 30 and 10 percent, and add up to the fee", () => {
+        expect(ORDER_FEE_SHARES).toEqual({ designer: 60n, dao: 30n, founder: 10n });
+        expect(orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([
+            { role: "designer", to: DESIGNER, value: 600n },
+            { role: "dao", to: DAO, value: 300n },
+            { role: "founder", to: FOUNDER, value: 100n },
+        ]);
+    });
+
+    it("round the designer's and the DAO's down and give the founder the rest", () => {
+        const shares = orderFeeShares(7n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        expect(shares.map((s) => s.value)).toEqual([4n, 2n, 1n]);
+        for (const fee of [1n, 2n, 3n, 99n, 101n, 162_000n * GWEI, 137_666_666_666_666n]) {
+            const all = orderFeeShares(fee, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+            expect(all.reduce((sum, s) => sum + s.value, 0n), `fee ${fee}`).toBe(fee);
+        }
+    });
+
+    it("give the designer's share to the DAO when there is no designer, so the fee is the same", () => {
+        expect(orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).toEqual([
+            { role: "dao", to: DAO, value: 900n },
+            { role: "founder", to: FOUNDER, value: 100n },
+        ]);
+        expect(orderFeeShares(7n, { dao: DAO, founder: FOUNDER }).map((s) => s.value)).toEqual([6n, 1n]);
+    });
+
+    it("give the DAO the share of each role named to it, and always add up to the fee", () => {
+        const all = { designer: DESIGNER, dao: DAO, founder: FOUNDER };
+        expect(orderFeeShares(1000n, all, ["designer"])).toEqual([
+            { role: "dao", to: DAO, value: 900n },
+            { role: "founder", to: FOUNDER, value: 100n },
+        ]);
+        expect(orderFeeShares(1000n, all, ["founder"]).map((s) => [s.role, s.value])).toEqual([["designer", 600n], ["dao", 400n]]);
+        expect(orderFeeShares(1000n, all, ["designer", "founder"]).map((s) => [s.role, s.value])).toEqual([["dao", 1000n]]);
+        for (const toDao of [[], ["designer"], ["founder"], ["designer", "founder"]] as const) {
+            for (const fee of [1n, 7n, 101n, 137_666_666_666_666n]) {
+                const sum = orderFeeShares(fee, all, toDao).reduce((t, x) => t + x.value, 0n);
+                expect(sum, `fee ${fee}, to the DAO ${toDao.join(",")}`).toBe(fee);
+            }
+        }
+    });
+
+    it("refuse a negative fee", () => {
+        expect(() => orderFeeShares(-1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toThrow(/negative/);
+    });
+
+    it("leave out a share of zero wei", () => {
+        expect(orderFeeShares(1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([
+            { role: "founder", to: FOUNDER, value: 1n },
+        ]);
+        expect(orderFeeShares(0n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([]);
+    });
+});
+
+describe("the bundle", () => {
+    it("pays each share by a transfer, then commits, and allows no call to fail", () => {
+        const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        const { calls, value } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
+        expect(value).toBe(1000n);
+        expect(calls.map((c) => [c.target, c.value, c.callData, c.allowFailure])).toEqual([
+            [DESIGNER, 600n, "0x", false],
+            [DAO, 300n, "0x", false],
+            [FOUNDER, 100n, "0x", false],
+            [CORE, 0n, calls[3].callData, false],
+        ]);
+        const commit = decodeFunctionData({ abi: CORE_ABI, data: calls[3].callData });
+        expect(commit.functionName).toBe("commit");
+        const [c, buyerSig, sellerSig] = commit.args as readonly [Commitment, Hex, Hex];
+        // Addresses come back checksummed: compared lowercase.
+        expect({ ...c, buyer: c.buyer.toLowerCase(), seller: c.seller.toLowerCase(), token: c.token.toLowerCase() }).toEqual(ROOT);
+        expect([buyerSig, sellerSig]).toEqual([SIG, SIG]);
+    });
+
+    it("with no share is the commit alone, at no value", () => {
+        const { calls, value } = orderFeeCalls(CORE, ROOT, SIG, SIG, []);
+        expect(value).toBe(0n);
+        expect(calls.map((c) => c.target)).toEqual([CORE]);
+    });
+});
+
+describe("the designer of record", () => {
+    it("is who registered the process design under its kind, and none when the key is not registered", async () => {
+        const design = `0x${"de".repeat(32)}` as Hex;
+        const asked: unknown[] = [];
+        const readContract = vi.fn(async (args: unknown) => { asked.push(args); return [DESIGNER, 1_700_000_000n, false] as const; });
+        expect(await readProcessDesigner({ readContract }, CORE, design)).toEqual({
+            registeredBy: DESIGNER, registeredAt: 1_700_000_000n, depositWithdrawn: false,
+        });
+        expect(asked[0]).toMatchObject({ functionName: "standing", args: [PROCESS_DESIGN_KIND, design] });
+        const unregistered = vi.fn(async () => [`0x${"00".repeat(20)}` as Address, 0n, false] as const);
+        expect(await readProcessDesigner({ readContract: unregistered }, CORE, design)).toBeNull();
+    });
+});
+
+describe("commitWithOrderFee", () => {
+    /** A chain at `baseFeePerGas` whose simulation reports the transfers to
+     *  `refusing` as failed, and a wallet that records what it sends. */
+    function stubs(baseFeePerGas: bigint | null, refusing: Address[] = [], code: Hex = "0x6000") {
+        const simulated: { calls: readonly Call3Value[]; value: bigint }[] = [];
+        const sent: { address: Address; calls: readonly Call3Value[]; value: bigint }[] = [];
+        const publicClient = {
+            getBlock: vi.fn(async () => ({ gasLimit: 30_000_000n, baseFeePerGas })),
+            getCode: vi.fn(async () => code),
+            simulateContract: vi.fn(async (args: { args: readonly [readonly Call3Value[]]; value: bigint }) => {
+                simulated.push({ calls: args.args[0], value: args.value });
+                return { result: args.args[0].map((c) => ({ success: !refusing.includes(c.target), returnData: "0x" as Hex })) };
+            }),
+        } as unknown as PublicClient;
+        const walletClient = {
+            account: { address: SENDER, type: "json-rpc" },
+            chain: null,
+            writeContract: vi.fn(async (args: { address: Address; args: readonly [readonly Call3Value[]]; value: bigint }) => {
+                sent.push({ address: args.address, calls: args.args[0], value: args.value });
+                return `0x${"77".repeat(32)}` as Hex;
+            }),
+        } as unknown as WalletClient;
+        return { publicClient, walletClient, simulated, sent };
+    }
+    const recipients = { designer: DESIGNER, dao: DAO, founder: FOUNDER };
+
+    it("sends the transfers and the commit to Multicall3 in one transaction, worth the fee", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI);
+        const out = await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
+        expect(out.fee).toBe(162_000n * GWEI);
+        expect(out.refused).toEqual([]);
+        expect(sent).toHaveLength(1);
+        expect(sent[0].address).toBe(MULTICALL3_ADDRESS);
+        expect(sent[0].value).toBe(out.fee);
+        expect(sent[0].calls.map((c) => [c.target, c.value, c.allowFailure])).toEqual([
+            [DESIGNER, 97_200n * GWEI, false],
+            [DAO, 48_600n * GWEI, false],
+            [FOUNDER, 16_200n * GWEI, false],
+            [CORE, 0n, false],
+        ]);
+        expect(MULTICALL3_ABI.find((i) => i.type === "function")?.name).toBe("aggregate3Value");
+    });
+
+    it("refuses a wallet client with no account, and reads and sends nothing", async () => {
+        const { publicClient, walletClient, simulated, sent } = stubs(GWEI);
+        const accountless = { ...walletClient, account: undefined } as unknown as WalletClient;
+        await expect(commitWithOrderFee(accountless, publicClient, CORE, ROOT, SIG, SIG, recipients)).rejects.toThrow(/no account/);
+        expect(simulated).toHaveLength(0);
+        expect(sent).toHaveLength(0);
+    });
+
+    it("simulates first with each transfer allowed to fail and the commit not", async () => {
+        const { publicClient, walletClient, simulated } = stubs(GWEI);
+        await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
+        expect(simulated[0].calls.map((c) => c.allowFailure)).toEqual([true, true, true, false]);
+        expect(simulated[0].value).toBe(162_000n * GWEI);
+    });
+
+    it("sends the share of a designer whose transfer fails in the simulation to the DAO: the fee is the same", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [DESIGNER]);
+        const out = await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
+        expect(out.refused).toEqual(["designer"]);
+        expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
+            [DAO, (97_200n + 48_600n) * GWEI],
+            [FOUNDER, 16_200n * GWEI],
+            [CORE, 0n],
+        ]);
+        expect(sent[0].value).toBe(out.fee);
+        expect(sent[0].calls.every((c) => !c.allowFailure)).toBe(true);
+    });
+
+    it("sends the founder's share to the DAO when the founder's transfer fails", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [FOUNDER]);
+        const out = await commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients);
+        expect(out.refused).toEqual(["founder"]);
+        expect(sent[0].calls.map((c) => c.target)).toEqual([DESIGNER, DAO, CORE]);
+        expect(sent[0].value).toBe(out.fee);
+    });
+
+    it("sends nothing when the DAO's transfer fails", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [DAO]);
+        await expect(commitWithOrderFee(walletClient, publicClient, CORE, ROOT, SIG, SIG, recipients))
+            .rejects.toThrow(/refused its share of the order fee: nothing was sent/);
+        expect(sent).toEqual([]);
+    });
+
+    it("refuses a chain whose latest block has no base fee, or with no Multicall3, and sends nothing", async () => {
+        const noBaseFee = stubs(null);
+        await expect(commitWithOrderFee(noBaseFee.walletClient, noBaseFee.publicClient, CORE, ROOT, SIG, SIG, recipients))
+            .rejects.toThrow(/no base fee/);
+        expect(noBaseFee.sent).toEqual([]);
+        const noMulticall = stubs(GWEI, [], "0x");
+        await expect(commitWithOrderFee(noMulticall.walletClient, noMulticall.publicClient, CORE, ROOT, SIG, SIG, recipients))
+            .rejects.toThrow(/Multicall3 has no code/);
+        expect(noMulticall.sent).toEqual([]);
+    });
+
+    it("reads the base fee of the latest block", async () => {
+        await expect(readBaseFee({ getBlock: async () => ({ baseFeePerGas: 5n }) })).resolves.toBe(5n);
+    });
+});
+
+describe("planOrderFee", () => {
+    const COORDINATOR = `0x${"c5".repeat(20)}` as Address;
+    const SWAP_AND_COMMIT = { target: COORDINATOR, callData: "0x12345678" as Hex };
+    function client(refusing: Address[] = []) {
+        const simulations: { account: Address; calls: readonly Call3Value[] }[] = [];
+        return {
+            simulations,
+            getCode: vi.fn(async () => "0x6000" as Hex),
+            getBlock: vi.fn(async () => ({ baseFeePerGas: GWEI })),
+            simulateContract: vi.fn(async (args: { account: Address; args: readonly [readonly Call3Value[]] }) => {
+                simulations.push({ account: args.account, calls: args.args[0] });
+                return { result: args.args[0].map((c) => ({ success: !refusing.includes(c.target), returnData: "0x" as Hex })) };
+            }),
+        };
+    }
+
+    it("puts the fee before any committing call, such as the swap coordinator's, simulated from the sender", async () => {
+        const c = client();
+        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        expect(plan.fee).toBe(orderFee(false, GWEI));
+        expect(plan.value).toBe(plan.fee);
+        expect(plan.calls.at(-1)).toEqual({ target: COORDINATOR, allowFailure: false, value: 0n, callData: "0x12345678" });
+        expect(plan.calls.every((call) => call.allowFailure === false)).toBe(true);
+        expect(c.simulations[0].account).toBe(SENDER);
+        expect(plan.calls).toEqual(orderFeeBundle(plan.shares, SWAP_AND_COMMIT).calls);
+    });
+
+    it("moves a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
+        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+        expect(plan.refused).toEqual(["founder"]);
+        expect(plan.shares.map((sh) => sh.role)).toEqual(["designer", "dao"]);
+        expect(plan.value).toBe(plan.fee);
+        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, { dao: DAO, founder: FOUNDER })).rejects.toThrow(/DAO's address/);
+    });
+});

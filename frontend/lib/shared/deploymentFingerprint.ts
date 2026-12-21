@@ -26,11 +26,8 @@ const OPERATIVE_FIELDS = [
     "attestationCoordinator",
     "batchVerifier",
     "figaroCore",
-    "florinToken",
     "keyRegistry",
     "membersRegistry",
-    "rpgfMinter",
-    "usageCounter",
     "witnessSwapAndCommitCoordinator",
 ] as const;
 // fingerprint-fields:end

@@ -25,16 +25,16 @@ time. Trades already open stay where they were opened.
 
 | Cryptography | Where | Maintained by | If it fails | Quantum | What is done then |
 |---|---|---|---|---|---|
-| ECDSA over secp256k1, recovered by the chain (`ecrecover`) | `FigaroCore.commit` checks both parties' signatures; the florin's `permit`; every account's own transactions | Ethereum's client teams; the Solidity wrapper is OpenZeppelin's `ECDSA` | Whoever can forge a wallet's signature can commit it to an order, take the tokens it approved, and send transactions as that wallet. Every Ethereum account has the same exposure | Breaks | Revoke approvals. Ethereum plans accounts with other signatures (https://pq.ethereum.org). `resolveProcess` and the attestation calls check who called, not a signature, so a buyer whose account has moved to a new key at the same address still resolves. `commit` accepts ECDSA alone, so new orders need a new Core |
+| ECDSA over secp256k1, recovered by the chain (`ecrecover`) | `FigaroCore.commit` checks both parties' signatures; every account's own transactions | Ethereum's client teams; the Solidity wrapper is OpenZeppelin's `ECDSA` | Whoever can forge a wallet's signature can commit it to an order, take the tokens it approved, and send transactions as that wallet. Every Ethereum account has the same exposure | Breaks | Revoke approvals. Ethereum plans accounts with other signatures (https://pq.ethereum.org). `resolveProcess` and the attestation calls check who called, not a signature, so a buyer whose account has moved to a new key at the same address still resolves. `commit` accepts ECDSA alone, so new orders need a new Core |
 | Keccak-256 | Every order and process hash, agreement root, clause key, EIP-712 digest and state root | Ethereum's client teams | Two contents could share one fingerprint: a party could present terms other than those signed | Holds | A new Core over another hash. Ethereum itself rests on the same function |
-| Merkle proofs | `AttestationCoordinator`, `UsageCounter` (OpenZeppelin `MerkleProof`) | OpenZeppelin | A clause could be attested that is not in the agreement | Holds, as Keccak-256 does | A new coordinator or counter beside the same Core |
+| Merkle proofs | `AttestationCoordinator` (OpenZeppelin `MerkleProof`) | OpenZeppelin | A clause could be attested that is not in the agreement | Holds, as Keccak-256 does | A new coordinator beside the same Core |
 | ECDSA inside Permit2 | `WitnessSwapAndCommitCoordinator`, for a bond paid through a swap | Uniswap Labs | A forged signature could move what the wallet approved to Permit2 | Breaks | Revoke the Permit2 approval, hold the bond's token and commit on the Core directly |
 
 ## What the batch path adds
 
 | Cryptography | Where | Maintained by | If it fails | Quantum | What is done then |
 |---|---|---|---|---|---|
-| **BN254**, the curve the chain checks the proof over | The SP1 verifier that `FigaroBatchVerifier` binds for good | Succinct (SP1 and its verifier); Ethereum's client teams (the curve operations) | One forged proof could take every allowance given to the batch verifier and every bond it holds. **The Ethereum Foundation has advised since December 6, 2026 that BN254 be treated as insecure** | Breaks | Revoke approvals to the batch verifier and trade on the direct path. A new batch verifier once SP1 proves over another curve: `docs/DESIGN_DECISIONS.md` § 51, with what that does to designer rewards. BLS12-381, the curve SP1 is moving to, also breaks under a quantum computer, so that move is not the last one |
+| **BN254**, the curve the chain checks the proof over | The SP1 verifier that `FigaroBatchVerifier` binds for good | Succinct (SP1 and its verifier); Ethereum's client teams (the curve operations) | One forged proof could take every allowance given to the batch verifier and every bond it holds. **The Ethereum Foundation has advised since December 6, 2026 that BN254 be treated as insecure** | Breaks | Revoke approvals to the batch verifier and trade on the direct path. A new batch verifier once SP1 proves over another curve: `docs/DESIGN_DECISIONS.md` § 51. BLS12-381, the curve SP1 is moving to, also breaks under a quantum computer, so that move is not the last one |
 | SP1, the proving system | `prover/program`, `prover/script`, `prover/sequencer` | Succinct | A proof of something the program never computed, with the result above | The last step is BN254, so breaks | The same. An SP1 release that changes the proof program's key needs a new batch verifier |
 | ECDSA over secp256k1, recovered inside the proof program | `recover_signer` in `prover/lib/src/eip712.rs`, with Succinct's patched `k256` and `ecdsa` | RustCrypto; Succinct for the patch | As for the Core's signatures. A change on the chain that retires an account's old key does not reach this check: the proof program would still accept the retired key | Breaks | Revoke approvals to the batch verifier. A new proof program and verifier |
 
@@ -59,18 +59,16 @@ changes.
 |---|---|---|---|---|---|
 | Sigstore signatures | The attestations of the SDK, the relay's binaries and the site's export | Sigstore, GitHub, npm | A changed package could carry a valid attestation | Breaks | Build from source and compare (`docs/SITE_RELEASE_CHECK.md` for the site) |
 | TLS certificates | The site, the nodes it reads, the package registries | The certificate authorities | A changed page or package is served | Breaks | Nothing in this project replaces TLS. The wallet's own display of what it signs is the last check |
-| The deployer's hardware wallet, ECDSA over secp256k1 | Deployments, and the florin's minter list until the deployer renounces it | Ledger | Someone else deploys as the project, or registers a minter before the renounce | Breaks | Deploy from a new wallet. After the renounce the key has no power over the contracts |
+| The deployer's hardware wallet, ECDSA over secp256k1 | Deployments | Ledger | Someone else deploys as the project | Breaks | Deploy from a new wallet. A deployed contract gives the key no power over it |
 
 ## What would be lost for good
 
-Most failures above end with a move to something new. Three do not:
+Most failures above end with a move to something new. Two do not:
 
 1. **Tokens approved to, or held by, a contract whose cryptography breaks.** An
    approval can be revoked in time. A bond in an open trade leaves only when the
    buyer resolves.
 2. **What a sealed message says**, if someone kept a copy.
-3. **Designer rewards for a second batch verifier**, once the florin's deployer
-   has renounced (`docs/DESIGN_DECISIONS.md` § 15 and § 51).
 
 ## How a failure is noticed
 

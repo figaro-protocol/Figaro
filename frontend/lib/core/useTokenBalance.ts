@@ -8,7 +8,7 @@ import { queryRead, type NetworkRead } from "@/lib/shared/networkRead";
  * useTokenBalance — the ONE ERC-20 `balanceOf(owner)` read. Every surface that
  * shows or gates on a wallet's token balance (checkout, the bond
  * authorization, the funding-token options, the counter-signer's
- * denomination, the florin balance) reads through here, on the CONNECTED
+ * denomination) reads through here, on the CONNECTED
  * chain.
  *
  * The read is a `NetworkRead<bigint>`: `pending` while in flight or while

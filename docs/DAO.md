@@ -1,30 +1,18 @@
 # The DAO — Design Document
 
-The DAO exists to **bootstrap**: to pay for what the network needs before the
-network can pay for it itself, by human judgment, at a tier where human
-judgment is appropriate. It is the counterpart to the uniform meter that mints
-designer rewards: the meter refuses to judge which contributions matter beyond
-their counted use, and the DAO spends by exactly that judgment.
-
-This document owns what the DAO is for, how it acts, and how it ends. Its 300M
-florins are one row of the allocation table in `docs/FLORIN_TOKEN.md`; the
-meter it stands beside is `docs/DESIGNER_REWARDS.md`.
+The DAO is a multisig wallet whose signers spend its treasury by their own
+judgment. This document owns what the DAO is, where its funds come from, how
+it acts, and what it cannot reach.
 
 ---
 
-## The 300M is a grant, not an income
+## What it receives
 
-The DAO's allocation is a one-time treasury grant, minted to the DAO wallet at
-genesis with no vesting and no unlock. It is not a stream, not a share of
-anything, and not replenished by the protocol. The DAO spends it by judgment.
-The designer rewards reach only designers of record of process designs
-(`docs/DESIGNER_REWARDS.md` § "Who earns"): the DAO earns from them only where
-it registered a process design itself, on the same terms as any wallet.
-
-Do not conflate the grant with the 600M reserved for designer rewards. They are
-different objects at different tiers with different mechanisms: the grant is
-held and spent by human decision; the reserve is minted lazily by per-period
-usage claims and no one decides who receives it.
+The DAO's treasury is a Safe, named in each deployment record as
+`daoTreasury`. It receives 30% of the order fee the project's frontend and SDK
+send with a direct-path commit, and every share of that fee no other recipient
+can be paid (`docs/DESIGN_DECISIONS.md` § 62). No contract charges the fee: an
+order sent another way pays the DAO nothing.
 
 ---
 
@@ -33,11 +21,12 @@ usage claims and no one decides who receives it.
 The Core has no governance: no admin and no vote decides a resolution, and
 only the buyer of a process closes it (`resolveProcess`, `FigaroCore.sol`).
 
-The DAO governs **its own treasury**: what the 300M is spent on, which public
-goods to fund, which programs to stand up, who gets paid for what. That is the
-human-judgment layer, and it reaches nothing else. The signers can move the
-DAO's tokens; no act of theirs can touch a commitment, a bond, a registry
-binding, or a resolution.
+The DAO governs **its own treasury**: which public goods to fund, which
+programs to stand up, who gets paid for what. That is the human-judgment
+layer, and it reaches nothing else. The signers can move the DAO's funds; no
+act of theirs can touch a commitment, a bond, a registry binding, or a
+resolution. Nor can they set the order fee: its size and division are the
+tool's that sends it, and the DAO is one of its recipients.
 
 The refusal of governance over resolution in the Core says nothing about a
 body governing its own wallet: the two are different objects at different
@@ -47,16 +36,16 @@ tiers.
 
 ## The three ways it can spend
 
-Nothing gates which — these are treasury acts, DAO-decided at any time, with
-nothing hardcoded:
+Nothing gates which: these are treasury acts, DAO-decided at any time, with
+nothing hardcoded.
 
-1. **Stand up a public-goods program** — fund a grant, a bounty, or a commons
-   initiative by ordinary token transfer at its own discretion. There is no
-   crowd, donation, or match-round mechanism: the DAO decides and pays.
-2. **Pay a third party directly** for services rendered — marketing, design,
-   audits, anything — as an ordinary token transfer. No protocol involvement
-   and no bond: this is trust-based payment, the same as any organization
-   paying an invoice.
+1. **Stand up a public-goods program**: fund a grant or a commons initiative
+   by ordinary transfer at its own discretion. There is no crowd, donation,
+   or match-round mechanism: the DAO decides and pays.
+2. **Pay a third party directly** for services rendered (design, audits,
+   anything) as an ordinary transfer. No protocol involvement and no bond:
+   this is trust-based payment, the same as any organization paying an
+   invoice.
 3. **Procure through the protocol as buyer** when the payment should be bonded
    and atomically resolved rather than trusted.
 
@@ -65,11 +54,11 @@ nothing hardcoded:
 ## Who holds the treasury
 
 The treasury is held by a multisig wallet: a treasury decision is its signers'
-act under the wallet's threshold, the signer set changes only by the signers'
-own act, and no florin carries a vote (`FLORIN_TOKEN.md` § "What the token is
-not"). No vault contract exists or is needed; the arrangement is composed, not
-written, and it reaches no bond, no commitment, no registry binding and no
-resolution (§ "DAO governance is NOT Core governance").
+act under the wallet's threshold, and the signer set changes only by the
+signers' own act. No token carries a vote. No vault contract exists or is
+needed; the arrangement is composed, not written, and it reaches no bond, no
+commitment, no registry binding and no resolution (§ "DAO governance is NOT
+Core governance").
 
 The DAO meets the ecosystem through one operator account, which holds the DAO's
 member profile and is its buyer of record when it procures through the protocol
@@ -87,28 +76,19 @@ gate owns the procedure that stands it up (`SHIP_READINESS.md` Task 9).
 
 ---
 
-## What it supports that the meter does not
+## What it supports that the fee does not
 
-The meter counts process designs alone (`docs/DESIGNER_REWARDS.md` § "Who
-earns"). Whoever develops a clause or a registered agreement for others to
-compose earns nothing from the reserve for it. Funding that work, when it is funded, is one
-of the DAO's judgments, by the three paths above, case by case. The DAO
-carries no projected yield and no income forecast, and none should be added.
-
-**Beyond the sunset.** The designers' release shrinks period after period and
-counting ends after the last period (`docs/DESIGNER_REWARDS.md` § "The
-schedule"). What sustains the commons afterwards is whatever remains of the
-300M: a grant spent down, not an annuity.
+The fee pays the designer of a process design. Whoever develops a clause or a
+registered agreement for others to compose is paid nothing by it for that
+work. Funding that work, when it is funded, is one of the DAO's judgments, by
+the three paths above, case by case. The DAO carries no projected yield and no
+income forecast, and none should be added.
 
 ---
 
-## The mortality doctrine
+## What sustains it
 
-**The DAO's life IS its treasury.** When it runs dry, governance exits to the
-community: donations sustain it if the community wants it sustained; otherwise
-it dies.
-
-There is no self-perpetuation right: no switch to flip, no charge it can raise,
-and no protocol lever its signers can reach. The Core-governance boundary
-above is absolute, and a body that cannot reach the protocol cannot vote itself
-an income from it.
+The DAO's funds are its share of the fee and whatever it is given. There is no
+other source: no charge it can levy, no switch to flip, and no protocol lever
+its signers can reach. The Core-governance boundary above is absolute, and a
+body that cannot reach the protocol cannot vote itself an income from it.

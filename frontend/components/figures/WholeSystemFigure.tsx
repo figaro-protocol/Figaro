@@ -16,9 +16,9 @@ interface WholeSystemPart {
     y: number;
 }
 
-// Parts 1–6 and 8, bottom to top, every word and every number from the
+// Parts 1–5 and 7, bottom to top, every word and every number from the
 // cryptoeconomic paper's § 2 and § 5 (/papers/figaro-as-a-cryptoeconomic-system).
-// Part 7, the data, is the strip along the side. The y positions are the approved draft's.
+// Part 6, the data, is the strip along the side. The y positions are the approved draft's.
 const PARTS: readonly WholeSystemPart[] = [
     {
         n: 1,
@@ -30,20 +30,19 @@ const PARTS: readonly WholeSystemPart[] = [
             </>,
             "only the buyer resolves; resolution is atomic",
         ],
-        y: 630,
+        y: 562,
     },
-    { n: 2, name: "The stake", gloss: ["the base chain’s own currency, locked", "to register; placed and reclaimable"], y: 560 },
+    { n: 2, name: "The stake", gloss: ["the base chain’s own currency, locked", "to register; placed and reclaimable"], y: 492 },
     {
         n: 3,
-        name: "The designs and the designers’ rewards",
-        gloss: ["terms and process designs; florins for", "real use alone, with no vote"],
-        y: 492,
+        name: "The designs",
+        gloss: ["terms and process designs, registered", "once and run as many processes"],
+        y: 424,
     },
-    { n: 4, name: "The florin", gloss: ["the one token the protocol issues:", "no claim on revenue, no vote"], y: 424 },
-    { n: 5, name: "The DAO", gloss: ["governs its own treasury and", "reaches nothing else"], y: 356 },
-    { n: 6, name: "The denominations", gloss: ["any ERC-20 token, one per process"], y: 304 },
+    { n: 4, name: "The DAO", gloss: ["governs its own treasury and", "reaches nothing else"], y: 356 },
+    { n: 5, name: "The denominations", gloss: ["any ERC-20 token, one per process"], y: 304 },
     {
-        n: 8,
+        n: 7,
         name: "The composition with law and the market",
         gloss: ["clauses name the law, a forum, a filing, a license;", "the data meets a norm"],
         y: 236,
@@ -54,12 +53,12 @@ const TITLE = "The whole of Figaro";
 const DESC =
     "Bottom to top: the base chain, with gas; 1, the bonded commitment: commit and resolve, the only " +
     "operations, the buyer bonding 2P and each seller 2G, only the buyer resolving and resolution atomic; " +
-    "2, the stake; 3, the designs and the designers’ rewards; 4, the florin; 5, the DAO; 6, the " +
-    "denominations; 8, the composition with law and the market: clauses name the law, a forum, a filing, " +
+    "2, the stake; 3, the designs; 4, the DAO; 5, the " +
+    "denominations; 7, the composition with law and the market: clauses name the law, a forum, a filing, " +
     "a license; the data meets a norm. The rules fix the bond and the resolution and nothing else. Above " +
     "them, the graph: the designs published, the bindings sellers make, the selections buyers make; and " +
     "the economic forms it carries: a market-liberal graph, a cooperative graph, a mutual-aid graph. Along " +
-    "the side, 7, the data: the chain holds a fingerprint of the agreement; the aggregate is public, the " +
+    "the side, 6, the data: the chain holds a fingerprint of the agreement; the aggregate is public, the " +
     "detail the parties’ own, sealed or sold.";
 
 const FORMS = ["market-liberal", "cooperative", "mutual-aid"] as const;
@@ -78,10 +77,10 @@ const NUM = { fill: "currentColor", fontSize: 12, fontWeight: 600, fillOpacity: 
 const LABEL = { fill: "currentColor", fontSize: 11.5, fontStyle: "italic", fillOpacity: 0.75 } as const;
 
 /**
- * The whole of Figaro as one stack: the base chain at the foot, seven of
- * the paper's eight parts above it (the bonded commitment drawn as the core
+ * The whole of Figaro as one stack: the base chain at the foot, six of
+ * the paper's seven parts above it (the bonded commitment drawn as the core
  * tile), the line where the rules stop, the graph composed above them and
- * the economic forms it carries; part 7, the data, runs the full height
+ * the economic forms it carries; part 6, the data, runs the full height
  * along the side. Source: the cryptoeconomic paper's § 2 and § 5; the
  * words are the paper's, and a change to the parts changes there first.
  *
@@ -95,21 +94,21 @@ export function WholeSystemFigure({ idPrefix = "whole-system", className, svgPro
             className={className}
             svgProps={svgProps}
             svgClassName="text-ink-primary dark:text-canvas"
-            viewBox="0 0 400 768"
+            viewBox="0 0 400 700"
             title={TITLE}
             desc={DESC}
             caption={caption}
         >
             {/* ── The base chain ─────────────────────────────────────── */}
-            <rect x={12} y={716} width={312} height={40} rx={12} {...CHAIN} />
-            <text x={26} y={741} {...NAME}>
+            <rect x={12} y={648} width={312} height={40} rx={12} {...CHAIN} />
+            <text x={26} y={673} {...NAME}>
                 The base chain
             </text>
-            <text x={310} y={741} textAnchor="end" {...GLOSS}>
+            <text x={310} y={673} textAnchor="end" {...GLOSS}>
                 gas
             </text>
 
-            {/* ── Parts 1–6 and 8, bottom to top ───────────────────────────── */}
+            {/* ── Parts 1–5 and 7, bottom to top ───────────────────────────── */}
             {PARTS.map((part) => {
                 const height = 30 + part.gloss.length * 16;
                 return (
@@ -130,15 +129,15 @@ export function WholeSystemFigure({ idPrefix = "whole-system", className, svgPro
                 );
             })}
 
-            {/* ── Part 7, the data, along the side ──────────────────── */}
-            <rect x={332} y={34} width={56} height={722} rx={12} {...TILE} />
-            <text x={0} y={0} textAnchor="middle" transform="translate(349 395) rotate(-90)" {...NAME}>
-                {"7  The data"}
+            {/* ── Part 6, the data, along the side ──────────────────── */}
+            <rect x={332} y={34} width={56} height={654} rx={12} {...TILE} />
+            <text x={0} y={0} textAnchor="middle" transform="translate(349 361) rotate(-90)" {...NAME}>
+                {"6  The data"}
             </text>
-            <text x={0} y={0} textAnchor="middle" transform="translate(364 395) rotate(-90)" {...GLOSS}>
+            <text x={0} y={0} textAnchor="middle" transform="translate(364 361) rotate(-90)" {...GLOSS}>
                 the chain holds a fingerprint of the agreement
             </text>
-            <text x={0} y={0} textAnchor="middle" transform="translate(379 395) rotate(-90)" {...GLOSS}>
+            <text x={0} y={0} textAnchor="middle" transform="translate(379 361) rotate(-90)" {...GLOSS}>
                 the aggregate is public; the detail is the parties’ own, sealed or sold
             </text>
 

@@ -1,6 +1,6 @@
 {
     "chainId": 11155111,
-    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. Every contract-to-contract link reads back as the record's addresses, the RpgfMinter's counter included. The swap coordinator's router is Uniswap's SwapRouter02 on Sepolia and its Permit2 the canonical one; the record names neither, so this file states them. heldValuesAbsent names the three courts of the clause figaro-arbitration-kleros that Kleros's arbitrator on Sepolia does not hold; it holds the General Court alone.",
+    "about": "What must hold on Sepolia after the full deployment (scripts/deploy-sepolia.sh) and the genesis registration, written before either. Read by scripts/check-deployment.mjs with --artifacts from a `forge build --via-ir` at the release commit. Every contract-to-contract link reads back as the record's addresses. The swap coordinator's router is Uniswap's SwapRouter02 on Sepolia and its Permit2 the canonical one; the record names neither, so this file states them. heldValuesAbsent names the three courts of the clause figaro-arbitration-kleros that Kleros's arbitrator on Sepolia does not hold; it holds the General Court alone.",
     "wallets": {
         "founder": "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
         "supporters": "0xE75DA40Ee55ecECBc1161A4dD6798086b968C87C",
@@ -23,30 +23,13 @@
         "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
     },
     "batchVerifier": {
-        "programVKey": "0x00574aedb52e628dc92396224ca8a8c875c4c6664f0d367c9b5e3dc09f56370d",
+        "programVKey": "0x0041ff87daa5af7c0b4310170bdecbf8bc92c9ada8c478ebfe9e133db8125916",
         "gateway": "0x397A5f7f3dBd538f23DE225B51f532c34448dA9B"
     },
     "registries": {
         "membersRegistrationDeposit": "50000000000000000",
         "membersWithdrawalCooldown": "2419200",
         "keyRegistrationDeposit": "50000000000000000"
-    },
-    "usageCounter": {
-        "periodCount": "256",
-        "provenanceLeaf": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
-        "seasoning": "7776000",
-        "periodLength": "15768000"
-    },
-    "rpgfMinter": { "reserve": "600000000000000000000000000", "divisor": "32" },
-    "florin": {
-        "deployerMintRenounced": true,
-        "totalSupply": "400000000000000000000000000",
-        "rpgfMinterCap": "600000000000000000000000000",
-        "balances": {
-            "founder": "70000000000000000000000000",
-            "supporters": "30000000000000000000000000",
-            "dao": "300000000000000000000000000"
-        }
     },
     "registrations": {
         "default": "founder",
@@ -68,18 +51,13 @@
         "processDesigns": {
             "aerial-survey": "founder",
             "aerial-survey-open-data": "founder",
-            "courier-delivery-florin": "founder",
             "data-stream-subscription": "founder",
-            "drayage-delivery-florin": "founder",
             "equipment-hire": "founder",
             "freelancer": "founder",
             "freelancer-value-chain": "founder",
             "local-commerce": "founder",
-            "local-commerce-florin": "founder",
             "pos": "founder",
-            "reefer-carriage-florin": "founder",
-            "tradelens": "founder",
-            "tradelens-florin": "founder"
+            "tradelens": "founder"
         },
         "processDesignToken": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
         "members": {

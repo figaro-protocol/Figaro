@@ -1,8 +1,7 @@
 /**
  * The batch-path harness shared by the relay's chain-touching suites
  * (`batch-e2e.test.ts`, `batch-revoke-e2e.test.ts`): the chain probe, the
- * stack deployment (MockERC20, MockSP1Verifier, FigaroCore, MembersRegistry,
- * the process design KeyRegistry with one process design registered, UsageCounter,
+ * stack deployment (MockERC20, MockSP1Verifier, FigaroCore,
  * FigaroBatchVerifier), and the relay's process management.
  *
  * Requires Anvil at http://127.0.0.1:8545 (or at `ANVIL_URL`) and the release
@@ -12,7 +11,6 @@
 
 import { expect } from "vitest";
 import {
-    getContractAddress,
     parseAbi,
     type Address,
     type Hex,
@@ -26,7 +24,7 @@ import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { BATCH_VERIFIER_ABI, PROCESS_DESIGN_KIND, readChainTimestamp } from "../src/index.js";
+import { BATCH_VERIFIER_ABI } from "../src/index.js";
 import { clauseKeyPreimage } from "../src/discovery.js";
 import type { SequencerClient } from "../src/agent/sequencer.js";
 
@@ -143,180 +141,32 @@ export const MOCK_ERC20_ABI = parseAbi([
 
 export interface BatchStack {
     tokenAddress: Address;
-    /** The FigaroCore the counter reads; the batch path lands nothing on it. */
+    /** A FigaroCore beside the verifier, for the readers that take both
+     *  paths' addresses; the batch path lands nothing on it. */
     coreAddress: Address;
-    processRegistryAddress: Address;
     batchVerifierAddress: Address;
-    usageCounterAddress: Address;
-    membersAddress: Address;
-    registries: RelayRegistries;
-}
-
-/** The two registries the relay's usage-claim pre-filter reads: a seller's
- *  member stake and its start, a process design's stake and its
- *  registration time. */
-export interface RelayRegistries {
-    processDesigns: Address;
-    members: Address;
 }
 
 type Wallet = WalletClient<Transport, Chain, Account>;
 
-/**
- * Deploy the batch-path stack from `deployerWallet` and register
- * `processDesignHash` on the list of keys under the process design kind, the deployer its designer. The
- * verifier reads no registry; the registration is for `UsageCounter`, which
- * counts a use only under a registered process design. The counter is
- * deployed with no seasoning time, so a seller counts as soon as it holds a
- * member stake: the seasoning rule's own behavior is proven in
- * UsageCounterTest. The deployer must be dedicated to this call: the counter
- * and the verifier reference each other, so the verifier's address is
- * predicted from the deployer's nonce, and any other transaction from the
- * same account landing in between makes the prediction wrong.
- */
+/** Deploy the batch-path stack from `deployerWallet`. */
 export async function deployBatchStack(
     publicClient: PublicClient,
     deployerWallet: Wallet,
-    processDesignHash: Hex,
-    /** The length of every period, in seconds; period 0 opens at the chain's
-     *  clock when the counter is deployed. An hour when omitted. */
-    periodLength = 3600n,
 ): Promise<BatchStack> {
-    const deployer = deployerWallet.account.address;
+    const deploy = async (abi: readonly unknown[], bytecode: Hex, args: readonly unknown[] = []): Promise<Address> => {
+        const hash = await deployerWallet.deployContract({ abi: abi as never, bytecode, args: args as never });
+        return (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
+    };
 
-    // ── Deploy MockERC20 ────────────────────────────────────
-
-    const tokenBytecode = loadBytecode("MockERC20.sol/MockERC20.json");
-    const tokenHash = await deployerWallet.deployContract({
-        abi: MOCK_ERC20_ABI,
-        bytecode: tokenBytecode,
-        args: ["TestToken", "TT"],
-    });
-    const tokenReceipt = await publicClient.waitForTransactionReceipt({
-        hash: tokenHash,
-    });
-    const tokenAddress = tokenReceipt.contractAddress!;
-
-    // ── Deploy MockSP1Verifier ──────────────────────────────
-
-    const mockVerifierBytecode = loadBytecode(
-        "MockSP1Verifier.sol/MockSP1Verifier.json",
+    const tokenAddress = await deploy(MOCK_ERC20_ABI, loadBytecode("MockERC20.sol/MockERC20.json"), ["TestToken", "TT"]);
+    const mockVerifierAddress = await deploy([], loadBytecode("MockSP1Verifier.sol/MockSP1Verifier.json"));
+    const coreAddress = await deploy(parseAbi(["constructor()"]), loadBytecode("FigaroCore.sol/FigaroCore.json"));
+    const batchVerifierAddress = await deploy(
+        parseAbi(["constructor(address _verifier, bytes32 _programVKey)"]),
+        loadBytecode("FigaroBatchVerifier.sol/FigaroBatchVerifier.json"),
+        [mockVerifierAddress, embeddedVkey()],
     );
-    const verifierHash = await deployerWallet.deployContract({
-        abi: [],
-        bytecode: mockVerifierBytecode,
-    });
-    const verifierReceipt = await publicClient.waitForTransactionReceipt({
-        hash: verifierHash,
-    });
-    const mockVerifierAddress = verifierReceipt.contractAddress!;
-
-    // ── Deploy the registries and the counter the verifier writes through ──
-    // The two reference each other, so the verifier's address is predicted
-    // from the deployer nonce and asserted after — the same dance the
-    // deploy scripts perform.
-    const coreHashForCounter = await deployerWallet.deployContract({
-        abi: parseAbi(["constructor()"]),
-        bytecode: loadBytecode("FigaroCore.sol/FigaroCore.json"),
-        args: [],
-    });
-    const coreAddress = (
-        await publicClient.waitForTransactionReceipt({ hash: coreHashForCounter })
-    ).contractAddress!;
-
-    const membersHash = await deployerWallet.deployContract({
-        abi: parseAbi(["constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown)"]),
-        bytecode: loadBytecode("MembersRegistry.sol/MembersRegistry.json"),
-        args: [0n, 0n],
-    });
-    const membersAddress = (
-        await publicClient.waitForTransactionReceipt({ hash: membersHash })
-    ).contractAddress!;
-
-    // A zero-stake registry keeps the e2e's value legs about bonds only.
-    const PROCESS_REGISTRY_DEPLOY_ABI = parseAbi([
-        "constructor(uint256 _registrationDeposit)",
-        "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
-        "function bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
-    ]);
-    const processRegistryHash = await deployerWallet.deployContract({
-        abi: PROCESS_REGISTRY_DEPLOY_ABI,
-        bytecode: loadBytecode("KeyRegistry.sol/KeyRegistry.json"),
-        args: [0n],
-    });
-    const processRegistryAddress = (
-        await publicClient.waitForTransactionReceipt({ hash: processRegistryHash })
-    ).contractAddress!;
-    await deployerWallet
-        .writeContract({
-            address: processRegistryAddress,
-            abi: PROCESS_REGISTRY_DEPLOY_ABI,
-            functionName: "register",
-            args: [PROCESS_DESIGN_KIND, processDesignHash, "ipfs://process-design"],
-        })
-        .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-    const [registeredBy] = await publicClient.readContract({
-        address: processRegistryAddress,
-        abi: PROCESS_REGISTRY_DEPLOY_ABI,
-        functionName: "bindings",
-        args: [PROCESS_DESIGN_KIND, processDesignHash],
-    });
-    expect(registeredBy.toLowerCase()).toBe(deployer.toLowerCase());
-
-    const chainNow = await readChainTimestamp(publicClient);
-    const deployerNonce = await publicClient.getTransactionCount({
-        address: deployer,
-    });
-    const predictedVerifier = getContractAddress({
-        from: deployer,
-        nonce: BigInt(deployerNonce) + 1n,
-    });
-
-    const usageCounterHash = await deployerWallet.deployContract({
-        abi: parseAbi([
-            "constructor(address _core, address _members, address _processDesigns, address _batchVerifier, uint64 _seasoning, uint64 _genesis, uint64 _periodLength)",
-        ]),
-        bytecode: loadBytecode("UsageCounter.sol/UsageCounter.json"),
-        args: [
-            coreAddress,
-            membersAddress,
-            processRegistryAddress,
-            predictedVerifier,
-            // No seasoning: a stake counts as soon as it is live.
-            0n,
-            // Period 0 opens at the chain's clock, which UsageCounter
-            // compares against block.timestamp.
-            chainNow,
-            periodLength,
-        ],
-    });
-    const usageCounterAddress = (
-        await publicClient.waitForTransactionReceipt({ hash: usageCounterHash })
-    ).contractAddress!;
-
-    // ── Deploy FigaroBatchVerifier ───────────────────────────
-
-    const BATCH_VERIFIER_DEPLOY_ABI = parseAbi([
-        "constructor(address _verifier, bytes32 _programVKey, address _usageCounter)",
-    ]);
-
-    const batchVerifierBytecode = loadBytecode(
-        "FigaroBatchVerifier.sol/FigaroBatchVerifier.json",
-    );
-    const bvHash = await deployerWallet.deployContract({
-        abi: BATCH_VERIFIER_DEPLOY_ABI,
-        bytecode: batchVerifierBytecode,
-        args: [
-            mockVerifierAddress,
-            embeddedVkey(),
-            usageCounterAddress,
-        ],
-    });
-    const bvReceipt = await publicClient.waitForTransactionReceipt({
-        hash: bvHash,
-    });
-    const batchVerifierAddress = bvReceipt.contractAddress!;
-    expect(batchVerifierAddress.toLowerCase()).toBe(predictedVerifier.toLowerCase());
 
     // ── Verify genesis root matches ─────────────────────────
 
@@ -327,18 +177,7 @@ export async function deployBatchStack(
     });
     expect(onChainRoot).toBe(computeGenesisRoot());
 
-    return {
-        tokenAddress,
-        coreAddress,
-        processRegistryAddress,
-        batchVerifierAddress,
-        usageCounterAddress,
-        membersAddress,
-        registries: {
-            processDesigns: processRegistryAddress,
-            members: membersAddress,
-        },
-    };
+    return { tokenAddress, coreAddress, batchVerifierAddress };
 }
 
 // ── Sequencer process management ────────────────────────────────────────────
@@ -381,8 +220,6 @@ function embeddedVkey(): Hex {
 /** One relay's wiring: the stack it resolves against and its own process facts. */
 export interface RelayConfig {
     batchVerifierAddress: Address;
-    usageCounterAddress: Address;
-    registries: RelayRegistries;
     /** The relay's signing key (it sends settleBatch). */
     privateKey: Hex;
     port: number;
@@ -400,17 +237,6 @@ export function startSequencer(
             ...process.env,
             RPC_URL: ANVIL_URL,
             BATCH_VERIFIER_ADDRESS: relay.batchVerifierAddress,
-            // The RPGF counter the sequencer reads the open period and the
-            // provenance leaf from.
-            USAGE_COUNTER_ADDRESS: relay.usageCounterAddress,
-            // The two registries the usage-claim PRE-FILTER eth-calls: a
-            // process design's live, seasoned registration and a seller's
-            // live, seasoned member stake. Left unset they default to
-            // address(0), every read fails, and each claim is dropped — the
-            // batch resolves with EMPTY accruals and the counter counts
-            // nothing, silently.
-            KEY_REGISTRY_ADDRESS: relay.registries.processDesigns,
-            MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
             // FigaroCore uses this as the EIP-712 verifyingContract.
             // For the batch path, it must be the batch verifier address.
             FIGARO_CORE_ADDRESS: relay.batchVerifierAddress,

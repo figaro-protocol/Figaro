@@ -16,7 +16,7 @@
  *
  *  1. THE PICK IS THE DEFAULT — the buyer pays in MOCK, holds it, nothing is
  *     translated: the committed payment is the listed price read from IPFS,
- *     the commit goes direct to FigaroCore, the bonds are 2× in MOCK.
+ *     the commit is FigaroCore's own, the bonds are 2× in MOCK.
  *  2. THE BUYER'S FUNDING LEG — the buyer picks MPMT and holds none; the
  *     checkout translates the listed price into MPMT, the buyer signs it and
  *     funds its bond from MOCK through the coordinator; the swap leg
@@ -57,6 +57,7 @@ import {
     waitForConnected,
     swapCoordinatorStated,
     publishSealingKeys,
+    committedThrough,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -302,7 +303,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         await sellerAcceptsOnOrders(page);
 
         const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore);
-        expect(receipt.to?.toLowerCase(), 'no funding leg → the commit goes direct to FigaroCore').toBe(core.toLowerCase());
+        expect(await committedThrough(publicClient, receipt.transactionHash), 'no funding leg → the commit is FigaroCore\'s own').toBe(core.toLowerCase());
         expect((event.args.token as string).toLowerCase(), 'the denomination is the pick').toBe(defaultToken.toLowerCase());
         const listed = await pinnedCatalogPrice(itemId);
         expect(payment, 'the committed payment is the listed price, read from IPFS').toBe(listed.amount);
@@ -355,7 +356,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore);
         // Chain fact: the bond the Core pulled is the one the line was short against.
         expect(buyerBond, 'the bond the Core pulled is the one the shortfall line was computed from').toBe(signedBond);
-        expect(receipt.to?.toLowerCase(), 'the funding leg routed through WitnessSwapAndCommitCoordinator')
+        expect(await committedThrough(publicClient, receipt.transactionHash), 'the funding leg routed through WitnessSwapAndCommitCoordinator')
             .toBe(coordinator.toLowerCase());
         // The invariants, in the denomination.
         expect((event.args.token as string).toLowerCase(), 'the denomination is the pick').toBe(pickedToken.toLowerCase());
@@ -419,7 +420,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         await page.getByTestId('preview-confirm').click();
 
         const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore);
-        expect(receipt.to?.toLowerCase(), 'the seller-funded accept routed through WitnessSwapAndCommitCoordinator')
+        expect(await committedThrough(publicClient, receipt.transactionHash), 'the seller-funded accept routed through WitnessSwapAndCommitCoordinator')
             .toBe(coordinator.toLowerCase());
         expect((event.args.token as string).toLowerCase(), 'the denomination is the pick').toBe(pickedToken.toLowerCase());
         expect(formatToken(payment, 18), 'the payment is the amount both parties signed').toBe(signed);
@@ -489,7 +490,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
             await page.getByTestId('preview-confirm').click();
 
             const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore);
-            expect(receipt.to?.toLowerCase(), 'no funding leg → the commit goes direct to FigaroCore').toBe(core.toLowerCase());
+            expect(await committedThrough(publicClient, receipt.transactionHash), 'no funding leg → the commit is FigaroCore\'s own').toBe(core.toLowerCase());
             expect((event.args.token as string).toLowerCase(), 'the denomination is the pick').toBe(pickedToken.toLowerCase());
             expect(payment, 'the chain carries the amount the buyer signed').toBe(expectedQuote);
             expect(buyerBond, 'the buyer bonds twice the payment').toBe(2n * payment);

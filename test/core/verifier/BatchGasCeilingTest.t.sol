@@ -3,17 +3,23 @@ pragma solidity 0.8.39;
 
 import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
-import {IUsageCounter} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
 
+/// @dev Account code that answers every ERC-1271 question with the magic
+///      value and reads none of the bytes it is asked about.
+contract AnswersYes {
+    function isValidSignature(bytes32, bytes calldata) external pure returns (bytes4) {
+        return 0x1626ba7e;
+    }
+}
+
 /// @title Batch gas ceiling anchors — the empirical per-item cost of `settleBatch`
 /// @notice What a batch costs the chain is what it PUBLISHES — the net positions
-///         it transfers, the attestation events it re-emits and the uses it
-///         hands the counter — not the number of
-///         operations it proves. The relay bounds a batch by this cost against the
+///         it transfers and the attestation events it re-emits — not the
+///         number of operations it proves. The relay bounds a batch by this cost against the
 ///         live block gas limit (`prover/sequencer/src/gas.rs`); the constants
 ///         below are the execution marginals it carries, measured here with the
 ///         callee's own gas (`vm.lastCallGas`), so calldata and the transaction's
@@ -28,10 +34,9 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // Each is a CEILING on the cold execution marginal measured below on
     // this pre-fork EVM (`foundry.toml`, cancun; the default profile, whose
     // figures stand a little above the via-IR profile's): a payout position
-    // 26,093, a deposit position 10,691, an attestation event 3,583, a use
-    // 132,205 (a key, a seller and a process each new
-    // to the counter), the fixed execution 70,775 for a verifier's first
-    // batch and 25,975 for every later one. The live chain is past Glamsterdam,
+    // 26,093, a deposit position 10,691, an attestation event 3,583, the
+    // fixed execution 70,775 for a verifier's first batch and 25,975 for
+    // every later one. The live chain is past Glamsterdam,
     // where EIP-8037 charges state gas for the state a transaction creates:
     // 97,920 for each storage entry set from zero, against 20,000 here. And a
     // receipt costs more than a measurement on this EVM: FigaroCore's resolve
@@ -40,7 +45,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // That marginal is below the 97,920 of one new balance, so the order
     // those receipts added created none: the gap is not state gas.
     // So each constant carries an allowance over its measurement —
-    // at least twice for the position and the use, which write state, at
+    // at least twice for the position, which writes state, at
     // least half again for the event, and four times a later batch's fixed
     // execution. A verifier's first batch is the exception: it writes
     // `stateRoot` and `batchCount` from zero, two storage slots at 77,920
@@ -61,26 +66,13 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // charges a storage slot set from zero 97,920 state gas, about five times the
     // pre-fork 20,000, and the receipts show it: the settle at block 12106894
     // re-created the verifier's emptied token balance and cost about 90,000
-    // more than the same items at block 12107045. So the two items that
-    // create state are re-anchored:
+    // more than the same items at block 12107045. So the item that
+    // creates state is re-anchored:
     // - a position: the payout to a fresh balance, 26,093 here with its
     //   20,000 storage slot, is about 104,000 live; the ceiling 120,000.
-    // - a use: the dearest is a first order's use that attributes its process
-    //   to a process design new to the counter, its seller and its process new
-    //   too (`test_Gas_settleUseMarginal`). It measures 104,050 here and sets
-    //   four storage slots from zero: the process's attribution and its
-    //   period (two), the seller counted in the process, and the process
-    //   design's tally; the period's total is one slot for the whole batch.
-    //   At 77,920 more each under EIP-8037 that is about 416,000 live; the
-    //   ceiling 700,000 covers it and the list of keys' own read (`standing`,
-    //   one storage slot, which the test double stands in for). It measured
-    //   104,595 while the counter read `bindings`, which also returns the
-    //   content address. The layout before the tally, six fresh slots and a
-    //   cube-root score, measured 179,818 here, about 647,000 live.
     // The other items create no state, and every receipt sits under its plan.
     uint256 internal constant SETTLE_GAS_PER_POSITION = 120_000;
     uint256 internal constant SETTLE_GAS_PER_ATTESTATION = 6_000;
-    uint256 internal constant SETTLE_GAS_PER_USE = 700_000;
     uint256 internal constant SETTLE_FIXED_EXEC_GAS = 105_000;
     /// @dev The operation stream's execution: the calldata copy, the keccak
     ///      over it, the memory it expands into, and the `BatchOperations`
@@ -88,8 +80,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     ///      Linear in the stream's 32-byte words plus a quadratic memory term,
     ///      so the model is `words * SETTLE_GAS_PER_STREAM_WORD
     ///      + words² / SETTLE_STREAM_QUADRATIC_DIVISOR`, each part a ceiling
-    ///      over `test_Gas_settleStreamWord`'s measurement (308 a word; a
-    ///      64 KiB stream 786,717 against 812,800 modeled). The calldata's own
+    ///      over `test_Gas_settleStreamWord`'s measurement. The calldata's own
     ///      per-byte charge is intrinsic and planned apart.
     uint256 internal constant SETTLE_GAS_PER_STREAM_WORD = 320;
     uint256 internal constant SETTLE_STREAM_QUADRATIC_DIVISOR = 32;
@@ -100,11 +91,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     uint256 internal constant SETTLE_GAS_PER_STREAM_COMMIT = 12_000;
     uint256 internal constant SETTLE_GAS_PER_STREAM_RESOLVED_ORDER = 6_000;
     uint256 internal constant SETTLE_GAS_PER_STREAM_RESOLUTION = 4_500;
-    /// @dev A usage claim entry, parsed and skipped by each of the stream's
-    ///      two walks (the wallet-code question before the transfers, the
-    ///      events after them). The resolution's figure carries its event and
-    ///      both walks. Measured 1,461 a claim and 3,016 a resolution.
-    uint256 internal constant SETTLE_GAS_PER_STREAM_CLAIM = 2_000;
     /// @dev A resolution in the wallet-code form beyond the same resolution
     ///      in the signature form: the payments summed, the digest derived,
     ///      the buyer's code size read (a cold account) and its
@@ -153,7 +139,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     function _settleExecGas(
         FigaroBatchVerifier.NetPosition[] memory positions,
         FigaroBatchVerifier.BatchEventData memory events,
-        FigaroBatchVerifier.BatchUsageData memory usage,
         bytes memory stream
     ) internal returns (uint256) {
         (bytes32 prev, bytes32 next) = _advanceRoot();
@@ -164,7 +149,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
             address(verifier),
             BatchHashes.positions(positions),
             _hashAttestations(events.attestations),
-            _hashUsage(usage),
             uint64(block.timestamp),
             keccak256(stream)
         );
@@ -173,18 +157,15 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         vm.cool(address(verifier));
         vm.cool(address(sp1));
         vm.cool(address(token));
-        vm.cool(address(counter));
-        vm.cool(address(members));
-        verifier.settleBatch(hex"", pv, positions, events, usage, stream);
+        verifier.settleBatch(hex"", pv, positions, events, stream);
         return vm.lastCallGas().gasTotalUsed;
     }
 
     function _settleExecGas(
         FigaroBatchVerifier.NetPosition[] memory positions,
-        FigaroBatchVerifier.BatchEventData memory events,
-        FigaroBatchVerifier.BatchUsageData memory usage
+        FigaroBatchVerifier.BatchEventData memory events
     ) internal returns (uint256) {
-        return _settleExecGas(positions, events, usage, hex"");
+        return _settleExecGas(positions, events, hex"");
     }
 
     function _noEvents() internal pure returns (FigaroBatchVerifier.BatchEventData memory) {
@@ -227,24 +208,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         }
     }
 
-    /// @dev `n` uses the counter counts, each the dearest: a first order's
-    ///      use attributing a process to a process design, with the process
-    ///      design, a registered seller and the process each new to the
-    ///      counter, so every read is cold and every write a fresh slot.
-    function _uses(uint256 n, uint256 seed) internal returns (FigaroBatchVerifier.BatchUsageData memory u) {
-        u.period = counter.currentPeriod();
-        u.provenanceLeaf = PROVENANCE_LEAF;
-        u.uses = new IUsageCounter.BatchUse[](n);
-        for (uint256 i = 0; i < n; i++) {
-            address who = address(uint160(seed + i));
-            vm.prank(who);
-            members.register("ipfs://gas-seller");
-            u.uses[i] = IUsageCounter.BatchUse(
-                keccak256(abi.encode("use-key", seed, i)), keccak256(abi.encode("use-process", seed, i)), who
-            );
-        }
-    }
-
     // ── The measurements ──────────────────────────────────────────────
 
     /// @dev The settle call's calldata for an empty batch publishing `stream`.
@@ -259,11 +222,10 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
             address(verifier),
             BatchHashes.positions(positions),
             _hashAttestations(events.attestations),
-            _hashUsage(_emptyUsage()),
             uint64(block.timestamp),
             keccak256(stream)
         );
-        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, _emptyUsage(), stream));
+        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
     }
 
     /// @dev The stream's execution, measured around a low-level call with the
@@ -274,8 +236,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         vm.cool(address(verifier));
         vm.cool(address(sp1));
         vm.cool(address(token));
-        vm.cool(address(counter));
-        vm.cool(address(members));
         uint256 before = gasleft();
         (bool ok,) = address(verifier).call(data);
         uint256 used = before - gasleft();
@@ -285,10 +245,9 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
 
     // ── The operation stream's entries, packed as the guest packs them ──
     // (`prover/lib/src/operation_stream.rs`): a commit is `0x01 commitment
-    // sig sig`, a resolution `0x02 processId sig count commitment*`, a usage
-    // claim `0x03 commitment flag [agreementHash processDesignHash proof]`,
-    // flag 0x01 for a process's first order; a commitment is
-    // 252 packed bytes, a signature 65, a count a big-endian uint16.
+    // sig sig`, a resolution `0x02 processId sig count commitment*`; a
+    // commitment is 252 packed bytes, a signature 65, a count a big-endian
+    // uint16.
 
     function _packedCommitment(uint256 seed, bytes32 processId) internal view returns (bytes memory) {
         return abi.encodePacked(
@@ -324,62 +283,52 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         }
     }
 
-    /// @dev `n` first-order claims, each with a `proofWords`-word provenance
-    ///      proof, written into one buffer (no quadratic concatenation in the
-    ///      test).
-    function _claimEntries(uint256 n, uint256 proofWords) internal view returns (bytes memory stream) {
-        uint256 entry = 1 + 252 + 1 + 32 + 32 + 2 + proofWords * 32;
-        stream = new bytes(n * entry);
-        uint256 p;
+    /// @dev `n` wallet-code attestation entries of `c` by its seller, each
+    ///      carrying an authorization of `authWords` words. The seller's
+    ///      account holds `AnswersYes`, which reads none of those bytes, so
+    ///      the entries' work is the same at every length and what a longer
+    ///      authorization adds is the stream's own cost and the verifier's
+    ///      one copy of the bytes into the question.
+    function _attestEntries(CommitmentTypes.Commitment memory c, uint256 n, uint256 authWords)
+        internal
+        pure
+        returns (bytes memory stream)
+    {
+        bytes memory entry = _attestEntry(0, c, new bytes(authWords * 32));
+        stream = new bytes(n * entry.length);
         for (uint256 i = 0; i < n; i++) {
-            bytes memory head = bytes.concat(
-                hex"03",
-                _packedCommitment(i, bytes32(0)),
-                hex"01",
-                keccak256("agreement"),
-                keccak256("process-design"),
-                bytes2(uint16(proofWords))
-            );
-            for (uint256 j = 0; j < head.length; j++) {
-                stream[p + j] = head[j];
-            }
-            p += head.length;
-            for (uint256 w = 0; w < proofWords; w++) {
-                bytes32 word = keccak256(abi.encode("proof", i, w));
-                for (uint256 b = 0; b < 32; b++) {
-                    stream[p + b] = word[b];
-                }
-                p += 32;
+            for (uint256 j = 0; j < entry.length; j++) {
+                stream[i * entry.length + j] = entry[j];
             }
         }
     }
 
-    /// @dev The stream's costs, separated: a claim entry (parsed and skipped)
-    ///      by the count at a fixed proof length; a word of the stream by the
-    ///      proof length at a fixed count; the quadratic memory term on a
-    ///      64 KiB stream.
+    /// @dev A word of the stream, by the authorization's length at a fixed
+    ///      count of entries, and the quadratic memory term on a 64 KiB
+    ///      stream. The figure stands a little above the word's own cost: it
+    ///      carries the verifier's copy of the authorization into the
+    ///      question it asks.
     function test_Gas_settleStreamWord() public {
         // The verifier's first settle writes `batchCount` from zero (a dearer
         // store); it is not the stream's cost, so one settle is spent first.
         _settleCallGas(hex"");
         uint256 g0 = _settleCallGas(hex"");
-        uint256 g8 = _settleCallGas(_claimEntries(8, 1));
-        uint256 g16 = _settleCallGas(_claimEntries(16, 1));
-        // Net of the entry's own 11 words, which the word anchor prices.
-        uint256 perClaim = (g16 - g8) / 8 - 11 * SETTLE_GAS_PER_STREAM_WORD;
-        emit log_named_uint("settle_gas_per_stream_claim", perClaim);
-        // The words: 8 claims with 1-word proofs against 8 with 65-word proofs.
-        uint256 g8wide = _settleCallGas(_claimEntries(8, 65));
+        CommitmentTypes.Commitment memory c = _walletOrder();
+        vm.etch(c.seller, type(AnswersYes).runtimeCode);
+        // The words: 8 entries with 1-word authorizations against 8 with 65.
+        uint256 g8 = _settleCallGas(_attestEntries(c, 8, 1));
+        uint256 g8wide = _settleCallGas(_attestEntries(c, 8, 65));
         uint256 perWord = (g8wide - g8) / (8 * 64);
         emit log_named_uint("settle_gas_per_stream_word", perWord);
         assertGe(perWord, 4, "a stream word dropped unexpectedly (verifier change?)");
         assertLe(perWord, SETTLE_GAS_PER_STREAM_WORD, "a stream word rose past its anchor (re-measure)");
-        assertLe(perClaim, SETTLE_GAS_PER_STREAM_CLAIM, "a stream claim rose past its anchor (re-measure)");
-        // The whole model on a 64 KiB stream: 8 claims with 250-word proofs.
-        uint256 gBig = _settleCallGas(_claimEntries(8, 250));
-        uint256 words = (uint256(8) * (320 + 250 * 32) + 31) / 32;
-        uint256 modeled = 8 * SETTLE_GAS_PER_STREAM_CLAIM + words * SETTLE_GAS_PER_STREAM_WORD + words * words
-            / SETTLE_STREAM_QUADRATIC_DIVISOR;
+        // The whole model on a 64 KiB stream: 8 entries with 250-word
+        // authorizations.
+        bytes memory big = _attestEntries(c, 8, 250);
+        uint256 gBig = _settleCallGas(big);
+        uint256 words = (big.length + 31) / 32;
+        uint256 modeled = 8 * SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION + words * SETTLE_GAS_PER_STREAM_WORD + words
+            * words / SETTLE_STREAM_QUADRATIC_DIVISOR;
         emit log_named_uint("stream_64k_measured", gBig - g0);
         emit log_named_uint("stream_64k_modeled", modeled);
         assertLe(gBig - g0, modeled, "the stream's execution rose past the model (re-measure)");
@@ -492,8 +441,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     ///      first is the dearer here, and on a chain that prices a storage
     ///      word set from zero apart (EIP-8037) it is dearer still.
     function test_Gas_settleFixedExecution() public {
-        uint256 first = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), _emptyUsage());
-        uint256 later = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), _emptyUsage());
+        uint256 first = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents());
+        uint256 later = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents());
         emit log_named_uint("settle_fixed_exec_gas", first);
         emit log_named_uint("settle_fixed_exec_gas_later_batch", later);
         assertLt(later, first, "a later batch writes no storage word from zero");
@@ -501,8 +450,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settlePayoutPositionMarginal() public {
-        uint256 g20 = _settleExecGas(_payouts(20, 0x10000), _noEvents(), _emptyUsage());
-        uint256 g70 = _settleExecGas(_payouts(70, 0x20000), _noEvents(), _emptyUsage());
+        uint256 g20 = _settleExecGas(_payouts(20, 0x10000), _noEvents());
+        uint256 g70 = _settleExecGas(_payouts(70, 0x20000), _noEvents());
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_payout_position_marginal", marginal);
         assertGe(marginal, 10_000, "a payout position dropped unexpectedly (verifier change?)");
@@ -510,8 +459,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settleDepositPositionMarginal() public {
-        uint256 g20 = _settleExecGas(_deposits(20, 0x30000), _noEvents(), _emptyUsage());
-        uint256 g70 = _settleExecGas(_deposits(70, 0x40000), _noEvents(), _emptyUsage());
+        uint256 g20 = _settleExecGas(_deposits(20, 0x30000), _noEvents());
+        uint256 g70 = _settleExecGas(_deposits(70, 0x40000), _noEvents());
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_deposit_position_marginal", marginal);
         assertGe(marginal, 5_000, "a deposit position dropped unexpectedly (verifier change?)");
@@ -519,32 +468,11 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settleAttestationMarginal() public {
-        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(20, 1), _emptyUsage());
-        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(70, 2), _emptyUsage());
+        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(20, 1));
+        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(70, 2));
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_attestation_marginal", marginal);
         assertGe(marginal, 1_000, "an attestation event dropped unexpectedly (verifier change?)");
         assertLe(marginal, SETTLE_GAS_PER_ATTESTATION, "an attestation event rose past its anchor (re-measure)");
-    }
-
-    /// @dev The figure is a use that counts: every use measured here attributes
-    ///      its process and adds one to its process design's tally, which the
-    ///      test reads back, so a use the counter skipped cannot pass for one
-    ///      it counted.
-    function test_Gas_settleUseMarginal() public {
-        uint8 period = counter.currentPeriod();
-        FigaroBatchVerifier.BatchUsageData memory u20 = _uses(20, 0x50000);
-        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), u20);
-        assertEq(counter.totalTallyIn(period), 20, "each of the 20 uses counted");
-        FigaroBatchVerifier.BatchUsageData memory u70 = _uses(70, 0x60000);
-        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents(), u70);
-        assertEq(counter.totalTallyIn(period), 90, "each of the 70 uses counted");
-        for (uint256 i = 0; i < 70; i++) {
-            assertEq(counter.tallyOf(u70.uses[i].processDesignHash, period), 1, "the use counted under its design");
-        }
-        uint256 marginal = (g70 - g20) / 50;
-        emit log_named_uint("settle_use_marginal", marginal);
-        assertGe(marginal, 10_000, "a use dropped unexpectedly (counter change?)");
-        assertLe(marginal, SETTLE_GAS_PER_USE, "a use rose past its anchor (re-measure)");
     }
 }

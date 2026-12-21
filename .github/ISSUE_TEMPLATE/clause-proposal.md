@@ -35,5 +35,4 @@ labels: enhancement
      registering wallet (see src/registries/KeyRegistry.sol and
      script/DeployBase.s.sol for current sizing) — confirm you understand
      registration is permissionless, first-write-wins, and immutable, and
-     that a key whose stake is withdrawn can never be registered again. A clause
-     earns no reward: rewards go to designers of process designs, by counted use. -->
+     that a key whose stake is withdrawn can never be registered again. -->

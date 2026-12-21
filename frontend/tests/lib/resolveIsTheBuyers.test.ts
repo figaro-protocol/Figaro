@@ -143,14 +143,10 @@ describe("a resolve names every active order of its process, and only those", ()
             stored({ ...signedSub, salt: 44n }, { processId: OTHER_PROCESS }),
         ];
         const deps = {
-            isE2EMock: true,
             publicClient: { chain: { id: 31337 } },
             processOrders: orders,
             processAgreements: new Map(),
             resolveProcess,
-            fetchUsageClaimContext: vi.fn(),
-            simulateUsage: vi.fn(),
-            recordUsage: vi.fn(),
             submitAttestation: vi.fn(),
             registerMember: vi.fn(),
             updateMemberProfile: vi.fn(),

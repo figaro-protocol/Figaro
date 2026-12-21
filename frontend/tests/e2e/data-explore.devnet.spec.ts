@@ -100,7 +100,6 @@ import { privateKeyToAccount } from 'viem/accounts';
 import {
     ATTESTATION_COORDINATOR_ABI,
     PROVENANCE_LEAF_KEY,
-    USAGE_COUNTER_ABI,
     buildSignedClauseInclusionProof,
     calculateBonds,
     decodeProvenanceContent,
@@ -917,23 +916,14 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
                 groups: unknown[]; unattributedProcessCount: number;
                 valueFlow: { edges: Array<Record<string, unknown>> };
             };
-            // The analyst holds no agreement, so it attributes through the two
-            // public sources, recomputed here from chain + IPFS. First the usage
-            // counter's attributions (`ProcessAttributed`): the counter proved
-            // the first order's provenance leaf before it attributed. Then an attestation of the
+            // The analyst holds no agreement, so it attributes through the
+            // public source, recomputed here from chain + IPFS: an attestation of the
             // provenance leaf by either party of the order (the coordinator admits
             // no one else): the pair is the recovered content when it re-hashes to
             // the attested contentRef, else the pair of a registered design the
             // contentRef names. Two attestations that name two designs for one
             // process leave it unattributed.
-            expect(config.usageCounter, 'the deployment record names the usage counter').toBeTruthy();
-            const processAttributed = await publicClient.getContractEvents({
-                address: config.usageCounter as Hex, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed', fromBlock: 0n,
-            });
             const expectedAttribution = new Map<string, string>();
-            for (const ev of processAttributed) {
-                expectedAttribution.set((ev.args.processId as string).toLowerCase(), (ev.args.processDesignHash as string).toLowerCase());
-            }
             const designByContentRef = new Map<string, string>();
             for (const design of await discoverAnchoredAssemblies()) {
                 for (const entry of design.agreements) {
@@ -954,14 +944,14 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
                 attestedDesigns.set(processId, (attestedDesigns.get(processId) ?? new Set<string>()).add(design));
             }
             for (const [processId, designs] of attestedDesigns) {
-                if (expectedAttribution.has(processId) || designs.size !== 1) continue;
+                if (designs.size !== 1) continue;
                 expectedAttribution.set(processId, [...designs][0]);
             }
             expect(expectedAttribution.size, 'the seed test published an attested provenance leaf').toBeGreaterThan(0);
             const expectedGroups = new Map<string, number>();
             for (const key of expectedAttribution.values()) expectedGroups.set(key, (expectedGroups.get(key) ?? 0) + 1);
             const wireGroups = new Map((shape.groups as Array<{ key: string; processCount: number }>).map((g) => [g.key.toLowerCase(), g.processCount]));
-            expect(wireGroups, 'each group is a process design the counter recorded or a party attested, with that many processes — never a guessed bin').toEqual(expectedGroups);
+            expect(wireGroups, 'each group is a process design a party attested, with that many processes — never a guessed bin').toEqual(expectedGroups);
             const allProcesses = new Set(allCommitted.map((e) => (e.args.processId as string).toLowerCase()));
             expect(shape.unattributedProcessCount, 'every process no source names is reported, unattributed')
                 .toBe(allProcesses.size - expectedAttribution.size);

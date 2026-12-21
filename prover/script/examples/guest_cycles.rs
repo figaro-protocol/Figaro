@@ -14,8 +14,7 @@
 //!   entries the batch touches, so its cycles should not grow with `n`.
 //! - For a full batch: the hundred operations a relay's batch is cut at by
 //!   default (`MAX_BATCH_OPS`), as twenty-five processes of a commit, two
-//!   attestations and a resolve each, with their usage claims, beside the
-//!   canonical batch. A batch's cycles grow with its operations and no
+//!   attestations and a resolve each, beside the canonical batch. A batch's cycles grow with its operations and no
 //!   faster: twenty-five times the operations cost no more than twenty-five
 //!   times the cycles.
 

@@ -44,7 +44,7 @@ export default function Assemblies() {
 
             <MarketingSection title="How one is composed.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. That leaf, in the first order of a process, is what the <Link href="/rpgf" className="underline">designer rewards</Link> read.
+                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion.
                 </p>
                 <DesignGraphCollapseFigure
                     idPrefix="assemblies-design-collapse"
@@ -110,8 +110,11 @@ export default function Assemblies() {
                     from IPFS, its designer of record the wallet that anchored it.
                 </p>
                 <RegistryCountLink family="assemblies" />
-                <p className="text-sm text-ink-body leading-relaxed mt-6">
-                    Drawing a shape once is work the whole network reuses, and the protocol rewards it after the fact: when resolved processes run from a process design, its designer of record draws a share of the florins reserved for designers. The count, the release, and the conditions it carries are on <Link href="/rpgf" className="underline">Designer rewards</Link>.
+            </MarketingSection>
+
+            <MarketingSection title="The order fee." sectionId="order-fee">
+                <p className="text-sm text-ink-body leading-relaxed">
+                    A party that sends an order through this site on the direct path pays a fee with it, and 60% of the fee goes to the designer of record of the order&apos;s process design while its registration&apos;s deposit stands (<Link href="/faq#compatibility" className="underline">what a trade costs</Link>).
                 </p>
             </MarketingSection>
 

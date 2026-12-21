@@ -30,7 +30,7 @@ export default function Security() {
 
             <MarketingSection title="How the code is secured" sectionId="audit">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The code is secured in these ways: the main comparisons behind the two Nash equilibria are proof-checked in Lean 4; the contracts are verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test them; the Rust is fuzzed against the Solidity; and agents attack the code in recurring security audits. The bug bounty described in <a href={repositoryBlob("SECURITY.md#bug-bounty")} className="text-ink-heading font-medium hover:underline">SECURITY.md</a> is not active.
+                    The code is secured in these ways: the main comparisons behind the two Nash equilibria are proof-checked in Lean 4; the contracts are verified by Certora and Halmos and modeled in TLA+; Foundry and Echidna test them; the Rust is fuzzed against the Solidity; and agents attack the code in recurring security audits.
                 </p>
             </MarketingSection>
 

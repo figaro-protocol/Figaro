@@ -3,6 +3,7 @@
     "about": "What must hold on a devnet after scripts/deploy-local.sh (script/Deploy.s.sol, then frontend/scripts/populate-clauses.mjs). Read by scripts/check-deployment.mjs; the rehearsal of deployments/1.expected.json.",
     "wallets": {
         "seeder": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "founder": "0x00000000000000000000000000000000000f0de5",
         "dao": { "record": "daoTreasury" }
     },
     "witnessSwapAndCommitCoordinator": {
@@ -17,19 +18,6 @@
         "membersRegistrationDeposit": "1000000000000000",
         "membersWithdrawalCooldown": "0",
         "keyRegistrationDeposit": "1000000000000000"
-    },
-    "usageCounter": {
-        "periodCount": "256",
-        "provenanceLeaf": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
-        "seasoning": "7776000",
-        "periodLength": "15768000"
-    },
-    "rpgfMinter": { "reserve": "600000000000000000000000000", "divisor": "32" },
-    "florin": {
-        "deployerMintRenounced": true,
-        "totalSupply": "400000000000000000000000000",
-        "rpgfMinterCap": "600000000000000000000000000",
-        "balances": { "dao": "300000000000000000000000000" }
     },
     "registrations": {
         "default": "seeder"

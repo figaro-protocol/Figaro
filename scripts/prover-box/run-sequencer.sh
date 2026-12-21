@@ -3,9 +3,8 @@
 # the box-local fork (default) for layer 2, or the live chain for the real
 # resolve. Every address comes from the deployment record of the chain
 # RPC_TARGET answers for (DEPLOYMENT_RECORD, default
-# $FIGARO_DIR/deployments/<chainId>.json): the batch pair (BATCH_VERIFIER /
-# USAGE_COUNTER, which override it for a fork-deployed validation pair) and the
-# registries. The relay rebuilds the state behind the verifier's root from the
+# $FIGARO_DIR/deployments/<chainId>.json); BATCH_VERIFIER overrides the batch
+# verifier it names, for a fork-deployed validation verifier. The relay rebuilds the state behind the verifier's root from the
 # chain at every start (REBUILD_FROM_CHAIN=1), scanning from the record's
 # deployment block, which is at or before the verifier's. The record must name
 # the chain RPC_TARGET answers for; a mismatch refuses.
@@ -24,7 +23,6 @@ REC="${DEPLOYMENT_RECORD:-$FIGARO/deployments/$CHAIN_ID.json}"
 addr() { python3 -c "import json;print(json.load(open('$REC'))['$1'])"; }
 [ "$(addr chainId)" = "$CHAIN_ID" ] || { echo "$REC is chain $(addr chainId), RPC_TARGET is chain $CHAIN_ID"; exit 1; }
 BATCH_VERIFIER="${BATCH_VERIFIER:-$(addr batchVerifier)}"
-USAGE_COUNTER="${USAGE_COUNTER:-$(addr usageCounter)}"
 LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:3001}"
 
 pkill -x sequencer 2>/dev/null || true
@@ -34,9 +32,6 @@ cd "$FIGARO/prover"
 RPC_URL="$RPC_TARGET" \
 FIGARO_CORE_ADDRESS="$BATCH_VERIFIER" \
 BATCH_VERIFIER_ADDRESS="$BATCH_VERIFIER" \
-USAGE_COUNTER_ADDRESS="$USAGE_COUNTER" \
-KEY_REGISTRY_ADDRESS="$(addr keyRegistry)" \
-MEMBERS_REGISTRY_ADDRESS="$(addr membersRegistry)" \
 SP1_PROVER="${SP1_PROVER:-cpu}" \
 SP1_PROOF_MODE="${SP1_PROOF_MODE:-groth16}" \
 BATCH_INTERVAL_SECS="${BATCH_INTERVAL_SECS:-30}" \

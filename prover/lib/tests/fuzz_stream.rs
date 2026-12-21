@@ -171,7 +171,7 @@ fn check_wallet_code_attestation_codec(
     divergences: &mut Vec<String>,
 ) {
     let ops = vec![op.clone(), sentinel_attestation()];
-    let bytes = encode_operation_stream(&ops, &[]);
+    let bytes = encode_operation_stream(&ops);
     if keccak256(&bytes) != b256(&step["walletCodeStreamHash"]) {
         divergences.push(format!(
             "step {i}: the guest's encoder writes other attestation bytes than the verifier read"
@@ -179,10 +179,10 @@ fn check_wallet_code_attestation_codec(
         return;
     }
     match decode_operation_stream(&bytes) {
-        Ok((decoded, entries, claims)) => {
-            if !decoded.is_empty() || !claims.is_empty() || entries.len() != 2 {
+        Ok((decoded, entries)) => {
+            if !decoded.is_empty() || entries.len() != 2 {
                 divergences.push(format!("step {i}: the guest's decoder read other entries than the entry and its sentinel"));
-            } else if encode_stream_parts(&decoded, &entries, &claims) != bytes {
+            } else if encode_stream_parts(&decoded, &entries) != bytes {
                 divergences.push(format!(
                     "step {i}: re-encoding the decoded entries gives other bytes"
                 ));
@@ -258,7 +258,7 @@ fn check_wallet_code_codec(
     ];
     // The guest's bytes, of the hash of the bytes the verifier read: equal
     // bytes, so decoding them decodes what the verifier read.
-    let bytes = encode_operation_stream(&ops, &[]);
+    let bytes = encode_operation_stream(&ops);
     if keccak256(&bytes) != b256(&step["walletCodeStreamHash"]) {
         divergences.push(format!(
             "step {i}: the guest's encoder writes other bytes than the verifier read"
@@ -267,10 +267,10 @@ fn check_wallet_code_codec(
     }
     let sum = u256(&step["walletCodeSum"]);
     let decoded = match decode_operation_stream(&bytes) {
-        Ok((ops, entries, claims)) if claims.is_empty() && entries.is_empty() => ops,
+        Ok((ops, entries)) if entries.is_empty() => ops,
         Ok(_) => {
             divergences.push(format!(
-                "step {i}: the guest's decoder read a usage claim or a wallet-code attestation"
+                "step {i}: the guest's decoder read a wallet-code attestation"
             ));
             return None;
         }
@@ -547,8 +547,6 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
             block_timestamp: s(&step["timestamp"]).parse().unwrap(),
             operations: vec![op],
             prev_state: state.to_snapshot(),
-            usage_claims: vec![],
-            usage_period: 0,
         };
 
         // A wallet-code resolve the mirror applies lands only if the

@@ -90,8 +90,8 @@ export const DEVICE = { lat: 51.9244, lon: 4.4777, destination: 'u15pk4' } as co
 /** THE SHAPE — how every consumer recognizes the assembly on-chain without a
  *  slug: exactly six orders, one composing BOTH cold-chain AND
  *  chain-of-custody (the reefer carrier — no other anchored assembly does),
- *  and no token pinned by its designer (`designerPinnedToken`: the
- *  florin-gated twin shares the rest of the shape). */
+ *  and no token pinned by its designer (`designerPinnedToken`: a twin
+ *  gated by another token would share the rest of the shape). */
 export async function findTradelensAssembly(): Promise<string | undefined> {
     const assemblies = await discoverAnchoredAssemblies();
     return assemblies.find((t) =>

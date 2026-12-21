@@ -63,7 +63,7 @@ contract MembersRegistryTest is Test {
         assertEq(address(freeReg).balance, 0, "no stake was taken");
     }
 
-    // ── The registered() gate — what RPGF reads ─────────────────────────
+    // ── The registered() gate ───────────────────────────────────────────
 
     function test_registered_tracksLiveStakeNotPendingFunds() public {
         assertFalse(reg.registered(alice));
@@ -72,7 +72,7 @@ contract MembersRegistryTest is Test {
         reg.register{value: REG_DEPOSIT}("ipfs://a");
         assertTrue(reg.registered(alice));
 
-        // De-surfacing is at REQUEST, not at claim: the RPGF gate closes the
+        // De-surfacing is at REQUEST, not at claim: the gate closes the
         // moment the member asks to leave, even though the ETH stays locked.
         vm.prank(alice);
         reg.requestWithdrawal();

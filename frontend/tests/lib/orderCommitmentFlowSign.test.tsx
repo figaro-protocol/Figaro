@@ -33,6 +33,7 @@ import {
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY, useSentOrders, useSignedUnsentOrders } from "@/lib/checkout/signedUnsentOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
@@ -131,6 +132,7 @@ const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload; comm
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 const commit = vi.fn(async () => `0x${"c1".repeat(32)}` as Hex);
 const swapAndCommit = vi.fn(async () => `0x${"c2".repeat(32)}` as Hex);
+vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
 vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit }) }));
 vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit }) }));
 const services = { handoffMessaging: { tag: "handoff" }, evidenceTransport: { tag: "evidence" } };
@@ -187,7 +189,7 @@ describe("signCommitment — the buyer's signature", () => {
         const p = preview();
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const { value } = await run(() => result.current.signCommitment(p));
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, []);
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [], null);
         expect(s.typedData).toEqual([{
             domain: buildDomain(31337, CORE),
             types: COMMITMENT_TYPES,
@@ -215,7 +217,7 @@ describe("signCommitment — the buyer's signature", () => {
             bondAmount: 200n, deadline: 9_999_999_999n, slippageBps: 300,
         });
         // The confirm's swap summary is the quote's figures and the signing party, nothing else.
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 207n, slippageBps: 300, party: BUYER }, []);
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 207n, slippageBps: 300, party: BUYER }, [], null);
         expect(s.acts).toEqual(["quote", "confirm", "sign:Commitment", `sign:${s.typedData[1].primaryType}`]);
         // The witness the wallet signs carries the maxInput the confirm showed.
         expect((s.typedData[1].message as { permitted: { token: Hex; amount: bigint } }).permitted).toEqual({ token: INPUT_TOKEN, amount: 207n });
@@ -579,7 +581,7 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { value } = await run(() => result.current.acceptOrder(incoming, { inputToken: INPUT_TOKEN, slippageBps: 50 }));
         expect(value).toBe(`0x${"cc".repeat(32)}`);
         expect(quoteFundingLeg.mock.calls[0][0]).toMatchObject({ inputToken: INPUT_TOKEN, currency: CURRENCY, bondAmount: 600n, slippageBps: 50 });
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 607n, slippageBps: 50, party: SELLER }, []);
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 607n, slippageBps: 50, party: SELLER }, [], FEE_CONFIRMATION);
         // The seller's witness binds this commitment, in the seller's place.
         expect((s.typedData[1].message as { witness: { commitmentHash: Hex; role: number } }).witness).toMatchObject({
             commitmentHash: hashCommitmentStruct(p.commitment), role: 1,
@@ -590,7 +592,7 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         expect(payload).toEqual({ ...incoming, sellerSig: SIG });
         await broadcast(p.commitment, BUYER_SIG, SIG);
         expect(commit).not.toHaveBeenCalled();
-        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, undefined, expect.objectContaining({ enabled: true, inputToken: INPUT_TOKEN, maxInput: 607n }));
+        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, undefined, expect.objectContaining({ enabled: true, inputToken: INPUT_TOKEN, maxInput: 607n }));
         expect(result.current.step).toBe("done");
     });
 
@@ -600,8 +602,9 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.acceptOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG }));
         expect(quoteFundingLeg).not.toHaveBeenCalled();
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, []);
-        expect(commitSignedOrder.mock.calls[0][0].commit).toBe(commit);
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [], FEE_CONFIRMATION);
+        await commitSignedOrder.mock.calls[0][0].commit(p.commitment, BUYER_SIG, SIG);
+        expect(commit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement);
     });
 
     it("shows the buyer's relayed leg in the seller's confirm, and the broadcast carries exactly that leg", async () => {
@@ -612,10 +615,10 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         await run(() => result.current.acceptOrder(incoming));
         expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [
             { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 211n, party: BUYER },
-        ]);
+        ], FEE_CONFIRMATION);
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);
-        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, BUYER_LEG, undefined);
+        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, undefined);
     });
 
     it("with its own leg and the buyer's, shows both in the one confirm and broadcasts both", async () => {
@@ -628,10 +631,11 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
             p.commitment, p.agreement,
             { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 607n, slippageBps: 50, party: SELLER },
             [{ inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 211n, party: BUYER }],
+            FEE_CONFIRMATION,
         );
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);
-        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, BUYER_LEG, expect.objectContaining({ maxInput: 607n }));
+        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, expect.objectContaining({ maxInput: 607n }));
     });
 });
 
@@ -673,18 +677,19 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         expect(caught).toBeUndefined();
         expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, [
             { inputToken: INPUT_TOKEN, currency: CURRENCY, maxInput: 211n, party: BUYER },
-        ]);
+        ], FEE_CONFIRMATION);
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);
-        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, BUYER_LEG, undefined);
+        expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, undefined);
     });
 
     it("with no leg, shows none and broadcasts through FigaroCore's commit", async () => {
         const p = preview();
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }));
-        expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, []);
-        expect(commitSignedOrder.mock.calls[0][0].commit).toBe(commit);
+        expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, [], FEE_CONFIRMATION);
+        await commitSignedOrder.mock.calls[0][0].commit(p.commitment, BUYER_SIG, SIG);
+        expect(commit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement);
     });
 
     it("a declined confirm broadcasts nothing", async () => {

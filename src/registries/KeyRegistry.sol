@@ -14,9 +14,9 @@ pragma solidity 0.8.39;
 ///         this project never named exactly as it lists one it did. A key taken
 ///         under one kind stays free under every other, so the same 32 bytes
 ///         are two entries under two kinds, with two stakes and two
-///         withdrawals. A reader that holds a rule for one kind, such as the
-///         designer rewards for process designs, reads entries of that kind
-///         only, and an entry of another kind is to it an unlisted key.
+///         withdrawals. A reader that holds a rule for one kind reads entries
+///         of that kind only, and an entry of another kind is to it an
+///         unlisted key.
 ///
 ///         The zero kind is refused (`ZeroKind`), as the zero key is: zero is
 ///         what a caller sends when it set no kind, and an entry under it is
@@ -54,9 +54,8 @@ pragma solidity 0.8.39;
 ///         under the key keeps resolving. No stake moves from one entry to
 ///         another. There is no time lock.
 ///
-///         The registration time is stored so that a reader can season an
-///         entry: the designer rewards read it for the process design kind
-///         (`UsageCounter`). This contract holds no rule about it.
+///         The registration time is stored so that a reader can tell how
+///         long an entry has stood. This contract holds no rule about it.
 ///
 ///         No owner, no admin, no pause, no upgrade, nothing taken, no transfer
 ///         and no removal of an entry. Two functions change state: `register`
@@ -89,7 +88,7 @@ contract KeyRegistry {
     ///         without its content address: the fields of `bindings` a reader
     ///         that never fetches the document needs. `bindings` copies the
     ///         content address, a string of any length the registrant chose,
-    ///         so a reader that calls it on every use pays for that length;
+    ///         so a contract that calls it pays gas for that length;
     ///         this view reads one storage slot whatever the address's length.
     /// @param kind The entry's kind.
     /// @param key  The entry's key.

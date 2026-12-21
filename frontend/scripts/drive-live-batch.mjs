@@ -19,12 +19,7 @@
  * approvals described below):
  *   1. Preflight — chain id vs record, relay mirror vs on-chain state root,
  *      balances and gas — name every gap and stop before spending. Only what
- *      the trade needs is a gap (drive-live-batch-preflight.mjs). The usage
- *      counter's gates — the seller's live member stake and the process
- *      design's live registration, each standing the counter's seasoning
- *      time — bear on the count of a use alone, never on the trade: one that
- *      fails is printed as a notice that the usage claim will count nothing,
- *      and the run goes on. The walkaway reads none of them.
+ *      the trade needs is a gap (drive-live-batch-preflight.mjs).
  *   2. Approve bonds to FigaroBatchVerifier (buyer 2×payment, seller
  *      2×runningTotal).
  *   3. Submit the Commit and each selected attestation form (EIP-712 over the
@@ -34,18 +29,10 @@
  *      them, then check the chain facts.
  *   5. (optional, fork only) The refusal check: a wallet-code attestation
  *      whose code says no at settlement is skipped and its batch lands.
- *   6. Submit the resolve (signed, or by wallet code) and the usage claim,
- *      which names the process design through the order's provenance leaf;
- *      wait for ProcessResolved, then for the counter to move (the relay may
- *      carry the claim in a later batch than the resolve). The claim is sent
- *      even when a gate of its count failed at the preflight: a first
- *      order's claim attributes its process whatever the count's gates say,
- *      the relay's pre-filter keeps a claim that attributes, and the counter
- *      skips the count without refusing the batch's accrual. So the wait is
- *      for the tally when every gate passed, else for the attribution.
- *   7. Check payouts, the state root, the batch count against the verifier's
- *      own BatchSettled logs, the process's attribution and, when every gate
- *      of the count passed, one count; record the batches read from the
+ *   6. Submit the resolve (signed, or by wallet code) and wait for
+ *      ProcessResolved.
+ *   7. Check payouts, the state root and the batch count against the
+ *      verifier's own BatchSettled logs; record the batches read from the
  *      verifier's BatchSettled / BatchOperations logs.
  *
  * The forms, and how each is checked on chain:
@@ -119,9 +106,7 @@
  * verifier's root from the chain alone, takes the buyer's signed resolve, and
  * lands the batch from STRANGER_KEY — a key that is neither party's and not the
  * project relay's (PROJECT_RELAY_ADDRESS, when given). The checks are step 7's,
- * plus the settlement's sender being the stranger; no usage claim is sent
- * (the stranger proves the resolve alone), so the accrual is not checked. The
- * wallet-code forms are refused in this mode. The prover is the relay
+ * plus the settlement's sender being the stranger. The wallet-code forms are refused in this mode. The prover is the relay
  * program's own setting, passed through this process's environment
  * (`SP1_PROVER`, `SP1_PROOF_MODE`, the network key): a real verifier needs a
  * real proof; a devnet's mock verifier takes SP1_PROVER=mock.
@@ -130,21 +115,12 @@
  *   RPC_URL               — chain RPC (fork or live) — required
  *   SEQUENCER_URL         — the running relay's HTTP API — required
  *   BATCH_BUYER_KEY       — buyer signer (explicit, funded) — required
- *   BATCH_SELLER_KEY      — seller signer (explicit, funded) — required. The
- *                           use counts only when the seller holds a member
- *                           stake that has stood the counter's seasoning
- *                           time; without one the run still trades, and the
- *                           preflight notes the count will not move
+ *   BATCH_SELLER_KEY      — seller signer (explicit, funded) — required
  *   PROCESS_DESIGN        — the process design the order's provenance leaf
- *                           names, and the usage claim attributes the process
- *                           to — required unless WALKAWAY. The use counts
- *                           only when its registration under the process
- *                           design kind is live and has stood the seasoning
- *                           time; otherwise the run still trades, and the
- *                           preflight notes the count will not move
+ *                           names; unset, the agreement carries no provenance
+ *                           leaf
  *   AGREEMENT_HASH        — the registered agreement the provenance leaf names
- *                           beside it (default: a fixed label's hash; the
- *                           counter reads no agreement registry)
+ *                           beside it (default: a fixed label's hash)
  *   DEPLOYMENT_RECORD     — path to the deployment record JSON (default
  *                           ../../deployments/<the RPC's chain id>.json)
  *   SETTLEMENT_TOKEN      — ERC-20 the order resolves in (default: the token the
@@ -193,15 +169,14 @@ import { fileURLToPath } from 'node:url';
 import {
     createPublicClient, createWalletClient, defineChain, http,
     keccak256, hashTypedData, stringToHex, parseAbi, encodeFunctionData,
-    zeroAddress, zeroHash, maxUint256,
+    zeroAddress, maxUint256,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     BATCH_VERIFIER_ABI, ERC20_ABI,
-    MEMBERS_REGISTRY_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, USAGE_COUNTER_ABI,
     buildCommitment, buildDomain, calculateBonds, computeOrderHash,
     computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
-    fetchUsageClaimContext, buildUsageClaim, buildSignedClauseInclusionProof,
+    buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
@@ -236,7 +211,7 @@ const RELAY_BINARY = WALKAWAY ? requireEnv('RELAY_BINARY') : undefined;
 const RELAY_STOP_CMD = WALKAWAY ? requireEnv('RELAY_STOP_CMD') : undefined;
 const PAYMENT = BigInt(process.env.PAYMENT ?? '1000000');
 const WITNESS_CLAUSE = process.env.WITNESS_CLAUSE ?? 'figaro-modalities';
-const PROCESS_DESIGN = WALKAWAY ? process.env.PROCESS_DESIGN : requireEnv('PROCESS_DESIGN');
+const PROCESS_DESIGN = process.env.PROCESS_DESIGN;
 const AGREEMENT_HASH = process.env.AGREEMENT_HASH ?? keccak256(stringToHex('drive-live-batch agreement'));
 const BATCH_WAIT_TIMEOUT_MS = Number(process.env.BATCH_WAIT_TIMEOUT_MS ?? 7_200_000);
 
@@ -375,38 +350,19 @@ try {
     process.exit(1);
 }
 
-const [stateRoot, batchCount, designBinding, sellerLiveSince, seasoning, preflightNow,
-    currentPeriod, tokenDecimals, tokenSymbol] = await Promise.all([
+const [stateRoot, batchCount, tokenDecimals, tokenSymbol] = await Promise.all([
     read(verifier, BATCH_VERIFIER_ABI, 'stateRoot'),
     read(verifier, BATCH_VERIFIER_ABI, 'batchCount'),
-    // The count's gates, read only for a run that sends a usage claim.
-    PROCESS_DESIGN && !WALKAWAY ? read(record.keyRegistry, KEY_REGISTRY_ABI, 'bindings', [PROCESS_DESIGN_KIND, PROCESS_DESIGN]) : Promise.resolve(null),
-    WALKAWAY ? Promise.resolve(0n) : read(record.membersRegistry, MEMBERS_REGISTRY_ABI, 'liveSince', [sellerAccount.address]),
-    read(record.usageCounter, USAGE_COUNTER_ABI, 'seasoning'),
-    publicClient.getBlock().then((b) => b.timestamp),
-    read(record.usageCounter, USAGE_COUNTER_ABI, 'currentPeriod'),
     read(TOKEN, ERC20_ABI, 'decimals'),
     read(TOKEN, ERC20_ABI, 'symbol'),
 ]);
 
-// The trade's own gaps, and the count's gates as notices only: a seller or a
-// process design the counter would not count holds back no trade.
-const findings = preflightFindings({
-    walkaway: WALKAWAY,
+gaps.push(...preflightFindings({
     chainId,
     recordChainId: record.chainId,
     relayStateRoot: status.state_root,
     stateRoot,
-    processDesign: PROCESS_DESIGN,
-    designBinding,
-    seller: sellerAccount.address,
-    sellerLiveSince,
-    seasoning,
-    now: preflightNow,
-    zeroAddress,
-});
-gaps.push(...findings.gaps);
-const countExpected = findings.countExpected;
+}).gaps);
 
 const [buyerToken, sellerToken, buyerEth, sellerEth,
     buyerAllowance, sellerAllowance] = await Promise.all([
@@ -443,18 +399,13 @@ const fmt = (v) => `${v} (${Number(v) / 10 ** Number(tokenDecimals)} ${tokenSymb
 console.log(`record:            ${RECORD_PATH}`);
 console.log(`verifier:          ${verifier}`);
 console.log(`state root:        ${stateRoot}  (batchCount ${batchCount})`);
-console.log(`sequencer:         ${SEQUENCER_URL}  (mirror ${status.state_root}, resolved ${status.batches_settled}, pending ${status.pending_ops}, pending claims ${status.pending_usage_claims})`);
+console.log(`sequencer:         ${SEQUENCER_URL}  (mirror ${status.state_root}, resolved ${status.batches_settled}, pending ${status.pending_ops})`);
 console.log(`clause:            ${spec.clauseId} v${spec.version}  key ${clauseKey}`);
-console.log(`process design:    ${PROCESS_DESIGN ?? '(none: the walkaway sends no usage claim)'}`);
+console.log(`process design:    ${PROCESS_DESIGN ?? '(none: no provenance leaf)'}`);
 console.log(`buyer:             ${buyerAccount.address}  ${fmt(buyerToken)}`);
-console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}${WALKAWAY ? '' : `  member=${sellerLiveSince !== 0n}`}`);
+console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}`);
 console.log(`payment:           ${fmt(PAYMENT)}  bonds: buyer ${fmt(bonds.buyerBond)}, seller ${fmt(bonds.sellerBond)}`);
-console.log(`counter period:    ${currentPeriod}`);
 console.log(`forms:             signed attestation ${FORMS.signed}, wallet-code attestation [${FORMS.walletCodeAttest.join(', ')}], wallet-code resolve ${FORMS.resolveByWalletCode}, refusal check ${FORMS.refusalCheck}`);
-for (const n of findings.notices) console.log(`NOTICE: ${n}`);
-if (findings.notices.length > 0) {
-    console.log('NOTICE: the trade does not wait on the count. The usage claim is still sent: it attributes the process to the process design (ProcessAttributed), and the counter skips the count without refusing the batch.');
-}
 if (batchCount === 0n) {
     console.log('NOTE: batchCount is 0 — no batch has ever resolved here; this run is the genesis-root proof.');
 }
@@ -531,12 +482,11 @@ function attestTypedData(role, { contentRef }) {
 const freshBytes = () => `0x${randomBytes(48).toString('hex')}`;
 
 /** Poll `check` until it returns a value, failing early when the relay
- *  dead-letters operations or drops usage claims during the wait. */
-async function waitUntil(label, check, { watchClaims = false } = {}) {
+ *  dead-letters operations during the wait. */
+async function waitUntil(label, check) {
     const deadline = Date.now() + BATCH_WAIT_TIMEOUT_MS;
     const base = await sequencer.status();
     const baseDead = base.dead_lettered_ops ?? 0;
-    const baseDropped = base.dropped_usage_claims ?? 0;
     let last = '';
     console.log(`\nwaiting for ${label}…`);
     while (Date.now() < deadline) {
@@ -544,15 +494,12 @@ async function waitUntil(label, check, { watchClaims = false } = {}) {
         if (found) return found;
         try {
             const s = await sequencer.status();
-            const line = `resolved ${s.batches_settled}, pending ${s.pending_ops}, claims ${s.pending_usage_claims}, dead ${s.dead_lettered_ops ?? 0}, dropped claims ${s.dropped_usage_claims ?? 0}`;
+            const line = `resolved ${s.batches_settled}, pending ${s.pending_ops}, dead ${s.dead_lettered_ops ?? 0}`;
             if (line !== last) { console.log(`  [${new Date().toISOString()}] ${line}`); last = line; }
             // A death is final — the relay dead-letters only failures it
             // classified as deterministic.
             if ((s.dead_lettered_ops ?? 0) > baseDead) {
                 throw new Error(`the relay dead-lettered operations while waiting for ${label}: ${s.last_settle_error ?? '(no reason surfaced)'}`);
-            }
-            if (watchClaims && (s.dropped_usage_claims ?? 0) > baseDropped) {
-                throw new Error(`the relay dropped usage claims while waiting for ${label}: ${s.last_dropped_claim_error ?? '(no reason surfaced)'}`);
             }
         } catch (e) {
             if (/while waiting for/.test(String(e?.message))) throw e;
@@ -800,7 +747,7 @@ try {
         }), 'ceiling reset');
     }
 
-    // ── Resolve + RPGF usage claim ──────────────────────────────────────────
+    // ── Resolve ─────────────────────────────────────────────────────────────
 
     // The process holds the one order: its cumulative value is that order's
     // expected cumulative value, and the buyer authorizes it.
@@ -835,11 +782,6 @@ try {
                 batchVerifier: verifier,
                 submitterKey: STRANGER_KEY,
                 fromBlock: BigInt(record.deploymentBlock ?? 0),
-                env: {
-                    USAGE_COUNTER_ADDRESS: record.usageCounter,
-                    KEY_REGISTRY_ADDRESS: record.keyRegistry,
-                    MEMBERS_REGISTRY_ADDRESS: record.membersRegistry,
-                },
                 timeoutMs: BATCH_WAIT_TIMEOUT_MS,
             }, { processId, runningTotal, commitments: [commitment], buyerSignature: buyerResolveSig });
             console.log(`the stranger's batch ${walkawaySettled.batchId} landed: ${walkawaySettled.transactionHash} (block ${walkawaySettled.blockNumber})`);
@@ -848,23 +790,6 @@ try {
             const r = await sequencer.submitResolve(processId, runningTotal, [commitment], buyerResolveSig);
             console.log(`\nsubmitted Resolve (op ${r.id})`);
         }
-    }
-
-    // The walkaway sends no usage claim: the stranger proves the resolve alone.
-    let accrualKey;
-    let accrualBefore;
-    let claimBlock;
-    if (!WALKAWAY) {
-        const claimContext = await fetchUsageClaimContext(publicClient, record.usageCounter);
-        const claim = buildUsageClaim(commitment, agreement, claimContext);
-        if (claim.provenance?.process_design_hash !== PROCESS_DESIGN) {
-            throw new Error(`expected the first order's claim to name ${PROCESS_DESIGN}, got ${JSON.stringify(claim)}`);
-        }
-        accrualKey = [PROCESS_DESIGN, currentPeriod];
-        accrualBefore = await read(record.usageCounter, USAGE_COUNTER_ABI, 'tallyOf', accrualKey);
-        claimBlock = await publicClient.getBlockNumber();
-        await sequencer.submitUsageClaim(claim);
-        console.log(`submitted usage claim for process design ${PROCESS_DESIGN} (period ${currentPeriod})`);
     }
 
     // The walkaway's settlement has landed already (proveAndSettle returns on
@@ -876,27 +801,6 @@ try {
             return logs[0] ?? null;
         });
     if (!resolved) throw new Error(`no ProcessResolved for ${processId} since block ${startBlock}`);
-
-    // The relay may carry the claim in the resolve's batch or a later one:
-    // wait for the counter itself to move: the tally when every gate of the
-    // count passed at the preflight, else the process's attribution, which
-    // the claim writes whatever the count's gates say. A batch whose accrual
-    // the counter refused whole names it in BatchAccrualSkipped; a gate of
-    // the count does not refuse it, so that is a failure, not a wait.
-    const accrualAfter = WALKAWAY ? undefined : await waitUntil(
-        countExpected ? 'the usage accrual on the counter' : 'the process\'s attribution on the counter',
-        async () => {
-            const skipped = await publicClient.getContractEvents({ address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'BatchAccrualSkipped', fromBlock: claimBlock });
-            if (skipped.length > 0) {
-                throw new Error(`the counter skipped a batch's accrual since the claim (batch ${skipped[0].args.batchId}, reason ${skipped[0].args.reason}) — while waiting for the usage accrual`);
-            }
-            if (!countExpected) {
-                const [attributedTo] = await read(record.usageCounter, USAGE_COUNTER_ABI, 'processUse', [processId]);
-                if (attributedTo === zeroHash) return null;
-            }
-            const a = await read(record.usageCounter, USAGE_COUNTER_ABI, 'tallyOf', accrualKey);
-            return !countExpected || a > accrualBefore ? a : null;
-        }, { watchClaims: true });
 
     // ── Final chain facts ───────────────────────────────────────────────────
 
@@ -931,21 +835,6 @@ try {
             sameAddr(tx.from, strangerAccount.address) && sameAddr(tx.to, verifier));
         check(`ProcessResolved is in the stranger's settlement (${resolved.transactionHash})`,
             resolved.transactionHash === walkawaySettled.transactionHash);
-    } else {
-        const [attributedTo] = await read(record.usageCounter, USAGE_COUNTER_ABI, 'processUse', [processId]);
-        check(`process attributed to process design ${PROCESS_DESIGN} on the counter (${attributedTo})`,
-            attributedTo.toLowerCase() === PROCESS_DESIGN.toLowerCase());
-        if (countExpected) {
-            // One seller of one process: one count of the process design.
-            check(`usage accrued on the counter: tally ${accrualBefore} → ${accrualAfter}`,
-                accrualAfter === accrualBefore + 1n);
-        } else {
-            // A gate of the count failed at the preflight; the count is the
-            // counter's to skip, and the trade landed without it. Reported,
-            // not checked: a stake that seasoned between the preflight and
-            // the batch's block counts.
-            console.log(`usage count not expected (see the preflight's notices): tally ${accrualBefore} → ${accrualAfter}`);
-        }
     }
 
     // ── The batches, from the verifier's own logs ──────────────────────────

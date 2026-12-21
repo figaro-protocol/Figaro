@@ -6,10 +6,6 @@ import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
-import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import "src/rewards/UsageCounter.sol";
-import "src/core/kernel/FigaroCore.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
@@ -32,28 +28,18 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     FigaroBatchVerifier verifier;
     MockSP1Verifier sp1;
-    UsageCounter counter;
-    MembersRegistry members;
-    FigaroCore core;
     MockERC20 token;
 
     string constant FIXTURE = "test/fixtures/operation-stream-vectors.json";
     bytes32 constant VKEY = bytes32(uint256(0xF16A20));
-    /// @dev The deploy's period (`script/DeployBase.s.sol` `PERIOD`), from a genesis of 0.
-    uint64 constant PERIOD_END = 365 days / 2;
+    /// @dev The block time the streams are read at, before every deadline the fixture carries.
+    uint64 constant BLOCK_TIME = 365 days / 2 - 1000;
     bytes32 nextRoot = keccak256("stream-root-0");
 
     function setUp() public {
         sp1 = new MockSP1Verifier();
-        core = new FigaroCore();
-        members = new MembersRegistry(0, 0);
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = PERIOD_END;
-        MockProcessDesignStake stakeGate = new MockProcessDesignStake();
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        counter = new UsageCounter(address(core), address(members), address(stakeGate), predicted, 0, 0, periods[0]);
-        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
-        vm.warp(PERIOD_END - 1000);
+        verifier = new FigaroBatchVerifier(address(sp1), VKEY);
+        vm.warp(BLOCK_TIME);
         token = new MockERC20("Mock", "MOCK");
     }
 
@@ -95,8 +81,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.uses = new IUsageCounter.BatchUse[](0);
         bytes memory pv = abi.encode(
             prev,
             nextRoot,
@@ -104,11 +88,10 @@ abstract contract OperationStreamVectorsFixture is Test {
             address(verifier),
             keccak256(""),
             keccak256(""),
-            keccak256(abi.encodePacked(uint8(0), bytes32(0), uint64(0))),
             uint64(block.timestamp),
             keccak256(stream)
         );
-        verifier.settleBatch(hex"", pv, positions, events, usage, stream);
+        verifier.settleBatch(hex"", pv, positions, events, stream);
     }
 
     function _expectCommitted(CommitmentTypes.Commitment memory c) internal {
@@ -249,8 +232,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.uses = new IUsageCounter.BatchUse[](0);
         bytes memory pv = abi.encode(
             prev,
             next,
@@ -258,11 +239,10 @@ abstract contract OperationStreamVectorsFixture is Test {
             address(verifier),
             keccak256(""),
             keccak256(""),
-            keccak256(abi.encodePacked(uint8(0), bytes32(0), uint64(0))),
             uint64(block.timestamp),
             keccak256(stream)
         );
-        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, usage, stream));
+        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
     }
 
     // ── The stream walk over generated streams ─────────────────────────
@@ -270,11 +250,9 @@ abstract contract OperationStreamVectorsFixture is Test {
     // The vectors above are the guest's encoder's bytes; these streams are
     // drawn from a fuzzed seed, in the format of `prover/lib/src/operation_stream.rs`:
     // zero to six commits and resolves (`0x01`, `0x02`, `0x04`), then zero to
-    // three wallet-code attestations (`0x05`), then zero to four usage claims
-    // (`0x03`), each a first order's (flag 0x01, with a proof of zero to four
-    // words) or another order's (flag 0x00). Each one
-    // goes through `settleBatch`, so the verifier's walk reads it twice: at
-    // step 4 and at step 6.
+    // three wallet-code attestations (`0x05`). Each one goes through
+    // `settleBatch`, so the verifier's walk reads it twice: at step 4 and at
+    // step 6.
 
     /// @dev One draw from the seed: a word for each `(seed, tag, i)`.
     function _draw(uint256 seed, bytes32 tag, uint256 i) internal pure returns (uint256) {
@@ -302,14 +280,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         return abi.encodePacked(keccak256(abi.encode(h, who, "r")), keccak256(abi.encode(h, who, "s")), uint8(h >> 40));
     }
 
-    /// @dev `n` words from the draw `h`, count-prefixed.
-    function _packWords(uint256 h, uint256 n) internal pure returns (bytes memory w) {
-        w = abi.encodePacked(uint16(n));
-        for (uint256 i = 0; i < n; i++) {
-            w = bytes.concat(w, keccak256(abi.encode(h, "word", i)));
-        }
-    }
-
     /// @dev Generate the stream of `seed` and the offset where each entry ends.
     ///      With `expect` false, the code of every wallet-code resolve's buyer
     ///      and of every wallet-code attestation's party is etched to validate
@@ -319,8 +289,7 @@ abstract contract OperationStreamVectorsFixture is Test {
     function _generate(uint256 seed, bool expect) internal returns (bytes memory s, uint256[] memory ends) {
         uint256 ops = seed % 7;
         uint256 atts = (seed >> 8) % 4;
-        uint256 claims = (seed >> 16) % 5;
-        ends = new uint256[](ops + atts + claims);
+        ends = new uint256[](ops + atts);
         // Step 4 emits before step 6, so the attestations are expected first.
         for (uint256 i = 0; expect && i < atts; i++) {
             _attestationEntry(_draw(seed, "attestation", i), true, false);
@@ -341,23 +310,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         for (uint256 i = 0; i < atts; i++) {
             s = bytes.concat(s, _attestationEntry(_draw(seed, "attestation", i), false, !expect));
             ends[ops + i] = s.length;
-        }
-        for (uint256 i = 0; i < claims; i++) {
-            uint256 h = _draw(seed, "claim", i);
-            uint256 flag = h % 2;
-            bytes memory claim = abi.encodePacked(
-                hex"03", SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96)))), uint8(flag)
-            );
-            if (flag == 1) {
-                claim = bytes.concat(
-                    claim,
-                    keccak256(abi.encode(h, "agreement")),
-                    keccak256(abi.encode(h, "process-design")),
-                    _packWords(h, (h >> 8) % 5)
-                );
-            }
-            s = bytes.concat(s, claim);
-            ends[ops + atts + i] = s.length;
         }
     }
 
@@ -447,26 +399,20 @@ abstract contract OperationStreamVectorsFixture is Test {
         );
     }
 
-    /// @dev One first order's usage claim, whole: the order, the flag, the
-    ///      agreement and the process design, then a proof of two words.
-    ///      `tag` and `flag` are the two bytes the walk branches on.
-    function _firstOrderClaimShape(uint8 tag, uint8 flag) internal pure returns (bytes memory) {
-        uint256 h = uint256(keccak256("one-claim"));
+    /// @dev One commit entry, whole, under the tag given: the byte the walk
+    ///      branches on.
+    function _commitShape(uint8 tag) internal pure returns (bytes memory) {
+        uint256 h = uint256(keccak256("one-commit"));
         return bytes.concat(
-            abi.encodePacked(
-                tag,
-                SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96)))),
-                flag,
-                keccak256(abi.encode(h, "agreement")),
-                keccak256(abi.encode(h, "process-design"))
-            ),
-            _packWords(h, 2)
+            abi.encodePacked(tag, SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96))))),
+            _signature(h, "buyer"),
+            _signature(h, "seller")
         );
     }
 
     function _lands(bytes memory stream) internal returns (bool ok, bytes4 reason) {
         bytes memory ret;
-        (ok, ret) = address(verifier).call(_settleCalldata(verifier.stateRoot(), keccak256("one-claim-root"), stream));
+        (ok, ret) = address(verifier).call(_settleCalldata(verifier.stateRoot(), keccak256("one-entry-root"), stream));
         reason = bytes4(ret);
     }
 
@@ -553,11 +499,8 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
                 logs[i].emitter == address(verifier)
                     && logs[i].topics[0] == FigaroBatchVerifier.BatchOperations.selector
             ) {
-                (uint64 ts, uint8 period, bytes32 leaf, bytes memory ops) =
-                    abi.decode(logs[i].data, (uint64, uint8, bytes32, bytes));
+                (uint64 ts, bytes memory ops) = abi.decode(logs[i].data, (uint64, bytes));
                 assertEq(ts, uint64(block.timestamp), "the clock the guest checked");
-                assertEq(period, 0);
-                assertEq(leaf, bytes32(0));
                 assertEq(keccak256(ops), keccak256(stream), "the logged stream is the bound one");
                 found = true;
             }
@@ -574,8 +517,6 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.uses = new IUsageCounter.BatchUse[](0);
         bytes memory pv = abi.encode(
             prev,
             keccak256("next"),
@@ -583,12 +524,11 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
             address(verifier),
             keccak256(""),
             keccak256(""),
-            keccak256(abi.encodePacked(uint8(0), bytes32(0), uint64(0))),
             uint64(block.timestamp),
             keccak256(stream)
         );
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
-        verifier.settleBatch(hex"", pv, positions, events, usage, other);
+        verifier.settleBatch(hex"", pv, positions, events, other);
     }
 
     /// Every generated stream lands, and the walk emits the `Attestation` of
@@ -623,40 +563,20 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         assertEq(bytes4(reason), FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
     }
 
-    /// The generated streams meet every entry kind: a first order's claim,
-    /// another order's claim, and a first order's claim carrying a non-empty
-    /// proof among them.
+    /// The generated streams meet every entry kind.
     function test_theGeneratedStreamsMeetEveryEntryKind() public {
-        uint256[7] memory seen;
+        uint256[4] memory seen;
         for (uint256 seed = 0; seed < 64; seed++) {
             (bytes memory s, uint256[] memory ends) = _generate(uint256(keccak256(abi.encode(seed))), false);
             uint256 start = 0;
             for (uint256 i = 0; i < ends.length; i++) {
                 uint8 tag = uint8(s[start]);
-                if (tag == 0x03) {
-                    uint8 flag = uint8(s[start + 1 + 252]);
-                    seen[4 + flag]++;
-                    if (flag == 1) {
-                        // The proof's count follows the agreement and the process design.
-                        uint256 proofAt = start + 1 + 252 + 1 + 64;
-                        if ((uint256(uint8(s[proofAt])) << 8 | uint8(s[proofAt + 1])) > 0) seen[6]++;
-                    }
-                } else {
-                    seen[tag == 0x01 ? 0 : tag == 0x02 ? 1 : tag == 0x04 ? 2 : 3]++;
-                }
+                seen[tag == 0x01 ? 0 : tag == 0x02 ? 1 : tag == 0x04 ? 2 : 3]++;
                 start = ends[i];
             }
         }
-        string[7] memory names = [
-            "commit",
-            "signed resolve",
-            "wallet-code resolve",
-            "wallet-code attestation",
-            "another order's claim (flag 0)",
-            "a first order's claim (flag 1)",
-            "a first order's claim with a proof"
-        ];
-        for (uint256 i = 0; i < 7; i++) {
+        string[4] memory names = ["commit", "signed resolve", "wallet-code resolve", "wallet-code attestation"];
+        for (uint256 i = 0; i < 4; i++) {
             assertGt(seen[i], 0, names[i]);
         }
     }
@@ -670,59 +590,30 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
     function test_aVerifierWithoutACircuitHashIsRefused() public {
         // The gateway's shape: a contract with code but no VERIFIER_HASH().
         vm.expectRevert(FigaroBatchVerifier.VerifierNotPinned.selector);
-        new FigaroBatchVerifier(address(token), VKEY, address(counter));
+        new FigaroBatchVerifier(address(token), VKEY);
     }
 
     function test_aVerifierWhoseCircuitHashIsZeroIsRefused() public {
         // It answers VERIFIER_HASH(), so the call succeeds; the zero names no circuit.
         address zeroHash = address(new ZeroHashVerifier());
         vm.expectRevert(FigaroBatchVerifier.VerifierNotPinned.selector);
-        new FigaroBatchVerifier(zeroHash, VKEY, address(counter));
+        new FigaroBatchVerifier(zeroHash, VKEY);
     }
 
-    /// An entry whose bytes are a whole usage claim lands under the claim's
-    /// tag, and is refused by name under a tag the format does not define:
-    /// the walk's last branch is the claim's alone, never a catch-all.
-    function test_aWholeUsageClaimUnderAnUnknownTagIsRefused() public {
+    /// An entry whose bytes are a whole commit lands under the commit's tag,
+    /// and is refused by name under every tag the format does not define,
+    /// 0x03 among them: the walk has no catch-all branch.
+    function test_aWholeEntryUnderAnUnknownTagIsRefused() public {
         uint256 snapshot = vm.snapshotState();
-        (bool ok,) = _lands(_firstOrderClaimShape(0x03, 1));
-        assertTrue(ok, "the claim lands under its own tag");
+        (bool ok,) = _lands(_commitShape(0x01));
+        assertTrue(ok, "the commit lands under its own tag");
         vm.revertToState(snapshot);
 
-        for (uint256 tag = 6; tag < 256; tag += 83) {
-            (bool landed, bytes4 reason) = _lands(_firstOrderClaimShape(uint8(tag), 1));
-            assertFalse(landed, "an unknown tag never lands");
-            assertEq(reason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
+        _refused(_commitShape(0x00), "the zero tag");
+        _refused(_commitShape(0x03), "tag 0x03");
+        for (uint256 tag = 6; tag < 256; tag++) {
+            _refused(_commitShape(uint8(tag)), "an unknown tag");
         }
-        (bool zeroTag, bytes4 zeroReason) = _lands(_firstOrderClaimShape(0x00, 1));
-        assertFalse(zeroTag, "the zero tag never lands");
-        assertEq(zeroReason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
-    }
-
-    /// A first order's claim lands under flag 0x01, and is refused by name
-    /// under a flag beyond the two, whatever follows it.
-    function test_aUsageClaimWithAnUnknownFlagIsRefused() public {
-        uint256 snapshot = vm.snapshotState();
-        (bool ok,) = _lands(_firstOrderClaimShape(0x03, 1));
-        assertTrue(ok, "the claim lands under flag 0x01");
-        vm.revertToState(snapshot);
-
-        for (uint256 flag = 2; flag < 256; flag += 84) {
-            (bool landed, bytes4 reason) = _lands(_firstOrderClaimShape(0x03, uint8(flag)));
-            assertFalse(landed, "a flag beyond the two never lands");
-            assertEq(reason, FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
-        }
-
-        // The flag's own check, with nothing after it: a claim whose flag is
-        // beyond the two and that ends the stream is refused by the flag
-        // check alone, since read as another order's claim (flag 0x00) it
-        // would end exactly at the stream's end.
-        uint256 h = uint256(keccak256("one-claim"));
-        bytes memory order = SigningTestHelper.packCommitment(_drawCommitment(h, address(uint160(h >> 96))));
-        (bool flagZero,) = _lands(abi.encodePacked(hex"03", order, uint8(0)));
-        assertTrue(flagZero, "the control: another order's claim with flag 0x00 lands");
-        vm.revertToState(snapshot);
-        _refused(abi.encodePacked(hex"03", order, uint8(2)), "a last claim with flag 0x02");
     }
 
     /// Each kind of entry cut short, or with a count its bytes do not hold,
@@ -747,21 +638,6 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         _refused(
             _short(bytes.concat(hex"02", processId, sig, abi.encodePacked(uint16(2)), order, order), 1),
             "a signed resolve cut in its last order"
-        );
-        // 0x03: a claim that ends before its flag.
-        _refused(bytes.concat(hex"03", order), "a claim cut before its flag");
-        // 0x03: a first order's claim whose proof counts two words and holds one.
-        _refused(
-            bytes.concat(
-                hex"03",
-                order,
-                hex"01",
-                keccak256("agreement"),
-                keccak256("process-design"),
-                abi.encodePacked(uint16(2)),
-                keccak256("one word")
-            ),
-            "a claim whose proof is cut"
         );
         // 0x04: an authorization longer than the bytes that follow it.
         _refused(

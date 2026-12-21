@@ -18,10 +18,9 @@
 # the registration plan), and the chain itself: the router the current
 # record's swap coordinator states (`router()`), when the record names one.
 # Any of them is overridden by its environment variable, the wrapper's own
-# names: FOUNDER_WALLET, SUPPORTERS_WALLET, SP1_VERIFIER_GATEWAY,
-# SP1_PROGRAM_VKEY (default: the key this checkout's relay prints),
-# SWAP_ROUTER. The wrapper sets the treasury's Safe and the rewards
-# schedule's start itself.
+# names: SP1_VERIFIER_GATEWAY, SP1_PROGRAM_VKEY (default: the key this
+# checkout's relay prints), SWAP_ROUTER. The wrapper sets the treasury's Safe
+# itself.
 #
 # The steps, each stopping the rehearsal when it fails:
 #   1. start the fork (FORK_PORT, default 8546) and give the deployer gas;
@@ -137,8 +136,6 @@ echo "   deployer $DEPLOYER funded on the fork"
 
 # ── 2. The deploy, through the chain's own wrapper ─────────────────────────
 step "2. the deploy ($(basename "$WRAPPER"), SKIP_VERIFY=1)"
-export FOUNDER_WALLET="${FOUNDER_WALLET:-$(exp '.wallets.founder')}"
-export SUPPORTERS_WALLET="${SUPPORTERS_WALLET:-$(exp '.wallets.supporters')}"
 export SP1_VERIFIER_GATEWAY="${SP1_VERIFIER_GATEWAY:-$(exp '.batchVerifier.gateway')}"
 # The key is this checkout's relay's, never the expectations file's own: the
 # verifier the rehearsal deploys must be one a relay built here can prove on.
@@ -167,7 +164,7 @@ if [ -z "${SWAP_ROUTER:-}" ] && [ -n "$CURRENT_COORDINATOR" ]; then
 fi
 export SWAP_ROUTER="${SWAP_ROUTER:-}"
 export FORGE_GAS_MULTIPLIER="${FORGE_GAS_MULTIPLIER:-200}"
-for v in FOUNDER_WALLET SUPPORTERS_WALLET SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY SWAP_ROUTER; do
+for v in SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY SWAP_ROUTER; do
   [ -n "${!v}" ] || { echo "❌ $v: neither the environment nor the chain's files name it"; exit 1; }
 done
 SKIP_VERIFY=1 RECORD_DIR="$REHEARSAL_DIR/records" RPC_URL="$FORK" bash "$WRAPPER" > "$REHEARSAL_DIR/deploy.log" 2>&1 \
@@ -188,7 +185,7 @@ if [ -n "$UNEXPECTED" ]; then
   echo "❌ before the seeding, more than the registrations fails ($REHEARSAL_DIR/check-before.log):"
   echo "$UNEXPECTED"; exit 1
 fi
-echo "   every code, link, parameter, key and florin balance holds; $(grep -c '^  - ' "$REHEARSAL_DIR/check-before.log" || true) registration(s) wait for the seeding"
+echo "   every code, link, parameter and key holds; $(grep -c '^  - ' "$REHEARSAL_DIR/check-before.log" || true) registration(s) wait for the seeding"
 stop_here check
 
 # ── 4. The seeding, in the plan's order ─────────────────────────────────────

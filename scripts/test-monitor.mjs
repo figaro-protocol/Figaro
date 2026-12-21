@@ -8,9 +8,6 @@
 // it writes (ALERTS_OUT):
 //
 //   clean          the devnet as deployed                  → no alert
-//   mint           a florin token whose deployer never renounced registers
-//                  a minter and mints outside RpgfMinter.claim
-//                                                          → mint-…
 //   withdrawals    three clause deposits withdrawn in the window
 //                                                          → withdrawal-burst-…
 //   insolvency     an order committed in a rebasing token, then rebased down:
@@ -24,14 +21,12 @@
 //                  a relay that does not answer            → relay-unreachable-…
 //                  a relay whose status omits its queue    → relay-unreachable-…
 //
-// `BatchAccrualSkipped` is the one alert not produced here: it needs a batch
-// whose accrual the counter refuses between prove and submit. The relay is a
-// local server answering `GET /status` in the relay's own response shape
+// The relay is a local server answering `GET /status` in the relay's own response shape
 // (`StatusResponse` in prover/sequencer/src/api.rs); the relay itself runs in
 // the SDK's batch-e2e test.
 //
-// It changes the devnet (new clauses withdrawn, an order committed, two
-// tokens deployed); run it last, or on a devnet you will redeploy.
+// It changes the devnet (new clauses withdrawn, an order committed, a token
+// deployed); run it last, or on a devnet you will redeploy.
 //
 //   RPC_URL   the devnet (default http://127.0.0.1:8545)
 
@@ -55,8 +50,8 @@ const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "figaro-monitor-test-"));
 const transport = http(RPC_URL);
 const pub = createPublicClient({ chain: foundry, transport });
-// anvil's own accounts, by index (its default mnemonic). 0 is the devnet's
-// minter; 3, 4 and 33 are outside the e2e suite's allocation, and nothing
+// anvil's own accounts, by index (its default mnemonic). 0 deployed the
+// devnet; 3, 4 and 33 are outside the e2e suite's allocation, and nothing
 // here registers a member profile, so no seeded seller is touched.
 const KEYS = { deployer: 0, buyer: 3, seller: 4, registrant: 33 };
 const account = (index) => mnemonicToAccount(MNEMONIC, { addressIndex: index });
@@ -70,8 +65,8 @@ const check = (label, ok, detail = "") => {
 };
 
 /** The block the test starts at. The watcher reads from it, as a public
- *  watcher reads from a recent window: the devnet's own genesis — its
- *  minters, its mints — happened before, and is not what is under test. */
+ *  watcher reads from a recent window: the devnet's own deployment happened
+ *  before, and is not what is under test. */
 let fromBlock = 0n;
 
 /** Run the watcher on `record`, watching `relays`; its alerts, or the error
@@ -100,7 +95,7 @@ async function serveRelay(pending) {
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
             wire_format_version: 1, chain_id: 31337, batch_verifier: base.batchVerifier.toLowerCase(),
             program_vkey: `0x${"00".repeat(32)}`, browser_submit_origins: [],
-            state_root: `0x${"00".repeat(32)}`, pending_ops: pending, pending_usage_claims: 0,
+            state_root: `0x${"00".repeat(32)}`, pending_ops: pending,
             batches_settled: 0, dead_lettered_ops: 0, last_settle_error: null, isolating_ops: 0,
             archive: { first_batch: null, last_batch: null, retained_batches: 0, max_batches: 1000 },
         }));
@@ -128,14 +123,6 @@ async function main() {
     console.log(`The devnet as deployed (watched from block ${fromBlock})`);
     const clean = await watch("clean", base);
     check("no alert on a clean devnet", clean.alerts?.length === 0, clean.failed ?? JSON.stringify(keysOf(clean)));
-
-    console.log("\nA mint outside the reward path");
-    const florin = await deploy(KEYS.deployer, "FlorinToken");
-    const deployer = account(KEYS.deployer).address;
-    await send(KEYS.deployer, florin.address, florin.abi, "registerMinter", [deployer, parseEther("1")]);
-    await send(KEYS.deployer, florin.address, florin.abi, "mint", [account(KEYS.buyer).address, 1n]);
-    const minted = await watch("mint", { ...base, florinToken: florin.address });
-    check("mint-… raised", keysOf(minted).some((k) => k.startsWith("mint-")), minted.failed ?? JSON.stringify(keysOf(minted)));
 
     console.log("\nThree deposits withdrawn in the window");
     const clauses = parseAbi([

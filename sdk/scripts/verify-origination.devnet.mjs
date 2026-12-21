@@ -14,9 +14,9 @@
  * sign/validate/bond logic. A real transport (XMTP, or an A2A/MCP endpoint a
  * seller publishes via did:web) implements the same CoordinationChannel.
  */
-import { InProcessChannel, proposeActions, executeAction, recordProcessUsage } from "@figaro-protocol/sdk/agent";
+import { InProcessChannel, proposeActions, executeAction } from "@figaro-protocol/sdk/agent";
 import {
-    BUYER, addresses, bindDesign, buyerW, check, checkOriginated, discover, env, finish, originateOne, originatedWith, pickDesign, pub, sameHex,
+    BUYER, addresses, bindDesign, buyerW, check, checkOriginated, discover, finish, originateOne, originatedWith, pickDesign, pub,
     sellerHandler, walletOf,
 } from "./devnet-origination.mjs";
 
@@ -34,17 +34,10 @@ const channel = new InProcessChannel();
 channel.register(SELLER, sellerHandler(network, sellerW));
 
 // ── Buyer LOOP: originate against the discovered process design + seller ─────
-// The buyer keeps the agreement it signed: the count of a use opens the first
-// order's provenance leaf against it, and `originateProcess` returns the
-// transaction alone. The offer the buyer sends carries the agreement.
-const sent = [];
-const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
-await checkOriginated(ctx, await originateOne(network, design, keeping, SELLER, "Autonomous order"), SELLER);
+await checkOriginated(ctx, await originateOne(network, design, channel, SELLER, "Autonomous order"), SELLER);
 
-// ── The buyer resolves, then sends the count of the use ──────────────────────
-// The calls of sdk/README.md § "Your first commit": only the buyer resolves,
-// and the count is a separate call. The seller's stake is younger than the
-// seasoning time, so the counter attributes the process and counts no seller.
+// ── The buyer resolves ───────────────────────────────────────────────────────
+// The calls of sdk/README.md § "Your first commit": only the buyer resolves.
 const resolveAction = originatedWith(ctx, SELLER)
     .flatMap((p) => proposeActions(p, BUYER.address))
     .find((a) => a.type === "resolve-process");   // a resolved process proposes none
@@ -53,12 +46,6 @@ if (resolveAction) {
     const resolved = await executeAction(buyerW, pub, addresses, resolveAction);
     const receipt = await pub.waitForTransactionReceipt({ hash: resolved.hash });
     check("the resolve landed on chain (status success)", receipt.status === "success");
-    const report = await recordProcessUsage(buyerW, pub, env.NEXT_PUBLIC_USAGE_COUNTER, [
-        { commitment: resolveAction.commitments[0], agreement: sent[0].agreement },
-    ]);
-    console.log("  usage report:", JSON.stringify(report, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
-    check("the count call returned its report with no failure", Array.isArray(report.failures) && report.failures.length === 0);
-    check("the first order's call attributed the process to its process design", sameHex(report.attributed, design.processDesignHash));
 }
 
 finish("AUTONOMOUS ORIGINATION PROVEN — no human in the loop");

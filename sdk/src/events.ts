@@ -268,8 +268,7 @@ export function logReadRetry(err: unknown): { kind: LogReadRetryKind; attempts: 
  * `client.getLogs` in sequential sub-ranges of at most `chunkSize` blocks,
  * concatenated in block order.
  *
- * Every bulk fetcher in this SDK (`fetchCoreEvents`, `fetchDiscoveryEvents`,
- * the RPGF mirror's `fetchUsageRecords`) used to
+ * Every bulk fetcher in this SDK (`fetchCoreEvents`, `fetchDiscoveryEvents`) used to
  * issue ONE unchunked `getLogs` over the full range — fine on a local devnet,
  * but public RPC providers commonly cap a single call's block range (10k
  * blocks, or a result-count limit), so an integrator's first wide-range read

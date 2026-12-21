@@ -51,10 +51,8 @@ pub struct Signature {
 /// and no content: whether content is well formed is a reader's check
 /// against the spec the clause key names, on this path as on the direct one.
 ///
-/// The reserved provenance leaf (`kernel::PROVENANCE_LEAF_KEY`) is attested
-/// like any leaf, on inclusion alone, as the coordinator accepts it; the
-/// check that its bytes name the registered agreement and process design is
-/// made at the usage claim (`UsageCounter`, and the guest's usage-claim path).
+/// The agreement format's reserved provenance leaf is attested like any
+/// leaf, on inclusion alone, as the coordinator accepts it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AttestationWitness {
     /// `keccak256(clauseData)`, the committed clause's fingerprint, as the
@@ -107,7 +105,7 @@ pub enum KernelOp {
     /// key is lost. The guest cannot run the wallet's code: it checks the
     /// process, the value and the order list exactly as for `Resolve` and
     /// nothing about the bytes, and publishes them in the operation stream
-    /// (public value 8). `FigaroBatchVerifier.settleBatch` derives the
+    /// (public value 7). `FigaroBatchVerifier.settleBatch` derives the
     /// digest under its own domain, requires the buyer's account to have
     /// code, calls its `isValidSignature`, and refuses the whole batch on any
     /// other answer: the proven root holds the resolve, so it never drops alone.
@@ -157,7 +155,7 @@ pub enum KernelOp {
     /// every check of the signed form but the signer's recovery, leaves the
     /// attestation OUT of the attestation events (public value 5 carries the
     /// signed attestations only), and publishes the entry in the operation
-    /// stream (`0x05`, public value 8). `FigaroBatchVerifier.settleBatch` asks the
+    /// stream (`0x05`, public value 7). `FigaroBatchVerifier.settleBatch` asks the
     /// party's code and emits the coordinator's `Attestation` event only on
     /// the magic value; on any other answer, or when the party's account
     /// has no code, the whole batch reverts by name, so a batch that lands
@@ -216,68 +214,12 @@ impl AttesterRole {
     }
 }
 
-// ── Usage accrual (the RPGF bridge) ───────────────────────────────
-
-/// The provenance a process's FIRST order carries (signed `processId`
-/// zero): the registered agreement and the process design its provenance
-/// leaf names, and the leaf's sorted-pair proof against the order's signed
-/// fingerprint (`checkout_hash`). The leaf's bytes are REPRODUCED from the two
-/// keys, `{"agreementHash":"0x…","processDesignHash":"0x…"}`, never supplied,
-/// so a wrong key on either side derives a leaf that is not in the tree.
-/// Mirrors the provenance arguments of `UsageCounter.recordUse`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UsageProvenance {
-    pub agreement_hash: B256,
-    pub process_design_hash: B256,
-    pub inclusion_proof: Vec<B256>,
-}
-
-/// A claim that one RESOLVED order's seller is a seller of its process, a
-/// use of the one process design the process is attributed to. The guest
-/// proves it against the batch's own post-state and the order's signed
-/// `checkout_hash`; nothing here is taken on the sequencer's word.
-///
-/// With a provenance, the order must be its process's first and the claim
-/// attributes the process to the process design the provenance names. With
-/// none, the claim names no process design, and the counter counts it under
-/// the attribution it stored.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct UsageClaim {
-    /// The order's commitment struct, exactly as signed.
-    pub order: Commitment,
-    pub provenance: Option<UsageProvenance>,
-}
-
-/// One use a batch carries to `UsageCounter`: one seller of one RESOLVED
-/// batch-path process, `UsageCounter.BatchUse` field for field. The counter
-/// counts it exactly as a direct `recordUse` counts — the same tally, the
-/// same counted-seller set, the same gates — so a use is a use whichever way
-/// its process reached the chain. The guest gives each (process, seller)
-/// once per batch.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct BatchUse {
-    /// The process design the process's first order names, proved through
-    /// its provenance leaf; zero for any other use, which the counter counts
-    /// under the attribution it stored.
-    pub process_design_hash: B256,
-    /// The process, its id derived under the verifier's EIP-712 domain.
-    pub process_id: B256,
-    /// The seller of the order the claim was proved through.
-    pub seller: Address,
-}
-
 // ── State snapshot ────────────────────────────────────────────────
 
 /// Serializable state snapshot — the FigaroCore mappings, the relay's whole
 /// state. Its root is the state tree's over every entry
 /// (`KernelState::compute_root`), whatever the entries' order; the guest
 /// never receives it, only a `StateWitness` of the entries a batch touches.
-///
-/// No usage state lives here: `UsageCounter` holds every process's
-/// attribution and the one counted-seller set for both routes, and skips a
-/// use whose seller of the process it has already counted, so the guest
-/// proves each claim against the orders' state and leaves the counting to
-/// the chain.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct KernelStateSnapshot {
     pub processes: Vec<(B256, ProcessState)>,
@@ -295,19 +237,6 @@ pub struct BatchInput {
     pub block_timestamp: u64,
     pub operations: Vec<KernelOp>,
     pub prev_state: KernelStateSnapshot,
-    /// Usage to credit for orders RESOLVED IN THE BATCH PATH — including
-    /// orders resolved by this very batch, since the claims are proved
-    /// against the post-state.
-    pub usage_claims: Vec<UsageClaim>,
-    /// The accrual period every claim in this batch lands in. The guest
-    /// takes it on trust and COMMITS it; `UsageCounter.applyBatchAccrual`
-    /// requires it to equal `currentPeriod()` at resolution, so the
-    /// chain — never the sequencer's clock — decides which period a
-    /// batch pays into. A batch proven just before a boundary and
-    /// resolved just after still lands: `FigaroBatchVerifier.settleBatch`
-    /// calls the counter inside a try, emits `BatchAccrualSkipped`, and
-    /// its uses are not counted, never paid into the wrong period.
-    pub usage_period: u8,
 }
 
 /// The entries a batch reads or writes, with their values before the batch,
@@ -333,8 +262,6 @@ pub struct GuestInput {
     pub block_timestamp: u64,
     pub operations: Vec<KernelOp>,
     pub prev_witness: StateWitness,
-    pub usage_claims: Vec<UsageClaim>,
-    pub usage_period: u8,
 }
 
 /// Public values committed by the SP1 program.
@@ -351,15 +278,6 @@ pub struct PublicValues {
     /// Hash of attestation events emitted in this batch.
     /// The on-chain verifier re-emits these events.
     pub attestation_events_hash: B256,
-    /// Hash of the batch's designer-reward uses — the period, the
-    /// provenance leaf's key and every (process design, process, seller)
-    /// use. The on-chain verifier re-derives it from calldata and hands the
-    /// uses to `UsageCounter`, which counts each one that passes the gates a
-    /// direct call meets: the process's attribution, a live and seasoned
-    /// registration of its process design in `ProcessRegistry`, a live and
-    /// seasoned `MembersRegistry` stake for its seller, the period rule, and
-    /// a seller not yet counted in that process.
-    pub usage_accrual_hash: B256,
     /// The clock the guest checked every commitment deadline against
     /// (`input.block_timestamp`). It is COMMITTED here so the on-chain verifier
     /// can hold it to the chain: `settleBatch` refuses a clock later than its
@@ -370,21 +288,21 @@ pub struct PublicValues {
     /// as the direct path does.
     pub block_timestamp: u64,
     /// `keccak256` of the batch's operation stream (`operation_stream`): every
-    /// commit and resolve the batch applied, whole, every wallet-code
-    /// attestation, and every usage claim. The on-chain verifier takes the
+    /// commit and resolve the batch applied, whole, and every wallet-code
+    /// attestation. The on-chain verifier takes the
     /// stream as calldata and refuses a batch whose bytes do not hash to this
     /// word, so a batch cannot land without publishing what rebuilds its root.
     pub operations_hash: B256,
 }
 
 impl PublicValues {
-    /// The ONE byte layout of the public values: 9 × 32-byte ABI words,
+    /// The ONE byte layout of the public values: 8 × 32-byte ABI words,
     /// exactly what `FigaroBatchVerifier._decodePV` abi.decodes. The guest
     /// commits these bytes, the host submits them, and the on-chain SP1
     /// verifier hashes the submission against the proof's committed digest —
     /// so a second encoding anywhere is a `ProofInvalid` by construction.
     pub fn abi_encode(&self) -> Vec<u8> {
-        let mut data = Vec::with_capacity(288);
+        let mut data = Vec::with_capacity(256);
         data.extend_from_slice(self.prev_state_root.as_slice());
         data.extend_from_slice(self.new_state_root.as_slice());
         let mut chain_word = [0u8; 32];
@@ -395,7 +313,6 @@ impl PublicValues {
         data.extend_from_slice(&addr_word);
         data.extend_from_slice(self.token_ops_hash.as_slice());
         data.extend_from_slice(self.attestation_events_hash.as_slice());
-        data.extend_from_slice(self.usage_accrual_hash.as_slice());
         let mut ts_word = [0u8; 32];
         ts_word[24..].copy_from_slice(&self.block_timestamp.to_be_bytes());
         data.extend_from_slice(&ts_word);
@@ -406,9 +323,9 @@ impl PublicValues {
     /// Inverse of `abi_encode` — the only sanctioned way to read a committed
     /// public-values stream. Strict: the length and every pad byte must hold.
     pub fn abi_decode(data: &[u8]) -> Result<Self, String> {
-        if data.len() != 288 {
+        if data.len() != 256 {
             return Err(format!(
-                "public values must be 288 bytes, got {}",
+                "public values must be 256 bytes, got {}",
                 data.len()
             ));
         }
@@ -421,7 +338,7 @@ impl PublicValues {
         if addr_word[..12] != [0u8; 12] {
             return Err("verifying_contract word has nonzero padding".into());
         }
-        let ts_word = word(7);
+        let ts_word = word(6);
         if ts_word[..24] != [0u8; 24] {
             return Err("block_timestamp word has nonzero padding".into());
         }
@@ -432,9 +349,8 @@ impl PublicValues {
             verifying_contract: Address::from_slice(&addr_word[12..]),
             token_ops_hash: B256::from(word(4)),
             attestation_events_hash: B256::from(word(5)),
-            usage_accrual_hash: B256::from(word(6)),
             block_timestamp: u64::from_be_bytes(ts_word[24..].try_into().unwrap()),
-            operations_hash: B256::from(word(8)),
+            operations_hash: B256::from(word(7)),
         })
     }
 }
@@ -455,13 +371,6 @@ pub struct AttestationEventData {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BatchEvents {
     pub attestations: Vec<AttestationEventData>,
-    /// The batch's uses, one per (process, seller): the uses naming a process
-    /// design first, then the others, each group in the order of the claims.
-    /// Empty when the batch carries no usage claims.
-    pub uses: Vec<BatchUse>,
-    /// The period the uses land in, echoed from the batch input and
-    /// committed in `usage_accrual_hash`.
-    pub usage_period: u8,
 }
 
 /// Net token position per (token, user) across the batch.
@@ -521,20 +430,6 @@ pub enum KernelError {
     /// `checkout_hash` — the attested clause was not part of the
     /// agreement both parties signed.
     InvalidInclusionProof,
-    // Usage accrual (the RPGF bridge)
-    /// Usage was claimed for an order the batch path has not resolved.
-    /// Usage is what a FINISHED process leaves behind — the inverse of
-    /// the attestation gate, exactly as on the direct path.
-    UsageOrderNotResolved(B256),
-    /// The provenance leaf naming the claim's agreementHash and process
-    /// design is not a leaf of the order's signed fingerprint
-    /// (`checkout_hash`) — the usual cause is a key that does not match the
-    /// committed provenance leaf. The counter's `InvalidInclusionProof`.
-    UsageInvalidInclusionProof,
-    /// A claim carries a provenance through an order that is not its
-    /// process's first (its signed `processId` is not zero): only the first
-    /// order names the process design. The counter's `NotRootOrder`.
-    UsageNotRootOrder(B256),
     /// The guest's batch read or wrote an entry its witness does not carry:
     /// an entry left out is refused, never taken as absent.
     UnwitnessedKey,
@@ -566,7 +461,6 @@ impl core::fmt::Display for KernelError {
                 )
             }
             Self::OrderNotCommitted(h) => write!(f, "OrderNotCommitted({h})"),
-            Self::UsageOrderNotResolved(h) => write!(f, "UsageOrderNotResolved({h})"),
             other => write!(f, "{other:?}"),
         }
     }

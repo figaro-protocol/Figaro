@@ -79,9 +79,6 @@ export async function startRelay(opts: { port: number; signerKey: Hex; scratchPr
             ...process.env,
             RPC_URL,
             BATCH_VERIFIER_ADDRESS: verifier,
-            USAGE_COUNTER_ADDRESS: config.usageCounter as string,
-            KEY_REGISTRY_ADDRESS: config.keyRegistry as string,
-            MEMBERS_REGISTRY_ADDRESS: config.membersRegistry as string,
             // The batch path's EIP-712 verifyingContract is the verifier.
             FIGARO_CORE_ADDRESS: verifier,
             SEQUENCER_PRIVATE_KEY: opts.signerKey,

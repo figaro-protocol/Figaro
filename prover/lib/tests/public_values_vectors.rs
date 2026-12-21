@@ -6,7 +6,7 @@
 //! and, on every run, asserts the committed fixture is what the encoder
 //! produces. `test/core/verifier/PublicValuesVectorsTest.t.sol` feeds each
 //! vector's bytes to `FigaroBatchVerifier` and proves each word lands where
-//! the contract reads it: the `distinctWords` vector, nine distinct
+//! the contract reads it: the `distinctWords` vector, eight distinct
 //! recognizable words, through `_decodePV` field for field; and each
 //! batch vector through `settleBatch`, where every word but the one
 //! under test matches the test's chain (an empty batch on the genesis root,
@@ -15,10 +15,7 @@
 //! swapped in either reader fail one of the two tests.
 
 use alloy_primitives::{address, Address, B256};
-use figaro_kernel::kernel::{
-    compute_attestation_events_hash, compute_positions_hash, compute_usage_accrual_hash,
-    PROVENANCE_LEAF_KEY,
-};
+use figaro_kernel::kernel::{compute_attestation_events_hash, compute_positions_hash};
 use figaro_kernel::operation_stream::{compute_operations_hash, encode_operation_stream};
 use figaro_kernel::types::PublicValues;
 use serde_json::{json, Value};
@@ -32,12 +29,10 @@ const CHAIN_ID: u64 = 31337;
 const VERIFIER: Address = address!("000000000000000000000000000000000000Fb57");
 /// The block time the Foundry test warps to.
 const BLOCK_TIMESTAMP: u64 = 1_700_000_000;
-/// The usage period the batch vectors commit (no use, so any period).
-const USAGE_PERIOD: u8 = 0;
 
 /// The public values of an empty batch on the genesis root under the test's
 /// chain, verifier and clock, landing on `new_root`: every hash the guest
-/// commits for no positions, no attestations, no uses and no operations.
+/// commits for no positions, no attestations and no operations.
 fn lands(new_root: B256) -> PublicValues {
     PublicValues {
         prev_state_root: B256::ZERO,
@@ -46,9 +41,8 @@ fn lands(new_root: B256) -> PublicValues {
         verifying_contract: VERIFIER,
         token_ops_hash: compute_positions_hash(&[]),
         attestation_events_hash: compute_attestation_events_hash(&[]),
-        usage_accrual_hash: compute_usage_accrual_hash(USAGE_PERIOD, &PROVENANCE_LEAF_KEY, &[]),
         block_timestamp: BLOCK_TIMESTAMP,
-        operations_hash: compute_operations_hash(&encode_operation_stream(&[], &[])),
+        operations_hash: compute_operations_hash(&encode_operation_stream(&[])),
     }
 }
 
@@ -72,9 +66,8 @@ fn cases() -> Vec<(&'static str, PublicValues, &'static str)> {
                 verifying_contract: Address::repeat_byte(0xa3),
                 token_ops_hash: word(0xa4),
                 attestation_events_hash: word(0xa5),
-                usage_accrual_hash: word(0xa6),
-                block_timestamp: 0xa7a7_a7a7_a7a7_a7a7,
-                operations_hash: word(0xa8),
+                block_timestamp: 0xa6a6_a6a6_a6a6_a6a6,
+                operations_hash: word(0xa7),
             },
             "decodes",
         ),
@@ -128,17 +121,9 @@ fn cases() -> Vec<(&'static str, PublicValues, &'static str)> {
             "AttestationHashMismatch",
         ),
         (
-            "usageHashIsNotTheUsage",
-            PublicValues {
-                usage_accrual_hash: word(0xa6),
-                ..base.clone()
-            },
-            "UsageAccrualHashMismatch",
-        ),
-        (
             "operationsHashIsNotTheStream",
             PublicValues {
-                operations_hash: word(0xa8),
+                operations_hash: word(0xa7),
                 ..base
             },
             "OperationsHashMismatch",
@@ -160,7 +145,6 @@ fn vectors() -> Value {
                 "verifyingContract": format!("{:#x}", pv.verifying_contract),
                 "tokenOpsHash": format!("{:#x}", pv.token_ops_hash),
                 "attestationEventsHash": format!("{:#x}", pv.attestation_events_hash),
-                "usageAccrualHash": format!("{:#x}", pv.usage_accrual_hash),
                 "blockTimestamp": pv.block_timestamp.to_string(),
                 "operationsHash": format!("{:#x}", pv.operations_hash),
             })
@@ -170,8 +154,6 @@ fn vectors() -> Value {
         "chainId": CHAIN_ID.to_string(),
         "verifyingContract": format!("{VERIFIER:#x}"),
         "blockTimestamp": BLOCK_TIMESTAMP.to_string(),
-        "usagePeriod": USAGE_PERIOD.to_string(),
-        "usageProvenanceLeaf": format!("{PROVENANCE_LEAF_KEY:#x}"),
         "vectorCount": vectors.len().to_string(),
         "vectors": vectors,
     })
@@ -198,7 +180,7 @@ fn each_settlement_vector_differs_from_the_landing_one_in_one_word() {
             continue;
         }
         let bytes = pv.abi_encode();
-        let differing: Vec<usize> = (0..9)
+        let differing: Vec<usize> = (0..8)
             .filter(|i| bytes[i * 32..(i + 1) * 32] != landing[i * 32..(i + 1) * 32])
             .collect();
         assert_eq!(
@@ -208,12 +190,12 @@ fn each_settlement_vector_differs_from_the_landing_one_in_one_word() {
         );
     }
     let distinct = &all[0].1.abi_encode();
-    let mut words: Vec<&[u8]> = (0..9).map(|i| &distinct[i * 32..(i + 1) * 32]).collect();
+    let mut words: Vec<&[u8]> = (0..8).map(|i| &distinct[i * 32..(i + 1) * 32]).collect();
     words.sort();
     words.dedup();
     assert_eq!(
         words.len(),
-        9,
-        "the distinct vector's nine words are distinct"
+        8,
+        "the distinct vector's eight words are distinct"
     );
 }

@@ -16,10 +16,8 @@
 //! provenance leaf (the vector's optional `provenance` entry): its key is a
 //! constant of the agreement format, `keccak256("figaro-agreement-provenance")`,
 //! never a clause key, and its bytes are
-//! `{"agreementHash":"0x…","processDesignHash":"0x…"}`, which the guest
-//! reproduces from the two keys for a first order's usage claim
-//! (`kernel::provenance_leaf_bytes`). This file rebuilds that leaf from
-//! `leafKey` and the bytes, checks the guest reproduces the SDK's bytes, and
+//! `{"agreementHash":"0x…","processDesignHash":"0x…"}`, which
+//! this file writes from the two keys and holds to the SDK's bytes; it then
 //! opens the frozen proof against `checkoutHash`.
 //!
 //! `MERKLE_VECTORS` names another file in the same format: the differential
@@ -27,14 +25,20 @@
 //! SDK generated from a seed.
 use alloy_primitives::{keccak256, B256};
 
-use figaro_kernel::kernel::{
-    provenance_leaf_bytes, validate_attestation_witness, PROVENANCE_LEAF_KEY,
-};
+use figaro_kernel::kernel::validate_attestation_witness;
 use figaro_kernel::merkle::verify_inclusion;
 use figaro_kernel::types::AttestationWitness;
 
 mod common;
 use common::{b256, read_json, words};
+
+/// The provenance leaf's canonical JSON over both keys.
+fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
+    format!(
+        "{{\"agreementHash\":\"{agreement_hash:#x}\",\"processDesignHash\":\"{process_design_hash:#x}\"}}"
+    )
+    .into_bytes()
+}
 
 /// The committed vectors, whatever `MERKLE_VECTORS` names.
 fn pinned_fixture() -> serde_json::Value {
@@ -117,8 +121,8 @@ fn every_frozen_proof_opens_against_the_rebuilt_leaf() {
 }
 
 /// The reserved provenance leaf: the key is the agreement format's
-/// constant, the bytes are what the guest reproduces from the agreementHash
-/// and the processDesignHash, and the frozen proof opens against the
+/// constant, the bytes are the canonical JSON of the agreementHash and the
+/// processDesignHash, and the frozen proof opens against the
 /// agreement root.
 fn opens_the_provenance_leaf(provenance: &serde_json::Value, root: B256) {
     let key = b256(&provenance["leafKey"]);
@@ -133,14 +137,7 @@ fn opens_the_provenance_leaf(provenance: &serde_json::Value, root: B256) {
     assert_eq!(
         provenance_leaf_bytes(&agreement, &composition),
         clause_data.as_bytes(),
-        "the guest reproduces the SDK's provenance bytes from both keys"
-    );
-    let mut other = agreement;
-    other.0[0] ^= 1;
-    assert_ne!(
-        provenance_leaf_bytes(&other, &composition),
-        clause_data.as_bytes(),
-        "a wrong agreementHash reproduces other bytes"
+        "the SDK's provenance bytes are the canonical JSON of both keys"
     );
     the_guest_opens_the_sdk_s_leaf(
         key,
@@ -182,7 +179,7 @@ fn a_single_clause_root_is_the_leaf() {
 // each agreement's two-key provenance leaf into
 // `test/fixtures/process-design-vectors.json`. This leg rebuilds each from the
 // bytes with the guest's own functions. The process design's own tree is
-// not the guest's: no usage claim opens a proof under a process design hash.
+// not the guest's: nothing here opens a proof under a process design hash.
 
 #[test]
 fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
@@ -237,17 +234,20 @@ fn every_agreement_hash_is_the_root_over_its_clause_leaves() {
 }
 
 /// Each agreement of a process design names that design in its provenance
-/// bytes, as the guest reproduces them from the two keys. The leaf these
+/// bytes, the canonical JSON of the two keys. The leaf these
 /// bytes make, and its proof, are held through the guest's gate over
 /// `merkle-vectors.json` above (`opens_the_provenance_leaf`); this fixture
 /// carries no proof of it.
 #[test]
-fn every_agreement_s_provenance_bytes_are_the_guest_s_reproduction() {
+fn every_agreement_s_provenance_bytes_name_its_process_design() {
     let fx = common::fixture("process-design-vectors.json");
     for design in fx["processDesigns"].as_array().unwrap() {
         for entry in design["agreements"].as_array().unwrap() {
             let p = &entry["provenance"];
-            assert_eq!(b256(&p["leafKey"]), PROVENANCE_LEAF_KEY);
+            assert_eq!(
+                b256(&p["leafKey"]),
+                keccak256(b"figaro-agreement-provenance")
+            );
             assert_eq!(b256(&p["agreementHash"]), b256(&entry["agreementHash"]));
             assert_eq!(
                 b256(&p["processDesignHash"]),

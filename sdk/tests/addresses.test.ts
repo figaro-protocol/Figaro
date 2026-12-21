@@ -19,12 +19,11 @@ const SEPOLIA = JSON.parse(readFileSync(path.resolve(__dirname, "../../deploymen
 const VOCABULARY: Record<string, string> = {
     figaroCore: "core", tokenAddress: "token", attestationCoordinator: "attestationCoordinator",
     keyRegistry: "keyRegistry", membersRegistry: "membersRegistry",
-    batchVerifier: "batchVerifier", usageCounter: "usageCounter",
-    rpgfMinter: "rpgfMinter",
+    batchVerifier: "batchVerifier",
     witnessSwapAndCommitCoordinator: "witnessSwapAndCommitCoordinator", daoTreasury: "daoTreasury",
 };
 /** The record's keys that name no address the SDK maps. */
-const NOT_ADDRESSES = ["chainId", "florinToken", "programVKey", "deploymentBlock", "releaseCommit"];
+const NOT_ADDRESSES = ["chainId", "programVKey", "deploymentBlock", "releaseCommit"];
 /** What the deploy did not deploy, which the record never names: an outside
  *  contract is read from the chain (a coordinator states its router and
  *  Permit2), and a reader brings its own endpoint. */
@@ -33,6 +32,9 @@ const NEVER_IN_THE_RECORD = ["permit2", "swapRouter", "swapQuoter", "multisender
  *  list of keys: it names three registries the SDK no longer maps, and its
  *  next deploy writes `keyRegistry` in their place. */
 const BEFORE_THE_ONE_LIST = ["clauseRegistry", "processRegistry", "agreementRegistry"];
+/** It also names three contracts this tree does not build; its next deploy
+ *  writes no such key. */
+const NOT_BUILT_HERE = ["florinToken", "usageCounter", "rpgfMinter"];
 
 const RECORD = {
     chainId: 31337,
@@ -41,10 +43,7 @@ const RECORD = {
     attestationCoordinator: "0xc66312DDc3CFe8e224C1904d05170226D650F159",
     keyRegistry: "0x33599bF469bE8cB082919a22b6efFC46bD00F0Ba",
     membersRegistry: "0x6FbDc4b41Bc30713F08A4c82350e203934E97D3e",
-    florinToken: "0xE62860dC192eB92f0b270aA8E46E17731c0Ad56e",
     witnessSwapAndCommitCoordinator: "0x67F046CAfa8Bd95d84AF7c5Dfc7F67966C2B20DF",
-    usageCounter: "0x90C38DB6b140cA7376a319a8461c4fB6bE602805",
-    rpgfMinter: "0xD92369889aE21b4B6245148aBdBDa028728Af5c2",
     batchVerifier: "0x17e331C83621abB5702735c992a2FCB769DC51C7",
     daoTreasury: "0xA683d1B0Ba731A3993397706579DF152671E2d7E",
 } as const;
@@ -52,7 +51,7 @@ const RECORD = {
 describe("addressesFromDeploymentRecord — the real Sepolia record", () => {
     it("every key of deployments/11155111.json is mapped or named as no SDK address", () => {
         for (const key of Object.keys(SEPOLIA)) {
-            expect(key in VOCABULARY || NOT_ADDRESSES.includes(key) || BEFORE_THE_ONE_LIST.includes(key), `deployments/11155111.json: ${key}`).toBe(true);
+            expect(key in VOCABULARY || NOT_ADDRESSES.includes(key) || BEFORE_THE_ONE_LIST.includes(key) || NOT_BUILT_HERE.includes(key), `deployments/11155111.json: ${key}`).toBe(true);
         }
     });
 
@@ -83,13 +82,11 @@ describe("addressesFromDeploymentRecord", () => {
             keyRegistry: RECORD.keyRegistry,
             membersRegistry: RECORD.membersRegistry,
             witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator,
-            usageCounter: RECORD.usageCounter,
-            rpgfMinter: RECORD.rpgfMinter,
             batchVerifier: RECORD.batchVerifier,
             daoTreasury: RECORD.daoTreasury,
         });
-        // Extra record keys not in FigaroDeploymentRecord (florinToken, chainId, …) never leak.
-        expect("florinToken" in addresses).toBe(false);
+        // Extra record keys not in FigaroDeploymentRecord (chainId, …) never leak.
+        expect("chainId" in addresses).toBe(false);
         // A record written before the deploy stopped naming outside contracts
         // passes none of them through.
         const older = addressesFromDeploymentRecord({ ...RECORD, permit2: RECORD.figaroCore, swapRouter: RECORD.figaroCore } as FigaroDeploymentRecord);
@@ -103,8 +100,6 @@ describe("addressesFromDeploymentRecord", () => {
         expect("token" in addresses).toBe(false);
         expect("keyRegistry" in addresses).toBe(false);
         expect("batchVerifier" in addresses).toBe(false);
-        expect("usageCounter" in addresses).toBe(false);
-        expect("rpgfMinter" in addresses).toBe(false);
         expect("witnessSwapAndCommitCoordinator" in addresses).toBe(false);
         expect("daoTreasury" in addresses).toBe(false);
     });
@@ -114,10 +109,6 @@ describe("addressesFromDeploymentRecord", () => {
             .toEqual({ core: RECORD.figaroCore, keyRegistry: RECORD.keyRegistry });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, batchVerifier: RECORD.batchVerifier }))
             .toEqual({ core: RECORD.figaroCore, batchVerifier: RECORD.batchVerifier });
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, usageCounter: RECORD.usageCounter }))
-            .toEqual({ core: RECORD.figaroCore, usageCounter: RECORD.usageCounter });
-        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, rpgfMinter: RECORD.rpgfMinter }))
-            .toEqual({ core: RECORD.figaroCore, rpgfMinter: RECORD.rpgfMinter });
         expect(addressesFromDeploymentRecord({
             figaroCore: RECORD.figaroCore,
             witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator,

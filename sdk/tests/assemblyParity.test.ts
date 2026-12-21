@@ -5,9 +5,9 @@
  * The SDK builds an assembly's `processDesignHash` (the merkle root over its
  * agreement leaves and its process clauses leaf), each agreement's
  * membership proof, and the provenance leaf every instantiated order
- * carries. `UsageCounter` rebuilds the provenance leaf from the two keys and
- * verifies the agreement leaf under `processDesignHash`; the guest does the
- * same on the batch path. This file freezes SDK-built bytes, leaves, roots
+ * carries. `AttestationCoordinator` opens the provenance leaf under the
+ * signed root when a party attests to it; the guest does the same on the
+ * batch path. This file freezes SDK-built bytes, leaves, roots
  * and proofs into `test/fixtures/process-design-vectors.json`. The Solidity and
  * Rust parity tests read its agreements and provenance leaves. The process
  * design's own tree (its root, entry leaves, agreement bytes, membership

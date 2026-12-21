@@ -1,9 +1,11 @@
 # The prover box — a rented Groth16 host for the batch universe
 
-The relay operator's machine: builds the reproducible guest, runs the
-sequencer with a real prover, and resolves batches against `FigaroBatchVerifier`
-— the role the protocol's cost model assigns to whoever operates a relay,
-never to the protocol or its users. The laptop is not a proving host
+The machine of whoever operates a relay: builds the reproducible guest, runs
+the sequencer with a real prover, and resolves batches against
+`FigaroBatchVerifier`. Users pay their own costs. A relay is run by a party for
+its own trades, or by an operator that parties choose and pay on terms they
+set between them, and its operator pays the box, the gas and the proving. No
+contract takes a share, and no one else pays them. The laptop is not a proving host
 (Succinct's Groth16 wrap floor is ~14 GB through the `sp1-gnark` docker image;
 measured peak ~18 GB, ~6–7 min per wrap on 16 CPU cores).
 
@@ -49,18 +51,18 @@ read from `prover/Cargo.lock`, the same read the CI workflows make.
 
 ```sh
 FORK_RPC=<keyed RPC of the chain> ./run-fork.sh
-# deploy a validation pair onto the fork if the guest changed (new vkey),
+# deploy a validation verifier onto the fork if the guest changed (new vkey),
 # then:
-SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> USAGE_COUNTER=<addr> \
+SEQUENCER_PRIVATE_KEY=<key> BATCH_VERIFIER=<addr> \
   ./run-sequencer.sh
 ```
 
 `run-sequencer.sh` reads every address from the deployment record of the chain
 `RPC_TARGET` answers for (`DEPLOYMENT_RECORD`, default
-`deployments/<chainId>.json`); `BATCH_VERIFIER` and `USAGE_COUNTER` override the
-pair it names, for a fork-deployed validation pair.
+`deployments/<chainId>.json`); `BATCH_VERIFIER` overrides the
+verifier it names, for a fork-deployed validation verifier.
 
-**Layer 3 — live** (same launcher, live RPC and the pair the committed deployment record names):
+**Layer 3 — live** (same launcher, live RPC and the verifier the committed deployment record names):
 
 ```sh
 SEQUENCER_PRIVATE_KEY=<key> RPC_TARGET=<the chain's RPC> ./run-sequencer.sh
@@ -76,8 +78,8 @@ cd frontend && RPC_URL=<chain rpc or http://127.0.0.1:18546> \
   BATCH_BUYER_KEY=… BATCH_SELLER_KEY=… npm run batch:drive
 ```
 
-**The walkaway test** — the process is opened through this relay, then every
-project relay is stopped and its state deleted, and a stranger's machine
+**The walkaway test** — the process is opened through this relay, then the
+relay is stopped and its state deleted, and a stranger's machine
 proves and lands the resolve with its own key, from the chain alone:
 
 ```sh

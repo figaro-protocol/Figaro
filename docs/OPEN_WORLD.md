@@ -40,8 +40,8 @@ closed-world tell second.
    Design → First use → Checkout → Runtime; trust sits at the boundary/edge.
    *Tell:* "the app", "onboarding funnel", "user journey", UI-as-product.
    The protocol is the contracts under `src/` and no more: it has no factory, router,
-   governance, compliance, vesting, airdrop or proxy contract, no admin surface, and the
-   florin votes on nothing. A contract not in `src/` is not part of it.
+   governance, compliance, vesting, airdrop or proxy contract, and no admin surface.
+   A contract not in `src/` is not part of it.
 
 4. **Meaning is DERIVED; storage is event-driven + IPFS.** The chain keeps a
    fingerprint/event; content lives off-chain in IPFS (pinned), reconstructed by the
@@ -93,10 +93,9 @@ closed-world tell second.
 
 9. **No rule and no number does what only people can do.** No contract sees whether value
    passed off the chain, so no formula tells a real use from a fabricated one. A stake
-   prices an identity and stops nothing. What answers a gamed count is the public events
-   and the people who read them (`docs/DESIGN_DECISIONS.md` § 48). *Tell:* a floor, a cap
-   or a ceiling taken to stop gaming; a score proposed to guard the reserve; a value asked
-   for that nobody can know beforehand.
+   prices an identity and stops nothing. What answers a gamed figure is the public events
+   and the people who read them. *Tell:* a floor, a cap or a ceiling taken to stop gaming;
+   a score proposed to guard a payment; a value asked for that nobody can know beforehand.
 
 ### Calibration — the SSoT violation predicate (patterns 2 + 7)
 
@@ -224,8 +223,7 @@ NEVER a signature.**
   path only (`SCALING_STRATEGY.md` § "The two paths share no state").
 - **Placement 4 constraint — read, never intercept.** A deployed Core is a fixed ABI: its
   events and getters ARE the standard API, so a resolution consumer is a parallel contract family
-  that reads it (`AttestationCoordinator` reads `core.orderStatus` for an OPEN process;
-  `UsageCounter` reads the same getter for a RESOLVED one). A consumer that inserts itself into
+  that reads it (`AttestationCoordinator` reads `core.orderStatus` for an OPEN process). A consumer that inserts itself into
   the payment leg is placement-4 cosplay for contract-as-party.
 
 #### The five conditions a composed contract satisfies

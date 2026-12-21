@@ -1,7 +1,6 @@
 //! The operation stream: the bytes a batch publishes in the transaction that
 //! lands it, so the state behind its root is rebuilt from the chain alone.
-//! Round trip, the hash the guest commits, the usage claim's flag byte, and the decoder's
-//! refusals; the round trip also as a property over generated streams.
+//! Round trip, the hash the guest commits, and the decoder's refusals; the round trip also as a property over generated streams.
 
 use alloy_primitives::{keccak256, Address, B256, U256};
 mod common;
@@ -9,12 +8,11 @@ use common::run_both;
 use figaro_kernel::operation_stream::{
     compute_operations_hash, decode_operation_stream, encode_operation_stream, encode_stream_parts,
     resolved_running_total, wallet_code_attestations, COMMITMENT_BYTES,
-    RESOLVE_BY_WALLET_CODE_FIXED_BYTES, SIGNATURE_BYTES, USAGE_FLAG_NONE, USAGE_FLAG_PROVENANCE,
+    RESOLVE_BY_WALLET_CODE_FIXED_BYTES, SIGNATURE_BYTES,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{
-    AttestationWitness, AttesterRole, BatchInput, Commitment, KernelOp, Signature, UsageClaim,
-    UsageProvenance,
+    AttestationWitness, AttesterRole, BatchInput, Commitment, KernelOp, Signature,
 };
 
 /// Why the decoder refused a stream. A refusal is asserted by its reason, so a
@@ -28,9 +26,8 @@ enum Refusal {
     EndsAt(usize),
 }
 
-const COMMIT_AFTER: &str = "a commit after a usage claim or a wallet-code attestation";
-const RESOLVE_AFTER: &str = "a resolve after a usage claim or a wallet-code attestation";
-const ATTESTATION_AFTER_CLAIM: &str = "a wallet-code attestation after a usage claim";
+const COMMIT_AFTER: &str = "a commit after a wallet-code attestation";
+const RESOLVE_AFTER: &str = "a resolve after a wallet-code attestation";
 
 fn exact(message: &str) -> Refusal {
     Refusal::Exact(message.to_string())
@@ -96,8 +93,8 @@ fn attestation(seed: u8) -> KernelOp {
     }
 }
 
-fn sample() -> (Vec<KernelOp>, Vec<UsageClaim>) {
-    let ops = vec![
+fn sample() -> Vec<KernelOp> {
+    vec![
         KernelOp::Commit {
             commitment: commitment(1),
             buyer_sig: signature(1),
@@ -116,52 +113,22 @@ fn sample() -> (Vec<KernelOp>, Vec<UsageClaim>) {
             commitments: vec![commitment(1), commitment(2)],
             buyer_sig: signature(5),
         },
-    ];
-    let claims = vec![
-        UsageClaim {
-            order: commitment(1),
-            provenance: Some(UsageProvenance {
-                agreement_hash: B256::repeat_byte(0x80),
-                process_design_hash: B256::repeat_byte(0x81),
-                inclusion_proof: vec![B256::repeat_byte(0x82), B256::repeat_byte(0x83)],
-            }),
-        },
-        UsageClaim {
-            order: commitment(2),
-            provenance: None,
-        },
-        UsageClaim {
-            order: commitment(2),
-            provenance: Some(UsageProvenance {
-                agreement_hash: B256::repeat_byte(0xa1),
-                process_design_hash: B256::repeat_byte(0xa2),
-                inclusion_proof: vec![],
-            }),
-        },
-    ];
-    (ops, claims)
+    ]
 }
 
 #[test]
 fn the_stream_round_trips_and_skips_attestations() {
-    let (ops, claims) = sample();
-    let bytes = encode_operation_stream(&ops, &claims);
-    // Two commits, one resolve naming two commitments, three claims; no
-    // attestation entry.
+    let ops = sample();
+    let bytes = encode_operation_stream(&ops);
+    // Two commits, one resolve naming two commitments; no attestation
+    // entry.
     let commit_len = 1 + COMMITMENT_BYTES + 2 * SIGNATURE_BYTES;
     let resolve_len = 1 + 32 + SIGNATURE_BYTES + 2 + 2 * COMMITMENT_BYTES;
-    let claim_first_proved = 1 + COMMITMENT_BYTES + 1 + 64 + 2 + 2 * 32;
-    let claim_plain = 1 + COMMITMENT_BYTES + 1;
-    let claim_first_unproved = 1 + COMMITMENT_BYTES + 1 + 64 + 2;
-    assert_eq!(
-        bytes.len(),
-        2 * commit_len + resolve_len + claim_first_proved + claim_plain + claim_first_unproved
-    );
-    let (ops2, _, claims2) = decode_operation_stream(&bytes).expect("decodes");
+    assert_eq!(bytes.len(), 2 * commit_len + resolve_len);
+    let (ops2, _) = decode_operation_stream(&bytes).expect("decodes");
     assert_eq!(ops2.len(), 3, "the attestation is not in the stream");
-    assert_eq!(claims2.len(), 3);
     assert_eq!(
-        encode_operation_stream(&ops2, &claims2),
+        encode_operation_stream(&ops2),
         bytes,
         "re-encoding is the identity"
     );
@@ -184,98 +151,36 @@ fn the_stream_round_trips_and_skips_attestations() {
         }
         other => panic!("expected a resolve, got {other:?}"),
     }
-    assert_eq!(
-        claims2[0].provenance, claims[0].provenance,
-        "a first order's provenance, its proof whole"
-    );
-    assert_eq!(claims2[1].provenance, None);
-    // The flag byte follows the claim's commitment: 0x01 before a
-    // provenance, 0x00 alone.
-    let claim_offset = 2 * commit_len + resolve_len;
-    assert_eq!(
-        bytes[claim_offset + 1 + COMMITMENT_BYTES],
-        USAGE_FLAG_PROVENANCE
-    );
-    assert_eq!(
-        bytes[claim_offset + claim_first_proved + 1 + COMMITMENT_BYTES],
-        USAGE_FLAG_NONE
-    );
-    assert_eq!(
-        bytes[claim_offset + claim_first_proved + claim_plain + 1 + COMMITMENT_BYTES],
-        USAGE_FLAG_PROVENANCE
-    );
-}
-
-/// A usage claim's flag is 0x00 or 0x01, and any other byte is refused, as
-/// `FigaroBatchVerifier._walkOperations` refuses it.
-#[test]
-fn the_decoder_refuses_a_usage_flag_other_than_none_or_provenance() {
-    let claim = UsageClaim {
-        order: commitment(1),
-        provenance: None,
-    };
-    let plain = encode_operation_stream(&[], &[claim]);
-    assert_eq!(plain.len(), 1 + COMMITMENT_BYTES + 1);
-    for flag in [0x02u8, 0x03, 0xff] {
-        // The bad flag is followed by the bytes a provenance would carry (an
-        // agreement hash, a process design hash and an empty proof's count),
-        // so a decoder that took any flag but 0x00 as a provenance would
-        // decode this stream whole: only the flag's own refusal refuses it.
-        let mut bytes = plain.clone();
-        *bytes.last_mut().unwrap() = flag;
-        bytes.extend_from_slice(&[0xab; 64]);
-        bytes.extend_from_slice(&0u16.to_be_bytes());
-        let err = match decode_operation_stream(&bytes) {
-            Err(e) => e,
-            Ok(_) => panic!("flag 0x{flag:02x}: the stream decoded"),
-        };
-        assert_eq!(
-            err,
-            format!("unknown usage claim flag 0x{flag:02x}"),
-            "flag 0x{flag:02x}: refused for its flag"
-        );
-    }
-    // The same bytes under the provenance flag decode: the trailing bytes are
-    // a well-formed provenance, so the refusal above is the flag's alone.
-    let mut provenance = plain.clone();
-    *provenance.last_mut().unwrap() = USAGE_FLAG_PROVENANCE;
-    provenance.extend_from_slice(&[0xab; 64]);
-    provenance.extend_from_slice(&0u16.to_be_bytes());
-    assert!(
-        decode_operation_stream(&provenance).is_ok(),
-        "the provenance flag decodes the same bytes"
-    );
 }
 
 #[test]
 fn the_hash_is_keccak_of_the_bytes_and_the_empty_stream_hashes_to_keccak_empty() {
-    let (ops, claims) = sample();
-    let bytes = encode_operation_stream(&ops, &claims);
+    let ops = sample();
+    let bytes = encode_operation_stream(&ops);
     assert_eq!(compute_operations_hash(&bytes), keccak256(&bytes));
     assert_eq!(compute_operations_hash(&[]), keccak256([]));
-    assert!(encode_operation_stream(&[], &[]).is_empty());
+    assert!(encode_operation_stream(&[]).is_empty());
     assert!(
-        encode_operation_stream(&[attestation(1)], &[]).is_empty(),
+        encode_operation_stream(&[attestation(1)]).is_empty(),
         "attestations alone leave an empty stream"
     );
 }
 
 #[test]
-fn the_decoder_refuses_a_truncated_stream_an_unknown_tag_and_a_claim_before_an_operation() {
-    let (ops, claims) = sample();
-    let bytes = encode_operation_stream(&ops, &claims);
+fn the_decoder_refuses_a_truncated_stream_and_an_unknown_tag() {
+    let ops = sample();
+    let bytes = encode_operation_stream(&ops);
     let len = bytes.len();
-    // The sample ends on a claim whose proof is empty: its two-byte count is
-    // the last read, and one byte short leaves one of the two.
+    // The sample ends on the resolve, whose last read is the second listed
+    // commitment's 32-byte deadline.
     assert_refused(
         &bytes[..len - 1],
-        ends_at(len - 1, 2, len - 2),
+        ends_at(len - 1, 32, len - 32),
         "one byte short",
     );
-    assert_refused(&[0x09], unknown_tag(0x09, 0), "unknown tag");
-    let mut swapped = encode_operation_stream(&[], &claims[..1]);
-    swapped.extend(encode_operation_stream(&ops[..1], &[]));
-    assert_refused(&swapped, exact(COMMIT_AFTER), "a commit after a claim");
+    for tag in [0x00, 0x03, 0x06, 0x09, 0xff] {
+        assert_refused(&[tag], unknown_tag(tag, 0), "unknown tag");
+    }
     let mut trailing = bytes.clone();
     trailing.push(0x00);
     assert_refused(
@@ -289,17 +194,14 @@ fn the_decoder_refuses_a_truncated_stream_an_unknown_tag_and_a_claim_before_an_o
 /// followed by a funding leg (a router, a token in and an amount, as ABI
 /// words, so its first byte is zero) does not decode, nor does one led by any
 /// byte at all when the leg is filled with a byte no length prefix can satisfy.
-/// The bytes after a commit can only be another of the five entries.
+/// The bytes after a commit can only be another of the four entries.
 #[test]
 fn a_commit_followed_by_a_funding_leg_does_not_decode() {
-    let commit = encode_operation_stream(
-        &[KernelOp::Commit {
-            commitment: commitment(1),
-            buyer_sig: signature(1),
-            seller_sig: signature(2),
-        }],
-        &[],
-    );
+    let commit = encode_operation_stream(&[KernelOp::Commit {
+        commitment: commitment(1),
+        buyer_sig: signature(1),
+        seller_sig: signature(2),
+    }]);
     assert_eq!(commit.len(), 1 + COMMITMENT_BYTES + 2 * SIGNATURE_BYTES);
     assert!(
         decode_operation_stream(&commit).is_ok(),
@@ -328,7 +230,7 @@ fn a_commit_followed_by_a_funding_leg_does_not_decode() {
         stream.push(lead);
         stream.extend_from_slice(&[0xab; 95]);
         let expected = match lead {
-            0x01..=0x04 => Refusal::EndsAt(stream.len()),
+            0x01 | 0x02 | 0x04 => Refusal::EndsAt(stream.len()),
             0x05 => exact("unknown attester role 0xab"),
             _ => unknown_tag(lead, commit.len()),
         };
@@ -341,24 +243,22 @@ fn a_commit_followed_by_a_funding_leg_does_not_decode() {
 }
 
 #[test]
-fn a_batch_of_nothing_commits_the_empty_stream_hash_as_word_eight() {
+fn a_batch_of_nothing_commits_the_empty_stream_hash_as_word_seven() {
     let input = BatchInput {
         chain_id: 31337,
         verifying_contract: Address::repeat_byte(0xee),
         block_timestamp: 1_700_000_000,
         operations: vec![],
         prev_state: KernelState::new().to_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let (pv, _, _) = run_both(&input).expect("an empty batch applies");
     assert_eq!(pv.operations_hash, keccak256([]));
     let abi = pv.abi_encode();
-    assert_eq!(abi.len(), 288);
+    assert_eq!(abi.len(), 256);
     assert_eq!(
-        &abi[256..288],
+        &abi[224..256],
         pv.operations_hash.as_slice(),
-        "word eight is the operations hash"
+        "word seven is the operations hash"
     );
 }
 
@@ -373,7 +273,7 @@ fn a_wallet_code_resolve_round_trips_with_its_authorization() {
         commitments: vec![commitment(1), commitment(2)],
         authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
     }];
-    let bytes = encode_operation_stream(&ops, &[]);
+    let bytes = encode_operation_stream(&ops);
     assert_eq!(bytes.len(), 1 + 32 + 2 + 97 + 2 + 2 * COMMITMENT_BYTES);
     assert_eq!(bytes[0], 0x04, "the wallet-code resolve's tag");
     assert_eq!(
@@ -381,9 +281,9 @@ fn a_wallet_code_resolve_round_trips_with_its_authorization() {
         RESOLVE_BY_WALLET_CODE_FIXED_BYTES + 97 + 2 * COMMITMENT_BYTES,
         "the constant the relay plans a resolve's stream bytes with is the encoder's own width"
     );
-    let (ops2, _, _) = decode_operation_stream(&bytes).expect("decodes");
+    let (ops2, _) = decode_operation_stream(&bytes).expect("decodes");
     assert_eq!(
-        encode_operation_stream(&ops2, &[]),
+        encode_operation_stream(&ops2),
         bytes,
         "re-encoding is the identity"
     );
@@ -429,18 +329,17 @@ fn wallet_code_attestation(seed: u8, role: AttesterRole, len: usize) -> KernelOp
 
 /// A wallet-code attestation is its own entry, `0x05 role(1) commitment
 /// clauseId(32) stage(1) contentRef(32) len(2) authorization`, written after
-/// every commit and resolve and before every usage claim; the decoder returns
-/// the entries as their own list, and re-encoding the three lists gives back
+/// every commit and resolve; the decoder returns
+/// the entries as their own list, and re-encoding the two lists gives back
 /// the same bytes. No fingerprint of the witness enters the stream.
 #[test]
 fn a_wallet_code_attestation_round_trips_as_its_own_list() {
-    let (mut ops, claims) = sample();
+    let mut ops = sample();
     ops.insert(1, wallet_code_attestation(1, AttesterRole::Seller, 97));
     ops.push(wallet_code_attestation(2, AttesterRole::Buyer, 0));
-    let bytes = encode_operation_stream(&ops, &claims);
-    let (ops2, entries, claims2) = decode_operation_stream(&bytes).expect("decodes");
+    let bytes = encode_operation_stream(&ops);
+    let (ops2, entries) = decode_operation_stream(&bytes).expect("decodes");
     assert_eq!(ops2.len(), 3, "the commits and the resolve");
-    assert_eq!(claims2.len(), claims.len());
     assert_eq!(entries.len(), 2);
     assert_eq!(
         (entries[0].role, entries[0].authorization.len()),
@@ -452,14 +351,14 @@ fn a_wallet_code_attestation_round_trips_as_its_own_list() {
     );
     assert_eq!(entries[0].stage, 2);
     assert_eq!(
-        encode_stream_parts(&ops2, &entries, &claims2),
+        encode_stream_parts(&ops2, &entries),
         bytes,
         "re-encoding is the identity"
     );
 
     let entry_len = |auth: usize| 1 + 1 + COMMITMENT_BYTES + 32 + 1 + 32 + 2 + auth;
-    let without = encode_operation_stream(&sample().0, &[]);
-    let with = encode_operation_stream(&ops, &[]);
+    let without = encode_operation_stream(&sample());
+    let with = encode_operation_stream(&ops);
     assert_eq!(with.len(), without.len() + entry_len(97) + entry_len(0));
     assert_eq!(
         with[without.len()],
@@ -480,22 +379,14 @@ fn a_wallet_code_attestation_round_trips_as_its_own_list() {
     );
 }
 
-/// The decoder's order rule: no `0x05` after a usage claim, no commit or
-/// resolve after a `0x05`, and a role byte other than the two refused.
+/// The decoder's order rule: no commit or resolve
+/// after a `0x05`, and a role byte other than the two refused.
 #[test]
 fn the_decoder_refuses_a_0x05_out_of_place_or_with_an_unknown_role() {
-    let (ops, claims) = sample();
-    let entry =
-        encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)], &[]);
-    let mut after_claim = encode_operation_stream(&[], &claims[..1]);
-    after_claim.extend(&entry);
-    assert_refused(
-        &after_claim,
-        exact(ATTESTATION_AFTER_CLAIM),
-        "a 0x05 after a claim",
-    );
+    let ops = sample();
+    let entry = encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)]);
     let mut op_after = entry.clone();
-    op_after.extend(encode_operation_stream(&ops[..1], &[]));
+    op_after.extend(encode_operation_stream(&ops[..1]));
     assert_refused(&op_after, exact(COMMIT_AFTER), "a commit after a 0x05");
     let mut bad_role = entry.clone();
     bad_role[1] = 0x02;
@@ -514,48 +405,38 @@ fn the_decoder_refuses_a_0x05_out_of_place_or_with_an_unknown_role() {
 }
 
 /// A resolve, by signature (`0x02`) or by wallet code (`0x04`), comes before
-/// every usage claim and every wallet-code attestation. After a claim alone,
-/// or after a wallet-code attestation alone, the decoder refuses it: accepted,
-/// its three lists would re-encode with the resolve first, to other bytes
-/// than the ones read.
+/// every wallet-code attestation. After one, the decoder refuses it: accepted,
+/// its two lists would re-encode with the resolve first, to other bytes than
+/// the ones read.
 #[test]
-fn the_decoder_refuses_a_resolve_after_a_claim_alone_or_a_wallet_code_attestation_alone() {
-    let (ops, claims) = sample();
-    let by_signature = encode_operation_stream(&ops[3..], &[]);
+fn the_decoder_refuses_a_resolve_after_a_wallet_code_attestation() {
+    let ops = sample();
+    let by_signature = encode_operation_stream(&ops[3..]);
     assert_eq!(
         by_signature[0], 0x02,
         "the sample's fourth operation is a resolve"
     );
-    let by_wallet_code = encode_operation_stream(
-        &[KernelOp::ResolveByWalletCode {
-            process_id: B256::repeat_byte(0x01),
-            running_total: U256::from(300u64),
-            commitments: vec![commitment(1), commitment(2)],
-            authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
-        }],
-        &[],
-    );
+    let by_wallet_code = encode_operation_stream(&[KernelOp::ResolveByWalletCode {
+        process_id: B256::repeat_byte(0x01),
+        running_total: U256::from(300u64),
+        commitments: vec![commitment(1), commitment(2)],
+        authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
+    }]);
     assert_eq!(by_wallet_code[0], 0x04);
-    let a_claim = encode_operation_stream(&[], &claims[..1]);
     let an_attestation =
-        encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)], &[]);
+        encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)]);
     for (resolve, form) in [(&by_signature, "0x02"), (&by_wallet_code, "0x04")] {
         assert!(
             decode_operation_stream(resolve).is_ok(),
             "the {form} resolve alone decodes"
         );
-        for (before, what) in [
-            (&a_claim, "a usage claim"),
-            (&an_attestation, "a wallet-code attestation"),
-        ] {
-            let mut stream = before.clone();
-            stream.extend(resolve.iter());
-            assert_refused(
-                &stream,
-                exact(RESOLVE_AFTER),
-                &format!("a {form} resolve after {what} alone"),
-            );
-        }
+        let mut stream = an_attestation.clone();
+        stream.extend(resolve.iter());
+        assert_refused(
+            &stream,
+            exact(RESOLVE_AFTER),
+            &format!("a {form} resolve after a wallet-code attestation"),
+        );
     }
 }
 
@@ -700,40 +581,22 @@ impl Gen {
             },
         }
     }
-    /// A usage claim with or without a provenance, its inclusion proof of
-    /// zero to four words.
-    fn claim(&mut self) -> UsageClaim {
-        let order = self.commitment(false);
-        let provenance = if self.below(2) == 0 {
-            None
-        } else {
-            Some(UsageProvenance {
-                agreement_hash: self.b256(),
-                process_design_hash: self.b256(),
-                inclusion_proof: self.words(4),
-            })
-        };
-        UsageClaim { order, provenance }
-    }
 }
 
-/// For 2,000 generated streams of up to eight operations of every kind and up
-/// to five usage claims of both forms: decoding the encoded stream gives back
-/// the commits and resolves (the signed attestations skipped), every
-/// wallet-code attestation as its own entry and every claim, field for field;
-/// re-encoding the three lists gives back the bytes; and the stream one byte
-/// short or one byte long is refused. The run asserts it met every entry
-/// kind, a claim of each form and a provenance with a non-empty inclusion
-/// proof among them. The types carry no `PartialEq`, so "field for field" is
+/// For 2,000 generated streams of up to eight operations of every kind:
+/// decoding the encoded stream gives back the commits and resolves (the signed
+/// attestations skipped) and every wallet-code attestation as its own entry,
+/// field for field; re-encoding the two lists gives back the bytes; and the
+/// stream one byte short or one byte long is refused. The run asserts it met
+/// every entry kind. The types carry no `PartialEq`, so "field for field" is
 /// their `Debug` text, which prints every field.
 #[test]
 fn every_generated_stream_decodes_to_what_was_encoded() {
-    let mut seen = [0u32; 8];
+    let mut seen = [0u32; 5];
     for seed in 0..2_000u64 {
         let mut g = Gen(seed);
         let ops: Vec<KernelOp> = (0..g.below(9)).map(|_| g.op()).collect();
-        let claims: Vec<UsageClaim> = (0..g.below(6)).map(|_| g.claim()).collect();
-        let bytes = encode_operation_stream(&ops, &claims);
+        let bytes = encode_operation_stream(&ops);
 
         let written: Vec<KernelOp> = ops
             .iter()
@@ -748,7 +611,7 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
             .cloned()
             .collect();
         let entries = wallet_code_attestations(&ops);
-        let (ops2, entries2, claims2) = decode_operation_stream(&bytes)
+        let (ops2, entries2) = decode_operation_stream(&bytes)
             .unwrap_or_else(|e| panic!("seed {seed}: the stream does not decode: {e}"));
         assert_eq!(
             format!("{ops2:?}"),
@@ -761,12 +624,7 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
             "seed {seed}: the wallet-code attestations"
         );
         assert_eq!(
-            format!("{claims2:?}"),
-            format!("{claims:?}"),
-            "seed {seed}: the usage claims"
-        );
-        assert_eq!(
-            encode_stream_parts(&ops2, &entries2, &claims2),
+            encode_stream_parts(&ops2, &entries2),
             bytes,
             "seed {seed}: re-encoding is the identity"
         );
@@ -783,12 +641,11 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
         let extra = g.u64() as u8;
         let mut long = bytes.clone();
         long.push(extra);
-        let after = !claims.is_empty() || !entries.is_empty();
+        let after = !entries.is_empty();
         let expected = match extra {
             0x01 if after => exact(COMMIT_AFTER),
             0x02 | 0x04 if after => exact(RESOLVE_AFTER),
-            0x05 if !claims.is_empty() => exact(ATTESTATION_AFTER_CLAIM),
-            0x01..=0x05 => Refusal::EndsAt(long.len()),
+            0x01 | 0x02 | 0x04 | 0x05 => Refusal::EndsAt(long.len()),
             _ => unknown_tag(extra, bytes.len()),
         };
         assert_refused(&long, expected, &format!("seed {seed}: one byte long"));
@@ -803,17 +660,6 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
         for e in &entries {
             seen[if e.role == AttesterRole::Seller { 3 } else { 4 }] += 1;
         }
-        for c in &claims {
-            match &c.provenance {
-                None => seen[5] += 1,
-                Some(p) => {
-                    seen[6] += 1;
-                    if !p.inclusion_proof.is_empty() {
-                        seen[7] += 1;
-                    }
-                }
-            }
-        }
     }
     let names = [
         "commit",
@@ -821,9 +667,6 @@ fn every_generated_stream_decodes_to_what_was_encoded() {
         "wallet-code resolve",
         "seller's wallet-code attestation",
         "buyer's wallet-code attestation",
-        "claim without a provenance",
-        "claim with a provenance",
-        "provenance with an inclusion proof",
     ];
     for (n, name) in seen.iter().zip(names) {
         assert!(

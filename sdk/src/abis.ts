@@ -178,7 +178,8 @@ export const WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI = parseAbi([
 // design's `processDesignHashOf`; a reader verifies a fetched document by
 // recomputing it (`anchorClauseSpec`, `anchorRegisteredAgreement`,
 // `anchorProcessDesign`). `registeredAt == 0` reads as never registered.
-// `standing` is `bindings` without the content address: the rewards read it.
+// `standing` is `bindings` without the content address, for a contract that
+// reads an entry without copying a string.
 export const KEY_REGISTRY_ABI = parseAbi([
     "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
     "function withdrawDeposit(bytes32 kind, bytes32 key) external",
@@ -204,9 +205,7 @@ export const KEY_REGISTRY_ABI = parseAbi([
 // The kinds the SDK, the reference frontend and the seeding register and read
 // in the list of keys, each the hash of a plain string. The kind is an open
 // namespace: the contract holds no list of kinds and gives none a rule of its
-// own, and another builder may list under kinds of its own. The designer
-// rewards read `PROCESS_DESIGN_KIND` only (`src/rewards/ProcessDesignKind.sol`,
-// `UsageCounter.processDesignKind()`), so a key earns only as a process design.
+// own, and another builder may list under kinds of its own.
 
 /** `keccak256("figaro:clause")` — a clause, keyed by `computeClauseKey(spec)`. */
 export const CLAUSE_KIND = keccak256(stringToHex("figaro:clause"));
@@ -255,7 +254,7 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "function releaseAt(address member) view returns (uint256)",
     // Ask the CHAIN whether a claim is due — never compare `releaseAt` against a
     // client clock; block time and wall time drift, and the comparison silently
-    // disables a legitimate claim. Mirrors `UsageCounter.periodClosed`.
+    // disables a legitimate claim.
     "function withdrawable(address member) view returns (bool)",
     "event MemberRegistered(address indexed member, string metadataURI)",
     "event MemberProfileUpdated(address indexed member, string metadataURI)",
@@ -269,199 +268,17 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "error TransferFailed()",
 ]);
 
-// ── Florin Token ABIs ─────────────────────────────────────────────────────────
-
-export const FLORIN_TOKEN_ABI = parseAbi([
-    "function balanceOf(address account) view returns (uint256)",
-    "function totalSupply() view returns (uint256)",
-    "function decimals() view returns (uint8)",
-    "function name() view returns (string)",
-    "function symbol() view returns (string)",
-    "function approve(address spender, uint256 amount) external returns (bool)",
-    "function allowance(address owner, address spender) view returns (uint256)",
-    "function transfer(address to, uint256 amount) external returns (bool)",
-    "function deployerMintRenounced() view returns (bool)",
-    "function deployer() view returns (address)",
-    // The supply cap and the minter registry: who may mint, up to what cap,
-    // how much each has minted, and the sum of the caps.
-    "function MAX_SUPPLY() view returns (uint256)",
-    "function totalRegisteredCap() view returns (uint256)",
-    "function minters(address minter) view returns (uint256 cap, uint256 minted)",
-    "function registerMinter(address minter, uint256 cap) external",
-    "function mint(address to, uint256 amount) external",
-    "function renounceDeployerMint() external",
-
-    // ── Events (every event abi/FlorinToken.json compiles;
-    //    sdk/tests/abiParity requires it) ─────────────────────────────
-    "event Transfer(address indexed from, address indexed to, uint256 value)",
-    "event Approval(address indexed owner, address indexed spender, uint256 value)",
-    "event MinterRegistered(address indexed minter, uint256 cap)",
-    "event DeployerRenounced()",
-    "event EIP712DomainChanged()",
-
-    // ── Errors (every error abi/FlorinToken.json compiles;
-    //    sdk/tests/abiParity requires it) ─────────────────────────────
-    // The token's own: minting, the deployer's renounced mint, the cap.
-    "error DeployerMintRenounced()",
-    "error MinterAlreadySet()",
-    "error MinterCapExceeded()",
-    "error MinterNotRegistered()",
-    "error NotDeployer()",
-    "error SupplyCapExceeded()",
-    "error ZeroAddress()",
-    // ERC-20 (ERC-6093) and ERC-2612 permit, as OpenZeppelin compiles them.
-    "error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)",
-    "error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)",
-    "error ERC20InvalidApprover(address approver)",
-    "error ERC20InvalidReceiver(address receiver)",
-    "error ERC20InvalidSender(address sender)",
-    "error ERC20InvalidSpender(address spender)",
-    "error ERC2612ExpiredSignature(uint256 deadline)",
-    "error ERC2612InvalidSigner(address signer, address owner)",
-    "error InvalidAccountNonce(address account, uint256 currentNonce)",
-    // OpenZeppelin library errors: ECDSA under permit, ShortStrings under
-    // EIP712.
-    "error ECDSAInvalidSignature()",
-    "error ECDSAInvalidSignatureLength(uint256 length)",
-    "error ECDSAInvalidSignatureS(bytes32 s)",
-    "error InvalidShortString()",
-    "error StringTooLong(string str)",
-]);
-
-// ── UsageCounter ABI ──────────────────────────────────────────────────────
-//
-// Each seller of each resolved process is ONE count of the one process
-// design its first order names. `recordUse` is permissionless: it proves the order is RESOLVED
-// (`core.orderStatus == 2`); for a process's first order (signed `processId`
-// zero) it also proves the agreement format's reserved provenance leaf
-// (`provenanceLeaf`) under the signed `checkoutHash` — the leaf's bytes are
-// fully determined by the two keys it names (`agreementHash`,
-// `processDesignHash`), so the contract derives them — and attributes the
-// process to that process design, once (`ProcessAttributed`). Every other
-// order is recorded with a zero `processDesignHash` and no proof, and counts
-// under the stored attribution. A seller counts only once its member stake,
-// and a process design only once its registration, has stood `seasoning()`
-// at the count. Periods are arithmetic: period p runs from
-// `genesis + p·periodLength`, 256 of them; a period's counts are final once
-// `periodClosed`.
-//
-// BATCH-RESOLVED trade never touches FigaroCore, so it can never travel that
-// path. Its uses arrive instead through `applyBatchAccrual`, which only
-// FigaroBatchVerifier may call and only with uses an SP1 proof committed, and
-// are counted into the SAME tally (`tallyOf`) through the same gates: a use
-// is a use whichever way its process reached the chain, and both routes emit
-// `ProcessAttributed` and `UsageRecorded`.
-
-export const USAGE_COUNTER_ABI = parseAbi([
-    // ── Recording (permissionless) ──────────────────────────────────
-    `function recordUse(${COMMITMENT_TUPLE} order, bytes32 agreementHash, bytes32 processDesignHash, bytes32[] proof) external`,
-
-    // ── Composition + schedule ──────────────────────────────────────
-    "function core() view returns (address)",
-    "function members() view returns (address)",
-    "function processDesigns() view returns (address)",
-    "function batchVerifier() view returns (address)",
-    "function provenanceLeaf() view returns (bytes32)",
-    "function seasoning() view returns (uint64)",
-    "function genesis() view returns (uint64)",
-    "function periodLength() view returns (uint64)",
-    "function PERIOD_COUNT() view returns (uint256)",
-    "function periodCount() pure returns (uint256)",
-    "function currentPeriod() view returns (uint8)",
-    "function periodEnd(uint8 period) view returns (uint256)",
-    "function periodClosed(uint8 period) view returns (bool)",
-
-    // ── Accrual ─────────────────────────────────────────────────────
-    "function tallyOf(bytes32 processDesignHash, uint8 period) view returns (uint256)",
-    "function totalTallyIn(uint8 period) view returns (uint256)",
-    "function processUse(bytes32 processId) view returns (bytes32 processDesignHash, bool counted, uint8 period)",
-    "function sellerCounted(bytes32 processId, address seller) view returns (bool)",
-
-    // ── Events ──────────────────────────────────────────────────────
-    "event ProcessAttributed(bytes32 indexed processId, bytes32 indexed processDesignHash)",
-    "event UsageRecorded(bytes32 indexed processDesignHash, uint8 indexed period, bytes32 indexed processId, address seller, uint256 tally)",
-
-    // ── Errors ──────────────────────────────────────────────────────
-    "error ZeroAddress()",
-    "error ZeroPeriodLength()",
-    "error AccrualNotOpen()",
-    "error AccrualClosed()",
-    "error UnknownOrder()",
-    "error OrderNotResolved()",
-    "error AlreadyCounted()",
-    "error InvalidInclusionProof()",
-    "error NotRootOrder()",
-    "error ProcessNotAttributed(bytes32 processId)",
-    "error AttributedElsewhere(bytes32 processId, bytes32 attributedTo)",
-    "error ProcessDesignNotLive(bytes32 processDesignHash)",
-    "error ProcessDesignNotSeasoned(bytes32 processDesignHash)",
-    "error SellerNotStaked(address seller)",
-    "error SellerNotSeasoned(address seller)",
-    "error NotBatchVerifier()",
-    "error PeriodMismatch(uint8 open, uint8 claimed)",
-    "error ProvenanceLeafMismatch(bytes32 expected, bytes32 claimed)",
-]);
-
-// ── RpgfMinter ABI ────────────────────────────────────────────────────────
-//
-// The designers' reserve, paid to the designers of record of process designs.
-// Each period with counted use releases `(reserve − released) / divisor` of
-// the florins still in the reserve; a period with none releases nothing.
-// `finalize` writes the closed periods in order, anyone may call it, and
-// `claim` finalizes up to its own period first. A claim pays
-// `alloc · tally / total` to a designer of record with a live stake. Nothing
-// to post, nothing to bond and nothing to dispute.
-
-export const RPGF_MINTER_ABI = parseAbi([
-    "function claim(uint8 periodId, bytes32[] designs) external",
-    "function finalize(uint8 upTo) external",
-    "function claimable(uint8 periodId, address account, bytes32[] designs) view returns (uint256 amount)",
-    "function allocation(uint8 p) view returns (uint256 allocated, uint256 totalTally)",
-    "function alloc(uint8) view returns (uint256)",
-    "function total(uint8) view returns (uint256)",
-    "function periodCount() view returns (uint256)",
-    "function reserve() view returns (uint256)",
-    "function divisor() view returns (uint256)",
-    "function released() view returns (uint256)",
-    "function finalizedThrough() view returns (uint256)",
-    "function minted(uint8) view returns (uint256)",
-    "function claimed(uint8, bytes32) view returns (bool)",
-    "function florin() view returns (address)",
-    "function counter() view returns (address)",
-    "function members() view returns (address)",
-    "function processDesigns() view returns (address)",
-    "event Claimed(uint8 indexed periodId, address indexed account, uint256 amount, uint256 tally)",
-    "event PeriodFinalized(uint8 indexed periodId, uint256 alloc, uint256 totalTally, uint256 released)",
-    "error ZeroAddress()",
-    "error ZeroReserve()",
-    "error ZeroDivisor()",
-    "error NotLiveMember(address account)",
-    "error UnknownPeriod(uint8 periodId)",
-    "error PeriodStillAccruing(uint8 periodId)",
-    "error NoProcessDesigns()",
-    "error DuplicateProcessDesign(bytes32 processDesignHash)",
-    "error NotDesignerOfRecord(bytes32 processDesignHash, address caller)",
-    "error NothingToClaim()",
-    "error MintAboveAllocation(uint8 periodId)",
-]);
-
 // ── FigaroBatchVerifier ABI ──────────────────────────────────────────────────
 // The batch-resolution verifier (proof-based scaling). settleBatch carries the
-// proof, the nine-word public values, net positions, the event data — the
-// attestations to re-emit — and the designer rewards' usage accrual, each
-// use one seller of one process, naming the process design only on the use
-// proved through the process's first order, which it forwards to
-// UsageCounter. A batch that
-// credits no usage passes empty arrays; that call is a no-op, which is what
-// lets trade keep resolving after the reward's last period closes. Last, the
-// batch's operation stream: every commit and resolve it applied, whole, and
-// every usage claim, in the guest's canonical bytes, hash-bound to public value
-// 8 — published with the settle so the state behind the root can be rebuilt
-// from the chain alone.
+// proof, the eight-word public values, the net positions, the attestations to
+// re-emit and, last, the batch's operation stream: every commit and resolve it
+// applied, whole, and every attestation authorized by wallet code, in the
+// guest's canonical bytes, hash-bound to public value 7 — published with the
+// settle so the state behind the root can be rebuilt from the chain alone.
 
 export const BATCH_VERIFIER_ABI = parseAbi([
     // ── Batch resolution ────────────────────────────────────────────
-    "function settleBatch(bytes proof, bytes publicValues, (address token, address user, uint256 deposit, uint256 payout)[] positions, ((bytes32 orderHash, bytes32 processId, address attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)[] attestations) events, (uint8 period, bytes32 provenanceLeaf, (bytes32 processDesignHash, bytes32 processId, address seller)[] uses) usage, bytes operations) external",
+    "function settleBatch(bytes proof, bytes publicValues, (address token, address user, uint256 deposit, uint256 payout)[] positions, ((bytes32 orderHash, bytes32 processId, address attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)[] attestations) events, bytes operations) external",
 
     // ── The Core's own order and process events, emitted from the stream ──
     // Filter on the verifier's address beside FigaroCore's: the same events,
@@ -472,7 +289,7 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     "event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount)",
     // The batch's whole operation stream and its replay inputs: the state
     // behind any root is rebuilt from these logs alone.
-    "event BatchOperations(uint64 indexed batchId, uint64 blockTimestamp, uint8 usagePeriod, bytes32 provenanceLeaf, bytes operations)",
+    "event BatchOperations(uint64 indexed batchId, uint64 blockTimestamp, bytes operations)",
 
     // ── Views ────────────────────────────────────────────────────────
     "function stateRoot() view returns (bytes32)",
@@ -481,16 +298,10 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     "function batchCount() view returns (uint64)",
     "function verifier() view returns (address)",
     "function programVKey() view returns (bytes32)",
-    "function usageCounter() view returns (address)",
 
     // ── Events (Attestation shares its topic with the coordinator's —
     //    indexers filter by address) ─────────────────────────────────
     "event BatchSettled(uint64 indexed batchId, bytes32 indexed prevStateRoot, bytes32 indexed newStateRoot, uint256 positionCount)",
-    // A batch whose count of use the counter refuses whole still lands; this
-    // event carries the counter's revert data, and a later batch may present
-    // the uses again (src/core/verifier/FigaroBatchVerifier.sol, the catch
-    // around UsageCounter.applyBatchAccrual).
-    "event BatchAccrualSkipped(uint64 indexed batchId, bytes reason)",
     // EIP-5267's event, inherited from OpenZeppelin's EIP712.
     "event EIP712DomainChanged()",
     "event Attestation(bytes32 indexed orderHash, bytes32 indexed processId, address indexed attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)",
@@ -502,7 +313,6 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     "error VerifyingContractMismatch(address expected, address actual)",
     "error PositionHashMismatch()",
     "error AttestationHashMismatch()",
-    "error UsageAccrualHashMismatch()",
     "error FeeOnTransferDetected()",
     // A resolve in the wallet-code form: the buyer's account has no code, or
     // its `isValidSignature` did not answer with the ERC-1271 magic value.
@@ -520,17 +330,12 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     // A commit in the stream whose deadline is before the landing block:
     // FigaroCore.commit's own refusal, by its name.
     "error DeadlineExpired()",
-    // The usage counter's call ran out of the gas the submitter left it; the
-    // batch reverts rather than land with its uses uncounted.
-    "error AccrualStarvedOfGas()",
     "error OperationsHashMismatch()",
     "error MalformedOperationStream()",
     // Constructor guards: a deployment refused names its cause.
     "error ZeroVerifier()",
     "error VerifierNotContract()",
     "error VerifierNotPinned()",
-    "error ZeroUsageCounter()",
-    "error UsageCounterNotBoundToThis()",
     // OpenZeppelin library errors the verifier compiles: SafeERC20 on every
     // transfer, nonReentrant on settleBatch, ShortStrings under EIP712.
     "error SafeERC20FailedOperation(address token)",

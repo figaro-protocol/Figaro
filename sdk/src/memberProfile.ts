@@ -57,7 +57,7 @@ import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/a
 export interface AcceptedTokenMetadata {
     /** ERC-20 contract address. */
     address: `0x${string}`;
-    /** Token symbol, e.g. "USDC", "FLORIN". */
+    /** Token symbol, e.g. "USDC", "EURC". */
     symbol: string;
     /** Human-readable name. */
     name?: string;

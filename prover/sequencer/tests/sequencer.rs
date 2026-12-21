@@ -13,14 +13,13 @@ use tower::util::ServiceExt;
 
 use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::{
-    apply_batch_with_state, compute_positions_hash, derive_commitment_ids, format_leaf,
-    provenance_leaf_bytes,
+    apply_batch_with_state, compute_positions_hash, derive_commitment_ids,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{build_canonical_batch_input, wallet_code_attestation_of};
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
-use figaro_sequencer::assembler::{self, UsageContext};
+use figaro_sequencer::assembler;
 use figaro_sequencer::gas::{self, SettleItems};
 use figaro_sequencer::mempool::{Mempool, PendingOp, Refiltered, SubmitError};
 use figaro_sequencer::state::{held_state_for, Held, NextState, StateMirror, StateStore};
@@ -479,7 +478,6 @@ async fn filter_dead_letters_a_bond_already_committed_in_an_earlier_batch() {
         1000,
         vec![ops[0].clone()],
         mirror.snapshot().await,
-        UsageContext::default(),
     );
     let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
     mirror.advance(post1).await;
@@ -547,14 +545,7 @@ fn filter_dead_letters_a_resolve_that_omits_an_order() {
 
     // And the resolved batch pays both orders: 2×cumulative + payment each.
     let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        ops,
-        empty_snapshot(),
-        UsageContext::default(),
-    );
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, empty_snapshot());
     let (_, positions, _, _) = apply_batch_with_state(&batch).unwrap();
     let seller = positions
         .iter()
@@ -593,14 +584,7 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
     assert!(poison[0].1.contains("NoActiveOrders"), "{}", poison[0].1);
 
     let mirror = StateMirror::genesis();
-    let batch1 = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        ops,
-        mirror.snapshot().await,
-        UsageContext::default(),
-    );
+    let batch1 = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, mirror.snapshot().await);
     let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
     mirror.advance(post1).await;
 
@@ -614,153 +598,6 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
     assert!(valid.is_empty());
     assert_eq!(poison.len(), 1);
     assert!(poison[0].1.contains("NoActiveOrders"), "{}", poison[0].1);
-}
-
-#[test]
-fn claim_filter_quarantines_a_poison_claim_without_dropping_the_valid_one() {
-    // The batch resolves the order (canonical ops) and carries a valid claim
-    // for it. A crafted poison claim — the same order (so it clears the
-    // pre-filter's chain reads) with a provenance whose proof is garbage —
-    // would abort the WHOLE guest proof and dead-letter the batch, discarding
-    // the valid claim and every co-batched trade. The claim filter must
-    // isolate it: keep the valid claim, drop only the poison.
-    let input = build_canonical_batch_input();
-    let valid = input.usage_claims[0].clone();
-    let poison = UsageClaim {
-        provenance: Some(UsageProvenance {
-            agreement_hash: B256::repeat_byte(0xa1),
-            process_design_hash: B256::repeat_byte(0xa2),
-            inclusion_proof: vec![B256::repeat_byte(0xab)], // fails the merkle check
-        }),
-        ..valid.clone()
-    };
-
-    let (kept, dropped) = assembler::filter_applicable_claims(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        &input.operations,
-        vec![valid, poison],
-    );
-    assert_eq!(kept.len(), 1, "the valid claim survives: {dropped:?}");
-    assert_eq!(dropped.len(), 1, "the poison claim is quarantined");
-    assert!(
-        dropped[0].1.contains("UsageInvalidInclusionProof"),
-        "poison reason: {}",
-        dropped[0].1
-    );
-}
-
-#[test]
-fn claim_filter_drops_an_intra_batch_duplicate() {
-    // The guest gives each (process, seller) one use per batch, so
-    // a second claim of one the batch already carries would add stream bytes
-    // and no use. The filter drops it individually.
-    let input = build_canonical_batch_input();
-    let claim = input.usage_claims[0].clone();
-    let (kept, dropped) = assembler::filter_applicable_claims(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        &input.operations,
-        vec![claim.clone(), claim],
-    );
-    assert_eq!(
-        kept.len(),
-        1,
-        "the seller's use is carried once: {dropped:?}"
-    );
-    assert_eq!(dropped.len(), 1);
-    assert!(
-        dropped[0].1.contains("already carries"),
-        "duplicate reason: {}",
-        dropped[0].1
-    );
-}
-
-#[test]
-fn claim_filter_keeps_one_claim_per_seller_of_one_process() {
-    // The guest gives each seller of a process one use, so two claims of
-    // the same process by two different sellers are both kept, in the order
-    // given. A third claim repeating the first seller's is a duplicate and is
-    // dropped with the duplicate reason.
-    let input = build_canonical_batch_input();
-    let first = input.usage_claims[0].clone();
-    let root_op = input.operations[0].clone();
-    let root = first.order.clone();
-    let domain = domain();
-    let (_, process_id) = derive_commitment_ids(&domain, &root);
-
-    // A second order of the process, under the same agreement, with a
-    // second seller.
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller2_key = make_signing_key(0x5E22);
-    let unsigned = Commitment {
-        process_id,
-        seller: Address::ZERO,
-        payment: alloy_primitives::U256::from(7u64),
-        running_total: root.running_total + alloy_primitives::U256::from(7u64),
-        salt: root.salt + alloy_primitives::U256::from(1u64),
-        ..root.clone()
-    };
-    // The second seller's address, as the Core recovers it from a signature.
-    let probe = B256::repeat_byte(0x22);
-    let seller2 = recover_signer(&probe, &sign_digest(&seller2_key, &probe)).unwrap();
-    assert_ne!(seller2, root.seller, "the two orders have two sellers");
-    let second_order = Commitment {
-        seller: seller2,
-        ..unsigned
-    };
-    let second_op = KernelOp::Commit {
-        commitment: second_order.clone(),
-        buyer_sig: sign_commitment(&second_order, &domain, &buyer_key),
-        seller_sig: sign_commitment(&second_order, &domain, &seller2_key),
-    };
-    let resolve = KernelOp::Resolve {
-        process_id,
-        running_total: second_order.running_total,
-        commitments: vec![root.clone(), second_order.clone()],
-        buyer_sig: sign_resolve(
-            &process_id,
-            &second_order.running_total,
-            &domain,
-            &buyer_key,
-        ),
-    };
-    let ops = vec![root_op, second_op, resolve];
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(ops));
-    assert!(poison.is_empty(), "the process resolves: {poison:?}");
-    let ops: Vec<KernelOp> = valid.into_iter().map(|p| p.op).collect();
-
-    // The second order, naming no process design either.
-    let second = UsageClaim {
-        order: second_order,
-        ..first.clone()
-    };
-    let (kept, dropped) = assembler::filter_applicable_claims(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        &ops,
-        vec![first.clone(), second.clone(), first.clone()],
-    );
-    let as_json = |c: &UsageClaim| serde_json::to_value(c).unwrap();
-    assert_eq!(
-        kept.iter().map(as_json).collect::<Vec<_>>(),
-        vec![as_json(&first), as_json(&second)],
-        "each seller's claim is kept, in order: {dropped:?}"
-    );
-    assert_eq!(dropped.len(), 1, "the repeat of the first seller's claim");
-    assert_eq!(as_json(&dropped[0].0), as_json(&first));
-    assert!(
-        dropped[0].1.contains("already carries"),
-        "duplicate reason: {}",
-        dropped[0].1
-    );
 }
 
 // ── HTTP API ──────────────────────────────────────────────────────
@@ -809,7 +646,7 @@ fn app_allowing(origins: &[&str]) -> axum::Router {
 #[tokio::test]
 async fn with_no_origin_listed_a_submission_preflight_gets_no_cross_origin_answer() {
     let app = app_allowing(&[]);
-    for uri in ["/submit", "/submit-usage"] {
+    for uri in ["/submit"] {
         let response = app.clone().oneshot(preflight(uri, PAGE)).await.unwrap();
         assert!(
             response
@@ -829,7 +666,7 @@ async fn with_no_origin_listed_a_submission_preflight_gets_no_cross_origin_answe
 #[tokio::test]
 async fn a_listed_origin_gets_the_submission_preflight_and_its_own_origin_back() {
     let app = app_allowing(&[PAGE]);
-    for uri in ["/submit", "/submit-usage"] {
+    for uri in ["/submit"] {
         let response = app.clone().oneshot(preflight(uri, PAGE)).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         assert_eq!(
@@ -1313,7 +1150,7 @@ async fn pipeline_mempool_to_kernel() {
     assert!(poison.is_empty());
 
     let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev, UsageContext::default());
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
     let (pv, positions, events, post) = apply_batch_with_state(&batch).unwrap();
 
     assert_ne!(pv.prev_state_root, pv.new_state_root);
@@ -1348,17 +1185,14 @@ async fn the_relay_s_prover_runs_the_guest_on_the_canonical_batch() {
         compute_positions_hash(&result.positions),
         compute_positions_hash(&positions)
     );
-    assert_eq!(result.events.uses.len(), events.uses.len());
+    assert_eq!(result.events.attestations.len(), events.attestations.len());
     assert!(
         result.proof_bytes.is_empty(),
         "the mock prover emits no proof"
     );
     assert_eq!(
         result.operations_bytes,
-        figaro_kernel::operation_stream::encode_operation_stream(
-            &input.operations,
-            &input.usage_claims
-        )
+        figaro_kernel::operation_stream::encode_operation_stream(&input.operations)
     );
     assert_eq!(result.post_state.compute_root(), post.compute_root());
 }
@@ -1376,7 +1210,6 @@ async fn pipeline_two_sequential_batches_chain_roots() {
         1000,
         ops[..3].to_vec(),
         mirror.snapshot().await,
-        UsageContext::default(),
     );
     let (pv1, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
     mirror.advance(post1).await;
@@ -1387,7 +1220,6 @@ async fn pipeline_two_sequential_batches_chain_roots() {
         1001,
         ops[3..].to_vec(),
         mirror.snapshot().await,
-        UsageContext::default(),
     );
     let (pv2, positions2, _, post2) = apply_batch_with_state(&batch2).unwrap();
     mirror.advance(post2).await;
@@ -1415,306 +1247,6 @@ async fn pipeline_two_sequential_batches_chain_roots() {
     );
 }
 
-// ── RPGF usage claims through the sequencer ───────────────────────
-
-#[tokio::test]
-async fn mempool_queues_usage_claims_separately_from_ops() {
-    let input = build_canonical_batch_input();
-    let mp = mempool();
-
-    assert_eq!(mp.usage_len().await, 0);
-    let pending = mp
-        .submit_usage_claim(input.usage_claims[0].clone())
-        .await
-        .expect("a well-formed claim is accepted");
-    assert_eq!(pending, 1);
-
-    // Its own queue: a claim is not a FigaroCore operation and must not be
-    // counted as one.
-    assert_eq!(mp.len().await, 0, "claims do not enter the op queue");
-    assert_eq!(mp.usage_len().await, 1);
-
-    assert_eq!(mp.drain_usage().await.len(), 1);
-    assert_eq!(mp.usage_len().await, 0, "draining empties the queue");
-}
-
-/// Claims drained into a batch that then failed come back at the front of
-/// the claim queue, in their order, ahead of a claim admitted meanwhile; and
-/// they are known again, so the same claim submitted anew is not queued twice.
-#[tokio::test]
-async fn usage_claims_requeued_after_a_failed_batch_come_first_in_their_order() {
-    let input = build_canonical_batch_input();
-    let first = input.usage_claims[0].clone();
-    let mut second = first.clone();
-    second.order.salt += alloy_primitives::U256::from(1u64);
-    let mut later = first.clone();
-    later.order.salt += alloy_primitives::U256::from(2u64);
-
-    let mp = mempool();
-    mp.submit_usage_claim(first.clone()).await.unwrap();
-    mp.submit_usage_claim(second.clone()).await.unwrap();
-    let drained = mp.drain_usage().await;
-    assert_eq!(drained.len(), 2);
-    mp.submit_usage_claim(later.clone()).await.unwrap();
-
-    mp.requeue_usage(drained).await;
-    assert_eq!(mp.usage_len().await, 3);
-    // Known again: submitting a requeued claim enqueues nothing.
-    assert_eq!(mp.submit_usage_claim(first.clone()).await.unwrap(), 3);
-
-    let salts: Vec<_> = mp
-        .drain_usage()
-        .await
-        .into_iter()
-        .map(|c| c.order.salt)
-        .collect();
-    assert_eq!(
-        salts,
-        vec![first.order.salt, second.order.salt, later.order.salt],
-        "the requeued claims first, in their order, then the one admitted meanwhile"
-    );
-}
-
-/// Only a process's first order names its process design: a provenance on
-/// an order whose signed `processId` is not zero is refused at the door, as
-/// the guest would refuse it, and so is a provenance naming a zero process
-/// design, which names none.
-#[tokio::test]
-async fn mempool_refuses_a_provenance_the_guest_would_refuse() {
-    let input = build_canonical_batch_input();
-    let provenance = |process_design_hash: B256| {
-        Some(UsageProvenance {
-            agreement_hash: B256::repeat_byte(0xa1),
-            process_design_hash,
-            inclusion_proof: vec![],
-        })
-    };
-    let mut not_first = input.usage_claims[0].clone();
-    not_first.order.process_id = B256::repeat_byte(0x77);
-    not_first.provenance = provenance(B256::repeat_byte(0xa2));
-    let err = mempool()
-        .submit_usage_claim(not_first)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("first order"), "{err}");
-
-    let mut zero = input.usage_claims[0].clone();
-    zero.provenance = provenance(B256::ZERO);
-    let err = mempool()
-        .submit_usage_claim(zero)
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("zero process design"), "{err}");
-}
-
-/// A first order's claim naming its process design takes the place of a
-/// claim of the same (process, seller) naming none, whatever their order:
-/// the guest keeps the one naming it, so the batch carries that one alone.
-#[test]
-fn claim_filter_keeps_the_first_order_s_claim_naming_its_process_design() {
-    let provenance_key = keccak256(b"figaro-agreement-provenance");
-    let agreement = keccak256(b"an-agreement");
-    let process_design = keccak256(b"a-process-design");
-    let leaf_data = keccak256(provenance_leaf_bytes(&agreement, &process_design));
-
-    let input = build_canonical_batch_input();
-    let domain = domain();
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
-    let order = Commitment {
-        checkout_hash: format_leaf(&provenance_key, &leaf_data),
-        ..input.usage_claims[0].order.clone()
-    };
-    let (_, process_id) = derive_commitment_ids(&domain, &order);
-    let ops = vec![
-        KernelOp::Commit {
-            commitment: order.clone(),
-            buyer_sig: sign_commitment(&order, &domain, &buyer_key),
-            seller_sig: sign_commitment(&order, &domain, &seller_key),
-        },
-        KernelOp::Resolve {
-            process_id,
-            running_total: order.payment,
-            commitments: vec![order.clone()],
-            buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer_key),
-        },
-    ];
-    let plain = UsageClaim {
-        order: order.clone(),
-        provenance: None,
-    };
-    let naming = UsageClaim {
-        order,
-        provenance: Some(UsageProvenance {
-            agreement_hash: agreement,
-            process_design_hash: process_design,
-            inclusion_proof: vec![],
-        }),
-    };
-    let as_json = |c: &UsageClaim| serde_json::to_value(c).unwrap();
-    for claims in [
-        vec![plain.clone(), naming.clone()],
-        vec![naming.clone(), plain.clone()],
-    ] {
-        let (kept, dropped) = assembler::filter_applicable_claims(
-            CHAIN_ID,
-            CORE,
-            1000,
-            &empty_snapshot(),
-            &ops,
-            claims,
-        );
-        assert_eq!(
-            kept.iter().map(as_json).collect::<Vec<_>>(),
-            vec![as_json(&naming)],
-            "{dropped:?}"
-        );
-        assert_eq!(dropped.len(), 1);
-        assert_eq!(as_json(&dropped[0].0), as_json(&plain));
-    }
-}
-
-/// The proof program accepts a batch carrying ONLY usage claims — its uses
-/// ride the public values to the counter, though it moves no state. The
-/// sequencer must be able to form such a batch, or a claim submitted after
-/// the last trade of a period would sit in the mempool forever waiting for an
-/// op that never comes; that decision is the batch loop's (`batch_loop::tick`).
-#[tokio::test]
-async fn the_proof_program_accepts_a_batch_of_claims_alone() {
-    let input = build_canonical_batch_input();
-
-    // Resolve the process first, WITHOUT crediting it.
-    let ops_only = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        input.operations.clone(),
-        empty_snapshot(),
-        UsageContext::default(),
-    );
-    let (_, _, events_before, post) =
-        apply_batch_with_state(&ops_only).expect("ops-only batch applies");
-    assert!(events_before.uses.is_empty(), "nothing credited yet");
-
-    // Now a batch with NO operations, carrying only the claim.
-    let claims_only = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1001,
-        vec![],
-        post.to_snapshot(),
-        UsageContext {
-            claims: input.usage_claims.clone(),
-            period: input.usage_period,
-        },
-    );
-    let (pv, positions, events, _) =
-        apply_batch_with_state(&claims_only).expect("claims-only batch applies");
-
-    assert!(positions.is_empty(), "no value moves — nothing was traded");
-    assert_eq!(events.uses.len(), 1, "the process's seller is one use");
-    assert_eq!(
-        pv.prev_state_root, pv.new_state_root,
-        "and the root stays: a claim moves no state, its use rides the public values"
-    );
-}
-
-/// A batch whose call to the counter reverted whole (`BatchAccrualSkipped`:
-/// a period boundary crossed in flight) resolved its trade and counted none of
-/// its uses. The relay keeps no claim once its batch lands, so the same claim
-/// is sent again (`SequencerClient.submitUsageClaim`, the uses found with the
-/// SDK's `fetchSkippedBatchUses`): the relay admits it, its pre-check keeps it
-/// against the state the first batch left, and a later batch carries the same
-/// use under the period then open (`docs/DESIGN_DECISIONS.md` § 19).
-#[tokio::test]
-async fn a_use_its_batch_left_uncounted_rides_a_later_batch() {
-    let input = build_canonical_batch_input();
-    let claim = input.usage_claims[0].clone();
-    let mp = mempool();
-
-    // Batch 1: the trade and its claim, under the period the relay read.
-    mp.submit_usage_claim(claim.clone())
-        .await
-        .expect("the claim is admitted");
-    let claims = mp.drain_usage().await;
-    let (kept, dropped) = assembler::filter_applicable_claims(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        &input.operations,
-        claims,
-    );
-    assert!(dropped.is_empty(), "{dropped:?}");
-    let first = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        input.operations.clone(),
-        empty_snapshot(),
-        UsageContext {
-            claims: kept,
-            period: input.usage_period,
-        },
-    );
-    let (_, _, events1, post1) = apply_batch_with_state(&first).expect("batch 1 applies");
-    assert_eq!(
-        events1.uses.len(),
-        1,
-        "batch 1 hands the use to the counter"
-    );
-
-    // The counter refused batch 1's call whole; nothing of it was counted.
-    // The claim is sent again, and the relay holds nothing that refuses it.
-    assert_eq!(
-        mp.submit_usage_claim(claim)
-            .await
-            .expect("the claim is admitted again"),
-        1,
-        "one claim waits"
-    );
-    let claims = mp.drain_usage().await;
-    let (kept, dropped) = assembler::filter_applicable_claims(
-        CHAIN_ID,
-        CORE,
-        1001,
-        &post1.to_snapshot(),
-        &[],
-        claims,
-    );
-    assert!(
-        dropped.is_empty(),
-        "a use carried by an earlier batch is still provable: {dropped:?}"
-    );
-
-    // Batch 2: no operation, the claim alone, under the next period.
-    let next_period = input.usage_period + 1;
-    let second = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1001,
-        vec![],
-        post1.to_snapshot(),
-        UsageContext {
-            claims: kept,
-            period: next_period,
-        },
-    );
-    let (_, _, events2, _) = apply_batch_with_state(&second).expect("batch 2 applies");
-    assert_eq!(
-        events2.uses.len(),
-        1,
-        "batch 2 hands the same use to the counter"
-    );
-    assert_eq!(events2.usage_period, next_period);
-    let (u1, u2) = (&events1.uses[0], &events2.uses[0]);
-    assert_eq!(u2.process_design_hash, u1.process_design_hash);
-    assert_eq!(u2.process_id, u1.process_id);
-    assert_eq!(u2.seller, u1.seller);
-}
-
 // ── Public-endpoint bounds: idempotency, caps, body limit ─────────
 
 #[tokio::test]
@@ -1732,46 +1264,22 @@ async fn mempool_duplicate_commit_is_idempotent() {
 }
 
 #[tokio::test]
-async fn mempool_duplicate_usage_claim_is_idempotent() {
-    let input = build_canonical_batch_input();
-    let mp = mempool();
-    let claim = input.usage_claims[0].clone();
-    assert_eq!(mp.submit_usage_claim(claim.clone()).await.unwrap(), 1);
-    assert_eq!(
-        mp.submit_usage_claim(claim).await.unwrap(),
-        1,
-        "still one pending"
-    );
-    assert_eq!(mp.usage_len().await, 1);
-}
-
-#[tokio::test]
 async fn mempool_at_cap_evicts_the_newcomer() {
     // Deterministic eviction policy: at capacity the ARRIVING op is
     // refused; acknowledged ops are never silently dropped.
-    let mp = Mempool::with_caps(CHAIN_ID, CORE, 1, 1);
+    let mp = Mempool::with_cap(CHAIN_ID, CORE, 1);
     let ops = canonical_ops();
     assert!(mp.submit(ops[0].clone()).await.is_ok());
     let err = mp.submit(ops[3].clone()).await.unwrap_err();
     assert_eq!(err, SubmitError::Full);
     assert_eq!(mp.len().await, 1, "the acknowledged op is untouched");
-
-    let input = build_canonical_batch_input();
-    let mut other = input.usage_claims[0].clone();
-    assert!(mp
-        .submit_usage_claim(input.usage_claims[0].clone())
-        .await
-        .is_ok());
-    other.order.salt += alloy_primitives::U256::from(1u64);
-    let err = mp.submit_usage_claim(other).await.unwrap_err();
-    assert_eq!(err, SubmitError::Full);
 }
 
 #[tokio::test]
 async fn mempool_requeue_is_cap_exempt_and_restores_dedup() {
     // Acknowledged ops re-queued after a transient resolution failure must
     // come back even at cap — and stay deduplicated against resubmission.
-    let mp = Mempool::with_caps(CHAIN_ID, CORE, 1, 1);
+    let mp = Mempool::with_cap(CHAIN_ID, CORE, 1);
     let ops = canonical_ops();
     let first = mp.submit(ops[0].clone()).await.unwrap();
     let drained = mp.drain().await;
@@ -1785,7 +1293,7 @@ async fn mempool_requeue_is_cap_exempt_and_restores_dedup() {
 #[tokio::test]
 async fn api_submit_full_mempool_returns_503_structured() {
     let state = AppState {
-        mempool: Mempool::with_caps(CHAIN_ID, CORE, 1, 1),
+        mempool: Mempool::with_cap(CHAIN_ID, CORE, 1),
         ..test_app_state()
     };
     let app = api::router(state.clone(), ApiConfig::default());
@@ -1905,7 +1413,6 @@ async fn api_health_returns_liveness_and_counts() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["pending_ops"], 1);
-    assert_eq!(json["pending_usage_claims"], 0);
     assert_eq!(json["batches_settled"], 0);
 }
 
@@ -1938,7 +1445,7 @@ async fn pipeline_http_submission_flows_into_formed_batch() {
     assert!(poison.is_empty(), "{poison:?}");
 
     let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev, UsageContext::default());
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
     assert_eq!(
         batch.operations.len(),
         1,
@@ -2007,22 +1514,6 @@ async fn the_door_refuses_a_funding_leg_and_queues_nothing() {
         );
         assert_eq!(state.mempool.len().await, 0, "nothing is queued");
     }
-
-    // A usage claim's body is held to its fields the same way.
-    let state = test_app_state();
-    let app = api::router(state.clone(), ApiConfig::default());
-    let mut claim = serde_json::to_value(&build_canonical_batch_input().usage_claims[0]).unwrap();
-    claim["weight"] = serde_json::json!(2);
-    let (status, answer_body) = answer(
-        &app,
-        json_post("/submit-usage", &serde_json::json!({ "claim": claim })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer_body}");
-    assert_eq!(
-        answer_body["error"],
-        "unknown field `claim.weight`: the relay's wire format names no such field"
-    );
 }
 
 /// The control: the same commit with only the fields the format names, its
@@ -2061,7 +1552,7 @@ async fn the_door_admits_a_commit_carrying_only_the_named_fields() {
     let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
     assert!(poison.is_empty(), "{poison:?}");
     let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev, UsageContext::default());
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
     let (_, positions, _, _) = apply_batch_with_state(&batch).unwrap();
 
     let ether = |n: u64| {
@@ -2225,14 +1716,7 @@ fn temp_state(tag: &str) -> std::path::PathBuf {
 /// The canonical batch applied to genesis: the state it produces, held the
 /// way the batch loop holds it before sending.
 fn canonical_next() -> NextState {
-    let batch = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        canonical_ops(),
-        empty_snapshot(),
-        UsageContext::default(),
-    );
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, canonical_ops(), empty_snapshot());
     let (pv, _, _, post) = apply_batch_with_state(&batch).expect("the canonical batch applies");
     NextState {
         root: pv.new_state_root,
@@ -2657,7 +2141,6 @@ fn bonds_whose_sum_passes_u256_are_not_funded_and_the_honest_commit_stays() {
         1000,
         valid.iter().map(|p| p.op.clone()).collect(),
         empty_snapshot(),
-        UsageContext::default(),
     );
     assert!(apply_batch_with_state(&kept).is_ok());
 }
@@ -2699,20 +2182,13 @@ fn a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans() {
         assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &landed, pend(ops.clone()));
     assert_eq!(valid.len(), 5);
     assert!(poison.is_empty());
-    let batch = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        ops.clone(),
-        landed,
-        UsageContext::default(),
-    );
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops.clone(), landed);
     let whole = apply_batch_with_state(&batch)
         .err()
         .expect("the five together overflow");
     assert!(format!("{whole:?}").contains("Overflow"), "{whole:?}");
 
-    let planned = gas::trim_ops_to_budget(batch, 1_000_000, 1_000_000, 1_000_000, |b| {
+    let planned = gas::trim_ops_to_budget(batch, 1_000_000, 1_000_000, |b| {
         apply_batch_with_state(b)
             .map(|_| b.operations.len() as u64)
             .map_err(|e| e.to_string())
@@ -2755,7 +2231,7 @@ async fn the_relay_serves_no_state() {
     assert!(response.headers().get("x-figaro-state-root").is_none());
 }
 
-/// The relay mounts `/submit`, `/submit-usage`, `/health` and `/status`, and
+/// The relay mounts `/submit`, `/health` and `/status`, and
 /// nothing else (`api::router`). A path it does not mount, among them
 /// `/batches`, `/orders/…`, `/processes/…` and `/state`, is answered
 /// `404 Not Found`.
@@ -2785,7 +2261,7 @@ async fn a_path_the_relay_does_not_mount_is_not_found() {
 // execution against the latest block's gas limit under the chain's cap on
 // one transaction (`gas.rs`); the operations after the kept prefix go back
 // to the mempool untried when the settle would not fit, an operation that
-// fits no batch is set aside, and the claims are cut the same way.
+// fits no batch is set aside.
 
 fn ops_bytes(ops: &[KernelOp]) -> Vec<u8> {
     serde_json::to_vec(ops).unwrap()
@@ -2795,9 +2271,8 @@ fn ops_bytes(ops: &[KernelOp]) -> Vec<u8> {
 fn trim_ops_to_budget_keeps_the_longest_fitting_prefix_and_gives_the_rest_back() {
     let input = build_canonical_batch_input();
     assert_eq!(input.operations.len(), 4);
-    let claims_were = input.usage_claims.clone();
     // A planned cost of ten per operation: three fit a budget of thirty.
-    let planned = gas::trim_ops_to_budget(input.clone(), 1_000, 30, 30, |b| {
+    let planned = gas::trim_ops_to_budget(input.clone(), 1_000, 30, |b| {
         Ok(b.operations.len() as u64 * 10)
     })
     .unwrap();
@@ -2812,14 +2287,9 @@ fn trim_ops_to_budget_keeps_the_longest_fitting_prefix_and_gives_the_rest_back()
         "the last goes back, in order"
     );
     assert!(planned.unfit.is_none());
-    assert_eq!(
-        serde_json::to_vec(&planned.batch.usage_claims).unwrap(),
-        serde_json::to_vec(&claims_were).unwrap(),
-        "the claims are left for the caller"
-    );
     // Everything fits: one execution, nothing goes back.
     let mut probes = 0;
-    let planned = gas::trim_ops_to_budget(input.clone(), 1_000, 40, 40, |b| {
+    let planned = gas::trim_ops_to_budget(input.clone(), 1_000, 40, |b| {
         probes += 1;
         Ok(b.operations.len() as u64 * 10)
     })
@@ -2828,7 +2298,7 @@ fn trim_ops_to_budget_keeps_the_longest_fitting_prefix_and_gives_the_rest_back()
     assert!(planned.given_back.is_empty());
     assert_eq!(probes, 2, "the first alone, then the whole");
     // The estimate's failure is the caller's.
-    assert!(gas::trim_ops_to_budget(input, 1_000, 30, 30, |_| Err("no".to_string())).is_err());
+    assert!(gas::trim_ops_to_budget(input, 1_000, 30, |_| Err("no".to_string())).is_err());
 }
 
 #[test]
@@ -2840,7 +2310,7 @@ fn an_operation_that_fits_no_batch_is_returned_unfit_and_nothing_is_planned_behi
     // order they were filtered into may have built on it.
     let first = ops_bytes(&input.operations[..1]);
     let mut probes = 0;
-    let planned = gas::trim_ops_to_budget(input.clone(), 25, 25, 25, |b| {
+    let planned = gas::trim_ops_to_budget(input.clone(), 25, 25, |b| {
         probes += 1;
         Ok(1_000 * b.operations.len() as u64)
     })
@@ -2860,27 +2330,12 @@ fn an_operation_that_fits_no_batch_is_returned_unfit_and_nothing_is_planned_behi
     assert_eq!(probes, 1, "one probe: the first alone");
     // The same operation under a cap it fits but a tick's budget it does
     // not: it is not unfit, nothing is kept, and everything waits.
-    let planned = gas::trim_ops_to_budget(input.clone(), 5_000, 25, 25, |b| {
-        Ok(1_000 * b.operations.len() as u64)
-    })
-    .unwrap();
+    let planned =
+        gas::trim_ops_to_budget(input, 5_000, 25, |b| Ok(1_000 * b.operations.len() as u64))
+            .unwrap();
     assert!(planned.unfit.is_none());
     assert!(planned.batch.operations.is_empty());
     assert_eq!(planned.given_back.len(), 4);
-    // On a tick that owes the claims their turn, the operations' share is
-    // half the budget: an operation that fits the whole budget but not the
-    // share is kept alone rather than holding the queue.
-    let planned = gas::trim_ops_to_budget(input, 5_000, 1_500, 750, |b| {
-        Ok(1_000 * b.operations.len() as u64)
-    })
-    .unwrap();
-    assert!(planned.unfit.is_none());
-    assert_eq!(
-        planned.batch.operations.len(),
-        1,
-        "the first alone, under the whole budget"
-    );
-    assert_eq!(planned.given_back.len(), 3);
 }
 
 #[test]
@@ -2963,27 +2418,6 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
     assert_eq!(dropped.len(), 1);
 }
 
-#[test]
-fn trim_claims_to_budget_cuts_the_claims_and_leaves_the_operations() {
-    let mut input = build_canonical_batch_input();
-    let claim = input.usage_claims[0].clone();
-    input.usage_claims = vec![claim.clone(), claim.clone(), claim];
-    // Ten per claim over a fixed fifty for the operations: one claim fits sixty-five.
-    let (batch, given_back) = gas::trim_claims_to_budget(input.clone(), 65, |b| {
-        Ok(50 + b.usage_claims.len() as u64 * 10)
-    })
-    .unwrap();
-    assert_eq!(batch.operations.len(), 4, "the operations are not touched");
-    assert_eq!(batch.usage_claims.len(), 1);
-    assert_eq!(given_back.len(), 2);
-    // Nothing fits beyond the operations: every claim goes back.
-    let (batch, given_back) =
-        gas::trim_claims_to_budget(input, 55, |b| Ok(50 + b.usage_claims.len() as u64 * 10))
-            .unwrap();
-    assert!(batch.usage_claims.is_empty());
-    assert_eq!(given_back.len(), 3);
-}
-
 // The published stream's replay is the relay's own `rebuild::rebuild_from_chain`,
 // tested in `src/rebuild.rs` against a chain stand-in that serves the
 // verifier's logs: the canonical batch
@@ -3001,27 +2435,22 @@ fn the_canonical_batch_is_planned_from_its_own_execution_and_fits_a_block() {
         "a commit and a resolve net at least two positions"
     );
     assert_eq!(items.attestations, 2, "the two attestations are re-emitted");
-    assert_eq!(items.uses, input.usage_claims.len(), "a claim is a use");
-    let operations = figaro_kernel::operation_stream::encode_operation_stream(
-        &input.operations,
-        &input.usage_claims,
-    );
+    let operations = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
     let calldata = settle_calldata(&positions, &events, &pv.abi_encode(), 356, &operations);
     // The calldata is the settle call: its selector, the proof placeholder
     // and the public values, then the items.
     assert!(calldata.len() > 4 + 356 + pv.abi_encode().len());
     let planned = gas::settle_gas_estimate(&calldata, items);
-    // The plan, worked by hand. The calldata's 2,916 bytes, 1,307 of them
+    // The plan, worked by hand. The calldata's 2,372 bytes, 994 of them
     // zero, are the ABI encoding of this batch (pinned here, so a change of
-    // the encoding fails too): 21,000 + 1,307 × 4 + 1,609 × 16 = 51,972.
+    // the encoding fails too): 21,000 + 994 × 4 + 1,378 × 16 = 47,024.
     // Then the proof's verification 300,000, the fixed execution 105,000,
-    // two positions at 120,000, two attestations at 6,000 and one use at
-    // 700,000: 51,972 + 300,000 + 105,000 + 240,000 + 12,000 + 700,000 =
-    // 1,408,972.
-    assert_eq!(calldata.len(), 2_916);
-    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 1_307);
-    assert_eq!(gas::calldata_gas(&calldata), 51_972);
-    assert_eq!(planned, 1_408_972, "the canonical batch's plan");
+    // two positions at 120,000 and two attestations at 6,000:
+    // 47,024 + 300,000 + 105,000 + 240,000 + 12,000 = 704,024.
+    assert_eq!(calldata.len(), 2_372);
+    assert_eq!(calldata.iter().filter(|b| **b == 0).count(), 994);
+    assert_eq!(gas::calldata_gas(&calldata), 47_024);
+    assert_eq!(planned, 704_024, "the canonical batch's plan");
     assert!(
         planned
             > gas::SETTLE_PROOF_VERIFY_GAS
@@ -3339,64 +2768,6 @@ fn what_was_built_on_a_deferred_operation_moves_with_it() {
     assert_eq!(dropped.len(), 3);
 }
 
-// ── A dropped usage claim counts on /status, apart from operations ─────
-
-#[tokio::test]
-async fn a_dropped_usage_claim_is_counted_apart_from_operations() {
-    let failures = FailureLog::default();
-    let batch = build_canonical_batch_input();
-    let claim = UsageClaim {
-        provenance: None,
-        ..batch
-            .usage_claims
-            .first()
-            .cloned()
-            .unwrap_or_else(|| panic!("the canonical batch carries a claim"))
-    };
-    let dropped = vec![
-        (claim.clone(), "not registered".to_string()),
-        (claim, "unstaked seller".to_string()),
-    ];
-    assert_eq!(
-        api::record_dropped_claims(&failures, &dropped, "batch formation").await,
-        2
-    );
-    failures
-        .record_claims(1, "no usage counter".to_string())
-        .await;
-    assert_eq!(
-        failures.snapshot().await.0,
-        0,
-        "no operation is dead-lettered"
-    );
-    let (claims, last) = failures.claims_snapshot().await;
-    assert_eq!(claims, 3);
-    assert_eq!(last.as_deref(), Some("no usage counter"));
-
-    let state = test_app_state();
-    state
-        .failures
-        .record_claims(2, "would abort the batch proof".to_string())
-        .await;
-    let app = api::router(state, ApiConfig::default());
-    let req = Request::builder()
-        .uri("/status")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["dropped_usage_claims"], 2);
-    assert_eq!(
-        json["last_dropped_claim_error"],
-        "would abort the batch proof"
-    );
-    assert_eq!(json["dead_lettered_ops"], 0);
-    assert!(json["last_settle_error"].is_null());
-}
-
 // ── A permanent Core refusal is dead-lettered at once ───────────────
 //
 // The deferral is for an operation that may yet apply. Against the landed
@@ -3412,14 +2783,8 @@ async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_depen
     let ops = canonical_ops();
     // Landed: the canonical batch committed, attested and resolved.
     let mirror = StateMirror::genesis();
-    let batch1 = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        ops.clone(),
-        mirror.snapshot().await,
-        UsageContext::default(),
-    );
+    let batch1 =
+        assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops.clone(), mirror.snapshot().await);
     let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
     mirror.advance(post1).await;
     let landed = mirror.snapshot().await;
@@ -3485,14 +2850,7 @@ fn signed_commit(c: &Commitment) -> KernelOp {
 }
 
 fn landed_after(ops: Vec<KernelOp>) -> KernelStateSnapshot {
-    let batch = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        ops,
-        empty_snapshot(),
-        UsageContext::default(),
-    );
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, empty_snapshot());
     let (_, _, _, post) = apply_batch_with_state(&batch).unwrap();
     post.to_snapshot()
 }
@@ -3887,7 +3245,7 @@ async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not
             .is_none(),
         "/submit answers no origin"
     );
-    for uri in ["/submit", "/submit-usage"] {
+    for uri in ["/submit"] {
         let app = api::router(test_app_state(), ApiConfig::default());
         let preflight = from_ip(
             with_origin(
@@ -3972,8 +3330,7 @@ async fn a_cross_origin_text_plain_submission_is_refused_and_admits_nothing() {
     let state = test_app_state();
     let mp = state.mempool.clone();
     let op = serde_json::json!({ "operation": canonical_ops()[0] });
-    let claim = serde_json::json!({ "claim": build_canonical_batch_input().usage_claims[0] });
-    for (uri, body) in [("/submit", op), ("/submit-usage", claim)] {
+    for (uri, body) in [("/submit", op)] {
         let app = api::router(state.clone(), ApiConfig::default());
         let req = from_ip(
             with_origin(
@@ -4001,7 +3358,6 @@ async fn a_cross_origin_text_plain_submission_is_refused_and_admits_nothing() {
         );
     }
     assert_eq!(mp.len().await, 0);
-    assert_eq!(mp.usage_len().await, 0);
 }
 
 // ── A read the relay's limits answer still reaches the page ────────────
@@ -4125,15 +3481,14 @@ async fn a_recorded_failure_carries_no_url() {
         format!("on-chain submission failed (transient): {text}"),
     )
     .await;
-    log.record_claims(
-        1,
+    log.record(
+        &[],
         format!("prove failed: {text}; see HTTPS://rpc.example/key/ABC"),
     )
     .await;
     let (_, last) = log.snapshot().await;
-    let (_, claim) = log.claims_snapshot().await;
     let (_, op) = log.dropped_ops().await.remove(0);
-    for recorded in [last.unwrap(), claim.unwrap(), op] {
+    for recorded in [last.unwrap(), op] {
         for forbidden in [
             "SECRETKEY",
             "127.0.0.1",
@@ -4593,14 +3948,12 @@ async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same
         block_timestamp: 1000,
         operations: vec![root_op, sub_op, resolve],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let (pv, positions, events, _) =
         apply_batch_with_state(&input).expect("the wallet-code resolve applies");
-    let stream = encode_operation_stream(&input.operations, &[]);
+    let stream = encode_operation_stream(&input.operations);
     assert_eq!(pv.operations_hash, keccak256(&stream));
-    let (operations, _, _) = decode_operation_stream(&stream).expect("decodes");
+    let (operations, _) = decode_operation_stream(&stream).expect("decodes");
     let mut state = KernelState::from_snapshot(&input.prev_state);
     apply_operations(
         &mut state,
@@ -4623,7 +3976,7 @@ async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same
     let plan =
         figaro_sequencer::submitter::settle_plan(&positions, &events, &public_values, 356, &stream)
             .expect("the relay plans the batch");
-    let items = SettleItems::of(&positions, &events).with_stream(stream.len(), &operations, 0);
+    let items = SettleItems::of(&positions, &events).with_stream(stream.len(), &operations);
     assert_eq!(items.stream_wallet_code_checks, 1);
     assert_eq!(items.stream_resolutions, 1);
     let calldata = settle_calldata(&positions, &events, &public_values, 356, &stream);
@@ -4870,44 +4223,6 @@ async fn an_operation_enters_the_isolation_from_at_most_max_isolation_rounds_bat
         assert!(why.contains("refused batches without landing"), "{why}");
     }
     assert_eq!(mp.len().await, 0);
-}
-
-/// A refused batch that carried claims and no operation names nobody: its
-/// claims are dropped with the chain's refusal, never with a reason that
-/// blames a party's wallet code. A batch whose re-reads named a party drops
-/// its claims for that party's cause: a revoked approval, or a party's
-/// wallet code.
-#[test]
-fn a_refused_batch_of_claims_alone_is_dropped_with_the_chain_s_refusal() {
-    use figaro_sequencer::submitter::classify_deterministic_revert;
-    let refusal = "settleBatch mined but REVERTED: 0xabc";
-    let verdict = classify_deterministic_revert(&[], vec![], vec![], vec![], vec![]);
-    assert!(!verdict.named());
-    assert_eq!(verdict.claims_reason(false, refusal), refusal);
-    assert_eq!(
-        verdict.claims_reason(true, refusal),
-        refusal,
-        "nobody named: the chain's refusal, whatever the caller passes"
-    );
-
-    let (_, _, root, _, _, _) = two_order_process();
-    let revoked = commit_from(&root, 1, 10);
-    let verdict = classify_deterministic_revert(
-        &[revoked.key],
-        vec![],
-        vec![(revoked, "approval revoked".to_string(), root.buyer)],
-        vec![],
-        vec![],
-    );
-    assert!(verdict.named(), "the revoker is named");
-    assert_eq!(
-        verdict.claims_reason(true, refusal),
-        "the batch was refused for a revoked approval"
-    );
-    assert_eq!(
-        verdict.claims_reason(false, refusal),
-        "the batch was refused by a party's wallet code"
-    );
 }
 
 /// The batch loop over the mempool alone: each drain is a `settleBatch` call, refused
@@ -5376,8 +4691,6 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
         block_timestamp: 1000,
         operations: ops,
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let (pv, positions, events, _) = apply_batch_with_state(&input).expect("the batch applies");
     assert_eq!(
@@ -5385,8 +4698,8 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
         1,
         "the buyer's signed attestation alone is in public value 5"
     );
-    let stream = encode_operation_stream(&input.operations, &[]);
-    let (decoded, wallet_code, claims) = decode_operation_stream(&stream).expect("decodes");
+    let stream = encode_operation_stream(&input.operations);
+    let (decoded, wallet_code) = decode_operation_stream(&stream).expect("decodes");
     assert_eq!(wallet_code.len(), 1, "one 0x05 entry");
     let public_values = pv.abi_encode();
     let proof_len = 356;
@@ -5395,7 +4708,7 @@ fn the_plan_counts_a_wallet_code_attestation_entry() {
     let calldata = settle_calldata(&positions, &events, &public_values, proof_len, &stream);
     let baseline = gas::settle_gas_estimate(
         &calldata,
-        SettleItems::of(&positions, &events).with_stream(stream.len(), &decoded, claims.len()),
+        SettleItems::of(&positions, &events).with_stream(stream.len(), &decoded),
     );
     assert_eq!(
         plan - baseline,

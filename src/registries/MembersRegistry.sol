@@ -59,27 +59,12 @@ contract MembersRegistry {
     /// @dev THE anti-rage-quit parameter, and what makes `registrationDeposit`
     ///      a real Sybil price. Without it a single deposit is recyclable:
     ///      register → transact → withdraw → re-register under a fresh address,
-    ///      so fabricating N identities costs O(1) capital however much breadth
-    ///      is fabricated. With it, an attacker must hold a deposit locked per
+    ///      so N identities cost one deposit. With it, an attacker must hold a deposit locked per
     ///      identity for the cooldown, and the capital cost of sustaining N
-    ///      identities across a reward period P becomes `deposit · N · T / P`.
+    ///      identities across a span of time P becomes `deposit · N · T / P`.
     ///
-    ///      The list of keys (`KeyRegistry`), which holds clauses, agreements
-    ///      and process designs under one rule, needs no wait. A key is the
-    ///      hash of its content and holds no name, so there is nothing to
-    ///      take but bytes: a designer whose bytes another
-    ///      registered first registers a changed content under a new key. A
-    ///      process design a rival keeps is priced by its stake being live at
-    ///      the count and at the claim (`RpgfMinter._isDesigner`), and a
-    ///      designer releases a new version by withdrawing the old key and
-    ///      registering the new one. A rival that registers a key and
-    ///      withdraws it in one transaction pays only gas and burns that key;
-    ///      that is the accepted residual (`docs/DESIGN_DECISIONS.md` § 41).
-    ///
-    ///      The seller's stake is also SEASONED: `UsageCounter` counts a
-    ///      seller only once `liveSince` is at least its seasoning time old,
-    ///      so a recycled deposit must stand that long again before it adds
-    ///      breadth, on top of the cooldown.
+    ///      The list of keys (`KeyRegistry`) needs no wait: a key holds no
+    ///      identity to recycle (`docs/DESIGN_DECISIONS.md` § 14, "Scope").
     uint256 public immutable withdrawalCooldown;
 
     /// @notice The block time at which `member`'s present stake began. Zero
@@ -142,15 +127,10 @@ contract MembersRegistry {
     // ── Views ───────────────────────────────────────────────────────────
 
     /// @notice Whether `member` currently holds a LIVE registration stake —
-    ///         registered and not yet withdrawal-requested. `RpgfMinter` reads
-    ///         it for the claimant at the claim. `UsageCounter` reads
-    ///         `liveSince` instead, for the seller of each counted order, at
-    ///         the count: while a seller's stake is down, or newer than the
-    ///         seasoning time, its resolved-but-uncounted trades do not count;
-    ///         once it has stood long enough they count in whichever period is
-    ///         then open, unless their process was already a use in an
-    ///         earlier one (see `UsageCounter._refusal`). The deposit itself
-    ///         stays locked for the cooldown.
+    ///         registered and not yet withdrawal-requested. A reader that
+    ///         needs to know how long the stake has stood reads `liveSince`
+    ///         instead. After a withdrawal request this view is false at once,
+    ///         while the deposit itself stays locked for the cooldown.
     /// @param member The wallet asked about.
     /// @return True while `member` holds a live stake.
     function registered(address member) external view returns (bool) {
@@ -162,8 +142,8 @@ contract MembersRegistry {
     ///         block timestamp; a reader comparing it against wall-clock time is
     ///         wrong whenever the two drift — and on a chain they routinely do,
     ///         which silently disables (or wrongly enables) a claim affordance.
-    ///         Same shape as `UsageCounter.periodClosed`: a time-dependent fact
-    ///         is a view, so every reader gets the chain's own answer.
+    ///         A time-dependent fact is a view, so every reader gets the
+    ///         chain's own answer.
     /// @param member The wallet asked about.
     /// @return True when `member` has a pending stake whose wait is over.
     function withdrawable(address member) external view returns (bool) {

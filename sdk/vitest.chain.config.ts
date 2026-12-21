@@ -13,7 +13,6 @@ export const CHAIN_TEST_FILES = [
     "tests/direct-readers-e2e.test.ts",
     "tests/batch-e2e.test.ts",
     "tests/batch-revoke-e2e.test.ts",
-    "tests/batch-accrual-skip-e2e.test.ts",
     "tests/batch-traces-e2e.test.ts",
     "tests/token-report-e2e.test.ts",
 ];

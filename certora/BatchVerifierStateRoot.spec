@@ -18,7 +18,6 @@
 // Summarized (none of these writes the verifier's storage):
 //   verifyProof        — the SP1 verifier; NONDET: any proof is accepted, so
 //                        the rules hold whatever the proof system admits
-//   applyBatchAccrual  — the UsageCounter write, behind try/catch
 //   SafeERC20 transfers — token moves; a token cannot write the verifier's
 //                        storage, and `nonReentrant` refuses a re-entry into
 //                        `settleBatch` (rule 3 covers every other entry)
@@ -43,14 +42,12 @@ methods {
     function decodedRoots(bytes) external returns (bytes32, bytes32) envfree;
 
     function _.verifyProof(bytes32, bytes, bytes) external => NONDET;
-    function _.applyBatchAccrual(uint8, bytes32, IUsageCounter.BatchUse[]) external => NONDET;
 
     function SafeERC20.safeTransfer(address, address, uint256) internal => NONDET;
     function SafeERC20.safeTransferFrom(address, address, address, uint256) internal => NONDET;
 
     function FigaroBatchVerifier._hashPositions(FigaroBatchVerifier.NetPosition[] calldata) internal returns (bytes32) => NONDET;
     function FigaroBatchVerifier._hashAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._hashUsage(FigaroBatchVerifier.BatchUsageData calldata) internal returns (bytes32) => NONDET;
     function FigaroBatchVerifier._emitAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal => NONDET;
     function FigaroBatchVerifier._executePositions(FigaroBatchVerifier.NetPosition[] calldata) internal => NONDET;
     function FigaroBatchVerifier._walkOperations(bytes calldata, bool) internal => NONDET;
@@ -65,7 +62,6 @@ rule settleBatchChainsTheRoot(
     bytes publicValues,
     FigaroBatchVerifier.NetPosition[] positions,
     FigaroBatchVerifier.BatchEventData batchEvents,
-    FigaroBatchVerifier.BatchUsageData usage,
     bytes operations
 ) {
     env e;
@@ -74,7 +70,7 @@ rule settleBatchChainsTheRoot(
     prevRoot, newRoot = decodedRoots(publicValues);
 
     bytes32 before = stateRoot();
-    settleBatch(e, proof, publicValues, positions, batchEvents, usage, operations);
+    settleBatch(e, proof, publicValues, positions, batchEvents, operations);
 
     assert before == prevRoot, "a batch resolves only from the root the verifier holds";
     assert stateRoot() == newRoot, "a resolved batch leaves the root it names";
@@ -89,12 +85,11 @@ rule settleBatchCountsOneBatch(
     bytes publicValues,
     FigaroBatchVerifier.NetPosition[] positions,
     FigaroBatchVerifier.BatchEventData batchEvents,
-    FigaroBatchVerifier.BatchUsageData usage,
     bytes operations
 ) {
     env e;
     mathint before = batchCount();
-    settleBatch(e, proof, publicValues, positions, batchEvents, usage, operations);
+    settleBatch(e, proof, publicValues, positions, batchEvents, operations);
     assert to_mathint(batchCount()) == before + 1, "each resolved batch advances the count by one";
 }
 
@@ -103,7 +98,7 @@ rule settleBatchCountsOneBatch(
 // ═══════════════════════════════════════════════════════════════════
 
 rule onlySettleBatchMovesTheRoot(method f)
-    filtered { f -> f.selector != sig:settleBatch(bytes, bytes, FigaroBatchVerifier.NetPosition[], FigaroBatchVerifier.BatchEventData, FigaroBatchVerifier.BatchUsageData, bytes).selector }
+    filtered { f -> f.selector != sig:settleBatch(bytes, bytes, FigaroBatchVerifier.NetPosition[], FigaroBatchVerifier.BatchEventData, bytes).selector }
 {
     env e;
     calldataarg args;

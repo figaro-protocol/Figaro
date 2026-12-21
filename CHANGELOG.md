@@ -22,6 +22,17 @@ with its own Nash equilibrium: asymmetric bonding, between the buyer and each se
 with atomic resolution, among the sellers. `docs/THEORY.md` states them in plain words, `KERNEL_EQUILIBRIUM`
 carries them as `mechanisms`, and `scripts/lint-equilibrium-owner.sh` fails when a page it reads drops one.
 
+### The order fee, and no florin
+
+The florin, the designer rewards and their counter (`FlorinToken`, `UsageCounter`, `RpgfMinter`,
+`IFlorinMinter`) are deleted, with their deploy steps, tests, proofs, pages and documents. The batch
+verifier no longer carries uses, so the guest and its program key change. The Core is unchanged. In
+their place the SDK and the site charge an order fee when they send a commit: a third of the gas of
+commit and resolve at the base fee, 60% to the designer of record of the order's process design while
+its registration stake stands, 30% to the DAO's treasury and 10% to the founder, in one Multicall3
+transaction with the commit. A share that cannot be paid goes to the DAO, so the fee is the same. The
+batch path charges none (`docs/DESIGN_DECISIONS.md` § 41 and § 62).
+
 ### SDK since `sdk-v0.1.2`
 
 `@figaro-protocol/sdk` stands at `0.2.0` in `sdk/package.json`. This list is the change in the
@@ -88,12 +99,14 @@ give the detail of each change.
   `PricingCatalog`, `parseMemberCatalogDocument` and `specCatalogFills` replace their `Catalogue`
   spellings.
 - **The running total.** `fetchCumulativeValue` is `fetchRunningTotal`.
-- **The designer rewards.** `icbrt`, `usageScore`, `RPGF_FORMULA`, `RPGF_MIN_SELLERS`,
-  `RPGF_SCORE_SCALE`, `RPGF_PERIOD_COUNT`, `UsageAccrual`, `ClauseOrAssemblyAccrual`,
-  `buildUsageClaims`, `BatchUsageRecord`, `fetchBatchUsageRecords` and `EV_USAGE_RECORDED` are removed.
-  `releaseRpgfPeriod`, `RPGF_RELEASE_DIVISOR`, `ProcessDesignAccrual`, `buildUsageClaim`,
-  `buildProcessUsageClaims`, `fetchProcessAttributions`, `fetchUsageSeasoning` and
-  `fetchSkippedBatchUses` are added.
+- **The designer rewards.** Every export of the florin and the designer rewards is removed. From
+  the root: `FLORIN_TOKEN_ABI`, `USAGE_COUNTER_ABI`, `RPGF_MINTER_ABI`, `EV_USAGE_RECORDED`,
+  `RPGF_FORMULA`, `RPGF_MIN_SELLERS`, `RPGF_SCORE_SCALE`, `RPGF_PERIOD_COUNT`, `usageScore`,
+  `computeRpgfAllocations`, `computeUsageAccruals`, `fetchUsageRecords`, `fetchBatchUsageRecords`,
+  `buildUsageClaims`, `fetchUsageClaimContext`, `RpgfAllocation`, `UsageRecord`, `UsageAccrual`,
+  `UsagePeriodAccrual`, `ClauseOrAssemblyAccrual`, `BatchUsageRecord` and `UsageClaimContext`. From
+  `/agent`: `recordProcessUsage`, `UsageRecordingEntry`, `UsageRecordingReport` and
+  `SequencerUsageClaim`. The deployment record's `usageCounter` and `rpgfMinter` go with them.
 - **Removed with what they served.** `EV_ORDER_CURRENCY` (the event left the contracts),
   `CommitmentMirror`, `validateBonds`, `DisclosureCalendar`, `DisclosurePolicyEntry`,
   `specDeclaresField`, `specDeclaresContentField` and `specIsMandatory`.
@@ -165,6 +178,11 @@ give the detail of each change.
 
 #### Added
 
+- The order fee: `ORDER_FEE_GAS_DIVISOR`, `ORDER_FEE_SHARES`, `MULTICALL3_ADDRESS`, `MULTICALL3_ABI`,
+  `orderFee`, `orderFeeShares`, `orderFeeCalls`, `orderFeeBundle`, `coreCommittingCall`,
+  `planOrderFee`, `readBaseFee`, `readProcessDesigner` and `commitWithOrderFee`, with `OrderFeeRole`,
+  `OrderFeeRecipients`, `OrderFeeShare`, `OrderFeeQuote`, `ProcessDesigner`, `ProcessDesignerReader`,
+  `Call3Value`, `CommittingCall` and `OrderFeePlanClient`.
 - Two entry points: `@figaro-protocol/sdk/relay` (`proveAndSettle`: a buyer proves and lands its own
   resolution on the batch path) and `@figaro-protocol/sdk/uniswap-v3` (`quoteExactOutputFromPools`).
 - The private field tree of a clause, and the disclosure of one field against the signed

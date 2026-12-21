@@ -14,8 +14,6 @@ import { CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
 import { OrderState, useOrderStore, type Order } from "@/lib/core/store";
 import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
-import { useUsageRecorder } from "@/lib/rewards/useUsageRecorder";
-import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRelayActions, type RelayReceipt } from "@/lib/core/useRelayActions";
@@ -71,23 +69,6 @@ export function resolvePayoutLines(
     return lines;
 }
 
-/**
- * What the resolve confirm says of the usage writes the buyer's app sends
- * after the resolve (`planUsageRecords`): how many, what each counts, that
- * the buyer earns nothing by them, and that any wallet may send one later,
- * since `UsageCounter.recordUse` asks nothing of its caller. No line when none
- * is planned. Their gas is not shown here: the counter refuses an order that
- * is not yet resolved, so no estimate exists before the resolve. Each one's
- * shows while it is sent (`usageSendingCall`).
- */
-export function usageWritesLines(planned: number): string[] {
-    if (planned <= 0) return [];
-    return [
-        `Your wallet then signs up to ${planned} more ${planned === 1 ? "transaction" : "transactions"} that count each seller of this process as a use of the process design it ran from, so its designer is rewarded.`,
-        "You earn nothing by sending them, and you may decline them: any wallet may send them later.",
-    ];
-}
-
 interface Options {
     processId: string | null;
 }
@@ -96,7 +77,6 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     const { address } = useAccount();
     const publicClient = usePublicClient();
     const chainId = useChainId();
-    const isE2EMock = isE2EMockSession();
     const bumpProcessReload = useOrderStore((state) => state.bumpProcessReload);
     // The wallet's first process is the one the workspace acts in.
     const walletProcesses = useWalletProcessIds(address, { ownAct: true });
@@ -130,7 +110,6 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // specs warm; reading it here re-renders + re-derives processModel below.
     const { version: clauseSpecsVersion } = useClauseSpecs();
     const { resolveProcess, hash, isPending } = useFigaroActions();
-    const usageRecorder = useUsageRecorder();
     // A process is on one path; on the batch path its acts go to a relay the
     // wallet knows (its own setting, or a party's profile) that passes the
     // check against the chain. Read only for a batched process.
@@ -289,27 +268,21 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // The WRITE half — built by the executor factory (lib/semantic), with
     // the UI-edge dialogs' copy living HERE, at the UI edge.
     const { executorCallbacks } = createCapabilityExecutors({
-        isE2EMock,
         publicClient,
         processOrders,
         processAgreements,
         resolveProcess,
         resolveOnBatchPath: async (id, commitments) => keepReceipt(await relayActions.resolveProcess(id, commitments)),
-        submitUsageClaims: relayActions.submitUsageClaims,
-        fetchUsageClaimContext: usageRecorder.fetchClaimContext,
-        simulateUsage: usageRecorder.simulateUsage,
-        recordUsage: usageRecorder.recordUsage,
         submitAttestation: attestationActions.submitAttestation,
         registerMember: (metadataURI) => registerMember.register(metadataURI),
         updateMemberProfile: (metadataURI) => updateMemberProfile.updateProfile(metadataURI),
         withdrawMemberDeposit: () => withdrawMemberDeposit.withdraw(),
-        confirmResolve: (plannedUsageWrites) => window.confirm([
+        confirmResolve: () => window.confirm([
             "This resolves the whole process: every seller is paid and every bond is refunded at once, and it cannot be undone.",
             ...resolvePayoutLines(processOrders, figure),
             ...(onBatchPath && knownRelay
                 ? [`Your wallet signs the resolve for the batch verifier ${CONTRACTS.batchVerifier}, and the relay ${knownRelay.url} has it proved. It lands when its batch does.`]
                 : []),
-            ...usageWritesLines(plannedUsageWrites),
             "Continue?",
         ].join("\n")),
         confirmWithdraw: () => window.confirm(`Leave the registry for this address? You are de-listed from discovery straight away and can register again at once — but the stake is released ${cooldownPhrase(withdrawalCooldown as bigint | undefined)}, so coming back costs a fresh one.`),
@@ -408,9 +381,6 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         isSuccess: isActionSuccess,
         executeCapability,
         gasCallFor,
-        /** The usage write the resolve is sending after it landed, while it
-         *  is sent; else null (`usageRecordCall`). */
-        usageSendingCall: usageRecorder.sendingCall,
         retryLastAction,
     };
 }

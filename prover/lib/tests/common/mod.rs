@@ -15,9 +15,7 @@ use std::str::FromStr;
 
 use alloy_primitives::{keccak256, Address, B256, U256};
 
-use figaro_kernel::kernel::{
-    apply_batch_with_state, apply_claims, apply_guest, apply_operations, guest_input,
-};
+use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, apply_operations, guest_input};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_test_support::{empty_snapshot, repo_root, CHAIN_ID, CORE};
@@ -155,8 +153,6 @@ pub fn batch_on(operations: Vec<KernelOp>, prev_state: KernelStateSnapshot) -> B
         block_timestamp: 1000,
         operations,
         prev_state,
-        usage_claims: vec![],
-        usage_period: 0,
     }
 }
 
@@ -234,34 +230,22 @@ pub fn run_both(
 /// The guest's input for a batch the native run refuses: `guest_input`
 /// refuses such a batch and builds no witness, so this one carries the
 /// witness of every entry the native rules read before the refusal (the
-/// public `apply_operations` and `apply_claims`, in the order `execute`
-/// runs them), against the previous state.
+/// public `apply_operations`, which `execute` runs), against the previous state.
 fn witness_up_to_the_refusal(input: &BatchInput) -> GuestInput {
     let prev = KernelState::from_snapshot(&input.prev_state);
     let mut state = prev.clone();
-    if apply_operations(
+    let _ = apply_operations(
         &mut state,
         input.chain_id,
         input.verifying_contract,
         input.block_timestamp,
         &input.operations,
-    )
-    .is_ok()
-    {
-        let _ = apply_claims(
-            &state,
-            input.chain_id,
-            input.verifying_contract,
-            &input.usage_claims,
-        );
-    }
+    );
     GuestInput {
         chain_id: input.chain_id,
         verifying_contract: input.verifying_contract,
         block_timestamp: input.block_timestamp,
         operations: input.operations.clone(),
         prev_witness: prev.witness_for(&state.touched()),
-        usage_claims: input.usage_claims.clone(),
-        usage_period: input.usage_period,
     }
 }

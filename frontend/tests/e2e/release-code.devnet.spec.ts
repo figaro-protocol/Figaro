@@ -17,8 +17,7 @@
  *   - each contract row shows the keccak256 of the code `eth_getCode` returns
  *     with the file's ranges zeroed, as the spec computes it, and reads "same";
  *   - the batch verifier's programVKey line shows what `programVKey()` reads;
- *   - the usage counter's batchVerifier line shows what `batchVerifier()`
- *     reads, and FigaroCore's _cachedDomainSeparator line equals the
+ *   - FigaroCore's _cachedDomainSeparator line equals the
  *     separator recomputed from what `eip712Domain()` reads;
  *   - the three ERC-1967 locations read zero by `eth_getStorageAt`, and the row
  *     says so;
@@ -124,11 +123,6 @@ test.describe('/contracts (devnet)', () => {
             address: deployment.batchVerifier!, abi: parseAbi(['function programVKey() view returns (bytes32)']), functionName: 'programVKey',
         });
         await expect(page.getByTestId('contracts-row-batchVerifier').getByTestId('contracts-constants')).toContainText(`programVKey (read from the code): ${programVKey}`);
-
-        const counterVerifier = await pub.readContract({
-            address: deployment.usageCounter!, abi: parseAbi(['function batchVerifier() view returns (address)']), functionName: 'batchVerifier',
-        });
-        await expect(page.getByTestId('contracts-row-usageCounter').getByTestId('contracts-constants')).toContainText(`batchVerifier (read from the code): ${counterVerifier}`);
 
         const [, name, version, chainId, verifyingContract] = await pub.readContract({
             address: deployment.figaroCore!,

@@ -9,8 +9,8 @@
 # both, plus retired `OLD_*` gateways), and each gateway routes by the first
 # four bytes of the proof — the verifier-version selector
 # (`bytes4(SP1Verifier<Form>.VERIFIER_HASH())`). Bind the wrong gateway and
-# every real proof reverts `RouteNotFound`; the pointer is immutable and
-# UsageCounter is bound to the verifier, so the whole stack redeploys. The
+# every real proof reverts `RouteNotFound`; the pointer is immutable, so the
+# verifier redeploys. The
 # first Sepolia stack bound the OLD PLONK gateway (PLONK routes only,
 # no Groth16) — this guard is that lesson.
 #

@@ -16,10 +16,9 @@
  * named. `npm test` does not select this file; `npm run test:chain` does.
  *
  * Flow:
- *   1. Deploy MockERC20, MockSP1Verifier, the clause KeyRegistry, FigaroBatchVerifier
- *   2. Register figaro-modalities on the list of keys under the clause kind under its key (the hash of
- *      its canonical spec without `block`): the usage claim of step 7 counts
- *      only a registered clause; the attestation needs no registration
+ *   1. Deploy MockERC20, MockSP1Verifier, FigaroCore, FigaroBatchVerifier
+ *   2. Key figaro-modalities by the hash of its canonical spec without
+ *      `block`; the attestation needs no registration
  *   3. Mint tokens, approve bonds to FigaroBatchVerifier
  *   4. Start sequencer as child process
  *   5. Submit Commit + AttestAsSeller (clauseDataHash and inclusion proof) via SequencerClient
@@ -28,8 +27,7 @@
  *       on the state it rebuilds from the verifier's logs
  *       (REBUILD_FROM_CHAIN=1); the relay that built batch 1 restarts and
  *       resumes on its kept state
- *   7. Submit Resolve and the clause's usage claim to the second relay; it
- *      settles batch 2, and the counter credits the use
+ *   7. Submit Resolve to the second relay; it settles batch 2
  *   8. Verify: final balances, state root advanced, batch count
  */
 
@@ -38,7 +36,6 @@ import {
     createPublicClient,
     createWalletClient,
     http,
-    parseAbi,
     keccak256,
     hashTypedData,
     stringToHex,
@@ -60,10 +57,7 @@ import {
     buildDomain,
     calculateBonds,
     computeOrderHash,
-    USAGE_COUNTER_ABI,
-    buildUsageClaim,
     buildSignedClauseInclusionProof,
-    fetchUsageClaimContext,
     computeCheckoutHash,
     type Agreement,
     computeDeadline,
@@ -107,13 +101,9 @@ const SEQUENCER_PORT = 13001; // Use a non-standard port to avoid conflicts
 
 // ── Anvil pre-funded accounts ───────────────────────────────────────────────
 
-// anvil[4] — a DEDICATED deployer, and it has to be dedicated. The counter and
-// the verifier reference each other, so this suite predicts the verifier's
-// address from the deployer's nonce; any other transaction from the same
-// account landing in between makes the prediction wrong. anvil[0] is
-// `integration.test.ts`'s buyer and vitest runs the two files concurrently, so
-// sharing it turned a correct deploy dance into a race. (The deploy SCRIPTS are
-// unaffected — forge broadcasts sequentially from one key.)
+// anvil[4], a deployer no other suite sends from: vitest runs the files
+// concurrently, and two suites sending from one account race for its nonce.
+// anvil[0] is `integration.test.ts`'s buyer.
 const DEPLOYER_KEY =
     ANVIL_KEYS[4] as Hex;
 const BUYER_KEY =
@@ -161,7 +151,6 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     let tokenAddress: Address;
     let coreAddress: Address;
     let batchVerifierAddress: Address;
-    let usageCounterAddress: Address;
     let sequencerProcess: ChildProcess | null = null;
     /** The relay that takes over from the first and settles batch 2. */
     let secondProcess: ChildProcess | null = null;
@@ -188,8 +177,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     const contentRef = keccak256(
         encodeContentFromSpec(parsedSpec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
     );
-    // The process design the harness registers, and the registered agreement
-    // the provenance leaf names beside it.
+    // The process design and the agreement the provenance leaf names.
     const PROCESS_DESIGN = keccak256(stringToHex("batch-e2e-process-design"));
     const agreement: Agreement = {
         version: "a1",
@@ -203,25 +191,12 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     const clauseProof = buildSignedClauseInclusionProof(agreement, clauseKey).proof;
 
     beforeAll(async () => {
-        // ── Deploy the stack; register the process design the usage claim counts under ──
+        // ── Deploy the stack ──
 
-        const stack = await deployBatchStack(publicClient, deployerWallet, PROCESS_DESIGN);
+        const stack = await deployBatchStack(publicClient, deployerWallet);
         tokenAddress = stack.tokenAddress;
         coreAddress = stack.coreAddress;
         batchVerifierAddress = stack.batchVerifierAddress;
-        usageCounterAddress = stack.usageCounterAddress;
-
-        // The counter counts a resolved process only while its seller-of-record
-        // holds a LIVE MembersRegistry stake. Zero deposit here — the gate
-        // under test is the stake's EXISTENCE, not its size.
-        const registerHash = await sellerWallet.writeContract({
-            address: stack.membersAddress,
-            abi: parseAbi(["function register(string metadataURI) payable"]),
-            functionName: "register",
-            args: ["ipfs://batch-e2e-seller"],
-        });
-        await publicClient.waitForTransactionReceipt({ hash: registerHash });
-
         // ── Mint tokens and approve to batch verifier ───────────
 
         await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
@@ -230,8 +205,6 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         relay = {
             batchVerifierAddress,
-            usageCounterAddress,
-            registries: stack.registries,
             privateKey: DEPLOYER_KEY,
             port: SEQUENCER_PORT,
             // The relay's state, kept across the restart this test performs
@@ -437,43 +410,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         );
         expect(typeof resolveResult.id).toBe("number");
 
-        // ── 5b. Claim the usage of the process this batch resolves ──
-        // Claims apply against the batch's POST-state, so a claim for an order
-        // resolved by this very batch is counted by it. The order is its
-        // process's first, so its claim names the process design through the
-        // provenance leaf, proved under the signed checkoutHash.
-        const claimContext = await fetchUsageClaimContext(publicClient, usageCounterAddress);
-        const claim = buildUsageClaim(commitment, agreement, claimContext);
-        expect(claim.provenance?.process_design_hash).toBe(PROCESS_DESIGN);
-
-        const submitted = await secondClient.submitUsageClaim(claim);
-        expect(submitted.pending).toBe(1);
-
         // The second relay settles it: its first batch, on the state it
         // took over.
         await waitForBatchCount(secondClient, 1, 5 * 60_000);
-
-        // ── 5c. THE CHAIN FACT: the accrual landed on the COUNTER ──
-        // Read from the counter's own storage — not from the sequencer's
-        // report, and not from the verifier that claims to have written it.
-        // A batch can resolve perfectly while crediting nothing, and that is
-        // exactly the failure this bridge exists to prevent.
-        const tally = (await publicClient.readContract({
-            address: usageCounterAddress,
-            abi: USAGE_COUNTER_ABI,
-            functionName: "tallyOf",
-            args: [PROCESS_DESIGN, 0],
-        })) as bigint;
-        expect(tally, "one count: the one seller of the one resolved process").toBe(1n);
-
-        // The reward divides the one tally by the period's total, whichever route each count took.
-        const total = (await publicClient.readContract({
-            address: usageCounterAddress,
-            abi: USAGE_COUNTER_ABI,
-            functionName: "totalTallyIn",
-            args: [0],
-        })) as bigint;
-        expect(total).toBe(tally);
 
         // ── 6. Verify final token balances ──────────────────────
 
@@ -646,9 +585,6 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                     batchVerifier: batchVerifierAddress,
                     submitterKey: relay.privateKey,
                     env: {
-                        USAGE_COUNTER_ADDRESS: relay.usageCounterAddress,
-                        KEY_REGISTRY_ADDRESS: relay.registries.processDesigns,
-                        MEMBERS_REGISTRY_ADDRESS: relay.registries.members,
                         BATCH_INTERVAL_SECS: "2",
                     },
                     timeoutMs: 10 * 60_000,

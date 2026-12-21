@@ -105,8 +105,6 @@ fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
         block_timestamp: 1000,
         operations,
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let (_pv, _positions, events) = run_both(&input).expect("the attestations apply");
 
@@ -179,8 +177,6 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
         block_timestamp: 1000,
         operations,
         prev_state,
-        usage_claims: vec![],
-        usage_period: 0,
     };
 
     let first = batch(

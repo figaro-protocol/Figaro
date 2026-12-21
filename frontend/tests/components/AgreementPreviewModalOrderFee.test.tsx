@@ -1,0 +1,76 @@
+/**
+ * Before this wallet sends a direct-path commit, the confirm shows the order
+ * fee the send carries: the total, each share with its recipient's address,
+ * and how the page checked each address. A designer the order lacks shows no
+ * address and says its share goes to the DAO. With no fee (the batch path, or
+ * a sign whose send is the counterparty's), the confirm shows none.
+ */
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { orderFeeShares } from "@figaro-protocol/sdk";
+
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
+vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => <div data-testid="review-stub" /> }));
+vi.mock("@/components/ui/ModalChrome", () => ({
+    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
+import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
+
+const DESIGNER = "0x00000000000000000000000000000000000de501" as const;
+const DAO = "0x00000000000000000000000000000000000da001" as const;
+const FOUNDER = "0x00000000000000000000000000000000000f0de5" as const;
+const FEE_WEI = 10n ** 15n;
+
+function fee(designer: boolean): OrderFeeConfirmation {
+    return {
+        feeWei: FEE_WEI,
+        shares: orderFeeShares(FEE_WEI, { designer: designer ? DESIGNER : undefined, dao: DAO, founder: FOUNDER }),
+        checks: [
+            designer
+                ? { role: "designer", address: DESIGNER, how: "registered this order's process design in the list of keys, read from the chain" }
+                : { role: "designer", address: null, how: "the order names no process design, so this share goes to the DAO" },
+            { role: "dao", address: DAO, how: "the DAO treasury the deployment record names, a contract on this chain" },
+            { role: "founder", address: FOUNDER, how: "stated in deployments/31337.expected.json, released with this site" },
+        ],
+    };
+}
+
+const modal = (intent: "sign" | "commit", orderFee: OrderFeeConfirmation | null) => (
+    <AgreementPreviewModal commitment={{} as never} agreement={null} intent={intent} fee={orderFee} onConfirm={() => {}} onCancel={() => {}} />
+);
+
+describe("the confirm shows the order fee a direct-path commit carries", () => {
+    it("shows the total and each recipient's share, address and check", () => {
+        render(modal("commit", fee(true)));
+        expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
+        const designer = screen.getByTestId("preview-order-fee-designer").textContent ?? "";
+        expect(designer).toContain("0.0006 ETH");
+        expect(designer).toContain(DESIGNER);
+        expect(designer).toContain("list of keys");
+        const dao = screen.getByTestId("preview-order-fee-dao").textContent ?? "";
+        expect(dao).toContain("0.0003 ETH");
+        expect(dao).toContain(DAO);
+        expect(dao).toContain("deployment record");
+        const founder = screen.getByTestId("preview-order-fee-founder").textContent ?? "";
+        expect(founder).toContain("0.0001 ETH");
+        expect(founder).toContain(FOUNDER);
+        expect(founder).toContain("deployments/31337.expected.json");
+    });
+
+    it("with no designer, shows the designer's share inside the DAO's, the same total, and no designer address", () => {
+        render(modal("sign", fee(false)));
+        expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
+        const designer = screen.getByTestId("preview-order-fee-designer").textContent ?? "";
+        expect(designer).not.toContain("0x");
+        expect(designer).toContain("goes to the DAO");
+        expect(screen.getByTestId("preview-order-fee-dao").textContent).toContain("0.0009 ETH");
+    });
+
+    it("shows no fee when the send carries none", () => {
+        render(modal("commit", null));
+        expect(screen.queryByTestId("preview-order-fee")).toBeNull();
+    });
+});

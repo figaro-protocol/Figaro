@@ -51,14 +51,10 @@ beforeAll(async () => {
 function executors(submitAttestation: CapabilityExecutorDeps["submitAttestation"]) {
     const unused = () => { throw new Error("not under test"); };
     return createCapabilityExecutors({
-        isE2EMock: true,
         publicClient: undefined,
         processOrders: [],
         processAgreements: new Map(),
         resolveProcess: unused,
-        fetchUsageClaimContext: unused,
-        simulateUsage: unused,
-        recordUsage: unused,
         submitAttestation,
         registerMember: unused,
         updateMemberProfile: unused,

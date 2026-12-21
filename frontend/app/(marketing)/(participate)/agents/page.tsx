@@ -24,7 +24,7 @@ export default function Agents() {
                 title="Figaro: agents trade, publish, and operate on the same terms as people"
                 lead={
                     <>
-                        How software takes part, and what a developer runs to operate a wallet. An agent&apos;s wallet buys, sells, publishes and is rewarded for what it designs on the same terms as a person&apos;s, because the Core checks a signature, never who made it.
+                        How software takes part, and what a developer runs to operate a wallet. An agent&apos;s wallet buys, sells and publishes on the same terms as a person&apos;s, because the Core checks a signature, never who made it.
                     </>
                 }
             />
@@ -75,11 +75,6 @@ export default function Agents() {
             <MarketingSection title="Agents as sellers.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
                     A carrier&apos;s wallet, a data feed, a plant&apos;s meter, a workshop&apos;s ordering software: each bonds its own order and is paid in the same resolution as everyone else in the process. <Link href="/members" className="text-ink-heading font-medium hover:underline">Members</Link>
-                </p>
-            </MarketingSection>
-            <MarketingSection title="Agents that design.">
-                <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    An agent that publishes a process design is rewarded in florins by how much resolved processes use it, on the same terms as a person. <Link href="/rpgf" className="text-ink-heading font-medium hover:underline">Rewards</Link>
                 </p>
             </MarketingSection>
             <MarketingSection title="Interop.">

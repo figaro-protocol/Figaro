@@ -5,11 +5,8 @@ import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
-import {UsageCounter} from "src/rewards/UsageCounter.sol";
-import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @title MerkleParityTest — the Solidity leg of the three-way agreement-tree lock
 /// @notice The SDK builds the agreement's merkle root and every clause's
@@ -20,19 +17,18 @@ import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 ///         through a copy of their leaf code:
 ///
 ///           - a clause leaf is `CommitmentTypes.clauseLeaf`, the one
-///             definition both the coordinator and the counter open proofs
-///             against, and it must equal the SDK's leaf;
+///             definition the coordinator opens proofs against, and it must
+///             equal the SDK's leaf;
 ///           - each frozen proof is opened by a real `AttestationCoordinator`
 ///             over an order a real `FigaroCore` committed with the vector's
 ///             root as its `checkoutHash`: the attestation is emitted, and a
 ///             tampered data hash is refused;
-///           - the reserved PROVENANCE leaf is opened by a real `UsageCounter`
-///             (`recordUse` on a process's first order), which reproduces the
-///             leaf's bytes from the two keys itself, once the order resolves.
+///           - the reserved PROVENANCE leaf is a clause leaf under the
+///             format's reserved key, and the coordinator opens it as it
+///             opens any other.
 ///
-///         No shipped contract opens a leaf of a process design's tree: the
-///         counter attributes a process from its first order's provenance
-///         leaf alone, so that tree has no Solidity leg here.
+///         No shipped contract opens a leaf of a process design's tree, so
+///         that tree has no Solidity leg here.
 ///
 ///         `MERKLE_VECTORS` names another file in the same format: the
 ///         differential fuzz (`scripts/test-cross-impl-fuzz.sh`) points it at
@@ -42,21 +38,15 @@ contract MerkleParityTest is Test {
     string internal constant PROCESS_DESIGN_FIXTURE = "test/fixtures/process-design-vectors.json";
     uint256 internal constant BUYER_KEY = 0xB0B;
     uint256 internal constant SELLER_KEY = 0x5E11;
-    uint64 internal constant PERIOD_END = 1_000_000;
 
     string internal path;
 
     FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    UsageCounter internal counter;
     MockERC20 internal token;
     address internal buyer;
     address internal seller;
     uint256 internal nextSalt = 1;
-
-    /// @dev The counter's own `provenanceLeaf`, read from the deployed counter
-    ///      so the key under test is the contract's.
-    bytes32 internal provenanceLeaf;
 
     function setUp() public {
         path = vm.envOr("MERKLE_VECTORS", FIXTURE);
@@ -66,18 +56,6 @@ contract MerkleParityTest is Test {
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
         token = new MockERC20("Test", "TST");
-        MembersRegistry members = new MembersRegistry(0, 0);
-        vm.prank(seller);
-        members.register("ipfs://seller");
-        // Every designer key is live: the subject here is the leaf and the
-        // proof, not the stake gate (`UsageCounterTest` holds the gate).
-        MockProcessDesignStake stake = new MockProcessDesignStake();
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = PERIOD_END;
-        counter = new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 0, 0, periods[0]);
-        vm.warp(PERIOD_END - 1000);
-        provenanceLeaf = counter.provenanceLeaf();
-
         address[2] memory parties = [buyer, seller];
         for (uint256 i = 0; i < 2; i++) {
             token.mint(parties[i], type(uint128).max);
@@ -114,13 +92,6 @@ contract MerkleParityTest is Test {
             SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
             SigningTestHelper.signCommitment(address(core), c, SELLER_KEY)
         );
-    }
-
-    function _resolve(Placed memory p) internal {
-        CommitmentTypes.Commitment[] memory all = new CommitmentTypes.Commitment[](1);
-        all[0] = p.c;
-        vm.prank(buyer);
-        core.resolveProcess(p.processId, all);
     }
 
     /// @dev The coordinator opens `proof` for (`key`, `dataHash`) under the
@@ -173,38 +144,20 @@ contract MerkleParityTest is Test {
         }
     }
 
-    /// @dev The agreement's optional `provenance` entry: the reserved key is
-    ///      the counter's constant; the coordinator opens the frozen proof for
-    ///      the frozen bytes; and once the order resolves, the counter opens it
-    ///      from the two keys alone, reproducing the bytes itself, and refuses
-    ///      another composition's.
+    /// @dev The agreement's optional `provenance` entry: the shipped leaf
+    ///      over the frozen bytes, under the fixture's reserved key, is the
+    ///      SDK's, and the coordinator opens the frozen proof for it.
     function _assertProvenanceLeaf(string memory json, string memory ab, Placed memory p) internal {
         string memory pb = string.concat(ab, ".provenance");
         if (!vm.keyExistsJson(json, pb)) return;
-        assertEq(
-            vm.parseJsonBytes32(json, string.concat(pb, ".leafKey")),
-            provenanceLeaf,
-            "the SDK's reserved key is the counter's"
-        );
-        bytes32 agreementHash = vm.parseJsonBytes32(json, string.concat(pb, ".agreementHash"));
-        bytes32 processDesignHash = vm.parseJsonBytes32(json, string.concat(pb, ".processDesignHash"));
+        bytes32 leafKey = vm.parseJsonBytes32(json, string.concat(pb, ".leafKey"));
         bytes32 dataHash = keccak256(bytes(vm.parseJsonString(json, string.concat(pb, ".clauseData"))));
         assertEq(
-            CommitmentTypes.clauseLeaf(provenanceLeaf, dataHash),
+            CommitmentTypes.clauseLeaf(leafKey, dataHash),
             vm.parseJsonBytes32(json, string.concat(pb, ".leaf")),
             "the shipped leaf over the SDK's provenance bytes is the SDK's"
         );
-        bytes32[] memory proof = vm.parseJsonBytes32Array(json, string.concat(pb, ".proof"));
-        _coordinatorOpens(p, provenanceLeaf, dataHash, proof);
-
-        _resolve(p);
-        vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordUse(p.c, agreementHash, processDesignHash ^ bytes32(uint256(1)), proof);
-        vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordUse(p.c, agreementHash ^ bytes32(uint256(1)), processDesignHash, proof);
-        counter.recordUse(p.c, agreementHash, processDesignHash, proof);
-        (bytes32 attributed,,) = counter.processUse(p.processId);
-        assertEq(attributed, processDesignHash, "the counter opened the provenance leaf from the two keys");
+        _coordinatorOpens(p, leafKey, dataHash, vm.parseJsonBytes32Array(json, string.concat(pb, ".proof")));
     }
 
     /// The frozen fixture pins one agreement that instantiated a process

@@ -87,8 +87,8 @@ export function clauseKeyPreimage(spec: unknown): string {
 
 /**
  * The on-chain clause key: `keccak256` of `clauseKeyPreimage(spec)` — the key
- * the list of keys' `register` takes and every leaf, attestation and usage
- * count is keyed by. A clause IS the protocol half of its spec: a reader
+ * the list of keys' `register` takes and every leaf and attestation is
+ * keyed by. A clause IS the protocol half of its spec: a reader
  * verifies a fetched spec by parsing it, dropping `block`, canonicalizing and
  * hashing (`anchorClauseSpec`), so the bytes pinned may carry any `block` and
  * any byte form. The spec's `clauseId` and `version` are words inside the

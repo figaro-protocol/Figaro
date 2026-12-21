@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that neither compiler bug listed for solc 0.8.39 is triggered by the
-# nine deployed contracts.
+# deployed contracts.
 #
 # The bug list is argotorg/solidity, branch develop, docs/bugs_by_version.json,
 # entry "0.8.39". It names two bugs:
@@ -22,17 +22,15 @@
 # exits 1, so that the removed stores are read again.
 #
 # The reading of each removed store, made by hand on the optimized Yul:
-#   - the free-pointer write mstore(64, ...) (one in each of seven contracts):
+#   - the free-pointer write mstore(64, ...) (one in each of five contracts):
 #     overwritten at the same location before any read.
 #   - KeyRegistry's sstore to dataSlot_2: overwritten at the same slot before
 #     any read, and not across a loop back edge.
-#   - UsageCounter: a line diff shows 12 differing stores, 8 of them the same
-#     stores renamed, so the count is 4. The mstore calls to scratch and to the
-#     encodePacked buffers:
-#     each overwritten at the same offset before the keccak256 or the call
-#     that reads it, none across a loop back edge.
-#   - UsageCounter's sstore to a packed slot: overwritten at the same slot
-#     before any read.
+#   - FigaroBatchVerifier: nine zeros that clear a struct before it is filled,
+#     eight in the struct `_decodePV` returns and one in the first field of the
+#     struct `_readCommitment` returns. Each is overwritten at the same offset
+#     with the decoded word before any read, outside any loop, through a
+#     pointer that is never reassigned.
 #   None depends on a reassigned variable or on a loop-declared variable.
 #
 # Usage: scripts/check-solc-0839-bugs.sh        (from any directory)
@@ -40,7 +38,7 @@
 # Needs python3 and the submodules under lib/.
 set -euo pipefail
 
-EXPECTED="WitnessSwapAndCommitCoordinator:1 AttestationCoordinator:1 CommitmentTypes:1 FigaroCore:0 FigaroBatchVerifier:0 KeyRegistry:2 MembersRegistry:1 FlorinToken:0 RpgfMinter:1 UsageCounter:4"
+EXPECTED="WitnessSwapAndCommitCoordinator:1 AttestationCoordinator:1 CommitmentTypes:1 FigaroCore:0 FigaroBatchVerifier:9 KeyRegistry:2 MembersRegistry:1"
 STEPS="dfDvulfnTUtnIfxa[r]EscLMVcul [j]Trpeulxa[r]cLvifMCTUca[r]LsTFOtfDnca[r]IulcscCTUtvifMx[scCTUt] TOntnfDIulvifMjmul[jul] VcTOcul jmul"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

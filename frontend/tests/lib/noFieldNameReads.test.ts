@@ -50,9 +50,6 @@ const EVERYDAY_WORDS: Readonly<Record<string, string>> = {
     quantity: "a priced line's role in its mark and a cart's line",
     forum: "a label of the audit's contract page",
     language: "a label of the audit's contract page",
-    periodStart: "a function of the usage counter",
-    periodEnd: "a function of the usage counter",
-    divisor: "a function of the reward minter",
     documents: "the audit bundle's list of rendered trade documents",
 };
 

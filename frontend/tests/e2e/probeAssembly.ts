@@ -17,7 +17,6 @@ import {
     createWalletClient, defineChain, http, type Hex,
 } from 'viem';
 
-/** Untagged — the probe clause claims no RPGF incentive tag. */
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';

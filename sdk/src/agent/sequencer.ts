@@ -117,42 +117,6 @@ export interface SequencerCommitment {
     commit_deadline: string;
 }
 
-/**
- * What a process's FIRST order (signed `processId` zero) carries to name its
- * process design: the registered agreement and the process design its
- * provenance leaf names, and that leaf's sorted-pair proof against the
- * order's `checkout_hash`. The wire form of the guest's `UsageProvenance`
- * (prover/lib/src/types.rs); the leaf's bytes are reproduced from the two
- * keys, never sent.
- */
-export interface SequencerUsageProvenance {
-    agreement_hash: Hex;
-    process_design_hash: Hex;
-    inclusion_proof: Hex[];
-}
-
-/**
- * A claim that one RESOLVED BATCH order's seller is a seller of its process,
- * a use of the one process design the process is attributed to: the wire
- * form of the guest's `UsageClaim` (prover/lib/src/types.rs), serde's
- * default shape, which the relay's `/submit-usage` reads strictly. Build these
- * with `buildUsageClaim` or `buildProcessUsageClaims` (rpgf); never hand-roll
- * one.
- *
- * `provenance` is present only on a process's first order, and attributes the
- * process to the process design it names; every other claim carries `null`
- * and is counted under the attribution the counter stored.
- *
- * Nothing here is trusted. The guest re-proves that the order resolved and,
- * for a first order, the provenance leaf under its signed fingerprint; the
- * counter then applies the reward's own gates on chain. A claim is a REQUEST
- * to be counted, never an assertion that counts.
- */
-export interface SequencerUsageClaim {
-    order: SequencerCommitment;
-    provenance: SequencerUsageProvenance | null;
-}
-
 // ── The typed data a batched attestation is signed over ─────────────────────
 
 /** EIP-712 types of the seller's batch-path attestation authorization, the
@@ -271,8 +235,6 @@ export interface SequencerStatus {
     browser_submit_origins: string[];
     state_root: string;
     pending_ops: number;
-    /** Usage claims waiting to ride the next batch. */
-    pending_usage_claims: number;
     batches_settled: number;
     /** Cumulative ops the relay dropped without resolving (deterministic
      *  resolve revert, prove failure). A GROWING figure during a wait means
@@ -288,11 +250,6 @@ export interface SequencerStatus {
      *  `dead_lettered_ops` counts every one. Absent on a relay that does not
      *  serve the list. */
     dropped_ops?: SequencerDroppedOp[];
-    /** Cumulative usage claims the relay dropped without landing, counted
-     *  apart from the operations. Absent on a relay predating the count. */
-    dropped_usage_claims?: number;
-    /** The most recent claim drop's reason, verbatim; null while clean. */
-    last_dropped_claim_error?: string | null;
     /** Operations waiting in the isolation: a refused batch whose revert
      *  named nobody is split until the operation that reverts alone is
      *  found, and the queue waits meanwhile. A non-zero figure means the
@@ -328,7 +285,7 @@ export function parseSequencerStatus(body: unknown, statusCode = 200): Sequencer
         refuse("names no list of browser origins");
     }
     if (typeof s.state_root !== "string") refuse("names no state root");
-    for (const count of ["pending_ops", "pending_usage_claims", "batches_settled"] as const) {
+    for (const count of ["pending_ops", "batches_settled"] as const) {
         const n = s[count];
         if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) refuse(`carries no ${count} count`);
     }
@@ -629,27 +586,6 @@ export class SequencerClient {
             authorization: args.authorization,
             proof: attestationWitness(args),
         });
-    }
-
-    /**
-     * Submit an RPGF usage claim for an order the BATCH path has resolved.
-     *
-     * Its own endpoint, not `/submit`, because a claim is not a FigaroCore
-     * operation: it changes no FigaroCore state and the guest applies it against
-     * the batch's POST-state, so a claim for an order the same batch resolves
-     * is still credited by that batch.
-     *
-     * Build claims with `buildUsageClaim` or `buildProcessUsageClaims` —
-     * never hand-roll one.
-     */
-    async submitUsageClaim(claim: SequencerUsageClaim): Promise<{ pending: number }> {
-        const res = await this._fetch(`${this.url}/submit-usage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ claim }),
-        });
-        if (!res.ok) throw await sequencerRefusal(res);
-        return { pending: (await readSequencerJson<{ pending: number }>(res)).pending };
     }
 
     /**

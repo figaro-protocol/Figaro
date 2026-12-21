@@ -4,13 +4,13 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
-import {FlorinToken} from "src/rewards/FlorinToken.sol";
+import {MockERC20} from "src/mocks/MockERC20.sol";
 import {MockTreasuryMultisig} from "src/mocks/MockTreasuryMultisig.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title TreasuryProcurementTest
 /// @notice The DAO treasury structure, rehearsed end to end: a 2-of-3
-///         multisig holds the 300M genesis allocation; a procurement funds a
+///         multisig holds tokens; a procurement funds a
 ///         dedicated operator-EOA with EXACTLY the deal's needs (blast radius
 ///         = the current procurement, never the treasury); the EOA buys
 ///         through FigaroCore as an ordinary bonded buyer (the treasury
@@ -26,7 +26,7 @@ contract TreasuryProcurementTest is Test {
     ///      after a cheatcode (`vm.prank`, `vm.expectRevert`) reads no contract,
     ///      so the cheatcode reaches the call under test.
     bytes32 internal coreDomain;
-    FlorinToken internal florin;
+    MockERC20 internal token;
     MockTreasuryMultisig internal treasury;
 
     uint256 internal constant OWNER1_KEY = 0x0101;
@@ -41,7 +41,7 @@ contract TreasuryProcurementTest is Test {
     address internal operator;
     address internal seller;
 
-    uint256 internal constant DAO_ALLOC = 300_000_000 ether;
+    uint256 internal constant HELD = 1_000_000 ether;
     uint256 internal constant PAYMENT = 1_000 ether;
 
     function setUp() public {
@@ -54,7 +54,7 @@ contract TreasuryProcurementTest is Test {
         core = new FigaroCore();
 
         coreDomain = core.DOMAIN_SEPARATOR();
-        florin = new FlorinToken();
+        token = new MockERC20("Mock", "MOCK");
 
         address[] memory owners = new address[](3);
         owners[0] = owner1;
@@ -62,15 +62,13 @@ contract TreasuryProcurementTest is Test {
         owners[2] = owner3;
         treasury = new MockTreasuryMultisig(owners, 2);
 
-        // Genesis shape: the DAO's allocation mints to the MULTISIG, plus an
-        // arm's-length seller float for the deal's own bond; then renounce.
-        florin.registerMinter(address(this), DAO_ALLOC + 10_000 ether);
-        florin.mint(address(treasury), DAO_ALLOC);
-        florin.mint(seller, 10_000 ether);
-        florin.renounceDeployerMint();
+        // What the treasury holds, plus an arm's-length seller's own tokens
+        // for the deal's bond.
+        token.mint(address(treasury), HELD);
+        token.mint(seller, 10_000 ether);
 
         vm.prank(seller);
-        florin.approve(address(core), type(uint256).max);
+        token.approve(address(core), type(uint256).max);
     }
 
     // ── EIP-712 helpers (the FigaroCore-test idiom) ─────────────────────
@@ -80,7 +78,7 @@ contract TreasuryProcurementTest is Test {
             processId: bytes32(0),
             buyer: operator,
             seller: seller,
-            token: address(florin),
+            token: address(token),
             payment: PAYMENT,
             runningTotal: PAYMENT,
             checkoutHash: keccak256("procurement-agreement"),
@@ -92,13 +90,13 @@ contract TreasuryProcurementTest is Test {
     /// @dev The 2-of-3 funding act: owner1 proposes the transfer, owner2
     ///      approves, anyone executes.
     function _fundOperator(uint256 amount) internal {
-        bytes memory data = abi.encodeCall(florin.transfer, (operator, amount));
+        bytes memory data = abi.encodeCall(token.transfer, (operator, amount));
         uint256 fundingNonce = treasury.nonce();
         vm.prank(owner1);
-        bytes32 txHash = treasury.propose(address(florin), 0, data);
+        bytes32 txHash = treasury.propose(address(token), 0, data);
         vm.prank(owner2);
         treasury.approveHash(txHash);
-        treasury.execute(address(florin), 0, data, fundingNonce);
+        treasury.execute(address(token), 0, data, fundingNonce);
     }
 
     // ── The rehearsal ───────────────────────────────────────────────
@@ -107,36 +105,36 @@ contract TreasuryProcurementTest is Test {
         // 1. Fund the operator-EOA with EXACTLY the deal's pull (FigaroCore
         //    pulls 2× payment from the buyer at commit).
         _fundOperator(2 * PAYMENT);
-        assertEq(florin.balanceOf(operator), 2 * PAYMENT, "blast radius: the EOA holds only this procurement");
-        assertEq(florin.balanceOf(address(treasury)), DAO_ALLOC - 2 * PAYMENT);
+        assertEq(token.balanceOf(operator), 2 * PAYMENT, "blast radius: the EOA holds only this procurement");
+        assertEq(token.balanceOf(address(treasury)), HELD - 2 * PAYMENT);
 
         // 2. The EOA buys through FigaroCore as an ordinary bonded buyer.
         vm.prank(operator);
-        florin.approve(address(core), 2 * PAYMENT);
+        token.approve(address(core), 2 * PAYMENT);
         CommitmentTypes.Commitment memory c = _procurementCommitment();
         (bytes32 processId,) = core.commit(
             c,
             SigningTestHelper.signCommitment(coreDomain, c, OPERATOR_KEY),
             SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY)
         );
-        assertEq(florin.balanceOf(operator), 0, "in flight, the EOA holds nothing outside escrow");
+        assertEq(token.balanceOf(operator), 0, "in flight, the EOA holds nothing outside escrow");
 
         // 3. Buyer-dominant resolution: the seller is paid, the buyer bond
         //    residual returns to the EOA.
-        uint256 sellerBefore = florin.balanceOf(seller);
+        uint256 sellerBefore = token.balanceOf(seller);
         CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
         commitments[0] = c;
         vm.prank(operator);
         core.resolveProcess(processId, commitments);
-        assertEq(florin.balanceOf(seller) - sellerBefore, 3 * PAYMENT, "seller: own 2x bond back + the payment");
-        assertEq(florin.balanceOf(operator), PAYMENT, "buyer residual: 2x locked, payment spent");
+        assertEq(token.balanceOf(seller) - sellerBefore, 3 * PAYMENT, "seller: own 2x bond back + the payment");
+        assertEq(token.balanceOf(operator), PAYMENT, "buyer residual: 2x locked, payment spent");
 
         // 4. Sweep-back: the residual returns to the treasury; the DAO's net
         //    spend is EXACTLY the payment.
         vm.prank(operator);
-        florin.transfer(address(treasury), PAYMENT);
-        assertEq(florin.balanceOf(address(treasury)), DAO_ALLOC - PAYMENT, "net spend == payment");
-        assertEq(florin.balanceOf(operator), 0, "the EOA ends empty");
+        token.transfer(address(treasury), PAYMENT);
+        assertEq(token.balanceOf(address(treasury)), HELD - PAYMENT, "net spend == payment");
+        assertEq(token.balanceOf(operator), 0, "the EOA ends empty");
     }
 
     // ── The treasury is no party to the Core ────────────────────────

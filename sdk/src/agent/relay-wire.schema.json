@@ -2,11 +2,10 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://figaro-protocol.org/schemas/relay-wire/1.json",
     "title": "Figaro relay wire format, version 1",
-    "description": "The HTTP interface of a relay: the service that takes signed batch-path operations and usage claims, has them proved, and submits the batch to FigaroBatchVerifier. Four routes. POST /submit takes SubmitRequest and answers SubmitResponse. POST /submit-usage takes SubmitUsageRequest and answers SubmitUsageResponse. GET /status answers StatusResponse. GET /health answers HealthResponse. Any refusal answers ErrorResponse with a non-2xx code. Amounts are hex quantities or decimal strings when sent; a relay writes them as hex quantities. Field names are snake_case. A relay serves its wire_format_version on /status; this file is version 1.",
+    "description": "The HTTP interface of a relay: the service that takes signed batch-path operations, has them proved, and submits the batch to FigaroBatchVerifier. Three routes. POST /submit takes SubmitRequest and answers SubmitResponse. GET /status answers StatusResponse. GET /health answers HealthResponse. Any refusal answers ErrorResponse with a non-2xx code. Amounts are hex quantities or decimal strings when sent; a relay writes them as hex quantities. Field names are snake_case. A relay serves its wire_format_version on /status; this file is version 1.",
     "x-wire-format-version": 1,
     "x-routes": {
         "POST /submit": { "request": "#/$defs/SubmitRequest", "response": "#/$defs/SubmitResponse" },
-        "POST /submit-usage": { "request": "#/$defs/SubmitUsageRequest", "response": "#/$defs/SubmitUsageResponse" },
         "GET /status": { "response": "#/$defs/StatusResponse" },
         "GET /health": { "response": "#/$defs/HealthResponse" }
     },
@@ -141,27 +140,6 @@
                 }
             ]
         },
-        "UsageProvenance": {
-            "description": "What a process's first order (signed process_id zero) carries to name its process design: the registered agreement and the process design its provenance leaf names, and the leaf's proof against the order's checkout_hash.",
-            "type": "object",
-            "required": ["agreement_hash", "process_design_hash", "inclusion_proof"],
-            "additionalProperties": false,
-            "properties": {
-                "agreement_hash": { "$ref": "#/$defs/Bytes32" },
-                "process_design_hash": { "$ref": "#/$defs/Bytes32" },
-                "inclusion_proof": { "$ref": "#/$defs/Proof" }
-            }
-        },
-        "UsageClaim": {
-            "description": "A request that one resolved order's seller be counted as a seller of its process. A provenance only on the process's first order; null (or absent) on every other, which the counter counts under the process design it stored.",
-            "type": "object",
-            "required": ["order"],
-            "additionalProperties": false,
-            "properties": {
-                "order": { "$ref": "#/$defs/Commitment" },
-                "provenance": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/UsageProvenance" }] }
-            }
-        },
         "SubmitRequest": {
             "type": "object", "required": ["operation"], "additionalProperties": false,
             "properties": { "operation": { "$ref": "#/$defs/Operation" } }
@@ -171,37 +149,26 @@
             "type": "object", "required": ["id"],
             "properties": { "id": { "$ref": "#/$defs/Count" } }
         },
-        "SubmitUsageRequest": {
-            "type": "object", "required": ["claim"], "additionalProperties": false,
-            "properties": { "claim": { "$ref": "#/$defs/UsageClaim" } }
-        },
-        "SubmitUsageResponse": {
-            "type": "object", "required": ["pending"],
-            "properties": { "pending": { "$ref": "#/$defs/Count" } }
-        },
         "StatusResponse": {
             "description": "The relay's state and what it proves for. A wallet compares chain_id, batch_verifier and program_vkey with the verifier it reads on the chain before it sends anything, and a page reads browser_submit_origins to learn whether it may submit from a browser.",
             "type": "object",
-            "required": ["wire_format_version", "chain_id", "batch_verifier", "program_vkey", "browser_submit_origins", "state_root", "pending_ops", "pending_usage_claims", "batches_settled"],
+            "required": ["wire_format_version", "chain_id", "batch_verifier", "program_vkey", "browser_submit_origins", "state_root", "pending_ops", "batches_settled"],
             "properties": {
                 "wire_format_version": { "const": 1 },
                 "chain_id": { "type": "integer", "minimum": 1 },
                 "batch_verifier": { "$ref": "#/$defs/Address" },
                 "program_vkey": { "$ref": "#/$defs/Bytes32" },
                 "browser_submit_origins": {
-                    "description": "The page origins the relay's operator lets POST /submit and /submit-usage from a browser; empty, none. A page whose origin is not listed cannot submit to this relay from a browser.",
+                    "description": "The page origins the relay's operator lets POST /submit from a browser; empty, none. A page whose origin is not listed cannot submit to this relay from a browser.",
                     "type": "array",
                     "items": { "type": "string", "pattern": "^https?://[a-z0-9.:\\[\\]-]+$" }
                 },
                 "state_root": { "$ref": "#/$defs/Bytes32" },
                 "pending_ops": { "$ref": "#/$defs/Count" },
-                "pending_usage_claims": { "$ref": "#/$defs/Count" },
                 "batches_settled": { "$ref": "#/$defs/Count" },
                 "dead_lettered_ops": { "$ref": "#/$defs/Count" },
                 "last_settle_error": { "type": ["string", "null"] },
                 "isolating_ops": { "$ref": "#/$defs/Count" },
-                "dropped_usage_claims": { "$ref": "#/$defs/Count" },
-                "last_dropped_claim_error": { "type": ["string", "null"] },
                 "dropped_ops": {
                     "description": "The operations the relay dropped without resolving, oldest first: each by the id POST /submit answered, with its own reason. An id names one operation within one run of the relay. A relay keeps the latest of them, up to a bound of its own; dead_lettered_ops counts every one.",
                     "type": "array",
@@ -214,11 +181,10 @@
         },
         "HealthResponse": {
             "type": "object",
-            "required": ["status", "pending_ops", "pending_usage_claims", "batches_settled"],
+            "required": ["status", "pending_ops", "batches_settled"],
             "properties": {
                 "status": { "const": "ok" },
                 "pending_ops": { "$ref": "#/$defs/Count" },
-                "pending_usage_claims": { "$ref": "#/$defs/Count" },
                 "batches_settled": { "$ref": "#/$defs/Count" }
             }
         },

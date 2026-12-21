@@ -1,7 +1,7 @@
 /**
  * The page's own deployment, as the comparison reads it: each contract's
  * address from the getter its layer keeps (`lib/core/contracts.ts`,
- * `lib/registries/contracts.ts`, `lib/rewards/contracts.ts`,
+ * `lib/registries/contracts.ts`,
  * `lib/composability/contracts.ts`), and every other address the page's
  * deployment record names (Permit2, the swap venue, the treasury) as the
  * deployment record gives it, since no layer keeps a getter for them.
@@ -12,7 +12,6 @@ import { isValidAddress } from "@/lib/shared/evm";
 import { deploymentInputOf, type DeploymentInput } from "@/lib/shared/compareRelease";
 import { CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { getKeyRegistry, getMembersRegistry } from "@/lib/registries/contracts";
-import { REWARDS_CONTRACTS, getRpgfMinter, getUsageCounter } from "@/lib/rewards/contracts";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 
 /** The page's deployment, or null when the page's address names a deployment
@@ -28,9 +27,6 @@ export function pageDeploymentInput(): DeploymentInput | null {
         batchVerifier: getBatchVerifier(),
         keyRegistry: getKeyRegistry(),
         membersRegistry: getMembersRegistry(),
-        florinToken: valid(REWARDS_CONTRACTS.florinToken),
-        usageCounter: getUsageCounter(),
-        rpgfMinter: getRpgfMinter(),
         witnessSwapAndCommitCoordinator: getWitnessSwapAndCommitCoordinator(),
     };
     const addresses: Record<string, Address> = {};

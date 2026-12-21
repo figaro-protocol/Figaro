@@ -1,4 +1,4 @@
-use alloy_primitives::{b256, keccak256, Address, B256, U256};
+use alloy_primitives::{keccak256, Address, B256, U256};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::eip712::{
@@ -372,27 +372,14 @@ fn require_known_active_commitment(
     }
 }
 
-// ── The agreement format's reserved keys, and the attestation gate ──
-
-/// The key of the agreement format's reserved PROVENANCE leaf,
-/// `keccak256("figaro-agreement-provenance")` — the leaf that links an
-/// order's agreement to the registered agreement and the process design it
-/// instantiates. It is a constant of the agreement format, never a clause,
-/// agreement or process design key: no spec describes it. Every leaf of an agreement is
-/// `keccak256(keccak256(key ‖ keccak256(clauseData)))` (the five hashes of
-/// `docs-site/site/protocol/clauses.mdx`); this one's clauseData is
-/// `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}`.
-/// `UsageCounter.provenanceLeaf` holds the same constant on chain.
-pub const PROVENANCE_LEAF_KEY: B256 =
-    b256!("26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6");
+// ── The attestation gate ──────────────────────────────────────────
 
 /// The gate of one batched attestation's witness, exactly
 /// `AttestationCoordinator._verifyInclusion`: the leaf
 /// `keccak256(keccak256(clause_id ++ clause_data_hash))` opens against the
 /// target's signed `checkout_hash`. `content_ref` is re-emitted as signed and
 /// is not read here. The reserved provenance leaf is accepted on inclusion
-/// alone, as the coordinator accepts it: the bytes behind its hash are
-/// checked at the usage claim.
+/// alone, as the coordinator accepts it.
 ///
 /// Public so the sequencer's mempool pre-checks run the EXACT gate the
 /// guest will run — advisory there, enforced here; one implementation,
@@ -533,54 +520,6 @@ pub fn compute_attestation_events_hash(events: &[AttestationEventData]) -> B256 
     keccak256(&data)
 }
 
-// ── Usage accrual (the RPGF bridge) ───────────────────────────────
-
-/// Deterministic hash of the batch's uses, mirrored byte for
-/// byte by `FigaroBatchVerifier._hashUsage`:
-///
-/// ```text
-/// period(1) ++ provenanceLeaf(32)
-///   ++ len(uses)(8) ++ [processDesignHash(32) ++ processId(32) ++ seller(20)]*
-/// ```
-///
-/// Span `41 + 84n` for n uses.
-pub fn compute_usage_accrual_hash(period: u8, provenance_leaf: &B256, uses: &[BatchUse]) -> B256 {
-    let mut data = Vec::with_capacity(41 + uses.len() * 84);
-    data.push(period);
-    data.extend_from_slice(provenance_leaf.as_slice());
-    data.extend_from_slice(&(uses.len() as u64).to_be_bytes());
-    for u in uses {
-        data.extend_from_slice(u.process_design_hash.as_slice());
-        data.extend_from_slice(u.process_id.as_slice());
-        data.extend_from_slice(u.seller.as_slice());
-    }
-    keccak256(&data)
-}
-
-/// The provenance leaf's bytes before the agreementHash's hex digits.
-const PROVENANCE_AGREEMENT_PREFIX: &[u8] = b"{\"agreementHash\":\"0x";
-/// The bytes between the agreementHash's digits and the processDesignHash's.
-const PROVENANCE_PROCESS_DESIGN_INFIX: &[u8] = b"\",\"processDesignHash\":\"0x";
-/// The bytes after the processDesignHash's digits.
-const PROVENANCE_SUFFIX: &[u8] = b"\"}";
-
-/// The canonical-JSON bytes of the reserved provenance leaf's clause data,
-/// `{"agreementHash":"0x…","processDesignHash":"0x…"}` with lowercase hex and
-/// the keys in that order, reproduced from the two keys alone — the Rust
-/// twin of `UsageCounter._requireProvenance`. Reproduction, never parsing: a wrong key on
-/// either side derives a leaf that is simply not in the tree.
-pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
-    // `hex::encode` writes lowercase digits without a prefix: the 64 digits
-    // of each word, as `UsageCounter._toLowerHexString` writes them.
-    let mut out = Vec::new();
-    out.extend_from_slice(PROVENANCE_AGREEMENT_PREFIX);
-    out.extend_from_slice(alloy_primitives::hex::encode(agreement_hash).as_bytes());
-    out.extend_from_slice(PROVENANCE_PROCESS_DESIGN_INFIX);
-    out.extend_from_slice(alloy_primitives::hex::encode(process_design_hash).as_bytes());
-    out.extend_from_slice(PROVENANCE_SUFFIX);
-    out
-}
-
 /// A leaf of the agreement format, `keccak256(keccak256(key ‖ content_hash))`
 /// — the convention for a clause of an agreement, the provenance leaf among
 /// them. The guest rebuilds each leaf it opens with it, and the tests and the
@@ -590,104 +529,6 @@ pub fn format_leaf(key: &B256, content_hash: &B256) -> B256 {
     preimage[..32].copy_from_slice(key.as_slice());
     preimage[32..].copy_from_slice(content_hash.as_slice());
     keccak256(keccak256(preimage))
-}
-
-/// Credit designer-reward usage for orders the BATCH path has resolved.
-///
-/// Every claim is proved, never trusted — the same facts the counter's
-/// `recordUse` proves on the direct path:
-///   1. the order is real and RESOLVED in this batch's post-state;
-///   2. a claim with a provenance is made through its process's FIRST order
-///      (signed `processId` zero), and the provenance leaf naming the
-///      registered agreement and the process design is a leaf of the
-///      agreement both parties signed (merkle inclusion against
-///      `checkout_hash`).
-///
-/// What the guest CANNOT prove is live chain state, and the counter
-/// checks it as it checks a direct call: the attribution it stored for the
-/// process, whether the process design's registration is live and seasoned,
-/// whether the seller's member stake is live and seasoned, the open period,
-/// and whether the seller of the process is already counted — across batches
-/// and across the direct path. The guest keeps no usage state of its own,
-/// and reads no clause, no spec, no content and no registry.
-///
-/// Returns one use per (process, seller): a second claim of a (process,
-/// seller) already in this batch adds nothing, except that a claim naming a
-/// process design takes the place of one naming none. The uses naming a
-/// process design come first, then the others, each group in the order of
-/// the claims: the counter reads the uses in order, and a use naming none
-/// before its process is attributed would be skipped.
-fn apply_usage_claims(
-    state: &KernelState,
-    domain: &B256,
-    claims: &[UsageClaim],
-) -> Result<Vec<BatchUse>, KernelError> {
-    let mut attributing: Vec<BatchUse> = Vec::new();
-    let mut plain: Vec<BatchUse> = Vec::new();
-    let mut seen: BTreeSet<(B256, Address)> = BTreeSet::new();
-
-    for claim in claims {
-        let (order_hash, process_id) = derive_commitment_ids(domain, &claim.order);
-
-        // 1. RESOLVED, not merely known. Usage is what a finished process
-        //    leaves behind; an open process has not yet added value.
-        if state.order_status_of(&order_hash)? != 2 {
-            return Err(KernelError::UsageOrderNotResolved(order_hash));
-        }
-
-        // 2. Only the first order names the process design, through the
-        //    provenance leaf of its signed fingerprint, reproduced from the
-        //    two keys under the format's own key: no batch input names it
-        //    (blind audit F-7).
-        let process_design_hash = match &claim.provenance {
-            None => B256::ZERO,
-            Some(p) => {
-                if claim.order.process_id != B256::ZERO {
-                    return Err(KernelError::UsageNotRootOrder(order_hash));
-                }
-                let leaf = format_leaf(
-                    &PROVENANCE_LEAF_KEY,
-                    &keccak256(provenance_leaf_bytes(
-                        &p.agreement_hash,
-                        &p.process_design_hash,
-                    )),
-                );
-                if !crate::merkle::verify_inclusion(
-                    &p.inclusion_proof,
-                    claim.order.checkout_hash,
-                    leaf,
-                ) {
-                    return Err(KernelError::UsageInvalidInclusionProof);
-                }
-                p.process_design_hash
-            }
-        };
-
-        // 3. One use per (process, seller) in the batch. The first order
-        //    is one order, so a process has at most one use naming a
-        //    process design.
-        let key = (process_id, claim.order.seller);
-        let used = BatchUse {
-            process_design_hash,
-            process_id,
-            seller: claim.order.seller,
-        };
-        if seen.insert(key) {
-            if process_design_hash == B256::ZERO {
-                plain.push(used);
-            } else {
-                attributing.push(used);
-            }
-        } else if process_design_hash != B256::ZERO {
-            if let Some(i) = plain.iter().position(|u| (u.process_id, u.seller) == key) {
-                plain.remove(i);
-                attributing.push(used);
-            }
-        }
-    }
-
-    attributing.extend(plain);
-    Ok(attributing)
 }
 
 // ── Batch execution ───────────────────────────────────────────────
@@ -853,40 +694,23 @@ pub fn apply_operations(
     })
 }
 
-/// Prove `claims` against `state`, the batch's post-operation state, and
-/// return the uses they carry: the relay's claim trials run through it, as
-/// the proof path's claims run after its operations. Claims move no state.
-pub fn apply_claims(
-    state: &KernelState,
-    chain_id: u64,
-    verifying_contract: Address,
-    claims: &[UsageClaim],
-) -> Result<Vec<BatchUse>, KernelError> {
-    let domain = domain_separator(chain_id, verifying_contract);
-    apply_usage_claims(state, &domain, claims)
-}
-
 /// What a batch's execution leaves, before any root.
 struct Executed {
     positions: Vec<NetPosition>,
     events: BatchEvents,
     positions_hash: B256,
     attestation_events_hash: B256,
-    usage_accrual_hash: B256,
     operations_hash: B256,
 }
 
-/// Run a batch's operations, then its usage claims against the post-state,
-/// on `state` — full (the relay) or witnessed (the guest).
-#[allow(clippy::too_many_arguments)]
+/// Run a batch's operations on `state` — full (the relay) or witnessed (the
+/// guest).
 fn execute(
     state: &mut KernelState,
     chain_id: u64,
     verifying_contract: Address,
     block_timestamp: u64,
     operations: &[KernelOp],
-    usage_claims: &[UsageClaim],
-    usage_period: u8,
 ) -> Result<Executed, KernelError> {
     let effects = apply_operations(
         state,
@@ -896,29 +720,20 @@ fn execute(
         operations,
     )?;
 
-    // ── Designer-reward uses ─────────────────────────────────────
-    // Proved AFTER every operation, against the post-state, so a process
-    // resolved by this very batch can be credited in the same batch.
-    let uses = apply_claims(state, chain_id, verifying_contract, usage_claims)?;
-
     let positions = effects.positions;
     let attestation_events = effects.attestations;
     let positions_hash = compute_positions_hash(&positions);
     let operations_hash = crate::operation_stream::compute_operations_hash(
-        &crate::operation_stream::encode_operation_stream(operations, usage_claims),
+        &crate::operation_stream::encode_operation_stream(operations),
     );
     let attestation_events_hash = compute_attestation_events_hash(&attestation_events);
-    let usage_accrual_hash = compute_usage_accrual_hash(usage_period, &PROVENANCE_LEAF_KEY, &uses);
     Ok(Executed {
         positions,
         events: BatchEvents {
             attestations: attestation_events,
-            uses,
-            usage_period,
         },
         positions_hash,
         attestation_events_hash,
-        usage_accrual_hash,
         operations_hash,
     })
 }
@@ -938,7 +753,6 @@ fn public_values(
         verifying_contract,
         token_ops_hash: ex.positions_hash,
         attestation_events_hash: ex.attestation_events_hash,
-        usage_accrual_hash: ex.usage_accrual_hash,
         block_timestamp,
         operations_hash: ex.operations_hash,
     }
@@ -957,8 +771,6 @@ fn apply_batch_inner(
         input.verifying_contract,
         input.block_timestamp,
         &input.operations,
-        &input.usage_claims,
-        input.usage_period,
     )?;
     let new_root = state.compute_root();
     let pv = public_values(
@@ -1003,8 +815,6 @@ pub fn apply_guest(
         input.verifying_contract,
         input.block_timestamp,
         &input.operations,
-        &input.usage_claims,
-        input.usage_period,
     )?;
     let mut leaves: Vec<crate::state_tree::WitnessedLeaf> = keys
         .iter()
@@ -1041,8 +851,6 @@ pub fn guest_input(input: &BatchInput) -> Result<GuestInput, KernelError> {
         input.verifying_contract,
         input.block_timestamp,
         &input.operations,
-        &input.usage_claims,
-        input.usage_period,
     )?;
     Ok(GuestInput {
         chain_id: input.chain_id,
@@ -1050,7 +858,5 @@ pub fn guest_input(input: &BatchInput) -> Result<GuestInput, KernelError> {
         block_timestamp: input.block_timestamp,
         operations: input.operations.clone(),
         prev_witness: prev.witness_for(&state.touched()),
-        usage_claims: input.usage_claims.clone(),
-        usage_period: input.usage_period,
     })
 }

@@ -12,9 +12,6 @@ export const CONTRACTS = {
     attestationCoordinator: "AttestationCoordinator",
     keyRegistry: "KeyRegistry",
     membersRegistry: "MembersRegistry",
-    florinToken: "FlorinToken",
-    usageCounter: "UsageCounter",
-    rpgfMinter: "RpgfMinter",
     batchVerifier: "FigaroBatchVerifier",
     witnessSwapAndCommitCoordinator: "WitnessSwapAndCommitCoordinator",
 };

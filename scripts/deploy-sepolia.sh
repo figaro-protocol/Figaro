@@ -23,7 +23,7 @@ set -e
 #     of the release revision and this checkout builds it: a clean tree that
 #     does not differ from it in the code, the guest, the proofs or the build
 #     (scripts/check-release-revision.mjs); the deployment record stores it
-#     as `releaseCommit` (PAIR_ONLY leaves the stored one: the rest of the
+#     as `releaseCommit` (VERIFIER_ONLY leaves the stored one: the rest of the
 #     stack was built at it)
 #   - refuses to run unless every required env var is set
 #   - refuses to run without an explicit SEPOLIA_DEPLOY_CONFIRM=yes
@@ -51,7 +51,7 @@ set -e
 #     from the router and the Permit2 the expectations file states for the swap
 #     coordinator, a file that leaves either undecided while SWAP_ROUTER is set,
 #     and a file that states a router while it is unset (guard_swap_venue,
-#     scripts/deploy-common.sh; the pair-only deploy builds no coordinator)
+#     scripts/deploy-common.sh; the verifier-only deploy builds no coordinator)
 #   - writes the record FIRST, then verifies every contract it names on
 #     Etherscan (scripts/verify-etherscan.mjs, constructor arguments read from
 #     forge's broadcast file), unless SKIP_VERIFY=1 (fork rehearsal only: a
@@ -76,23 +76,17 @@ set -e
 #   SEPOLIA_DEPLOY_CONFIRM=yes \
 #   RPC_URL=https://... \
 #   DEPLOYER_ADDRESS=0x... [DEPLOYER_LEDGER_HD_PATH="m/44'/60'/0'/0/0"] \
-#   FOUNDER_WALLET=0x... SUPPORTERS_WALLET=0x... \
 #   SP1_VERIFIER_GATEWAY=0x... SP1_PROGRAM_VKEY=0x... \
 #   ETHERSCAN_API_KEY=... \
 #   ./scripts/deploy-sepolia.sh
 #
-# PAIR_ONLY=1 redeploys ONLY the counter↔verifier pair (UsageCounter +
-# FigaroBatchVerifier) via script/DeploySepoliaPair.s.sol against the stack the
-# record already names — the Core, the two registries and their stakes are
-# untouched. The EXISTING_* addresses are read from deployments/11155111.json,
-# RPGF_GENESIS is derived from the LIVE counter's periodEnd[0] (never invented;
-# a preset RPGF_GENESIS that disagrees refuses), and the record is UPDATED in
-# place: only batchVerifier, usageCounter and programVKey change. The live
-# RpgfMinter stays bound to the old counter (florin minter registration is
-# renounced) — usage accrued through the new counter is not claimable on
-# Sepolia; docs/AUDITOR_HANDOVER.md records it.
+# VERIFIER_ONLY=1 redeploys ONLY FigaroBatchVerifier, via
+# script/DeployBatchVerifier.s.sol, beside the stack the record already names:
+# the Core, the two registries and their stakes are untouched, and the
+# verifier reads none of them. The record is UPDATED in place: only
+# batchVerifier and programVKey change.
 #
-#   PAIR_ONLY=1 RELEASE_COMMIT=<full sha> SEPOLIA_DEPLOY_CONFIRM=yes \
+#   VERIFIER_ONLY=1 RELEASE_COMMIT=<full sha> SEPOLIA_DEPLOY_CONFIRM=yes \
 #   RPC_URL=https://... DEPLOYER_ADDRESS=0x... \
 #   SP1_VERIFIER_GATEWAY=0x... SP1_PROGRAM_VKEY=0x... \
 #   ETHERSCAN_API_KEY=... \
@@ -132,7 +126,7 @@ esac
 source "$SCRIPT_DIR/deploy-common.sh"
 
 # ── Guard 0: the checkout builds the release revision ──────────────────────
-# For VERIFY_ONLY and PAIR_ONLY too.
+# For VERIFY_ONLY and VERIFIER_ONLY too.
 guard_release_revision
 
 # ── Verify only: the deployment the record names, no transaction ────────────
@@ -141,9 +135,8 @@ verify_only_if_asked "$DEPLOY_CHAIN_ID"
 # ── Guard 1: explicit confirmation ──────────────────────────────────────────
 if [ "${!CONFIRM_VAR:-}" != "yes" ]; then
   echo "❌ Refusing to deploy to $CHAIN_NAME."
-  echo "   This broadcasts real transactions on $CHAIN_NAME, mints the genesis florin"
-  echo "   allocation, and renounces further deployer minting — irreversibly"
-  echo "   for this deployment. Set $CONFIRM_VAR=yes to proceed."
+  echo "   This broadcasts real transactions on $CHAIN_NAME, irreversibly for this"
+  echo "   deployment. Set $CONFIRM_VAR=yes to proceed."
   exit 1
 fi
 
@@ -157,12 +150,8 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #                              only. Unset here, the script broadcasts as forge's
 #                              --sender, DEPLOYER_ADDRESS, and the Ledger signs;
 #                              a key forge loads beside another sender reverts
-#   FOUNDER_WALLET          — _validateEnv(): must be nonzero
-#   SUPPORTERS_WALLET       — _validateEnv(): must be nonzero
 #   DAO_WALLET              — _validateEnv(): must be nonzero; set by this wrapper
 #                             to the treasury's Safe, never by hand
-#   RPGF_GENESIS            — _validateEnv(): RPGF_GENESIS + one period > now; set by this
-#                             wrapper to the chain's time at the broadcast
 #   SP1_VERIFIER_GATEWAY    — the gateway the routed verifier is looked up on (Guard 4);
 #                             the script binds that route as SP1_VERIFIER, exported here
 #   SP1_PROGRAM_VKEY        — _deployProtocol(): must be nonzero
@@ -174,13 +163,11 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #   ETHERSCAN_API_KEY       — unless SKIP_VERIFY=1 (fork rehearsal)
 #   DEPLOYER_ADDRESS        — the deployer's address on the Ledger; checked by
 #                             choose_signer below, once the chain is known
-if [ "${PAIR_ONLY:-}" = "1" ]; then
-  # Pair-only: no florin genesis, no swap composition, no founder/supporters —
-  # RPGF_GENESIS is derived from the live counter below, never required.
+if [ "${VERIFIER_ONLY:-}" = "1" ]; then
+  # Verifier-only: no swap composition.
   require_env SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL
 else
-  require_env FOUNDER_WALLET SUPPORTERS_WALLET \
-              SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL \
+  require_env SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL \
               ${ROUTER_REQUIRED:+SWAP_ROUTER}
   # The script deploys a swap coordinator wherever SWAP_ROUTER is set, so on a
   # chain whose table row names no router a set SWAP_ROUTER is refused: the
@@ -206,7 +193,7 @@ choose_signer "$CHAIN_NAME"
 # SwapRouter02 at SWAP_ROUTER (_requireSwapVenue). The treasury's Safe is created below, before forge
 # runs, so a venue that is not on the chain is refused here, before any
 # transaction. The script still probes the router for behavior.
-if [ "${PAIR_ONLY:-}" != "1" ] && [ -n "${SWAP_ROUTER:-}" ]; then
+if [ "${VERIFIER_ONLY:-}" != "1" ] && [ -n "${SWAP_ROUTER:-}" ]; then
   for venue in PERMIT2 SWAP_ROUTER; do
     if ! holds_code "${!venue}"; then
       echo "❌ Refusing to deploy — $venue=${!venue} holds no code on chain $ACTUAL_CHAIN_ID ($CHAIN_NAME)."
@@ -223,8 +210,8 @@ resolve_sp1_verifier
 guard_program_vkey
 
 # ── SWAP_ROUTER and PERMIT2 are the ones the expectations file states ────────
-# The pair-only deploy builds no swap coordinator.
-[ "${PAIR_ONLY:-}" = "1" ] || guard_swap_venue
+# The verifier-only deploy builds no swap coordinator.
+[ "${VERIFIER_ONLY:-}" = "1" ] || guard_swap_venue
 
 # ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
@@ -242,103 +229,61 @@ check_pinned_vkey() {
   echo "   programVKey pinned = $PROGRAM_VKEY_ONCHAIN"
 }
 
-# ── PAIR_ONLY: redeploy the counter↔verifier pair against the live stack ────
-if [ "${PAIR_ONLY:-}" = "1" ]; then
+# ── VERIFIER_ONLY: redeploy the batch verifier beside the live stack ───────
+if [ "${VERIFIER_ONLY:-}" = "1" ]; then
   RECORD_PATH="$DEPLOY_DIR/${DEPLOY_CHAIN_ID}.json"
   if [ ! -f "$RECORD_PATH" ]; then
-    echo "❌ PAIR_ONLY needs the live record at $RECORD_PATH — there is no stack to pair into."
+    echo "❌ VERIFIER_ONLY needs the live record at $RECORD_PATH — there is no stack to deploy beside."
     exit 1
   fi
-
-  export EXISTING_FIGARO_CORE=$(jq -r .figaroCore "$RECORD_PATH")
-  export EXISTING_MEMBERS_REGISTRY=$(jq -r .membersRegistry "$RECORD_PATH")
-  export EXISTING_KEY_REGISTRY=$(jq -r .keyRegistry "$RECORD_PATH")
-  OLD_COUNTER=$(jq -r .usageCounter "$RECORD_PATH")
   OLD_VERIFIER=$(jq -r .batchVerifier "$RECORD_PATH")
 
-  # The schedule anchor comes from the LIVE counter, never invented: genesis =
-  # periodEnd[0] − one period, and the period is read from the same counter
-  # (periodEnd[1] − periodEnd[0]), never restated here. A preset RPGF_GENESIS
-  # that disagrees refuses.
-  PERIOD0_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint8)(uint256)' 0 | awk '{print $1}')
-  PERIOD1_END=$(cast call --rpc-url "$RPC_URL" "$OLD_COUNTER" 'periodEnd(uint8)(uint256)' 1 | awk '{print $1}')
-  if ! [[ "$PERIOD0_END" =~ ^[0-9]+$ && "$PERIOD1_END" =~ ^[0-9]+$ ]] || [ "$PERIOD1_END" -le "$PERIOD0_END" ]; then
-    echo "❌ The live counter $OLD_COUNTER read periodEnd[0]='$PERIOD0_END', periodEnd[1]='$PERIOD1_END': no schedule to continue."
-    exit 1
-  fi
-  PERIOD_SECONDS=$(( PERIOD1_END - PERIOD0_END ))
-  DERIVED_GENESIS=$(( PERIOD0_END - PERIOD_SECONDS ))
-  if [ -n "${RPGF_GENESIS:-}" ] && [ "$RPGF_GENESIS" != "$DERIVED_GENESIS" ]; then
-    echo "❌ RPGF_GENESIS=$RPGF_GENESIS disagrees with the live counter's schedule"
-    echo "   (periodEnd[0]=$PERIOD0_END − one period of ${PERIOD_SECONDS}s = $DERIVED_GENESIS). The new counter keeps"
-    echo "   the live schedule; unset RPGF_GENESIS to use the derived value."
-    exit 1
-  fi
-  export RPGF_GENESIS=$DERIVED_GENESIS
-
   echo ""
-  echo "🚀 Redeploying the counter↔verifier PAIR on $CHAIN_NAME (chain id $ACTUAL_CHAIN_ID)..."
+  echo "🚀 Redeploying FigaroBatchVerifier on $CHAIN_NAME (chain id $ACTUAL_CHAIN_ID)..."
   echo "   deployer ($SIGNER_MODE)        = $DEPLOYER_ADDR"
-  echo "   existing FigaroCore         = $EXISTING_FIGARO_CORE"
-  echo "   existing MembersRegistry    = $EXISTING_MEMBERS_REGISTRY"
-  echo "   existing KeyRegistry        = $EXISTING_KEY_REGISTRY"
-  echo "   replacing UsageCounter      = $OLD_COUNTER"
   echo "   replacing FigaroBatchVerifier = $OLD_VERIFIER"
-  echo "   rpgf genesis (from chain)   = $RPGF_GENESIS"
   if [ "${SKIP_VERIFY:-}" = "1" ]; then
     echo "   verification                = SKIPPED (fork rehearsal)"
   fi
   echo ""
 
-  run_forge_script script/DeploySepoliaPair.s.sol:DeploySepoliaPair
+  run_forge_script script/DeployBatchVerifier.s.sol:DeployBatchVerifier
 
-  USAGE_COUNTER_ADDR=$(printed_address 'NEXT_PUBLIC_USAGE_COUNTER=')
   BATCH_VERIFIER_ADDR=$(printed_address 'NEXT_PUBLIC_BATCH_VERIFIER=')
-  if [ -z "$USAGE_COUNTER_ADDR" ] || [ -z "$BATCH_VERIFIER_ADDR" ]; then
-    echo "❌ Could not parse the pair's addresses from forge output. Aborting record update."
-    echo "   (The broadcast above may still have succeeded or partially succeeded —"
+  if [ -z "$BATCH_VERIFIER_ADDR" ]; then
+    echo "❌ Could not parse the verifier's address from forge output. Aborting record update."
+    echo "   (The broadcast above may still have succeeded —"
     echo "   check the forge output and the chain directly before retrying.)"
     exit 1
   fi
 
   check_pinned_vkey
+  read_back_verifier_wiring
 
-  # The pair's whole wiring, read back against the live stack it binds.
-  CORE_ADDR=$EXISTING_FIGARO_CORE
-  MEMBERS_ADDR=$EXISTING_MEMBERS_REGISTRY
-  KEY_ADDR=$EXISTING_KEY_REGISTRY
-  read_back_pair_wiring
-
-  # Update the record in place: only the pair and the key it pins change. A
-  # FORK REHEARSAL must never clobber the real record.
+  # Update the record in place: only the verifier and the key it pins change.
+  # A FORK REHEARSAL must never clobber the real record.
   select_record_dir
   mkdir -p "$DEPLOY_DIR"
   OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
   echo ""
   echo "✍️  Updating $OUT_RECORD ..."
-  jq --arg uc "$USAGE_COUNTER_ADDR" --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
-     '.usageCounter = $uc | .batchVerifier = $bv | .programVKey = $vk' \
+  jq --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
+     '.batchVerifier = $bv | .programVKey = $vk' \
      "$RECORD_PATH" > "$OUT_RECORD.tmp"
   mv "$OUT_RECORD.tmp" "$OUT_RECORD"
   write_signer_policy "$OUT_RECORD"
 
   echo ""
-  echo "✅ Pair redeploy complete!"
+  echo "✅ Verifier redeploy complete!"
   echo ""
-  echo "   UsageCounter            = $USAGE_COUNTER_ADDR (was $OLD_COUNTER)"
   echo "   FigaroBatchVerifier     = $BATCH_VERIFIER_ADDR (was $OLD_VERIFIER)"
   echo "   Record: $OUT_RECORD"
   [ "${SKIP_VERIFY:-}" = "1" ] || verify_record "$OUT_RECORD"
   echo ""
-  echo "⚠️  The live RpgfMinter stays bound to $OLD_COUNTER (minter registration"
-  echo "   renounced): usage accrued through the new counter is not claimable on"
-  echo "   $CHAIN_NAME. The relay must be rebuilt against the new verifier's key and"
-  echo "   the site rebuilt from the updated record."
+  echo "⚠️  The relay must be rebuilt against the new verifier's key and the site"
+  echo "   rebuilt from the updated record."
   exit 0
 fi
-
-# ── The rewards schedule starts at this broadcast ───────────────────────────
-start_schedule_at_chain_time
 
 # ── The treasury's Safe ──────────────────────────────────────────────────────
 ensure_treasury_safe
@@ -346,10 +291,7 @@ ensure_treasury_safe
 echo ""
 echo "🚀 Deploying Figaro Protocol stack to $CHAIN_NAME (chain id $ACTUAL_CHAIN_ID)..."
 echo "   deployer ($SIGNER_MODE)        = $DEPLOYER_ADDR"
-echo "   founder wallet              = $FOUNDER_WALLET"
-echo "   supporters wallet           = $SUPPORTERS_WALLET"
 echo "   dao wallet                  = $DAO_WALLET"
-echo "   rpgf genesis (unix)         = $RPGF_GENESIS"
 if [ "${SKIP_VERIFY:-}" = "1" ]; then
   echo "   verification                = SKIPPED (fork rehearsal)"
 fi

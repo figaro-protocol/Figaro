@@ -39,6 +39,7 @@ export function CommitmentSignPreviewProvider() {
             intent={pending.intent}
             swap={pending.swap ?? null}
             carriedSwaps={pending.carriedSwaps ?? []}
+            fee={pending.fee ?? null}
             onConfirm={confirmPendingSign}
             onCancel={cancelPendingSign}
         />

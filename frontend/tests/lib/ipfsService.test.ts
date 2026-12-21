@@ -434,12 +434,12 @@ describe("ipfsService", () => {
             );
         });
         it("treats an IPFS path that is not a CID as absence — no gateway request, no 400", () => {
-            expect(resolveContentUri("ipfs://rpgf-e2e-trade-seller", gw)).toBeNull();
+            expect(resolveContentUri("ipfs://e2e-trade-seller", gw)).toBeNull();
             expect(resolveContentUri("/ipfs/not-a-cid", gw)).toBeNull();
             expect(resolveContentUri("Qm-too-short", gw)).toBeNull();
             // The erasure path reads the same parser: a path that names no CID
             // was never pinned, so there is nothing to unpin.
-            expect(extractIpfsCid("ipfs://rpgf-e2e-trade-seller")).toBeNull();
+            expect(extractIpfsCid("ipfs://e2e-trade-seller")).toBeNull();
         });
         });
 

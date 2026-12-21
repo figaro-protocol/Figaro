@@ -412,13 +412,6 @@ test("market-shape attributes a process a party attested the provenance leaf of 
     ], contested.specs);
     assert.equal(marketShapeAnswer(contested).groups.length, 0);
     assert.equal(marketShapeAnswer(contested).unattributedProcessCount, 1);
-
-    // The counter's attribution wins over the attestations: its
-    // `ProcessAttributed` record, written once from the process's first order.
-    contested.processAttributions = [{ processDesignHash: otherDesign, processId: PROCESS }];
-    const counted = marketShapeAnswer(contested);
-    assert.equal(counted.groups.length, 1);
-    assert.equal(counted.groups[0].key, otherDesign);
 });
 
 test("an absent process is ABSENCE over a corpus that folds both paths, never 'it did not happen'", () => {

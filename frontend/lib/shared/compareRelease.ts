@@ -182,12 +182,7 @@ const STATED: readonly (readonly [string, string, readonly string[]])[] = [
     ["keyRegistry", "registrationDeposit", ["registries", "keyRegistrationDeposit"]],
     ["membersRegistry", "registrationDeposit", ["registries", "membersRegistrationDeposit"]],
     ["membersRegistry", "withdrawalCooldown", ["registries", "membersWithdrawalCooldown"]],
-    ["usageCounter", "seasoning", ["usageCounter", "seasoning"]],
-    ["usageCounter", "periodLength", ["usageCounter", "periodLength"]],
-    ["rpgfMinter", "reserve", ["rpgfMinter", "reserve"]],
-    ["rpgfMinter", "divisor", ["rpgfMinter", "divisor"]],
     ["batchVerifier", "programVKey", ["batchVerifier", "programVKey"]],
-    ["florinToken", "deployer", ["wallets", "deployer"]],
     // The swap coordinator's router and Permit2 are outside contracts, which
     // no deployment record names: the expected-values file states them.
     ["witnessSwapAndCommitCoordinator", "router", ["witnessSwapAndCommitCoordinator", "router"]],

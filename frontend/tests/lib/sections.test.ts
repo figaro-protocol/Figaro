@@ -20,7 +20,6 @@ describe("the section map", () => {
         expect(sectionsOfRoute("/data/yours")).toEqual(["participate"]);
         expect(sectionsOfRoute("/terms/faq")).toEqual(["build"]);
         expect(sectionsOfRoute("/core")).toEqual(["research"]);
-        expect(sectionsOfRoute("/tokenomics")).toEqual(["research"]);
         expect(sectionsOfRoute("/dao")).toEqual(["research"]);
         expect(sectionsOfRoute("/communities")).toEqual(["participate"]);
         expect(sectionsOfRoute("/agents")).toEqual(["build"]);
