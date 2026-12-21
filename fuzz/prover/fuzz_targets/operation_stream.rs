@@ -15,8 +15,8 @@ use figaro_kernel::operation_stream::{decode_operation_stream, encode_stream_par
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    if let Ok((operations, attestations, claims)) = decode_operation_stream(data) {
-        let again = encode_stream_parts(&operations, &attestations, &claims);
+    if let Ok((operations, attestations)) = decode_operation_stream(data) {
+        let again = encode_stream_parts(&operations, &attestations);
         assert_eq!(
             again.as_slice(),
             data,
