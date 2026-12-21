@@ -44,7 +44,7 @@ export default function Assemblies() {
 
             <MarketingSection title="How one is composed.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion. That leaf is where this site reads the process design an order runs on when it sends <Link href="#order-fee" className="underline">the order fee</Link>, a share of which goes to its designer.
+                    A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion.
                 </p>
                 <DesignGraphCollapseFigure
                     idPrefix="assemblies-design-collapse"
@@ -114,10 +114,7 @@ export default function Assemblies() {
 
             <MarketingSection title="The order fee." sectionId="order-fee">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    Drawing a shape once is work the whole network reuses, and this site pays for it with each order that runs on it. When the site sends an order to FigaroCore on the direct path, it sends a fee in the same transaction: a third of the gas of that order&apos;s commit and resolve, at the base fee. 60% goes to the designer of record of the order&apos;s process design, 30% to the DAO&apos;s Safe and 10% to the founder, and the order and the fee land together or not at all.
-                </p>
-                <p className="text-sm text-ink-body leading-relaxed mt-4">
-                    The fee is the same for every order of its kind at the same base fee. An order with no registered process design, one whose designer withdrew its deposit, or one whose designer&apos;s address refuses ETH, sends that share to the DAO. Before the wallet opens, the site shows the fee, each recipient&apos;s address and where it read each one: the designer from the list of keys, the DAO from the deployment record, and the founder from the site&apos;s release. No contract charges the fee and the Core takes none. An order sent on the batch path carries none.
+                    A party that sends an order through this site on the direct path pays a fee with it, and 60% of the fee goes to the designer of record of the order&apos;s process design while its registration&apos;s deposit stands (<Link href="/faq#compatibility" className="underline">what a trade costs</Link>).
                 </p>
             </MarketingSection>
 

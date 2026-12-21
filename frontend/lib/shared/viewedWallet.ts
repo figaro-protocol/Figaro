@@ -13,7 +13,7 @@ function walletFromQuery(): string | undefined {
 /**
  * The address a per-wallet page shows. The connected wallet when there is
  * one; otherwise the `wallet` query parameter, if it is an address. Reading a
- * wallet's orders or accrual is reading public data, so it needs no
+ * wallet's orders or registrations is reading public data, so it needs no
  * connection; the wallet is asked for only where a signature is. Read from
  * the location on the client only (`useSyncExternalStore`'s server snapshot
  * is `undefined`), so the static export renders the same first paint as the

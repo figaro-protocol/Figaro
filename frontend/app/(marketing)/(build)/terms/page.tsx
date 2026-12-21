@@ -63,7 +63,7 @@ const SUBJECTS: Subject[] = [
     },
     {
         line: "A designer is paid by the orders that run on its process designs.",
-        body: "Each order this site sends on the direct path carries a fee, a third of its gas at the base fee, and 60% of it goes to the designer of record of the order's process design, in the same transaction.",
+        body: "Each order this site sends on the direct path carries a fee, and most of it goes to the designer of record of the order's process design.",
         cta: "The order fee",
         href: "/processes#order-fee",
     },
@@ -74,7 +74,7 @@ export default function BuildDoor() {
         <>
             <MarketingHero
                 title="Build"
-                lead="What a designer can publish, for anyone to use without asking, and where each thing is told: clauses, process designs, what they compose with, the registries they are published in, and the reward for the use real trades make of your process designs."
+                lead="What a designer can publish, for anyone to use without asking, and where each thing is told: clauses, process designs, what they compose with, the registries they are published in, and how a designer is paid."
             >
                 <div className="mt-8 max-w-2xl">
                     <p className="text-body-lead text-ink-heading font-medium mb-6">

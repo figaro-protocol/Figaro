@@ -20,7 +20,7 @@ export default function Dao() {
                 title="The DAO is a shared wallet. It spends, and it governs nothing."
                 lead={
                     <>
-                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives 30% of the <Link href="/processes#order-fee" className="text-ink-heading font-medium hover:underline">order fee</Link> this site sends with each order on the direct path, and the designer&apos;s share of an order with no designer to pay.
+                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives a share of the <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">order fee</Link> this site sends with each order on the direct path.
                     </>
                 }
             />
@@ -39,7 +39,7 @@ export default function Dao() {
                     The DAO governs its own wallet and nothing else. Its signers can move the DAO&apos;s tokens. No act of theirs can touch a commitment, a bond, a registration in a registry or the closing of a process. Only the buyer of a process closes it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    The DAO cannot set the fee or raise it. The fee is this site&apos;s, a third of an order&apos;s gas at the base fee, sent in the same transaction as the order; the DAO&apos;s share comes only from orders that are sent, and no contract charges it. Its signers have no lever on the protocol to raise more.
+                    The DAO cannot set the fee or raise it: the fee is this site&apos;s, and no contract charges it. Its signers have no lever on the protocol to raise more.
                 </p>
             </MarketingSection>
         </>

@@ -46,7 +46,7 @@ export default function About() {
                     <li>&mdash; The public registries every clause, agreement, process design, and member is published to, on <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>.</li>
                 </ul>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl mt-5">
-                    Each part stands without whoever runs this website. The website is one interface; any interface may read the protocol, and anyone may build another. The registries are there to be used, or not: FigaroCore commits orders and resolves processes with no registry and no website. The <Link href="/processes#order-fee" className="text-ink-heading font-medium hover:underline">order fee</Link> is this website&apos;s, sent with the orders it sends; no contract charges it, and another interface may charge its own or none.
+                    Each part stands without whoever runs this website. The website is one interface; any interface may read the protocol, and anyone may build another. The registries are there to be used, or not: FigaroCore commits orders and resolves processes with no registry and no website.
                 </p>
             </MarketingSection>
         </>

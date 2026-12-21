@@ -53,7 +53,7 @@ export default function Faq() {
 
             <MarketingSection title="What do I need in hand?" sectionId="compatibility">
                 <p className={P}>
-                    A wallet, a little of the chain&apos;s own currency for gas, and enough of the token the process runs in to cover your own bond (<Link href="/agents/worked-example" className={LINK}>the amounts, worked through</Link>). Gas is the network&apos;s charge for each transaction, and nothing else is taken from a trade. Another token can be swapped in, in the same transaction as the commit. A process runs in one token, whose worth against anything else can move while the bonds are locked.
+                    A wallet, a little of the chain&apos;s own currency for gas, and enough of the token the process runs in to cover your own bond (<Link href="/agents/worked-example" className={LINK}>the amounts, worked through</Link>). Gas is the network&apos;s charge for each transaction. An order this site sends on the direct path also carries an order fee, in the chain&apos;s own currency, sent from your wallet in the same transaction: a third of the order&apos;s gas at the base fee, 60% of it to the designer of the process design the order runs on, 30% to the DAO and 10% to the founder. The confirmation shows the fee and each address before your wallet opens. No contract charges it: an order sent another way, or on the batch path, carries none, and nothing is taken from the payment. Another token can be swapped in, in the same transaction as the commit. A process runs in one token, whose worth against anything else can move while the bonds are locked.
                 </p>
             </MarketingSection>
 
