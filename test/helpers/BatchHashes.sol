@@ -3,8 +3,8 @@ pragma solidity 0.8.39;
 
 import "src/core/verifier/FigaroBatchVerifier.sol";
 
-/// @notice Three of the four calldata hashes `FigaroBatchVerifier.settleBatch`
-///         checks, against public values 4–6 (the fourth, the operation
+/// @notice Two of the three calldata hashes `FigaroBatchVerifier.settleBatch`
+///         checks, against public values 4 and 5 (the third, the operation
 ///         stream's, is a plain keccak256 of the stream's bytes), packed the way the guest's
 ///         `compute_*_hash` functions pack them (`prover/lib/src/kernel.rs`).
 ///         Built from `abi.encodePacked`, never from the contract's assembly,
@@ -36,17 +36,6 @@ library BatchHashes {
                     atts[i].stage,
                     atts[i].contentRef
                 )
-            );
-        }
-        return keccak256(packed);
-    }
-
-    /// @dev period(1) ‖ provenanceLeaf(32) ‖ len(8) ‖ [processDesignHash(32) ‖ processId(32) ‖ seller(20)]*.
-    function usage(FigaroBatchVerifier.BatchUsageData memory u) internal pure returns (bytes32) {
-        bytes memory packed = abi.encodePacked(u.period, u.provenanceLeaf, uint64(u.uses.length));
-        for (uint256 i = 0; i < u.uses.length; i++) {
-            packed = bytes.concat(
-                packed, abi.encodePacked(u.uses[i].processDesignHash, u.uses[i].processId, u.uses[i].seller)
             );
         }
         return keccak256(packed);

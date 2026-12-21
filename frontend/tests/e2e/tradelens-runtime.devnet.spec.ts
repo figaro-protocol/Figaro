@@ -26,32 +26,20 @@
  *   resolve   buyer dominance — ONE signature resolves all six orders; net
  *             positions asserted per wallet (buyer −8.45, each seller +its
  *             price, the core escrow back to baseline).
- *   count     the resolve capability sends the counter one write for each
- *             seller. Before the resolve the spec moves the chain's clock past
- *             the counter's seasoning time, so the process design and the six
- *             sellers' member stakes (all made before this spec) have stood
- *             it; it reads every gate out of band (`usageGates`) and asserts
- *             that the `UsageRecorded` events name exactly the sellers the
- *             gates admit — all six — and that `tallyOf` rose by six.
  *   audit     the new clauses' evidence surfaces in the audit bundle.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { ATTESTATION_COORDINATOR_ABI, USAGE_COUNTER_ABI, calculateBonds } from '@figaro-protocol/sdk';
+import { ATTESTATION_COORDINATOR_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
 import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
-    advanceChainClock,
     confirmAgreementPreviews,
-    countedSellers,
-    discoverAnchoredAssemblies,
     ladderLabelsOf,
     primeRegisteredClauseSpecs,
     readLocalDeploymentConfig,
-    usageGates,
     waitForConnected,
-    holdWalletSend,
     publishSealingKeys,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -271,108 +259,24 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         await witnessInput(C.proximity, 'band-zone-wifi').check();
         await executeWitness(C.proximity, "the inland carrier's hand-off witness");
 
-        // ── SEASONING, before the resolve: move the chain's clock past the
-        //    counter's seasoning time, then read every gate out of band. The
-        //    design and the six stakes were made before this spec, so each
-        //    seller must count when the page records the uses. ──
-        const usageCounter = config.usageCounter as Hex;
-        expect(usageCounter, 'UsageCounter address is deployed + recorded').toBeTruthy();
-        const adopted = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug);
-        expect(adopted?.processDesignHash, 'the adopted process design re-discovers from chain').toBeTruthy();
-        const design = adopted!.processDesignHash! as Hex;
-        const seasoning = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' });
-        await advanceChainClock(BigInt(seasoning) + 5n);
-        const sellerAddresses = COMMIT_ORDER.map((c) => c.who.address as Hex);
-        const gates = await usageGates(usageCounter, design, processId!, sellerAddresses);
-        const expectedCounted = countedSellers(gates);
-        expect(expectedCounted, `every seller passes the counter's gates once seasoned (gates: ${JSON.stringify(Object.fromEntries(gates))})`)
-            .toEqual(sellerAddresses.map((a) => a.toLowerCase()).sort());
-        const period = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' });
-        const tallyOf = () => publicClient.readContract({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period],
-        });
-        const tallyBefore = await tallyOf();
-
         // ── RESOLVE: buyer dominance — one signature resolves six orders. ──
         const resolvedBefore = (await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         })).length;
-        // A usage count exists only once the resolve has landed: the first
-        // count's send is held while the page is read for its gas cost.
-        const heldCount = await holdWalletSend(page, usageCounter);
         await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
         await waitForConnected(page);
         const resolveBtn = page.getByTestId('capability-execute-resolve-process');
         await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        // The resolve capability's closing line says when its usage writes are
-        // done (`[usage-recording] recorded X/Y planned …`); the out-of-band
-        // transaction count below is read only after it.
-        let usageSummary: string | undefined;
-        page.on('console', (msg) => {
-            const line = msg.text().match(/\[usage-recording\] recorded \d+\/\d+ planned.*/);
-            if (line) usageSummary = line[0];
-        });
         await resolveBtn.click();
         await expect.poll(async () => (await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
         })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
-        await heldCount.whileHeld(async () => {
-            await expect(page.getByTestId('usage-count-gas-cost-figure'), "the count's gas cost shows while the wallet asks").toBeVisible({ timeout: 30000 });
-        });
 
-        // ── USAGE RECORDING (count usage when it happens): the resolve
-        //    capability sends one `recordUse` for each seller of the process,
-        //    the first order's first, which names the adopted process design
-        //    through its provenance leaf, set by the checkout walk. Each seller
-        //    is one count of that process design. Verified out of band from the
-        //    chain, never from the UI. ──
-        const attributedEvents = () => publicClient.getContractEvents({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed',
-            args: { processId }, fromBlock: 0n,
-        });
-        await expect.poll(async () => (await attributedEvents()).map((e) => (e.args.processDesignHash as string).toLowerCase()), {
-            timeout: 120000, message: 'the first order attributes the process to the adopted process design on the UsageCounter',
-        }).toEqual([adopted!.processDesignHash!.toLowerCase()]);
-
-        // ── NO USAGE WRITE SENT THAT WAS SURE TO REVERT, OR THAT DID
-        //    NOTHING: each write is simulated before it is sent. Read out of
-        //    band: the buyer sent one write for each seller, each succeeded
-        //    and left a counter event. ──
-        await expect.poll(() => usageSummary, {
-            timeout: 180000, message: 'the resolve capability finishes its usage writes',
-        }).toBeTruthy();
-        console.log(`[tradelens-rt] ${usageSummary}`);
         const resolveEvents = await publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
         });
         expect(resolveEvents, 'exactly one ProcessResolved for the process').toHaveLength(1);
-        const resolveBlock = resolveEvents[0].blockNumber!;
-        const latestBlock = await publicClient.getBlockNumber();
-        const buyerUsageTxs: Hex[] = [];
-        for (let n = resolveBlock; n <= latestBlock; n++) {
-            const block = await publicClient.getBlock({ blockNumber: n, includeTransactions: true });
-            for (const tx of block.transactions) {
-                if (tx.from.toLowerCase() === BUYER.toLowerCase() && tx.to?.toLowerCase() === usageCounter.toLowerCase()) {
-                    buyerUsageTxs.push(tx.hash);
-                }
-            }
-        }
-        expect(buyerUsageTxs.length, 'the buyer sent one usage write for each seller').toBe(expectedCounted.length);
-        for (const hash of buyerUsageTxs) {
-            const receipt = await publicClient.getTransactionReceipt({ hash });
-            expect(receipt.status, `the buyer's usage write ${hash} succeeded`).toBe('success');
-            expect(receipt.logs.some((l) => l.address.toLowerCase() === usageCounter.toLowerCase()), `the buyer's usage write ${hash} left a counter event`)
-                .toBe(true);
-        }
-        const counted = await publicClient.getContractEvents({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', args: { processId }, fromBlock: 0n,
-        });
-        expect(counted.map((e) => (e.args.seller as string).toLowerCase()).sort(), 'the counter counts exactly the sellers its gates admit, once each')
-            .toEqual(expectedCounted);
-        expect(counted.every((e) => (e.args.processDesignHash as string).toLowerCase() === design.toLowerCase() && e.args.period === period),
-            'every count is under the adopted process design, in the open period').toBe(true);
-        expect((await tallyOf()) - tallyBefore, 'the design\'s tally rose by the number of sellers counted').toBe(BigInt(expectedCounted.length));
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──

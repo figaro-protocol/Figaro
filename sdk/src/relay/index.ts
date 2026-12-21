@@ -41,7 +41,7 @@ export interface ProveAndSettleConfig {
     /** The block the verifier's logs begin at (its deployment block); 0 reads from genesis. */
     fromBlock?: bigint;
     /** Further relay settings: the prover (`SP1_PROVER`, `SP1_PROOF_MODE`, the network key),
-     *  the usage counter and the registries a usage claim is checked against. The relay also
+     *  and the like. The relay also
      *  inherits this process's environment; the settings `proveAndSettle` itself names (the
      *  chain, the verifier, the key, the port, the state file, the rebuild) override both. */
     env?: Record<string, string>;

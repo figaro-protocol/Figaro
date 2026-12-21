@@ -26,7 +26,7 @@ One name for each thing, on every page of this manual and in the SDK. Where the 
 - **Buyer** and **seller** are roles per order, not nouns. In any order the buyer pays and resolves and a seller adds value; the same wallet can be buyer in one order and seller in the next.
 - **Payment** is what one order pays its seller. The **running total** of an order is the sum of the payments of every order of its process committed so far, its own included. The **bond** is what each party locks at commit: the buyer twice the payment, the seller twice the running total ([The bond](/protocol/the-bond/)).
 - **The list of keys** is `KeyRegistry`: one list of content-addressed keys, each found by its kind and its key. **A member** is a wallet that published a profile under a stake in `MembersRegistry`. The two contracts never read each other ([The contracts](/protocol/contracts/)).
-- **The designer of record** of a key is the first wallet to register it under its kind. Only a process design's designer earns from the reserve ([Designer rewards](/token/designer-rewards/)).
+- **The designer of record** of a key is the first wallet to register it under its kind. It alone can withdraw the stake (`withdrawDeposit`).
 - **The direct path** is a trade made through `FigaroCore`; **the batch path** is a trade made through `FigaroBatchVerifier`, by a proof of many operations. A **relay** gathers signed operations, has them proved and submits the batch; anyone may run one ([Scaling](/protocol/scaling/)).
 - **A fingerprint** is a hash of a content, in place of the content ([The data](/protocol/data/)).
 - **Checkout** is the step where a buyer completes an agreement and signs its commitment; a process starts there.

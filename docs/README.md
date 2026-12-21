@@ -37,18 +37,16 @@ Each answers one question for one reader, under `frontend/app/(marketing)/`. The
 | `/communities/agreements` | the seller or buyer a designer brings | What does closing ask of the buyer, and what do one process's agreements say? |
 | `/members` | the seller or buyer a designer brings | How does a wallet become a member, and what does its profile publish? |
 | `/data/yours` | the seller or buyer a designer brings | What data does a trade leave me, and how do I sell it? |
-| `/faq` | the seller or buyer a designer brings | What do I ask before my first trade? |
+| `/faq` | the seller or buyer a designer brings | What do I ask before my first trade, and what does it cost? |
 | `/agents` | the designer | Can software take part, on what footing, and how does it operate a wallet? |
 | `/agents/worked-example` | the seller or buyer a designer brings | What does each party lock and get back in one process, amount by amount, and what if the buyer never closes? |
-| `/terms` | the designer | What can I publish, and how is a designer rewarded? |
-| `/terms/faq` | the designer | What does a designer ask about registration, the stake, the reward and forking? |
+| `/terms` | the designer | What can I publish, and how is a designer paid? |
+| `/terms/faq` | the designer | What does a designer ask about registration, the stake and forking? |
 | `/clauses` | the designer | What is a clause, and which are registered? |
 | `/processes` | the designer | What is a process design, and which are registered? |
 | `/composition` | the designer | Which contracts already on the chain can work with a process? |
 | `/registries` | the designer | What is registered on the network right now, and what does a stake do? |
 | `/core` | the reader who checks | What are the Core's contracts, and what does each one do? |
-| `/rpgf` | the designer | How do the designer rewards count use and release florins? |
-| `/tokenomics` | the reader who checks | What is the florin, and how is it issued and allocated? |
 | `/dao` | the reader who checks | What is the DAO, what can it do, and what can it not do? |
 | `/research` | the reader who checks | Where are the arguments, the proofs and the checks behind Figaro? |
 | `/kernel` | the reader who checks | Why is keeping its word each party's better move? |
@@ -76,7 +74,6 @@ Each is a page a wallet's holder acts on, under `frontend/app/(app)/` and `front
 | `/audit/view` | What did this process leave: its log, its statements, its evidence file? | `FigaroCore` events and attestations of the process; agreements from IPFS | Nothing |
 | `/evidence-display` | What is the on-chain evidence of this process, for a forum's reader? | `FigaroCore` and `AttestationCoordinator` events, from the endpoint the link names (`lib/data/audit/processTimeline.ts`) | Nothing |
 | `/data/explore` | What do the public graphs say, of a process design, a token or a wallet? | `FigaroCore` and attestation events on both paths (`lib/data/graphCorpus.ts`); member names from the members registry | Nothing |
-| `/rewards` | What have my process designs earned, and what can I claim? | `UsageCounter` tallies, `RpgfMinter` periods and claims, the `FlorinToken` balance, the designer of record in the list of keys (`lib/rewards/useRpgfRewards.ts`) | Sends `claim` on `RpgfMinter` for a closed period |
 | `/contracts` | Is the code at these addresses the code of the release? | Each contract's deployed code (`lib/shared/readDeployedCode.ts`) and the release's code file | Nothing |
 | `/endpoints` | Which node, pinning service, swap coordinator and message transport does this browser use? | The browser's own storage (`lib/shared/userEndpoints.ts`); the swap coordinator is checked against the chain | Nothing; the values stay in this browser |
 | `/members/identity`, `/members/catalog`, `/members/agents`, `/members/endpoints` | Who am I as a member, what do I offer, which agent endpoints and which services do I publish with? One step each. | The draft in the browser's own storage (`lib/registries/onboardingState.ts`) | Nothing; the draft stays in this browser |
@@ -137,8 +134,6 @@ Each is one argument for a scholar or a professional of its discipline, at `/pap
 | `docs/OPEN_WORLD.md` | A contributor | What is the open-world rule, and how is code tested against it? |
 | `docs/DATA_LAYER.md` | A contributor | Which data is public, which is sealed, and why? |
 | `docs/SCALING_STRATEGY.md` | An auditor | Why two paths, and what does each guarantee? |
-| `docs/DESIGNER_REWARDS.md` | An auditor | Why does the reward count as it does? |
-| `docs/FLORIN_TOKEN.md` | An auditor | What is the florin, and what is it not? |
 | `docs/DAO.md` | A contributor | Why is the DAO built this way? |
 | `docs/CLAUSES.md` | A contributor | How do I add a clause to this repository, and why does the format have its limits? |
 | `docs/LOCAL_DEV.md` | A contributor | How do I run and test it? |
@@ -187,9 +182,8 @@ swept; the content is never forked.
 | The site's structure: routes and library tiers | the tree under `frontend/app/` and `frontend/lib/`; the reasons in `DESIGN_DECISIONS.md` § 56 |
 | The design system: tokens and shared components | `frontend/lib/shared/designTokenValues.ts`, `frontend/tailwind.config.ts`, `frontend/components/ui/` |
 | Commands, services, environment variables and the browser-test rules | `LOCAL_DEV.md` |
-| The florin: the token, its supply, its allocation | `FLORIN_TOKEN.md`; the contract is `src/rewards/FlorinToken.sol` |
-| Designer rewards: who earns, the meter and the schedule | `DESIGNER_REWARDS.md`; the contracts are `src/rewards/UsageCounter.sol` and `src/rewards/RpgfMinter.sol` |
-| The DAO: what it is for, how it spends, who holds the treasury | `DAO.md` |
+| The order fee: its size, its three recipients and how each is checked, the one transaction | `DESIGN_DECISIONS.md` § 62; the code is `sdk/src/orderFee.ts` and `frontend/lib/fee/orderFee.ts` |
+| The DAO: what it receives, how it spends, who holds the treasury | `DAO.md` |
 | What is left before Figaro ships: the order, the conditions, the tasks, and the published checklists with their scores | `SHIP_READINESS.md` |
 | The handover to an outside auditor | `AUDITOR_HANDOVER.md` |
 | How a reader rebuilds and checks the site's export, and its attestation | `SITE_RELEASE_CHECK.md` |
@@ -199,7 +193,7 @@ swept; the content is never forked.
 
 ## What a wallet can do
 
-One row per verb a wallet can perform, a person's or an agent's, each cell a name read from its owner (the function from `src/`, the SDK export from `sdk/README.md`'s synopsis, the route from `frontend/app/`, the test from the suites), and `none` where the tree holds no name, which is a gap; the tier is looked up: the four contracts are the Core, the registries and the reward, florin and composition contracts are protocol tier, surfaces are runtime. Who names the wallet's position in a process or a registry (buyer, seller, designer of record, member); any wallet holds any of them, and one wallet may hold all. The Core and protocol verbs are closed by construction, the contracts' external state-changing functions and the off-chain acts around them; everything composed above them is the open set, which a row names only as an axis, never as an instance.
+One row per verb a wallet can perform, a person's or an agent's, each cell a name read from its owner (the function from `src/`, the SDK export from `sdk/README.md`'s synopsis, the route from `frontend/app/`, the test from the suites), and `none` where the tree holds no name, which is a gap; the tier is looked up: the four contracts are the Core, the registries and composition contracts are protocol tier, surfaces are runtime. Who names the wallet's position in a process or a registry (buyer, seller, designer of record, member); any wallet holds any of them, and one wallet may hold all. The Core and protocol verbs are closed by construction, the contracts' external state-changing functions and the off-chain acts around them; everything composed above them is the open set, which a row names only as an axis, never as an instance.
 
 | Verb | Who | Tier | Where | Held by |
 |---|---|---|---|---|
@@ -218,16 +212,13 @@ One row per verb a wallet can perform, a person's or an agent's, each cell a nam
 | sign a commitment | buyer | Core | fn `hashStruct` · sdk `buildCommitment`, `assertAgreementSignable`, `originateProcess` (`/agent`) · route `/s/checkout` | `test/core/kernel/Eip712ParityTest.t.sol`, `sdk/tests/commitments.test.ts`, `frontend/tests/e2e/sign-countersign.devnet.spec.ts` · doc `src/core/kernel/CommitmentTypes.sol` |
 | counter-sign a commitment | seller | Core | fn `hashStruct` · sdk `makeSellerOfferHandler` (`/agent`), `verifyCommitmentSignature` · route `/orders` | `sdk/tests/originate.test.ts`, `sdk/tests/verifyCommitmentSignature.test.ts`, `frontend/tests/e2e/orders-accept.devnet.spec.ts` · doc `src/core/kernel/CommitmentTypes.sol` |
 | approve the bond for each order: the buyer for all its orders, each seller for its own | buyer or seller | Core | fn n/a, an ERC-20 approve of the process's token · sdk `calculateRootApproval`, `calculateSubOrderApproval`, `assertApprovalCoversBond` · route `/s/checkout`, `/orders` | `sdk/tests/bonds.test.ts`, `frontend/tests/lib/useApproveThenAct.test.tsx` · doc `sdk/README.md` |
-| commit | any wallet holding both signatures | Core | fn `commit` · sdk `commit` (`/agent`), `calculateBonds` · route `/orders` | `test/core/kernel/FigaroCoreTest.t.sol`, `sdk/tests/originate.test.ts`, `frontend/tests/e2e/orders-accept.devnet.spec.ts` · doc `src/core/kernel/FigaroCore.sol` |
+| commit | any wallet holding both signatures | Core | fn `commit` · sdk `commit` (`/agent`), `commitWithOrderFee`, `calculateBonds` · route `/orders` | `test/core/kernel/FigaroCoreTest.t.sol`, `sdk/tests/originate.test.ts`, `frontend/tests/e2e/orders-accept.devnet.spec.ts` · doc `src/core/kernel/FigaroCore.sol` |
 | fund a bond from a token the party holds: any route, a wallet-side swap before commit or any swap-and-commit coordinator | buyer or seller | protocol | fn `swapAndCommit` · sdk `buildSwapWitnessTypedData` · route `/sign` | `test/composability/WitnessSwapAndCommitCoordinatorTest.t.sol`, `sdk/tests/swapFunding.test.ts`, `frontend/tests/e2e/swap-funded-checkout.devnet.spec.ts` · doc `src/composability/WitnessSwapAndCommitCoordinator.sol` |
 | attest to a clause of the party's own order | buyer or seller of the order | Core | fn `attestAsSeller`, `attestAsBuyer` · sdk `attestAsSeller` (`/agent`), `attestAsBuyer` (`/agent`), `buildSignedClauseInclusionProof` · route `/orders/view` | `test/core/attestation/AttestationCoordinatorTest.t.sol`, `sdk/tests/attestation.test.ts`, `frontend/tests/e2e/permissionless-clause.devnet.spec.ts` · doc `src/core/attestation/AttestationCoordinator.sol` |
 | resolve | buyer | Core | fn `resolveProcess` · sdk `executeAction` (`/agent`), `resolveProcess` (`/agent`), `calculateResolution` · route `/orders/view` | `test/core/kernel/FigaroCoreTest.t.sol`, `sdk/tests/autonomous.test.ts`, `sdk/tests/integration.test.ts` (needs a live Anvil; the SDK's chain selection runs it, in the Prover workflow), `frontend/tests/e2e/orders-accept.devnet.spec.ts` · doc `src/core/kernel/FigaroCore.sol` |
 | submit a proved batch of commitments, attestations and resolutions | any wallet, each commit carrying both signatures, each attestation its party's and each resolution its buyer's authorization | Core | fn `settleBatch` · sdk `SequencerClient` (`/agent`), `hashResolveProcess` · route n/a, any wallet running a sequencer submits it | `test/core/verifier/FigaroBatchVerifierTest.t.sol`, `sdk/tests/batch-e2e.test.ts`, `frontend/tests/e2e/batch-events.devnet.spec.ts` · doc `docs/SCALING_STRATEGY.md` |
-| count each seller of a resolved process, one count of its process design | any wallet | protocol | fn `recordUse` · sdk `recordProcessUsage` (`/agent`), `buildProcessUsageClaims` · route `/orders/view` | `test/rewards/UsageCounterTest.t.sol`, `sdk/tests/recordProcessUsage.test.ts`, `frontend/tests/lib/planUsageRecords.test.ts` · doc `docs/DESIGNER_REWARDS.md` |
-| claim a designer reward | designer of record of a process design, a member | protocol | fn `claim`, `finalize` · sdk `computeRpgfAllocations`, `finalizeRpgfPeriods`, `RPGF_MINTER_ABI` · route `/rewards` | `test/rewards/RpgfMinterTest.t.sol`, `test/rewards/RpgfIntegrationTest.t.sol`, `frontend/tests/e2e/rpgf-rewards.devnet.spec.ts` · doc `docs/DESIGNER_REWARDS.md` |
 | sell the data of a clause of a resolved process | any party of the resolved process, as seller of the sale | protocol | fn `commit` · sdk `fetchProcessesResolved`, `buildSignedClauseInclusionProof`, `readDataSources` · route `/members/processes`, `/members/catalog` | `sdk/tests/processesResolved.test.ts`, `frontend/tests/e2e/data-market.devnet.spec.ts`, `frontend/tests/e2e/data-purchase-ui.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
 | hand sealed content to the counterparty | buyer or seller | runtime | fn n/a, off-chain act · sdk `generateOrderKeypair` (`/handoff`), `wrapWithSharedSecret` (`/handoff`) · route `/orders/view` | `sdk/tests/handoff.test.ts`, `frontend/tests/e2e/content-delivery.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
 | compose a process with another contract on the chain: any contract, around commit or after resolution | buyer or seller | protocol | fn n/a, off-chain act · sdk `addressesFromDeploymentRecord`, `projectValueFlow` (`/derive`), `VenueEvent` (`/derive`) · route `/orders/view` | `sdk/tests/graphProjections.test.ts`, `frontend/tests/e2e/payout-routing.sepolia.spec.ts` · doc `docs/OPEN_WORLD.md` |
 | bring the open data of a process to a forum: any forum | buyer or seller of the process | protocol | fn n/a, off-chain act · sdk `fetchAttestationRecords`, `fetchCoreEvents` · route `/evidence-display`, `/audit/view` | `frontend/tests/lib/processTimelineOutsideRpc.test.ts`, `frontend/tests/e2e/verification-coverage.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
 | read the network | any wallet, or none | runtime | fn n/a, off-chain act · sdk `fetchCoreEvents`, `reconstruct`, `reconstructDiscovery` · route `/registries`, `/audit`, `/data/explore` | `sdk/tests/events.test.ts`, `sdk/tests/discovery.test.ts`, `frontend/tests/e2e/registries.devnet.spec.ts`, `frontend/tests/e2e/data-explore.devnet.spec.ts` · doc `docs/DATA_LAYER.md` |
-| register the florin's minters, mint the genesis allocation and renounce | the deploying wallet, once at genesis | protocol | fn `registerMinter`, `mint`, `renounceDeployerMint` · sdk `FLORIN_TOKEN_ABI` · route n/a, a deploy act | `test/rewards/FlorinToken.t.sol`, `test/script/DeployWiringTest.t.sol` · doc `docs/FLORIN_TOKEN.md` |

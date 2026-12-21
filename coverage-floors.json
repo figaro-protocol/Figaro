@@ -3,15 +3,15 @@
     "suites": {
         "sdk": {
             "format": "istanbul-summary",
-            "floors": { "lines": 97.5, "statements": 95.6, "functions": 97.9, "branches": 92.8 }
+            "floors": { "lines": 97.3, "statements": 95.3, "functions": 97.8, "branches": 92.8 }
         },
         "frontend": {
             "format": "istanbul-summary",
-            "floors": { "lines": 85.7, "statements": 83.0, "functions": 84.2, "branches": 76.9 }
+            "floors": { "lines": 85.7, "statements": 83.0, "functions": 84.1, "branches": 76.8 }
         },
         "foundry": {
             "format": "lcov",
-            "floors": { "lines": 76.0, "functions": 83.1, "branches": 70.8 }
+            "floors": { "lines": 75.6, "functions": 84.0, "branches": 70.4 }
         }
     }
 }

@@ -9,27 +9,6 @@ import "src/core/verifier/ISP1Verifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/kernel/ExactPull.sol";
 
-/// @notice Minimal UsageCounter surface the verifier writes — the RPGF
-///         bridge. Local-minimal binding per the coordinator exemplar,
-///         never a vendored dependency; the struct is re-declared here
-///         for the same reason the interface is.
-interface IUsageCounter {
-    struct BatchUse {
-        bytes32 processDesignHash;
-        bytes32 processId;
-        address seller;
-    }
-
-    /// @notice Count a batch's uses. Only the verifier the counter names may call.
-    /// @param period                The usage period the proof applied the claims under.
-    /// @param claimedProvenanceLeaf The key of the reserved provenance leaf the proof read.
-    /// @param uses                  One entry for each seller to count.
-    function applyBatchAccrual(uint8 period, bytes32 claimedProvenanceLeaf, BatchUse[] calldata uses) external;
-    /// @notice The one batch verifier the counter accepts counts from.
-    /// @return That verifier's address.
-    function batchVerifier() external view returns (address);
-}
-
 /// @title FigaroBatchVerifier — Resolves batched Figaro operations via SP1 proof
 /// @custom:security-contact figarosecurity@gmail.com
 /// @notice Accepts a zero-knowledge proof that a batch of protocol operations
@@ -53,38 +32,22 @@ interface IUsageCounter {
 ///         and a reader checks a disclosed content against the spec its clause
 ///         key names, as on the direct path.
 ///
-///         RPGF: a batch-resolved process never acquires FigaroCore status,
-///         so `UsageCounter`'s direct path — which requires
-///         `FigaroCore.orderStatus == RESOLVED` — can never see batched
-///         trade. Without a bridge the 600M would measure a shrinking
-///         fraction of real adoption exactly as the protocol scales, so
-///         this contract carries the uses across: the guest proves each
-///         use — a seller of a resolved process and, for the process's
-///         first order, the process design its provenance leaf names —
-///         and the counter counts every use into the same tally a direct
-///         call feeds. The gates the proof cannot see (open period, the
-///         attribution already stored, the seller's and the process
-///         design's live and seasoned stakes, a seller already counted)
-///         are the counter's own and are checked there, not here.
-///
-///         Public values (ABI-encoded, 9 × 32-byte words):
+///         Public values (ABI-encoded, 8 × 32-byte words):
 ///           0: prevStateRoot     (bytes32)
 ///           1: newStateRoot      (bytes32)
 ///           2: chainId           (uint64, left-padded to 32 bytes)
 ///           3: verifyingContract (address, left-padded to 32 bytes)
 ///           4: tokenOpsHash      (bytes32)
 ///           5: attestationEventsHash (bytes32)
-///           6: usageAccrualHash  (bytes32)
-///           7: blockTimestamp    (uint64, left-padded to 32 bytes)
-///           8: operationsHash    (bytes32) — keccak256 of the batch's operation
+///           6: blockTimestamp    (uint64, left-padded to 32 bytes)
+///           7: operationsHash    (bytes32) — keccak256 of the batch's operation
 ///              stream: every commit and resolve the batch applied, whole,
-///              every attestation authorized by a party's wallet code, and
-///              every usage claim. `settleBatch` takes the stream as calldata
-///              and refuses a batch whose bytes do not hash to this word, so a
-///              batch cannot land without publishing, in its own transaction,
-///              the signed operations behind its root; with the `usage`
-///              argument's period and provenance leaf and the public values'
-///              chain binding and clock, they rebuild the state behind it.
+///              and every attestation authorized by a party's wallet code.
+///              `settleBatch` takes the stream as calldata and refuses a
+///              batch whose bytes do not hash to this word, so a batch cannot
+///              land without publishing, in its own transaction, the signed
+///              operations behind its root; with the public values' chain
+///              binding and clock, they rebuild the state behind it.
 ///
 ///         A resolve comes in two forms, as `FigaroCore.resolveProcess`'s
 ///         `msg.sender == rootBuyer` admits the buyer's key and any code the
@@ -136,11 +99,9 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     ///         freeze the path between a proven batch and its resolution.
     bytes32 public immutable verifierHash;
     bytes32 public immutable programVKey;
-    /// @notice The RPGF counter this verifier is the proof-gated writer for.
-    IUsageCounter public immutable usageCounter;
 
     // No constant bounds the age of the time the guest checked deadlines
-    // against (public value 7). `settleBatch` refuses a time later than this
+    // against (public value 6). `settleBatch` refuses a time later than this
     // block and nothing else about it: only a commit reads that time, and
     // each commit's deadline is checked again here against this block, as
     // `FigaroCore.commit` checks it (`DeadlineExpired`, in `_walkOperations`).
@@ -148,13 +109,13 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     // took long to make still lands. A resolve reads no time; a bound on the
     // time's age would stop a buyer whose own proof was slow from closing
     // its process, on a path with no other way out. An old proof can land
-    // a second time while the root has not moved: no token moves, and no
-    // use counts that a fresh proof could not (`docs/DESIGN_DECISIONS.md` § 27).
+    // a second time while the root has not moved: no token moves
+    // (`docs/DESIGN_DECISIONS.md` § 27).
 
-    /// @notice The length of the public values, in bytes: nine 32-byte words.
+    /// @notice The length of the public values, in bytes: eight 32-byte words.
     ///         A stream of any other length is another program's, or a
     ///         malformed one, and is refused by name before anything reads it.
-    uint256 public constant PUBLIC_VALUES_LENGTH = 288;
+    uint256 public constant PUBLIC_VALUES_LENGTH = 256;
 
     // ── State ─────────────────────────────────────────────────────
 
@@ -184,24 +145,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     ///      is one word on the stack of `settleBatch` where a bare array is two.
     struct BatchEventData {
         AttestationData[] attestations;
-    }
-
-    /// @dev The batch's uses, hash-verified against
-    ///      `usageAccrualHash`. Kept as its own parameter rather than
-    ///      folded into `BatchEventData`: this is not event data, it is
-    ///      a state write to another contract, and the two stay
-    ///      separate. All three fields enter the hash preimage.
-    struct BatchUsageData {
-        /// @dev The period the uses land in. The COUNTER decides
-        ///      whether this is the open one — the sequencer's clock has
-        ///      no authority here.
-        uint8 period;
-        /// @dev The provenance leaf key the guest proved first orders'
-        ///      claims against; the counter matches it to its own.
-        bytes32 provenanceLeaf;
-        /// @dev One entry per (process, seller) the batch's claims proved,
-        ///      in the order of the claims.
-        IUsageCounter.BatchUse[] uses;
     }
 
     // ── Events (protocol-compatible re-emissions) ─────────────────
@@ -253,21 +196,16 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     /// @param orderCount The number of orders resolved.
     event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount);
 
-    /// @notice The batch's operation stream and the inputs its replay needs
-    ///         beside it: the clock the guest checked deadlines against and
-    ///         the usage period and provenance leaf its claims were applied
-    ///         under (the chain id and the verifying contract are the chain's
-    ///         and this contract's). Emitted in the same transaction as
+    /// @notice The batch's operation stream and the input its replay needs
+    ///         beside it: the clock the guest checked deadlines against (the
+    ///         chain id and the verifying contract are the chain's and this
+    ///         contract's). Emitted in the same transaction as
     ///         `BatchSettled`, so the state behind any root is rebuilt from
     ///         this contract's logs alone, however the call reached it.
     /// @param batchId        The batch's number, counted by this contract.
     /// @param blockTimestamp The clock the proof checked deadlines against.
-    /// @param usagePeriod    The usage period the claims were applied under.
-    /// @param provenanceLeaf The key of the reserved provenance leaf the proof read.
     /// @param operations     The operation stream, as proved.
-    event BatchOperations(
-        uint64 indexed batchId, uint64 blockTimestamp, uint8 usagePeriod, bytes32 provenanceLeaf, bytes operations
-    );
+    event BatchOperations(uint64 indexed batchId, uint64 blockTimestamp, bytes operations);
 
     /// @notice Summary event emitted per resolved batch.
     /// @param batchId       The batch's number, counted by this contract.
@@ -277,21 +215,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     event BatchSettled(
         uint64 indexed batchId, bytes32 indexed prevStateRoot, bytes32 indexed newStateRoot, uint256 positionCount
     );
-
-    /// @notice The batch resolved its TOKEN positions, but its uses were not
-    ///         counted because `UsageCounter.applyBatchAccrual` reverted — the
-    ///         open period advanced across a boundary (`PeriodMismatch`), the
-    ///         reward's first period has not begun (`AccrualNotOpen`), its last
-    ///         period ended (`AccrualClosed`), or the proven provenance leaf
-    ///         did not match. Resolution is decoupled from the
-    ///         reward on purpose: a reward-tier gate must never unwind
-    ///         another party's trade. The uses stay uncounted, so a later batch
-    ///         may prove them again; until one does, the reward under-pays,
-    ///         never over-pays. A call its submitter starved of gas is not
-    ///         skipped: it reverts the batch (`AccrualStarvedOfGas`).
-    /// @param batchId The batch whose accrual was skipped.
-    /// @param reason  The low-level revert data from the counter (for indexers).
-    event BatchAccrualSkipped(uint64 indexed batchId, bytes reason);
 
     /// @dev WARNING: This event shares its topic hash with AttestationCoordinator.Attestation.
     ///      Indexers MUST filter by contract address to distinguish batch from direct events.
@@ -317,7 +240,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     error VerifyingContractMismatch(address expected, address actual);
     error PositionHashMismatch();
     error AttestationHashMismatch();
-    error UsageAccrualHashMismatch();
     error OperationsHashMismatch();
     error MalformedOperationStream();
     error VerifierNotPinned();
@@ -325,17 +247,9 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     /// @dev A commit entry of the stream names a deadline before this
     ///      block's timestamp: `FigaroCore.commit`'s refusal, by its name.
     error DeadlineExpired();
-    /// @dev The accrual call failed having consumed the gas it was handed:
-    ///      its submitter's gas limit starved it, never a gate of the counter.
-    ///      Landing the batch would leave its uses uncounted for want of gas.
-    error AccrualStarvedOfGas();
     error PublicValuesLengthMismatch(uint256 expected, uint256 actual);
     error ZeroVerifier();
     error VerifierNotContract();
-    error ZeroUsageCounter();
-    /// @notice The counter names another verifier, so it would refuse every
-    ///         accrual this one hands it.
-    error UsageCounterNotBoundToThis();
     /// @dev A resolve in the wallet-code form names a buyer whose account
     ///      has no code to ask: only the buyer's ECDSA signature can resolve
     ///      for it, in the first form.
@@ -357,14 +271,12 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     /// @param _verifier       The SP1 verifier contract for one proof form, pinned by its
     ///                        `VERIFIER_HASH()`; a gateway, which has none, is refused.
     /// @param _programVKey    The verification key of the Figaro guest program.
-    /// @param _usageCounter   The counter this verifier hands each batch's uses to.
     ///         The state root starts at `genesisRoot()`, the empty state's,
     ///         computed here and never supplied: a verifier always starts on a
     ///         state anyone can rebuild from nothing.
-    constructor(address _verifier, bytes32 _programVKey, address _usageCounter) EIP712("FigaroCore", "3") {
+    constructor(address _verifier, bytes32 _programVKey) EIP712("FigaroCore", "3") {
         if (_verifier == address(0)) revert ZeroVerifier();
         if (_verifier.code.length == 0) revert VerifierNotContract();
-        if (_usageCounter == address(0)) revert ZeroUsageCounter();
         // The pin: the bound contract names its circuit. A gateway has no
         // `VERIFIER_HASH()` and is refused here, so the path from a proven
         // batch to its resolution has no owner who can freeze it.
@@ -375,13 +287,9 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
             revert VerifierNotPinned();
         }
         if (named == bytes32(0)) revert VerifierNotPinned();
-        // The counter is deployed first and names its verifier immutably; a
-        // counter naming another would refuse every accrual from this one.
-        if (IUsageCounter(_usageCounter).batchVerifier() != address(this)) revert UsageCounterNotBoundToThis();
         verifier = ISP1Verifier(_verifier);
         verifierHash = named;
         programVKey = _programVKey;
-        usageCounter = IUsageCounter(_usageCounter);
         stateRoot = genesisRoot();
     }
 
@@ -402,7 +310,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
         address verifyingContract;
         bytes32 tokenOpsHash;
         bytes32 attEventsHash;
-        bytes32 usageAccrualHash;
         uint64 blockTimestamp;
         bytes32 operationsHash;
     }
@@ -411,15 +318,13 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
 
     /// @notice Resolve a batch of Figaro protocol operations.
     /// @param proof        The SP1 validity proof for the batch.
-    /// @param publicValues ABI-encoded public values (9 × 32-byte words).
+    /// @param publicValues ABI-encoded public values (8 × 32-byte words).
     /// @param positions    Net token positions to reconcile (hash-verified against proof).
     /// @param events       Attestation events to re-emit (hash-verified).
-    /// @param usage        The batch's uses (hash-verified). Pass an empty
-    ///                     array for a batch that credits no usage.
     /// @param operations   The batch's operation stream (hash-verified against
-    ///                     public value 8): every commit and resolve it applied,
-    ///                     whole, every attestation authorized by a party's
-    ///                     wallet code, and every usage claim, in the guest's canonical
+    ///                     public value 7): every commit and resolve it applied,
+    ///                     whole, and every attestation authorized by a party's
+    ///                     wallet code, in the guest's canonical
     ///                     bytes (`prover/lib/src/operation_stream.rs`). The
     ///                     contract reads it for the Core's events, asks the
     ///                     buyer's code about each `0x04` entry and the
@@ -434,7 +339,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
         bytes calldata publicValues,
         NetPosition[] calldata positions,
         BatchEventData calldata events,
-        BatchUsageData calldata usage,
         bytes calldata operations
     ) external nonReentrant {
         if (publicValues.length != PUBLIC_VALUES_LENGTH) {
@@ -479,9 +383,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
         if (_hashAttestations(events.attestations) != pv.attEventsHash) {
             revert AttestationHashMismatch();
         }
-        if (_hashUsage(usage) != pv.usageAccrualHash) {
-            revert UsageAccrualHashMismatch();
-        }
         if (keccak256(operations) != pv.operationsHash) {
             revert OperationsHashMismatch();
         }
@@ -502,91 +403,26 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
         _emitAttestations(events.attestations);
         _walkOperations(operations, true);
 
-        // ── 7. Hand the batch's uses to the counter ─────────────────
-        //    The uses are the proof's; the reward's own gates (open
-        //    period, the attribution already stored, the seller's and the
-        //    process design's live and seasoned stakes, a seller already
-        //    counted) are the counter's and are enforced there. A batch with no usage claims passes an empty array and
-        //    the call is a no-op — which is what keeps trade resolving after
-        //    accrual closes.
-        //
-        //    DECOUPLED FROM RESOLUTION: the call is wrapped so
-        //    a whole-batch revert — a period boundary crossed in flight
-        //    (`PeriodMismatch`), no period open yet or any more
-        //    (`AccrualNotOpen`, `AccrualClosed`), a provenance mismatch — can NEVER unwind the
-        //    token resolution executed in step 5. A reward-tier gate must not
-        //    block another party's trade. The counter skips a use that fails
-        //    a per-use gate (it does not revert on those); this catch covers
-        //    the whole-batch reverts that remain. On failure no use of the
-        //    batch is counted, and a later batch may prove them again
-        //    (conservative under-pay, never over-pay). `batchCount + 1` is the
-        //    id this batch receives at step 8.
-        //
-        //    The catch is a catch-ALL, but it does NOT silently swallow a
-        //    misconfiguration: the counter's only non-gate revert is
-        //    `NotBatchVerifier` (msg.sender != its immutable batchVerifier), and
-        //    the constructor refuses a counter whose batchVerifier is not this
-        //    contract (`UsageCounterNotBoundToThis`), however the pair was
-        //    deployed. `NotBatchVerifier` is therefore unreachable at runtime.
-        //    A revert that reaches this catch is a whole-call accrual gate
-        //    (the period, the provenance leaf), or a call its submitter
-        //    starved of gas. A gate skips: no use of the batch is counted, a
-        //    later batch may prove them again, and the event carries the
-        //    reason. A starved call reverts the batch (`_applyAccrual`).
-        _applyAccrual(usage);
-
-        // ── 8. Advance state ──────────────────────────────────────
+        // ── 7. Advance state ──────────────────────────────────────
         stateRoot = pv.newRoot;
         uint64 newBatchId = ++batchCount;
 
-        emit BatchOperations(newBatchId, pv.blockTimestamp, usage.period, usage.provenanceLeaf, operations);
+        emit BatchOperations(newBatchId, pv.blockTimestamp, operations);
         emit BatchSettled(newBatchId, pv.prevRoot, pv.newRoot, positions.length);
-    }
-
-    /// @dev Hand the batch's uses to the counter (step 7). The call receives
-    ///      at most 63/64 of the gas left at it (EIP-150), and the counter's
-    ///      whole-call gates (the writer, the period, the provenance leaf)
-    ///      are read before its loop, at a cost of a few thousand gas. So a
-    ///      call that failed and handed back less than 1/32 of the gas this
-    ///      frame held before it consumed what it was given: its submitter's
-    ///      gas limit starved it (in its own frame, or in a registry read one
-    ///      frame down, which hands the counter back at most 1/64 of its
-    ///      remainder). The batch reverts then, so no gas limit lands a batch
-    ///      with its uses dropped for want of gas; only a gate the counter
-    ///      itself refuses is skipped. A gate's refusal in a frame of a few
-    ///      thousand gas, where the gates' cost exceeds 31/32 of the frame,
-    ///      reverts the batch alike; a frame that small cannot pay for the
-    ///      tail of `settleBatch` either.
-    function _applyAccrual(BatchUsageData calldata usage) private {
-        uint256 gasBefore = gasleft();
-        try usageCounter.applyBatchAccrual(usage.period, usage.provenanceLeaf, usage.uses) {
-        // uses counted
-        }
-        catch (bytes memory reason) {
-            if (gasleft() < gasBefore / 32) revert AccrualStarvedOfGas();
-            emit BatchAccrualSkipped(batchCount + 1, reason);
-        }
     }
 
     // ── Decode helper ─────────────────────────────────────────────
 
     function _decodePV(bytes calldata publicValues) internal pure returns (DecodedPV memory pv) {
-        (
-            pv.prevRoot,
-            pv.newRoot,
-            pv.chainId,
-            pv.verifyingContract,
-            pv.tokenOpsHash,
-            pv.attEventsHash,
-            pv.usageAccrualHash
-        ) = abi.decode(publicValues, (bytes32, bytes32, uint64, address, bytes32, bytes32, bytes32));
-        // Words 7 and 8 are blockTimestamp and operationsHash — read from the
+        (pv.prevRoot, pv.newRoot, pv.chainId, pv.verifyingContract, pv.tokenOpsHash, pv.attEventsHash) =
+            abi.decode(publicValues, (bytes32, bytes32, uint64, address, bytes32, bytes32));
+        // Words 6 and 7 are blockTimestamp and operationsHash — read from the
         // calldata slice rather than a wider tuple abi.decode, which tips
         // settleBatch over the legacy-codegen stack limit. The SP1 verifier
-        // already bound the whole 288-byte stream to the proof, so these read
+        // already bound the whole 256-byte stream to the proof, so these read
         // committed words.
-        pv.blockTimestamp = uint64(uint256(bytes32(publicValues[224:256])));
-        pv.operationsHash = bytes32(publicValues[256:288]);
+        pv.blockTimestamp = uint64(uint256(bytes32(publicValues[192:224])));
+        pv.operationsHash = bytes32(publicValues[224:256]);
     }
 
     // ── Hash functions (byte-exact parity with the Rust mirror) ───────
@@ -655,70 +491,13 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
         return keccak256(packed);
     }
 
-    /// @dev Pack: period(1) ++ provenanceLeaf(32)
-    ///            ++ len(uses)(8) ++ [processDesignHash(32) ++ processId(32) ++ seller(20)]*
-    ///      — span 41 + 84n bytes for n uses —
-    ///      matching the Rust `compute_usage_accrual_hash`.
-    ///
-    ///      Unlike the sibling hashers above, this layout's trailing
-    ///      field is NARROWER than a word (a seller is 20 bytes), so its
-    ///      `mstore` writes past the buffer. The buffer therefore carries
-    ///      32 bytes of slack and its length is truncated to the exact span
-    ///      before hashing — the overrun lands in the slack, and keccak sees
-    ///      only the packed bytes. Assembly for the reason `_hashPositions`
-    ///      gives: one buffer, written in place, byte for byte as the proof
-    ///      program packs it.
-    function _hashUsage(BatchUsageData calldata usage) internal pure returns (bytes32) {
-        uint256 useCount = usage.uses.length;
-        uint256 span = 41 + useCount * 84;
-        bytes memory packed = new bytes(span + 32);
-
-        uint8 period = usage.period;
-        bytes32 provenance = usage.provenanceLeaf;
-        // Write the 41-byte header at the start of `packed`: the period byte,
-        // the provenance leaf, then the count of uses as 8 big-endian bytes.
-        // The last store ends at byte 65, inside the buffer of span + 32
-        // bytes that `new bytes` allocated: memory-safe.
-        assembly ("memory-safe") {
-            let dst := add(packed, 32)
-            mstore8(dst, period)
-            mstore(add(dst, 1), provenance)
-            mstore(add(dst, 33), shl(192, useCount))
-        }
-
-        uint256 offset = 41;
-        for (uint256 i = 0; i < useCount; i++) {
-            bytes32 processDesignHash = usage.uses[i].processDesignHash;
-            bytes32 processId = usage.uses[i].processId;
-            address seller = usage.uses[i].seller;
-            // Write this use's 84 bytes at its offset: the process design,
-            // the process, then the seller left-aligned. The seller's store
-            // runs 12 bytes past the use; for the last use those bytes land in
-            // the 32 bytes of slack, so every write stays inside the
-            // allocated buffer: memory-safe.
-            assembly ("memory-safe") {
-                let dst := add(add(packed, 32), offset)
-                mstore(dst, processDesignHash)
-                mstore(add(dst, 32), processId)
-                mstore(add(dst, 64), shl(96, seller))
-            }
-            offset += 84;
-        }
-
-        // Drop the slack so keccak covers exactly the packed span.
-        assembly ("memory-safe") {
-            mstore(packed, span)
-        }
-        return keccak256(packed);
-    }
-
     // ── Token execution ───────────────────────────────────────────
 
     /**
      * @dev BATCH RESOLUTION DOS RISK
      * A batch valid when proven still reverts whole when: another batch lands first (`StateRootMismatch`); a
      * pull's approval or balance is gone; a token takes a cut or refuses a payout; wallet code refuses or is absent
-     * at step 4; a commit is past its deadline at this block; a usage call is starved of gas. Every other check after the proof refuses only a wrong or foreign batch.
+     * at step 4; a commit is past its deadline at this block. Every other check after the proof refuses only a wrong or foreign batch.
      * Mitigation: the relay rechecks approvals and each party's code just before it submits; users keep both.
      */
 
@@ -745,12 +524,10 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
     // ── The operation stream, read for its events ───────────────────
     // The stream's bytes are the guest's (`prover/lib/src/operation_stream.rs`):
     // `0x01 commitment sig sig` for a commit, `0x02 processId sig count
-    // commitment*` for a resolution, `0x03 commitment flag [agreementHash
-    // processDesignHash proof]` for a usage claim (flag 0x01 for a process's
-    // first order, which names its process design; 0x00 for any other),
-    // `0x04 processId len authorization count commitment*` for a
-    // resolution authorized by the buyer's wallet code, `0x05 role commitment
-    // clauseId stage contentRef len authorization` for an attestation
+    // commitment*` for a resolution, `0x04 processId len authorization count
+    // commitment*` for a resolution authorized by the buyer's wallet code,
+    // `0x05 role commitment clauseId stage contentRef len authorization` for
+    // an attestation
     // authorized by the attesting party's wallet code; a commitment is 252
     // packed bytes, a signature 65, a count or a length a big-endian uint16.
     // A proven batch's stream is well-formed by construction (the proof bound
@@ -828,18 +605,6 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
                 p = _resolveByWalletCode(s, p, publish);
             } else if (tag == 0x05) {
                 p = _attestByWalletCode(s, p, publish);
-            } else if (tag == 0x03) {
-                p += COMMITMENT_BYTES; // the order
-                uint256 flag = _byteAt(s, p);
-                p += 1;
-                if (flag == 1) {
-                    // A first order's claim: the agreement, the process
-                    // design and the provenance leaf's proof.
-                    p += 64;
-                    p += 2 + _countAt(s, p) * 32;
-                } else if (flag != 0) {
-                    revert MalformedOperationStream();
-                }
             } else {
                 revert MalformedOperationStream();
             }

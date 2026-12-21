@@ -4,9 +4,8 @@
 //! independent mirror in its own suite, which proves each side is
 //! self-consistent but NOT that the two agree. These vectors are generated
 //! HERE and asserted verbatim on the Solidity side
-//! (`test/core/verifier/FigaroBatchVerifierTest.t.sol::test_packerHashes_matchTheRustVectors`),
-//! the way `usage.rs::the_usage_hash_matches_the_solidity_vector` locks the
-//! third packer. A byte of layout drift in either language fails exactly
+//! (`test/core/verifier/FigaroBatchVerifierTest.t.sol::test_packerHashes_matchTheRustVectors`).
+//! A byte of layout drift in either language fails exactly
 //! one of the two.
 //!
 //! The string literals are OPAQUE PREIMAGE BYTES pinned byte-for-byte to the

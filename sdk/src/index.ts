@@ -29,9 +29,7 @@
 export {
     CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
     ERC20_ABI, PROOF_GATEWAY_ABI, MEMBERS_REGISTRY_ABI,
-    FLORIN_TOKEN_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE,
-    USAGE_COUNTER_ABI, RPGF_MINTER_ABI,
     BATCH_VERIFIER_ABI,
     // Commitment struct tuple — a core primitive, used by composition-layer
     // contract ABIs that take a Commitment as a calldata arg.
@@ -217,6 +215,25 @@ export {
     assertOrderFitsResolveCap,
 } from "./gasCeilings.js";
 export type { ProcessResolveCapacity, ResolveCapReader } from "./gasCeilings.js";
+export { commitAndResolveGasOfOrder } from "./gasCeilings.js";
+
+// The order fee (./orderFee.ts; docs/DESIGN_DECISIONS.md § 62).
+export {
+    ORDER_FEE_GAS_DIVISOR,
+    ORDER_FEE_SHARES,
+    MULTICALL3_ADDRESS,
+    MULTICALL3_ABI,
+    orderFee,
+    orderFeeShares,
+    orderFeeCalls,
+    orderFeeBundle,
+    coreCommittingCall,
+    planOrderFee,
+    readBaseFee,
+    readProcessDesigner,
+    commitWithOrderFee,
+} from "./orderFee.js";
+export type { OrderFeeRole, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // Held values — which values of an enum field a chain holds, read from the
 // contracts a spec's `block.checkout.heldValues` hint names, by the reader
@@ -544,45 +561,3 @@ export type {
 import equilibrium from "./equilibrium.json" with { type: "json" };
 export const KERNEL_EQUILIBRIUM = equilibrium;
 
-// The designer rewards, mirrored — the off-chain reference implementation of
-// sdk/src/rpgf/formula.json. UsageCounter counts each seller of each resolved
-// process as one count of the process design its first order names, as it happens, and
-// RpgfMinter pays from those already-final numbers; this mirrors the
-// arithmetic for display, prediction and verification.
-export {
-    computeRpgfAllocations,
-    computeUsageAccruals,
-    finalizeRpgfPeriods,
-    releaseRpgfPeriod,
-    fetchUsageRecords,
-    fetchProcessAttributions,
-    fetchPeriodFinalizations,
-    fetchSkippedBatchUses,
-    buildUsageClaim,
-    buildProcessUsageClaims,
-    recordUseArgs,
-    fetchUsageClaimContext,
-    usageDeferral,
-    fetchUsageSeasoning,
-    RPGF_RELEASE_DIVISOR,
-} from "./rpgf/index.js";
-// The usage claims of a batch's operation stream, the `operations` of
-// `FigaroBatchVerifier.BatchOperations` (prover/lib/src/operation_stream.rs).
-export { usageClaimsOfOperationStream } from "./operationStream.js";
-export type {
-    RpgfAllocation,
-    RpgfFinalizationStart,
-    RpgfReleaseRule,
-    RpgfPeriodFinalization,
-    UsageRecord,
-    ProcessAttribution,
-    BatchUse,
-    SkippedBatch,
-    UsagePeriodAccrual,
-    ProcessDesignAccrual,
-    UsageClaimContext,
-    UsageClaimOrder,
-    UsageSeasoning,
-    UsageDeferral,
-    UsageDeferralReason,
-} from "./rpgf/index.js";

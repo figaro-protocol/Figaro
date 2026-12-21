@@ -1,8 +1,7 @@
 //! The batch's cost on chain, and the cap it derives.
 //!
 //! What a batch costs the chain is what it PUBLISHES — the net positions
-//! `settleBatch` transfers, the attestation events it re-emits and the uses
-//! it hands the counter — plus the proof's verification, the call's fixed
+//! `settleBatch` transfers and the attestation events it re-emits — plus the proof's verification, the call's fixed
 //! execution and the calldata it carries; not the number of operations it
 //! proves. The relay bounds a batch by this estimate against the live block
 //! gas limit, read at every tick, so the cap follows the chain it runs on
@@ -14,7 +13,7 @@
 //! maintainer's gate holds the two copies equal. Each is a ceiling on the
 //! chain's charge, never a mean.
 
-use figaro_kernel::types::{BatchEvents, BatchInput, KernelOp, NetPosition, UsageClaim};
+use figaro_kernel::types::{BatchEvents, BatchInput, KernelOp, NetPosition};
 
 /// Gas of one net position (the dearer kind, a payout to a fresh balance),
 /// its fresh balance storage slot priced as live Sepolia prices state creation
@@ -27,18 +26,6 @@ use figaro_kernel::types::{BatchEvents, BatchInput, KernelOp, NetPosition, Usage
 pub const SETTLE_GAS_PER_POSITION: u64 = 120_000;
 /// Execution gas of one attestation event re-emitted.
 pub const SETTLE_GAS_PER_ATTESTATION: u64 = 6_000;
-/// Gas of one use the counter counts — the dearest: a first order's use that
-/// attributes its process to a process design new to the counter, its seller
-/// and its process new too. It reads the list of keys and the member's
-/// stake time, sets storage slots from zero (the process's attribution and
-/// its period, the seller counted in the process, the process design's tally
-/// and the period's total), and emits `ProcessAttributed` and
-/// `UsageRecorded`. Measured 104,050 before EIP-8037's state gas (104,595
-/// while the counter read the list's `bindings`, which also returns the
-/// content address; it now reads `standing`), about
-/// 416,000 with it (`BatchGasCeilingTest`); the ceiling is kept from the
-/// layout before the tally, which measured about 647,000.
-pub const SETTLE_GAS_PER_USE: u64 = 700_000;
 /// The call's execution with nothing to publish.
 pub const SETTLE_FIXED_EXEC_GAS: u64 = 105_000;
 /// The operation stream's execution — the calldata copy, the keccak over it,
@@ -56,8 +43,6 @@ pub const SETTLE_STREAM_QUADRATIC_DIVISOR: u64 = 32;
 pub const SETTLE_GAS_PER_STREAM_COMMIT: u64 = 12_000;
 pub const SETTLE_GAS_PER_STREAM_RESOLVED_ORDER: u64 = 6_000;
 pub const SETTLE_GAS_PER_STREAM_RESOLUTION: u64 = 4_500;
-/// A usage claim entry, parsed and skipped by each of the stream's two walks.
-pub const SETTLE_GAS_PER_STREAM_CLAIM: u64 = 2_000;
 /// A resolution in the wallet-code form beyond the same resolution signed:
 /// the payments summed, the digest derived, the buyer's code size read and
 /// its `isValidSignature` called, with a minimal wallet's validation.
@@ -123,26 +108,6 @@ pub fn settle_gas_limit(estimate: u64, ceiling: u64) -> u64 {
         .min(ceiling)
 }
 
-/// The gas limit a `settleBatch` call is sent with, given the batch's plan
-/// and its number of `uses`. With no use it is `settle_gas_limit`. With a
-/// use it is never below `planned`, the plan that counts
-/// `SETTLE_GAS_PER_USE` for each use: the verifier reverts a batch whose
-/// call to the counter ran out of the gas it was handed
-/// (`AccrualStarvedOfGas`), and a limit at the node's estimate plus its
-/// headroom is not tied to the cost of a use, so it can starve the counter's
-/// call at inclusion. Never past
-/// `ceiling`; the tick cuts a batch's claims until its plan fits the budget
-/// (`trim_claims_to_budget`), so the plan fits under the ceiling of every
-/// batch the relay forms.
-pub fn settle_send_gas_limit(estimate: u64, planned: u64, uses: usize, ceiling: u64) -> u64 {
-    let limit = settle_gas_limit(estimate, ceiling);
-    if uses == 0 {
-        limit
-    } else {
-        limit.max(planned).min(ceiling)
-    }
-}
-
 /// The most gas a batch planned at `planned`, with `positions` net
 /// positions, may cost the relay: its plan with one more planned transfer
 /// per position (`SETTLE_GAS_PER_POSITION`), and the send's headroom over
@@ -176,9 +141,8 @@ pub const DEFAULT_SETTLE_GAS_CAP: u64 = 16_777_216;
 
 /// The calldata a batch's transaction carries besides its positions and its
 /// operation stream, charged as nonzero bytes: the selector, the head words, the proof
-/// (a PLONK proof's 1,536 bytes, the larger form), the public values' 288
-/// bytes, and the lengths and offsets of the events, the usage and the
-/// stream — about 2,600 bytes.
+/// (a PLONK proof's 1,536 bytes, the larger form), the public values' 256
+/// bytes, and the lengths and offsets of the events and the stream — about 2,600 bytes.
 const SETTLE_FRAMING_CALLDATA_GAS: u64 = 2_600 * CALLDATA_NONZERO_BYTE_GAS;
 
 /// The bytes a resolve's operation stream carries per order: the commitment
@@ -237,8 +201,6 @@ const CALLDATA_NONZERO_BYTE_GAS: u64 = 16;
 pub struct SettleItems {
     pub positions: usize,
     pub attestations: usize,
-    /// The uses the counter is handed, one per (process, seller).
-    pub uses: usize,
     /// The operation stream's 32-byte words, rounded up.
     pub stream_words: usize,
     /// The stream's commit entries, each read for its ids and events.
@@ -247,8 +209,6 @@ pub struct SettleItems {
     pub stream_resolved_orders: usize,
     /// The stream's resolution entries, each a process event.
     pub stream_resolutions: usize,
-    /// The stream's usage claim entries, each parsed and skipped.
-    pub stream_claims: usize,
     /// The stream's wallet-code resolutions, each a check of the buyer's
     /// code, planned with the wallet's own execution.
     pub stream_wallet_code_checks: usize,
@@ -262,12 +222,10 @@ impl SettleItems {
     const NONE: Self = Self {
         positions: 0,
         attestations: 0,
-        uses: 0,
         stream_words: 0,
         stream_commits: 0,
         stream_resolved_orders: 0,
         stream_resolutions: 0,
-        stream_claims: 0,
         stream_wallet_code_checks: 0,
         stream_wallet_code_attestations: 0,
     };
@@ -279,12 +237,10 @@ impl SettleItems {
             + SETTLE_FIXED_EXEC_GAS
             + self.positions as u64 * SETTLE_GAS_PER_POSITION
             + self.attestations as u64 * SETTLE_GAS_PER_ATTESTATION
-            + self.uses as u64 * SETTLE_GAS_PER_USE
             + stream_exec_gas(self.stream_words as u64)
             + self.stream_commits as u64 * SETTLE_GAS_PER_STREAM_COMMIT
             + self.stream_resolved_orders as u64 * SETTLE_GAS_PER_STREAM_RESOLVED_ORDER
             + self.stream_resolutions as u64 * SETTLE_GAS_PER_STREAM_RESOLUTION
-            + self.stream_claims as u64 * SETTLE_GAS_PER_STREAM_CLAIM
             + self.stream_wallet_code_checks as u64
                 * (SETTLE_GAS_PER_STREAM_WALLET_CODE_CHECK + WALLET_CODE_EXECUTION_GAS)
             + self.stream_wallet_code_attestations as u64
@@ -296,16 +252,14 @@ impl SettleItems {
         Self {
             positions: positions.len(),
             attestations: events.attestations.len(),
-            uses: events.uses.len(),
             ..Self::NONE
         }
     }
 
     /// The items with the operation stream counted: its bytes, and the
     /// entries the verifier reads for events.
-    pub fn with_stream(mut self, bytes: usize, operations: &[KernelOp], claims: usize) -> Self {
+    pub fn with_stream(mut self, bytes: usize, operations: &[KernelOp]) -> Self {
         self.stream_words = bytes.div_ceil(32);
-        self.stream_claims = claims;
         for op in operations {
             match op {
                 KernelOp::Commit { .. } => self.stream_commits += 1,
@@ -404,8 +358,7 @@ where
 /// A batch's operations planned under the budget.
 #[derive(Debug)]
 pub struct PlannedOps {
-    /// The batch, its operations cut to the budget; its usage claims as
-    /// they were, for the caller to filter against the kept operations.
+    /// The batch, its operations cut to the budget.
     pub batch: BatchInput,
     /// The first operation, when it did not fit the chain's cap as a batch
     /// of ONE, with the gas it was planned at: nothing any relay on the
@@ -418,11 +371,9 @@ pub struct PlannedOps {
     pub given_back: Vec<KernelOp>,
 }
 
-/// The batch's operations cut to the budget, claims set aside: the longest
-/// prefix of the execution order whose settle is planned under
-/// `prefix_budget`, the share of the tick's `budget` the operations plan
-/// on (the whole of it, or half on a tick that owes the claims their
-/// turn). Each operation of the execution order applies on its own, but a
+/// The batch's operations cut to the budget: the longest prefix of the
+/// execution order whose settle is planned under the tick's `budget`.
+/// Each operation of the execution order applies on its own, but a
 /// longer prefix can still fail to plan: figaro-kernel sums each wallet's
 /// deposits and payouts across the batch with checked arithmetic, and two
 /// resolves that each pass can pay one wallet past 2^256 together. Those
@@ -434,24 +385,18 @@ pub struct PlannedOps {
 /// bound commits were admitted under: one that does not fit the cap on its
 /// own would stand at the front of the queue and empty every batch after
 /// it, so it is returned as unfit and nothing is planned behind it until
-/// the caller has filtered the rest without it. One that fits the tick's
-/// whole budget but not the operations' share is kept alone: a share may
-/// be smaller than one operation, and it would otherwise hold the queue
-/// for as long as the claims kept their turn. One that fits the cap but
+/// the caller has filtered the rest without it. One that fits the cap but
 /// not the tick's budget waits: the prefix is then empty and it is given
-/// back with the rest. `estimate` gives the settle gas of a batch, claims
-/// included.
+/// back with the rest. `estimate` gives the settle gas of a batch.
 pub fn trim_ops_to_budget<F>(
     mut batch: BatchInput,
     cap: u64,
     budget: u64,
-    prefix_budget: u64,
     mut estimate: F,
 ) -> Result<PlannedOps, String>
 where
     F: FnMut(&BatchInput) -> Result<u64, String>,
 {
-    let claims = std::mem::take(&mut batch.usage_claims);
     let mut ops = std::mem::take(&mut batch.operations);
     let mut probe = batch.clone();
     let planned_at =
@@ -459,12 +404,10 @@ where
             probe.operations = ops.to_vec();
             estimate(probe)
         };
-    let mut first_alone = 0;
     if !ops.is_empty() {
-        first_alone = planned_at(&mut probe, &ops[..1], &mut estimate)?;
+        let first_alone = planned_at(&mut probe, &ops[..1], &mut estimate)?;
         if first_alone > cap {
             let first = ops.remove(0);
-            batch.usage_claims = claims;
             return Ok(PlannedOps {
                 batch,
                 unfit: Some((first, first_alone)),
@@ -473,45 +416,17 @@ where
         }
     }
     let n = ops.len();
-    let mut kept = largest_fitting_prefix(n, |len| {
+    let kept = largest_fitting_prefix(n, |len| {
         Ok(planned_at(&mut probe, &ops[..len], &mut estimate)
-            .is_ok_and(|planned| planned <= prefix_budget))
+            .is_ok_and(|planned| planned <= budget))
     })?;
-    if kept == 0 && n > 0 && first_alone <= budget {
-        kept = 1;
-    }
     let given_back = ops.split_off(kept);
     batch.operations = ops;
-    batch.usage_claims = claims;
     Ok(PlannedOps {
         batch,
         unfit: None,
         given_back,
     })
-}
-
-/// The batch's usage claims cut to the budget, its operations as they are:
-/// the longest prefix of the claims whose settle is planned under
-/// `budget`. A claim stands on its own, so any prefix applies. Returns the
-/// batch and the claims after the kept prefix, in their order.
-pub fn trim_claims_to_budget<F>(
-    mut batch: BatchInput,
-    budget: u64,
-    mut estimate: F,
-) -> Result<(BatchInput, Vec<UsageClaim>), String>
-where
-    F: FnMut(&BatchInput) -> Result<u64, String>,
-{
-    let mut claims = std::mem::take(&mut batch.usage_claims);
-    let n = claims.len();
-    let mut probe = batch.clone();
-    let kept = largest_fitting_prefix(n, |len| {
-        probe.usage_claims = claims[..len].to_vec();
-        Ok(estimate(&probe)? <= budget)
-    })?;
-    let given_back = claims.split_off(kept);
-    batch.usage_claims = claims;
-    Ok((batch, given_back))
 }
 
 #[cfg(test)]
@@ -529,12 +444,10 @@ mod tests {
         let items = SettleItems {
             positions: 2,
             attestations: 1,
-            uses: 1,
             stream_words: 0,
             stream_commits: 0,
             stream_resolved_orders: 0,
             stream_resolutions: 0,
-            stream_claims: 0,
             stream_wallet_code_checks: 1,
             stream_wallet_code_attestations: 1,
         };
@@ -545,36 +458,10 @@ mod tests {
                 + 105_000
                 + 2 * SETTLE_GAS_PER_POSITION
                 + 6_000
-                + SETTLE_GAS_PER_USE
                 + 15_000
                 + 500_000
                 + 24_000
                 + 500_000
-        );
-    }
-
-    #[test]
-    fn a_batch_with_uses_is_sent_with_at_least_its_plan_and_never_past_its_ceiling() {
-        let planned = 2_000_000;
-        // With a use, an estimate under the plan is raised to the plan.
-        assert_eq!(
-            settle_send_gas_limit(1_000_000, planned, 1, 3_000_000),
-            planned
-        );
-        // An estimate whose headroom passes the plan keeps its headroom.
-        assert_eq!(
-            settle_send_gas_limit(1_800_000, planned, 1, 3_000_000),
-            settle_gas_limit(1_800_000, 3_000_000)
-        );
-        // The ceiling bounds both.
-        assert_eq!(
-            settle_send_gas_limit(1_000_000, planned, 1, 1_500_000),
-            1_500_000
-        );
-        // With no use, the rule is the estimate with its headroom.
-        assert_eq!(
-            settle_send_gas_limit(1_000_000, planned, 0, 3_000_000),
-            settle_gas_limit(1_000_000, 3_000_000)
         );
     }
 
@@ -656,7 +543,7 @@ mod tests {
                 commitments: vec![order.clone(); orders],
                 authorization: vec![0xab; MAX_WALLET_AUTHORIZATION_BYTES].into(),
             };
-            let bytes = encode_operation_stream(&[op], &[]);
+            let bytes = encode_operation_stream(&[op]);
             assert_eq!(
                 bytes.len() as u64,
                 RESOLVE_STREAM_FIXED_BYTES + orders as u64 * RESOLVE_STREAM_ORDER_BYTES,

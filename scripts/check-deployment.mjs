@@ -8,7 +8,7 @@
 // or .deployments/local.json on a devnet). <expected.json> is written BEFORE
 // the deployment it checks (deployments/<chainId>.expected.json): the audited
 // guest key, the proof gateway, every parameter the contracts fix forever,
-// the florin genesis, and who registers each clause. The two are compared
+// and who registers each clause. The two are compared
 // through the chain alone; nothing is taken from the deploy's own output.
 //
 // A value in <expected.json> is one of:
@@ -273,9 +273,7 @@ async function main() {
     console.log("\nThe links the deploy wires");
     const links = DEPLOYMENT_LINKS;
     // A link the expectations file lists under "links" must read as that
-    // literal instead of the record's address — the stated divergence (on
-    // Sepolia, rpgfMinter.counter keeps the counter it was deployed with
-    // across a pair redeploy: minter registration is renounced).
+    // literal instead of the record's address — a stated divergence.
     const linkOverrides = expected.links ?? {};
     for (const [from, getter, to] of links) {
         if (statedAbsent(record, expected, from)) {
@@ -345,32 +343,6 @@ async function main() {
     await expectValue("membersRegistry.registrationDeposit()", e.registries?.membersRegistrationDeposit, String(await read("membersRegistry", "registrationDeposit")));
     await expectValue("membersRegistry.withdrawalCooldown()", e.registries?.membersWithdrawalCooldown, String(await read("membersRegistry", "withdrawalCooldown")));
     await expectValue("keyRegistry.registrationDeposit()", e.registries?.keyRegistrationDeposit, String(await read("keyRegistry", "registrationDeposit")));
-
-    console.log("\nThe usage counter and the reward minter");
-    const u = e.usageCounter ?? {};
-    const periods = await read("usageCounter", "periodCount");
-    await expectValue("usageCounter.periodCount()", u.periodCount, String(periods));
-    // The agreement format's reserved provenance leaf: a constant of the
-    // counter, keccak256("figaro-agreement-provenance") — never a clause key.
-    await expectValue("usageCounter.provenanceLeaf()", u.provenanceLeaf, await read("usageCounter", "provenanceLeaf"));
-    await expectValue("usageCounter.seasoning()", u.seasoning, String(await read("usageCounter", "seasoning")));
-    await expectValue("usageCounter.periodLength()", u.periodLength, String(await read("usageCounter", "periodLength")));
-    const m = e.rpgfMinter ?? {};
-    await expectValue("rpgfMinter.reserve()", m.reserve, String(await read("rpgfMinter", "reserve")));
-    await expectValue("rpgfMinter.divisor()", m.divisor, String(await read("rpgfMinter", "divisor")));
-
-    console.log("\nThe florin genesis");
-    const f = e.florin ?? {};
-    await expectValue("florin.deployerMintRenounced()", f.deployerMintRenounced, await read("florinToken", "deployerMintRenounced"));
-    await expectValue("florin.totalSupply()", f.totalSupply, String(await read("florinToken", "totalSupply")));
-    const [rpgfCap] = await read("florinToken", "minters", [record.rpgfMinter]);
-    await expectValue("florin.minters(rpgfMinter).cap", f.rpgfMinterCap, String(rpgfCap));
-    for (const [holder, amount] of Object.entries(f.balances ?? {})) {
-        const r = resolveAddress({ wallet: holder }, holder);
-        if (r.undecided) { bad(`florin.balanceOf(${holder})`, `not decided — wallet "${holder}" has no address`); continue; }
-        if (r.error) { bad(`florin.balanceOf(${holder})`, r.error); continue; }
-        await expectValue(`florin.balanceOf(${holder})`, amount, String(await read("florinToken", "balanceOf", [r.address])));
-    }
 
     console.log("\nThe treasury's Safe");
     // The record's daoTreasury is checked against what the expectations file

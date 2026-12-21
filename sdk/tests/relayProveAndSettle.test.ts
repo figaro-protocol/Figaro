@@ -60,7 +60,7 @@ if (fake.listen === false) {
         res.end(JSON.stringify({
             wire_format_version: 1, chain_id: 31337, batch_verifier: process.env.BATCH_VERIFIER_ADDRESS,
             program_vkey: "0x" + "00".repeat(32), browser_submit_origins: [], state_root: "0x00",
-            pending_ops: 0, pending_usage_claims: 0, batches_settled: 0, ...fake.status,
+            pending_ops: 0, batches_settled: 0, ...fake.status,
         }));
     }).listen(Number(port), host);
 }

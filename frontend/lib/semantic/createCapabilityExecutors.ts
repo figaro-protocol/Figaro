@@ -16,13 +16,11 @@
 import { type Hex } from "viem";
 import {
     PROVENANCE_LEAF_KEY,
-    buildProcessUsageClaims,
     provenanceLeafBytes,
     type Agreement,
     type Commitment,
-    type UsageClaimContext,
 } from "@figaro-protocol/sdk";
-import { prepareAttestationContent, type SequencerUsageClaim } from "@figaro-protocol/sdk/agent";
+import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 import { OrderState, type Order } from "@/lib/core/store";
 import { committedRowCommitment, restoreSignedProcessId } from "@/lib/core/signedCommitment";
 import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
@@ -30,10 +28,7 @@ import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { hexEqual } from "@/lib/shared/evm";
 import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import type { UsageWrite } from "@/lib/rewards/useUsageRecorder";
-import { planUsageRecords, type PlannedUsageWrite, type UsagePlanEntry } from "@/lib/semantic/planUsageRecords";
 import type { AttestProvenanceLeafCapabilityAction, CapabilityActionDescriptor, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
-import { revertErrorName } from "@/lib/shared/errors";
 
 /** The attestation submitter's argument shape (both parties share it). */
 interface AttestationSubmitArgs {
@@ -45,8 +40,6 @@ interface AttestationSubmitArgs {
 }
 
 export interface CapabilityExecutorDeps {
-    /** e2e mock sessions plan and send no usage writes (no chain). */
-    isE2EMock: boolean;
     /** The connected chain, whose id the commitments were signed under —
      *  undefined until the wallet client hydrates. Every write below returns
      *  only once its receipt succeeded (`simulateWriteVerify`), so nothing
@@ -60,35 +53,19 @@ export interface CapabilityExecutorDeps {
      *  the verifier's domain and sent to a relay (`useRelayActions`). Absent,
      *  a batched process's resolve is refused. */
     resolveOnBatchPath?: (processId: Hex, commitments: Commitment[]) => Promise<unknown>;
-    /** Send a batched process's usage claims to that relay. Absent, none is
-     *  sent, and the log says so. */
-    submitUsageClaims?: (claims: readonly SequencerUsageClaim[]) => Promise<{ admitted: number; refused: string[] }>;
-    /** Usage recording (permissionless; UsageCounter re-verifies every fact).
-     *  Planned before the resolve from the counter's own fact, sent after it
-     *  — count usage when it happens. Each write is simulated first and sent
-     *  only if the simulation passes. */
-    fetchUsageClaimContext: () => Promise<UsageClaimContext>;
-    simulateUsage: (write: UsageWrite) => Promise<void>;
-    recordUsage: (write: UsageWrite) => Promise<Hex | undefined>;
     /** A transaction hash on the direct path, a relay's receipt on the batch
      *  path (`useAttestationCoordinatorActions`). */
     submitAttestation: (role: "buyer" | "seller", args: AttestationSubmitArgs) => Promise<unknown>;
     registerMember: (metadataURI: string) => Promise<Hex | undefined | void>;
     updateMemberProfile: (metadataURI: string) => Promise<Hex | undefined | void>;
     withdrawMemberDeposit: () => Promise<Hex | undefined | void>;
-    /** UI-edge dialogs — the copy lives with the caller. `confirmResolve`
-     *  receives how many usage writes the wallet signs after the resolve. */
-    confirmResolve: (plannedUsageWrites: number) => boolean;
+    /** UI-edge dialogs — the copy lives with the caller. */
+    confirmResolve: () => boolean;
     confirmWithdraw: () => boolean;
 }
 
 /** A submission's transaction hash, or undefined where it has none: an act
  *  sent to a relay answers with the relay's receipt, which its caller keeps. */
-/** The counter's refusals of a count that can be made later: a stake not yet
- *  seasoned, or a seller's member stake that is down for now
- *  (`src/rewards/UsageCounter.sol`). Any other revert is final. */
-const DEFERRED_COUNT_REVERTS: ReadonlySet<string> = new Set(["SellerNotSeasoned", "ProcessDesignNotSeasoned", "SellerNotStaked"]);
-
 function transactionHashOf(sent: unknown): Hex | undefined {
     return typeof sent === "string" ? (sent as Hex) : undefined;
 }
@@ -210,132 +187,21 @@ export function attestationGasCall(
 export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
     const resolveActiveProcess = async (targetProcessId: string) => {
         const chainId = deps.publicClient?.chain?.id;
-        const { activeOrders, commitments, onBatchPath } = activeProcessCommitments(deps.processOrders, targetProcessId, chainId);
+        const { commitments, onBatchPath } = activeProcessCommitments(deps.processOrders, targetProcessId, chainId);
 
         if (onBatchPath) {
             // The batch path: the buyer signs the resolve under the verifier's
-            // domain and the relay has it proved. Its uses are counted by
-            // usage claims sent to the same relay right after, which the
-            // proof applies against the batch's post-state, so a claim rides
-            // the batch that resolves its order. No wallet write follows.
+            // domain and the relay has it proved. No wallet write follows.
             if (!deps.resolveOnBatchPath) throw new Error("This process is on the batch path, and no relay is known to send its resolve to.");
-            if (!deps.confirmResolve(0)) return undefined;
+            if (!deps.confirmResolve()) return undefined;
             // The relay's receipt is the caller's to keep; the act has no
             // transaction hash.
             await deps.resolveOnBatchPath(targetProcessId as Hex, commitments);
-            if (!deps.isE2EMock) await claimBatchUsage(activeOrders, commitments);
             return undefined;
         }
 
-        // ── USAGE RECORDING, PLANNED BEFORE THE BUYER IS ASKED: the buyer's
-        // app holds every agreement and proof at the moment of resolve, so it
-        // plans the usage writes first (`planUsageRecords` — one for each
-        // seller of the process, the first order's first, which names the
-        // process design through its provenance leaf) and the confirm says how
-        // many the wallet signs after.
-        // Under the e2e mock there is no chain: nothing is planned or sent.
-        const plan = deps.isE2EMock ? [] : await planProcessUsage(activeOrders, commitments);
-        if (!deps.confirmResolve(plan.length)) return undefined;
-
-        const resolveTx = await deps.resolveProcess(targetProcessId, commitments);
-
-        // ── SENT AFTER THE RESOLVE CONFIRMS: count usage when it happens.
-        // Each planned write is simulated first and sent only if the
-        // simulation passes — a simulation that reverts (a stake or seasoning
-        // gate, a seller another caller counted meanwhile) is logged and
-        // skipped, never sent; a seller the seasoning gate refuses today is
-        // logged as deferred, since it can be counted once its stake has
-        // stood the seasoning time. Best-effort by design: the process has
-        // already resolved, and recording is permissionless work anyone can
-        // redo.
-        if (!deps.isE2EMock) {
-            let recorded = 0;
-            let skipped = 0;
-            for (const write of plan) {
-                const label = `seller ${write.order.seller}`;
-                try {
-                    await deps.simulateUsage(write);
-                } catch (error) {
-                    skipped++;
-                    const message = error instanceof Error ? error.message : String(error);
-                    // Decided by the decoded revert's name, never by its text:
-                    // the write sequence hands back the translated message.
-                    const deferred = DEFERRED_COUNT_REVERTS.has(revertErrorName(error) ?? "");
-                    console.error(`[usage-recording] ${label} on order ${write.orderHash}: ${deferred ? "deferred, not yet countable" : "simulation reverted, not sent"}: ${message}`);
-                    continue;
-                }
-                try {
-                    await deps.recordUsage(write);
-                    recorded++;
-                } catch (error) {
-                    console.error(`[usage-recording] ${label} on order ${write.orderHash}: ${error instanceof Error ? error.message : String(error)}`);
-                }
-            }
-            console.error(`[usage-recording] recorded ${recorded}/${plan.length} planned (${skipped} skipped after a reverted simulation) for process ${targetProcessId}`);
-        }
-        return resolveTx;
-    };
-
-    /** The usage claims of a resolved batched process, sent to the relay
-     *  that took its resolve: one for each seller of the process, the first
-     *  order's first (`buildProcessUsageClaims`). Best-effort, as on the
-     *  direct path: a refusal is logged, never thrown, since the resolve is
-     *  already with the relay. */
-    const claimBatchUsage = async (
-        activeOrders: readonly Order[],
-        commitments: readonly Commitment[],
-    ): Promise<void> => {
-        const entries = await usageEntries(activeOrders, commitments);
-        const claims = buildProcessUsageClaims(entries, ({ orderHash }, reason) =>
-            console.error(`[usage-claims] order ${orderHash}: ${reason}`)).map(({ claim }) => claim);
-        if (claims.length === 0) return;
-        if (!deps.submitUsageClaims) {
-            console.error(`[usage-claims] no relay is known to send ${claims.length} usage claims to`);
-            return;
-        }
-        const { admitted, refused } = await deps.submitUsageClaims(claims);
-        for (const reason of refused) console.error(`[usage-claims] refused by the relay: ${reason}`);
-        console.error(`[usage-claims] the relay admitted ${admitted}/${claims.length} usage claims`);
-    };
-
-    /** Read the counter's fact once, then plan every hydrated agreement. A
-     *  missing agreement or an unreadable counter stays loud (silent success
-     *  is the enemy): the orders it costs go uncounted. */
-    const planProcessUsage = async (
-        activeOrders: readonly Order[],
-        commitments: readonly Commitment[],
-    ): Promise<PlannedUsageWrite[]> => {
-        const entries = await usageEntries(activeOrders, commitments);
-        const { writes, problems } = planUsageRecords(entries);
-        for (const problem of problems) console.error(`[usage-recording] ${problem}`);
-        return writes;
-    };
-
-    /** Each active order with its agreement and the counter's provenance
-     *  leaf key: the input of both the direct path's usage writes and the
-     *  batch path's usage claims. */
-    const usageEntries = async (
-        activeOrders: readonly Order[],
-        commitments: readonly Commitment[],
-    ): Promise<UsagePlanEntry[]> => {
-        let context: UsageClaimContext;
-        try {
-            context = await deps.fetchUsageClaimContext();
-        } catch (error) {
-            console.error(`[usage-recording] the UsageCounter's provenance leaf did not read — skipping every seller of this process: ${error instanceof Error ? error.message : String(error)}`);
-            return [];
-        }
-        const entries: UsagePlanEntry[] = [];
-        for (let i = 0; i < activeOrders.length; i++) {
-            const { orderHash, checkoutHash } = activeOrders[i];
-            const agreement = checkoutHash ? deps.processAgreements.get(checkoutHash) : undefined;
-            if (!agreement) {
-                console.error(`[usage-recording] no hydrated agreement for order ${orderHash} (hash ${checkoutHash}) — skipping its seller`);
-                continue;
-            }
-            entries.push({ orderHash, commitment: commitments[i], agreement, context });
-        }
-        return entries;
+        if (!deps.confirmResolve()) return undefined;
+        return deps.resolveProcess(targetProcessId, commitments);
     };
 
     // ONE generic attestation path — the clause spec drives the on-chain
@@ -409,7 +275,7 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
 
     /** The callback bag `executeTransactionCapabilityAction` dispatches on. */
     const executorCallbacks = {
-        // The confirm is asked inside, once the usage writes are planned.
+        // The confirm is asked inside, on the path the process is on.
         resolveProcess: (processId: string) => resolveActiveProcess(processId),
         registerMember: deps.registerMember,
         updateMemberProfile: deps.updateMemberProfile,

@@ -68,8 +68,8 @@ const SELLERS = [
 ];
 
 /** The devnet's deployment record (`scripts/deploy-local.sh` writes it): the
- *  entries a reference names for its pin (`deployTimeCurrency`, the
- *  florin-gated twins' `florinToken`) are read here. */
+ *  entries a reference names for its pin (`deployTimeCurrency`) are read
+ *  here. */
 const DEVNET_RECORD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.deployments/local.json');
 const readDevnetRecord = () => (fs.existsSync(DEVNET_RECORD) ? JSON.parse(fs.readFileSync(DEVNET_RECORD, 'utf8')) : {});
 

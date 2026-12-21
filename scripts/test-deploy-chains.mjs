@@ -184,9 +184,6 @@ const ADDRESS_VARIABLE = {
     attestationCoordinator: "ATTESTATION_ADDR",
     keyRegistry: "KEY_ADDR",
     membersRegistry: "MEMBERS_ADDR",
-    florinToken: "FLORIN_TOKEN_ADDR",
-    usageCounter: "USAGE_COUNTER_ADDR",
-    rpgfMinter: "RPGF_MINTER_ADDR",
     batchVerifier: "BATCH_VERIFIER_ADDR",
     witnessSwapAndCommitCoordinator: "SWAP_COORD_ADDR",
 };

@@ -1,10 +1,9 @@
 name: Medusa (dispatch)
 
-# Runs scripts/test-medusa.sh, Medusa over the two Echidna harnesses
-# (src/echidna/EchidnaFuzzer.sol, 8 properties, and
-# src/echidna/EchidnaFlorinToken.sol, 7), at the commit given as input. It is
-# started by hand only: the two passes take about twenty minutes by wall clock
-# (900 s and 300 s of fuzzing, with the build), too long for every push.
+# Runs scripts/test-medusa.sh, Medusa over the Echidna harness
+# (src/echidna/EchidnaFuzzer.sol, 8 properties), at the commit given as input.
+# It is started by hand only: it takes over fifteen minutes by wall clock
+# (900 s of fuzzing, with the build), too long for every push.
 #
 # Why a run on GitHub: docs/VERIFICATION_MAP.md § 14 names the command and
 # the commit of each bench, and a reader proves a row by running that command

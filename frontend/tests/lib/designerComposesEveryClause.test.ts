@@ -80,7 +80,10 @@ describe("an agreement carries exactly the clauses its designer composed", () =>
 });
 
 describe("no code path reads the DAO wallet to decide what an agreement carries", () => {
-    it("no file of the frontend's library, app or components reads the DAO wallet's address", () => {
+    // The DAO's address is read in two places only: the build's deployment
+    // record, and the order fee, which pays the DAO its share at the send.
+    // Neither is read by the designer or the checkout's composition.
+    it("no file of the frontend's library, app or components reads the DAO wallet's address but the deployment record and the order fee", () => {
         const root = path.resolve(process.cwd());
         const readers: string[] = [];
         const walk = (dir: string) => {
@@ -93,7 +96,7 @@ describe("no code path reads the DAO wallet to decide what an agreement carries"
             }
         };
         for (const dir of ["lib", "app", "components"]) walk(path.join(root, dir));
-        expect(readers).toEqual([]);
+        expect(readers.sort()).toEqual(["lib/fee/orderFee.ts", "lib/shared/deploymentRecords.ts"]);
     });
 });
 

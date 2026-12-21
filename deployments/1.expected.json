@@ -22,40 +22,18 @@
         "membersWithdrawalCooldown": "2419200",
         "keyRegistrationDeposit": "50000000000000000"
     },
-    "usageCounter": {
-        "periodCount": "256",
-        "provenanceLeaf": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
-        "seasoning": "7776000",
-        "periodLength": "15768000"
-    },
-    "rpgfMinter": { "reserve": "600000000000000000000000000", "divisor": "32" },
-    "florin": {
-        "deployerMintRenounced": true,
-        "totalSupply": "400000000000000000000000000",
-        "rpgfMinterCap": "600000000000000000000000000",
-        "balances": {
-            "founder": "70000000000000000000000000",
-            "supporters": "30000000000000000000000000",
-            "dao": "300000000000000000000000000"
-        }
-    },
     "registrations": {
         "default": "founder",
         "processDesigns": {
             "aerial-survey": "founder",
             "aerial-survey-open-data": "founder",
-            "courier-delivery-florin": "founder",
             "data-stream-subscription": "founder",
-            "drayage-delivery-florin": "founder",
             "equipment-hire": "founder",
             "freelancer": "founder",
             "freelancer-value-chain": "founder",
             "local-commerce": "founder",
-            "local-commerce-florin": "founder",
             "pos": "founder",
-            "reefer-carriage-florin": "founder",
-            "tradelens": "founder",
-            "tradelens-florin": "founder"
+            "tradelens": "founder"
         },
         "agreements": {
             "aerial-survey-flight": "founder",

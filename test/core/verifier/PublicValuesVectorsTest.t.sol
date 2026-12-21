@@ -4,15 +4,11 @@ pragma solidity 0.8.39;
 import "forge-std/Test.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/mocks/MockSP1Verifier.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
-import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import "src/rewards/UsageCounter.sol";
-import "src/core/kernel/FigaroCore.sol";
 
 /// @dev The verifier with its public-values reader exposed, so a vector's
-///      nine words are read by the contract's own `_decodePV`.
+///      eight words are read by the contract's own `_decodePV`.
 contract PublicValuesReader is FigaroBatchVerifier {
-    constructor(address sp1, bytes32 vkey, address counter) FigaroBatchVerifier(sp1, vkey, counter) {}
+    constructor(address sp1, bytes32 vkey) FigaroBatchVerifier(sp1, vkey) {}
 
     function decode(bytes calldata publicValues) external pure returns (DecodedPV memory) {
         return _decodePV(publicValues);
@@ -24,7 +20,7 @@ contract PublicValuesReader is FigaroBatchVerifier {
 ///         guest's encoder, `PublicValues::abi_encode`
 ///         (`prover/lib/tests/public_values_vectors.rs`): the bytes the guest
 ///         commits and the relay submits. Here the contract reads them.
-///         The `distinctWords` vector, nine distinct recognizable words, is
+///         The `distinctWords` vector, eight distinct recognizable words, is
 ///         read by `_decodePV` and each field is held to the word the
 ///         fixture names for it. Each settlement vector is fed to a real
 ///         `settleBatch` on a verifier deployed at the fixture's address, at
@@ -39,19 +35,11 @@ contract PublicValuesVectorsTest is Test {
 
     string json;
     MockSP1Verifier sp1;
-    FigaroCore core;
-    MembersRegistry members;
-    MockProcessDesignStake stakeGate;
-    uint64[] periods;
 
     function setUp() public {
         json = vm.readFile(FIXTURE);
         assertEq(block.chainid, _uint(".chainId"), "the vectors' chain is the test's");
         sp1 = new MockSP1Verifier();
-        core = new FigaroCore();
-        members = new MembersRegistry(0, 0);
-        stakeGate = new MockProcessDesignStake();
-        periods.push(uint64(_uint(".blockTimestamp") + 1_000_000));
     }
 
     function _uint(string memory at) internal view returns (uint256) {
@@ -62,18 +50,11 @@ contract PublicValuesVectorsTest is Test {
         return string.concat(".vectors[", vm.toString(i), "].", field);
     }
 
-    function _counterFor(address verifier) internal returns (UsageCounter) {
-        return new UsageCounter(address(core), address(members), address(stakeGate), verifier, 0, 0, periods[0]);
-    }
-
     /// A verifier at the fixture's address, on the genesis root.
     function _verifierAtTheFixturesAddress() internal returns (FigaroBatchVerifier verifier) {
         address at = vm.parseJsonAddress(json, ".verifyingContract");
-        UsageCounter counter = _counterFor(at);
         deployCodeTo(
-            "src/core/verifier/FigaroBatchVerifier.sol:FigaroBatchVerifier",
-            abi.encode(address(sp1), VKEY, address(counter)),
-            at
+            "src/core/verifier/FigaroBatchVerifier.sol:FigaroBatchVerifier", abi.encode(address(sp1), VKEY), at
         );
         verifier = FigaroBatchVerifier(at);
         assertEq(verifier.stateRoot(), bytes32(0), "the genesis root");
@@ -91,14 +72,12 @@ contract PublicValuesVectorsTest is Test {
         revert(string.concat("no vector ", name));
     }
 
-    /// The nine words, each read where the contract reads it.
+    /// The eight words, each read where the contract reads it.
     function test_theDistinctWordsLandInTheirFields() public {
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        UsageCounter counter = _counterFor(predicted);
-        PublicValuesReader reader = new PublicValuesReader(address(sp1), VKEY, address(counter));
+        PublicValuesReader reader = new PublicValuesReader(address(sp1), VKEY);
         uint256 i = _vector("distinctWords");
         bytes memory pv = vm.parseJsonBytes(json, _at(i, "publicValues"));
-        assertEq(pv.length, 288, "nine words");
+        assertEq(pv.length, 256, "eight words");
 
         FigaroBatchVerifier.DecodedPV memory d = reader.decode(pv);
         assertEq(d.prevRoot, vm.parseJsonBytes32(json, _at(i, "prevStateRoot")), "word 0: the previous root");
@@ -113,23 +92,17 @@ contract PublicValuesVectorsTest is Test {
         assertEq(
             d.attEventsHash, vm.parseJsonBytes32(json, _at(i, "attestationEventsHash")), "word 5: the attestations hash"
         );
-        assertEq(d.usageAccrualHash, vm.parseJsonBytes32(json, _at(i, "usageAccrualHash")), "word 6: the usage hash");
-        assertEq(d.blockTimestamp, _uint(_at(i, "blockTimestamp")), "word 7: the block time");
-        assertEq(d.operationsHash, vm.parseJsonBytes32(json, _at(i, "operationsHash")), "word 8: the operations hash");
+        assertEq(d.blockTimestamp, _uint(_at(i, "blockTimestamp")), "word 6: the block time");
+        assertEq(d.operationsHash, vm.parseJsonBytes32(json, _at(i, "operationsHash")), "word 7: the operations hash");
     }
 
     /// The batch the settlement vectors describe: no position, no
-    /// attestation, no use, no operation, under the fixture's usage period
-    /// and provenance leaf.
+    /// attestation, no operation.
     function _settle(FigaroBatchVerifier verifier, bytes memory pv) internal {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.period = uint8(_uint(".usagePeriod"));
-        usage.provenanceLeaf = vm.parseJsonBytes32(json, ".usageProvenanceLeaf");
-        usage.uses = new IUsageCounter.BatchUse[](0);
-        verifier.settleBatch(hex"", pv, positions, events, usage, hex"");
+        verifier.settleBatch(hex"", pv, positions, events, hex"");
     }
 
     /// Feed vector `name` to a fresh verifier at the fixture's address and
@@ -191,7 +164,7 @@ contract PublicValuesVectorsTest is Test {
         );
     }
 
-    function test_wordSevenIsTheBlockTime() public {
+    function test_wordSixIsTheBlockTime() public {
         uint256 i = _vector("timestampIsAheadOfTheBlock");
         _feed(
             "timestampIsAheadOfTheBlock",
@@ -216,22 +189,18 @@ contract PublicValuesVectorsTest is Test {
         );
     }
 
-    function test_wordSixIsTheUsageHash() public {
-        _feed("usageHashIsNotTheUsage", abi.encodeWithSelector(FigaroBatchVerifier.UsageAccrualHashMismatch.selector));
-    }
-
-    function test_wordEightIsTheOperationsHash() public {
+    function test_wordSevenIsTheOperationsHash() public {
         _feed(
             "operationsHashIsNotTheStream", abi.encodeWithSelector(FigaroBatchVerifier.OperationsHashMismatch.selector)
         );
     }
 
-    /// The fixture carries exactly the ten vectors the tests above read by
+    /// The fixture carries exactly the nine vectors the tests above read by
     /// name, in the guest's order, and no other: a vector added to the
     /// fixture with no test, or one dropped from it, fails here. The count is
     /// the array's own, read entry by entry, never the fixture's word for it.
     function test_theFixtureCarriesExactlyTheseVectors() public view {
-        string[10] memory names = [
+        string[9] memory names = [
             "distinctWords",
             "lands",
             "previousRootIsNotTheStoredRoot",
@@ -240,13 +209,12 @@ contract PublicValuesVectorsTest is Test {
             "timestampIsAheadOfTheBlock",
             "positionsHashIsNotThePositions",
             "attestationsHashIsNotTheAttestations",
-            "usageHashIsNotTheUsage",
             "operationsHashIsNotTheStream"
         ];
         for (uint256 i = 0; i < names.length; i++) {
             assertTrue(_named(i, names[i]), string.concat("vector ", vm.toString(i), " is ", names[i]));
         }
-        assertFalse(vm.keyExistsJson(json, ".vectors[10]"), "no eleventh vector");
+        assertFalse(vm.keyExistsJson(json, ".vectors[9]"), "no tenth vector");
         assertEq(_uint(".vectorCount"), names.length, "the fixture's count is its array's");
     }
 }

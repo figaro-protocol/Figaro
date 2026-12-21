@@ -1,8 +1,8 @@
 //! Rebuilding the state behind the verifier's root from the chain alone.
 //!
 //! Every batch `FigaroBatchVerifier.settleBatch` lands logs its operation
-//! stream in `BatchOperations` (bound to public value 8 before it is logged)
-//! with the clock and usage period its replay needs, and
+//! stream in `BatchOperations` (bound to public value 7 before it is logged)
+//! with the clock its replay needs, and
 //! names its previous and new root in `BatchSettled`, both in the same
 //! transaction. So the state behind any root the verifier holds is a replay
 //! of the verifier's own logs: from the empty state, each landed batch's
@@ -17,7 +17,7 @@ use alloy::rpc::types::Filter;
 use alloy::sol_types::SolEvent;
 use alloy_primitives::{Address, B256};
 
-use figaro_kernel::kernel::{apply_claims, apply_operations};
+use figaro_kernel::kernel::apply_operations;
 use figaro_kernel::operation_stream::decode_operation_stream;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::KernelStateSnapshot;
@@ -107,10 +107,8 @@ pub async fn rebuild_from_chain(
             // A wallet-code attestation's entry moves no state, and the
             // replay applies nothing for it: the entries are parsed (a
             // malformed one fails the rebuild) and set aside.
-            let (operations, _wallet_code_attestations, claims) =
-                decode_operation_stream(&ops.operations).map_err(|e| {
-                    format!("batch {} in {tx}: operation stream: {e}", settled.batchId)
-                })?;
+            let (operations, _wallet_code_attestations) = decode_operation_stream(&ops.operations)
+                .map_err(|e| format!("batch {} in {tx}: operation stream: {e}", settled.batchId))?;
             apply_operations(
                 &mut state,
                 chain_id,
@@ -121,12 +119,6 @@ pub async fn rebuild_from_chain(
             .map_err(|e| {
                 format!(
                     "batch {} in {tx}: the operations do not apply: {e:?}",
-                    settled.batchId
-                )
-            })?;
-            apply_claims(&state, chain_id, verifier, &claims).map_err(|e| {
-                format!(
-                    "batch {} in {tx}: the claims do not prove: {e:?}",
                     settled.batchId
                 )
             })?;
@@ -293,9 +285,7 @@ mod tests {
         let operations = IFigaroBatchVerifier::BatchOperations {
             batchId: 1,
             blockTimestamp: input.block_timestamp,
-            usagePeriod: input.usage_period,
-            provenanceLeaf: figaro_kernel::kernel::PROVENANCE_LEAF_KEY,
-            operations: encode_operation_stream(&input.operations, &input.usage_claims).into(),
+            operations: encode_operation_stream(&input.operations).into(),
         };
         let landed = IFigaroBatchVerifier::BatchSettled {
             batchId: 1,
@@ -368,8 +358,6 @@ mod tests {
         let foreign = IFigaroBatchVerifier::BatchOperations {
             batchId: 1,
             blockTimestamp: 1,
-            usagePeriod: 0,
-            provenanceLeaf: B256::ZERO,
             operations: vec![0xFFu8; 3].into(),
         };
         let other_event =
@@ -441,7 +429,6 @@ mod tests {
         };
         let input = figaro_kernel::types::BatchInput {
             operations: vec![root_op.clone(), signed_commit_of(&sub), resolve],
-            usage_claims: vec![],
             ..canonical
         };
         let block = 9;
@@ -570,8 +557,6 @@ mod tests {
         let nothing = IFigaroBatchVerifier::BatchOperations {
             batchId: 2,
             blockTimestamp: build_canonical_batch_input().block_timestamp,
-            usagePeriod: 0,
-            provenanceLeaf: figaro_kernel::kernel::PROVENANCE_LEAF_KEY,
             operations: Vec::new().into(),
         };
         let settled = IFigaroBatchVerifier::BatchSettled {

@@ -7,8 +7,7 @@
 // step alone, through `certora/harness/FigaroBatchVerifierHarness.sol`'s
 // `executePositions`, on two positions of any tokens and any users. The rest of
 // `settleBatch` (the proof, the public values, the hash checks, the operation
-// stream, the counter call) moves no token; Foundry holds
-// that `settleBatch` executes exactly the positions the proof committed
+// stream) moves no token; Foundry holds that `settleBatch` executes exactly the positions the proof committed
 // (`PositionHashMismatch`), and the equivalence run under VERIFICATION_MAP E-13
 // holds it against `FigaroCore`. A rule over all of `settleBatch` processed no
 // rule within the prover's global timeout, so the step is proved where it is.
@@ -55,13 +54,11 @@ methods {
 
     // The rest of the contract moves no token, and the rules never call it.
     // The prover still analyzes every function of the contract it reads, and
-    // `_hashUsage`'s assembly packing alone exhausted its two-hour budget, so
-    // each is summarized as `certora/BatchVerifierStateRoot.spec` does.
+    // their hashing and walking would spend its budget, so each is summarized
+    // as `certora/BatchVerifierStateRoot.spec` does.
     function _.verifyProof(bytes32, bytes, bytes) external => NONDET;
-    function _.applyBatchAccrual(uint8, bytes32, IUsageCounter.BatchUse[]) external => NONDET;
     function FigaroBatchVerifier._hashPositions(FigaroBatchVerifier.NetPosition[] calldata) internal returns (bytes32) => NONDET;
     function FigaroBatchVerifier._hashAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._hashUsage(FigaroBatchVerifier.BatchUsageData calldata) internal returns (bytes32) => NONDET;
     function FigaroBatchVerifier._emitAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal => NONDET;
     function FigaroBatchVerifier._walkOperations(bytes calldata, bool) internal => NONDET;
 }

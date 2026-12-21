@@ -15,7 +15,6 @@
 
 import { ZERO_ADDRESS, isValidAddress } from "@/lib/shared/evm";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
-import { REWARDS_CONTRACTS } from "@/lib/rewards/contracts";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 
 /** A quick-add token suggestion — the identity subset of the member's
@@ -43,8 +42,6 @@ const localTokens: () => CommonToken[] = () => {
     if (mock) out.push({ address: mock, symbol: "MOCK", name: "Mock ERC-20 (devnet)" });
     const permit = normalizeAddress(process.env.NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS);
     if (permit) out.push({ address: permit, symbol: "MOCKP", name: "Mock Permit token (devnet)" });
-    const florin = normalizeAddress(REWARDS_CONTRACTS.florinToken);
-    if (florin) out.push({ address: florin, symbol: "FLORIN", name: "Florin" });
     return out;
 };
 

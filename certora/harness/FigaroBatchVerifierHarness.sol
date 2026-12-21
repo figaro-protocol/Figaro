@@ -12,9 +12,7 @@ import "src/core/verifier/FigaroBatchVerifier.sol";
 ///         that moves tokens, so `BatchVerifierTokenOps.spec` proves that step
 ///         alone.
 contract FigaroBatchVerifierHarness is FigaroBatchVerifier {
-    constructor(address _verifier, bytes32 _programVKey, address _usageCounter)
-        FigaroBatchVerifier(_verifier, _programVKey, _usageCounter)
-    {}
+    constructor(address _verifier, bytes32 _programVKey) FigaroBatchVerifier(_verifier, _programVKey) {}
 
     function decodedRoots(bytes calldata publicValues) external pure returns (bytes32 prevRoot, bytes32 newRoot) {
         DecodedPV memory pv = _decodePV(publicValues);

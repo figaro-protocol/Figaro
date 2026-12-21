@@ -24,8 +24,6 @@ use figaro_kernel::types::*;
 /// Default cap on pending operations. The mempool is a PUBLIC,
 /// unauthenticated surface — it must be bounded.
 pub const DEFAULT_MAX_PENDING_OPS: usize = 10_000;
-/// Default cap on pending usage claims (their own queue, own cap).
-pub const DEFAULT_MAX_PENDING_USAGE: usize = 10_000;
 
 /// A submitted operation with its unique ID for tracking and its
 /// semantic dedup key (see [`Mempool::op_key`]).
@@ -99,7 +97,6 @@ pub struct Mempool {
     chain_id: u64,
     verifying_contract: alloy_primitives::Address,
     max_pending_ops: usize,
-    max_pending_usage: usize,
     max_requeues: u32,
     defer_window: Duration,
 }
@@ -111,14 +108,6 @@ struct MempoolInner {
     /// batch resolves, a re-submission is dropped by the stateful assembler
     /// filter instead (the mirror state already carries the effect).
     index: HashMap<B256, u64>,
-    /// Usage claims awaiting the next batch. Kept in their OWN queue, not
-    /// interleaved with ops: a claim is not a FigaroCore operation, it changes
-    /// no FigaroCore state, and the guest applies every claim after every op
-    /// (against the post-state) so the two orderings are independent.
-    pending_usage: VecDeque<UsageClaim>,
-    /// Dedup index over pending usage claims (hash of the claim's
-    /// canonical JSON). Cleared on drain, like `index`.
-    usage_index: HashSet<B256>,
     /// How many times each pending key has been re-queued after a transient
     /// submission failure. Cleared on a fresh admission, and at a drain for
     /// every key neither queued nor drained by it; consulted by `requeue`,
@@ -228,15 +217,10 @@ pub fn split_budget(n: usize) -> u32 {
 
 impl Mempool {
     pub fn new(chain_id: u64, verifying_contract: alloy_primitives::Address) -> Self {
-        Self::with_caps(
-            chain_id,
-            verifying_contract,
-            DEFAULT_MAX_PENDING_OPS,
-            DEFAULT_MAX_PENDING_USAGE,
-        )
+        Self::with_cap(chain_id, verifying_contract, DEFAULT_MAX_PENDING_OPS)
     }
 
-    /// Construct with explicit queue caps.
+    /// Construct with an explicit queue cap.
     ///
     /// Eviction policy (deterministic): **the arriving item is the one
     /// evicted** — at capacity, new submissions are refused with
@@ -245,18 +229,15 @@ impl Mempool {
     /// drains it (and is re-queued, cap-exempt, if resolution fails
     /// transiently). Any evict-the-oldest policy would make the
     /// acknowledgment a lie on a public endpoint.
-    pub fn with_caps(
+    pub fn with_cap(
         chain_id: u64,
         verifying_contract: alloy_primitives::Address,
         max_pending_ops: usize,
-        max_pending_usage: usize,
     ) -> Self {
         Self {
             inner: Arc::new(Mutex::new(MempoolInner {
                 pending: VecDeque::new(),
                 index: HashMap::new(),
-                pending_usage: VecDeque::new(),
-                usage_index: HashSet::new(),
                 requeues: HashMap::new(),
                 deferred: VecDeque::new(),
                 queued_roots: HashMap::new(),
@@ -271,7 +252,6 @@ impl Mempool {
             chain_id,
             verifying_contract,
             max_pending_ops,
-            max_pending_usage,
             max_requeues: DEFAULT_MAX_REQUEUES,
             defer_window: DEFAULT_DEFER_WINDOW,
         }
@@ -446,56 +426,6 @@ impl Mempool {
             }
         }
         keccak256(&buf)
-    }
-
-    /// Submit an RPGF usage claim for an order the batch path has resolved.
-    ///
-    /// Claims are SUBMITTED, never derived here — exactly as attestation
-    /// witnesses are. The sequencer holds no agreements: it sees commitment
-    /// structs, whose `checkout_hash` is a root, not the clauses. Whoever
-    /// holds the agreement (a party, or the designer of the process design,
-    /// since this is how a designer's work gets counted) supplies, for a
-    /// process's first order, the provenance leaf's two keys and its
-    /// inclusion proof. Nothing is trusted either way — the guest re-proves
-    /// resolution and inclusion, and the counter enforces the reward's own
-    /// gates on chain.
-    ///
-    /// Only the cheap stateless checks run here; everything else is
-    /// state-dependent and belongs to the proof.
-    ///
-    /// Idempotent within the pending window (keyed by the claim's canonical
-    /// JSON): a duplicate returns the current pending count and enqueues
-    /// nothing. Bounded by `max_pending_usage` with the same
-    /// evict-the-newcomer policy as ops.
-    pub async fn submit_usage_claim(&self, claim: UsageClaim) -> Result<usize, SubmitError> {
-        if claim.order.checkout_hash == alloy_primitives::B256::ZERO {
-            return Err(SubmitError::Invalid(
-                "usage claim order carries no checkout hash".to_string(),
-            ));
-        }
-        if let Some(p) = &claim.provenance {
-            if claim.order.process_id != alloy_primitives::B256::ZERO {
-                return Err(SubmitError::Invalid(
-                    "a usage claim names a process design only through its process's first order (signed processId zero)".to_string(),
-                ));
-            }
-            if p.process_design_hash == alloy_primitives::B256::ZERO {
-                return Err(SubmitError::Invalid(
-                    "a usage claim's provenance names a zero process design".to_string(),
-                ));
-            }
-        }
-        let key = claim_key(&claim);
-        let mut inner = self.inner.lock().await;
-        if inner.usage_index.contains(&key) {
-            return Ok(inner.pending_usage.len());
-        }
-        if inner.pending_usage.len() >= self.max_pending_usage {
-            return Err(SubmitError::Full);
-        }
-        inner.usage_index.insert(key);
-        inner.pending_usage.push_back(claim);
-        Ok(inner.pending_usage.len())
     }
 
     /// Drain all pending operations for batch assembly. Clears the dedup
@@ -924,28 +854,6 @@ impl Mempool {
             "deferred at batch formation and not applied within {}s of its first deferral — its dependency never came, or its funding could not be read; dead-lettered, re-submittable",
             self.defer_window.as_secs()
         )
-    }
-
-    /// Drain all pending usage claims for batch assembly.
-    pub async fn drain_usage(&self) -> Vec<UsageClaim> {
-        let mut inner = self.inner.lock().await;
-        inner.usage_index.clear();
-        inner.pending_usage.drain(..).collect()
-    }
-
-    /// Re-queue usage claims at the front (e.g. after a failed prove).
-    /// Cap-exempt: these were already acknowledged.
-    pub async fn requeue_usage(&self, claims: Vec<UsageClaim>) {
-        let mut inner = self.inner.lock().await;
-        for claim in claims.into_iter().rev() {
-            inner.usage_index.insert(claim_key(&claim));
-            inner.pending_usage.push_front(claim);
-        }
-    }
-
-    /// Number of pending usage claims.
-    pub async fn usage_len(&self) -> usize {
-        self.inner.lock().await.pending_usage.len()
     }
 
     /// Give operations back to the front of the mempool, in their order,
@@ -1413,13 +1321,6 @@ fn commit_precedes(domain: &B256, c: &KernelOp, f: &KernelOp, touched: &HashSet<
         KernelOp::Commit { commitment: f, .. } => c.running_total < f.running_total,
         _ => true,
     }
-}
-
-/// Dedup key for a usage claim: hash of its canonical JSON. A claim has no
-/// signature of its own (the guest re-proves everything), so byte identity
-/// is the right notion of "same claim".
-fn claim_key(claim: &UsageClaim) -> B256 {
-    keccak256(serde_json::to_vec(claim).expect("UsageClaim serializes"))
 }
 
 #[cfg(test)]

@@ -74,6 +74,7 @@ import {
     swapCoordinatorStated,
     publishSealingKeys,
     onboardSeller,
+    committedThrough,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
@@ -367,7 +368,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             expect(receipt.status, "the courier's funded commit transaction succeeded").toBe('success');
             expect(event.args.seller?.toLowerCase(), "the courier's order committed against the courier")
                 .toBe(COURIER.toLowerCase());
-            expect(receipt.to?.toLowerCase(), 'the funded accept routed through WitnessSwapAndCommitCoordinator')
+            expect(await committedThrough(publicClient, receipt.transactionHash), 'the funded accept routed through WitnessSwapAndCommitCoordinator')
                 .toBe(coordinator.toLowerCase());
             return event;
         })();

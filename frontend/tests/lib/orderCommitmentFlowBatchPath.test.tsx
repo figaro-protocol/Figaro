@@ -20,6 +20,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     COMMITMENT_TYPES,
@@ -83,10 +84,14 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
-    requestSignConfirmation: async () => true,
+    requestSignConfirmation: async (...args: unknown[]) => { confirmed.push(args); return true; },
 }));
+// The arguments of each sign confirm: its last is the order fee the send
+// carries, a confirmation on the direct path and null on the batch path.
+const confirmed: unknown[][] = [];
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
+vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
 vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
 vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
@@ -132,6 +137,7 @@ async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unk
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
 beforeEach(() => {
+    confirmed.length = 0;
     s.walletPrompts = [];
     s.bindingPaths = [];
     s.heldPath = null;
@@ -153,6 +159,8 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect(Object.keys((r.sent[0] as { operation: object }).operation)).toEqual(["Commit"]);
         expect(commitSignedOrder).not.toHaveBeenCalled();
         expect(result.current.relayReceipt?.operationId).toBe(7);
+        // The batch path carries no order fee: the confirm shows none.
+        expect(confirmed.map((args) => args[4])).toEqual([null]);
     });
 
     it("a buyer signature for the verifier with no checked relay: nothing is signed or sent", async () => {
@@ -185,6 +193,8 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect(s.walletPrompts.map((p) => p.domain.verifyingContract)).toEqual([CORE]);
         expect(s.bindingPaths).toEqual(["direct"]);
         expect(commitSignedOrder).toHaveBeenCalledTimes(1);
+        // The direct path's send carries the order fee, shown in the confirm.
+        expect(confirmed.map((args) => args[4])).toEqual([FEE_CONFIRMATION]);
     });
 });
 

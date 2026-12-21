@@ -2,7 +2,7 @@
 # emit-abi-bundle.sh — the tracked ABI bundle for non-TS integrators.
 #
 # Emits abi/<Contract>.json (the bare ABI array, pretty-printed) for every
-# contract source behind the deployments/<chainId>.json record shape — the nine
+# contract source behind the deployments/<chainId>.json record shape — the six
 # public-surface sources an integrator without the TS SDK needs to speak to a
 # deployment. The record's keyRegistry is the list of keys every kind is
 # registered in (KeyRegistry). Source of truth is the forge build artifact; this script only
@@ -23,9 +23,6 @@ CONTRACTS=(
     AttestationCoordinator
     KeyRegistry
     MembersRegistry
-    FlorinToken
-    UsageCounter
-    RpgfMinter
     FigaroBatchVerifier
     WitnessSwapAndCommitCoordinator
 )

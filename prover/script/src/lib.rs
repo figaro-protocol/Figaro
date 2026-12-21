@@ -50,7 +50,7 @@ pub fn build_canonical_batch_input() -> BatchInput {
 
 /// The canonical batch repeated over `processes` processes: each its own
 /// commit, seller attestation, buyer attestation and resolve, four operations
-/// in all, and one usage claim. The processes differ by the commitment's
+/// in all. The processes differ by the commitment's
 /// salt alone (42 for the first, as the canonical batch has it), so
 /// `build_batch_input_of(1)` is the canonical batch, and
 /// `build_batch_input_of(25)` holds the hundred operations a relay's batch
@@ -76,15 +76,6 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     let agreement_leaf = format_leaf(&clause_key, &re_assert_content_ref);
 
     let mut operations = Vec::with_capacity(processes * 4);
-    // Designer rewards: one usage claim for each process this batch resolves,
-    // through its one order. A claim is proved against the POST-state, which
-    // is why an order committed and resolved inside one batch can still be
-    // counted by it. The single-clause agreement carries no provenance leaf,
-    // so the claim names no process design: the counter counts it under the
-    // attribution it stored, or skips it. A first order's claim naming its
-    // process design is exercised in `tests/guest_program.rs`.
-    let mut usage_claims = Vec::with_capacity(processes);
-
     for i in 0..processes {
         let root = Commitment {
             process_id: B256::ZERO,
@@ -153,12 +144,8 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
         operations.push(KernelOp::Resolve {
             process_id,
             running_total: root.payment,
-            commitments: vec![root.clone()],
+            commitments: vec![root],
             buyer_sig: resolve_sig,
-        });
-        usage_claims.push(UsageClaim {
-            order: root,
-            provenance: None,
         });
     }
 
@@ -168,8 +155,6 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
         block_timestamp: 1000,
         operations,
         prev_state: empty_snapshot(),
-        usage_claims,
-        usage_period: 0,
     }
 }
 

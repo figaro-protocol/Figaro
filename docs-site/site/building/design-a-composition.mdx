@@ -158,7 +158,7 @@ node publish-clause.mjs
 cast call "$(jq -r .keyRegistry "$DEPLOYMENT_FILE")" "bindings(bytes32,bytes32)(address,uint64,bool,string)" "$(cast keccak figaro:clause)" <clauseKey> --rpc-url "$RPC_URL"
 ```
 
-The clause is one of the network's: any designer composes it. Designer rewards go to process designs only, so the clause earns nothing of its own; you are rewarded as the designer of record of a process design that composes it, such as the one this tutorial registers (`UsageCounter` counts each seller of a resolved process as one count of the process design its first order names).
+The clause is one of the network's: any designer composes it.
 
 ## 5. Compose the agreements and anchor the process design
 
@@ -340,7 +340,7 @@ node attest-journey.mjs
 node resolve.mjs
 ```
 
-**register.mjs** prints ten `register  success` lines and the nine sub-orders mapped to their providers in commit order. **open.mjs** prints the ten `OrderCommitted` rows of the table in section 2 (in wei) and the deltas: the passenger down 500, each provider down its `2G`, `FigaroCore` up 4,012. **attest-journey.mjs** files six events, stages 0 to 5. **resolve.mjs** resolves the ten orders in one call: the passenger nets −250, the ticket; each provider nets its `P`; `FigaroCore` returns to where it stood. Run **usage.mjs** after it, as the previous tutorial does: once the process design's registration and each provider's member stake have stood `seasoning()`, the process design's tally for the open period gains ten counts, one for each provider. No clause and no registered agreement is counted.
+**register.mjs** prints ten `register  success` lines and the nine sub-orders mapped to their providers in commit order. **open.mjs** prints the ten `OrderCommitted` rows of the table in section 2 (in wei) and the deltas: the passenger down 500, each provider down its `2G`, `FigaroCore` up 4,012. **attest-journey.mjs** files six events, stages 0 to 5. **resolve.mjs** resolves the ten orders in one call: the passenger nets −250, the ticket; each provider nets its `P`; `FigaroCore` returns to where it stood.
 
 ## What the design leaves open
 

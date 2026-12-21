@@ -28,10 +28,10 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import type { Abi, AbiEvent, AbiParameter } from "viem";
+import { parseAbi, type Abi, type AbiEvent, type AbiParameter } from "viem";
 import {
     CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI,
-    FLORIN_TOKEN_ABI, USAGE_COUNTER_ABI, RPGF_MINTER_ABI, BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+    BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 } from "../src/abis.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -64,12 +64,18 @@ function shape(item: Abi[number]): string | null {
     return null;
 }
 
-/** The denomination token's ERC-6093 errors, as OpenZeppelin's ERC-20 compiles
- *  them — read from the repo's own OpenZeppelin ERC-20, FlorinToken. FigaroCore
- *  pulls bonds with safeTransferFrom, so these revert inside the token and
- *  bubble up through a Core call; the SDK carries them so they decode by name. */
-const tokenErrors = (): Abi =>
-    compiled("FlorinToken").filter((i) => i.type === "error" && i.name.startsWith("ERC20"));
+/** The denomination token's ERC-20 errors of ERC-6093, as OpenZeppelin's
+ *  ERC-20 declares them (`interfaces/draft-IERC6093.sol`). FigaroCore pulls
+ *  bonds with safeTransferFrom, so these revert inside the token and bubble
+ *  up through a Core call; the SDK carries them so they decode by name. */
+const tokenErrors = (): Abi => parseAbi([
+    "error ERC20InsufficientBalance(address sender, uint256 balance, uint256 needed)",
+    "error ERC20InvalidSender(address sender)",
+    "error ERC20InvalidReceiver(address receiver)",
+    "error ERC20InsufficientAllowance(address spender, uint256 allowance, uint256 needed)",
+    "error ERC20InvalidApprover(address approver)",
+    "error ERC20InvalidSpender(address spender)",
+]);
 
 /** The compiled errors or events an SDK ABI lacks, each in its `shape`. */
 function missing(kind: "error" | "event", sdkAbi: Abi, compiledAbi: Abi): string[] {
@@ -85,9 +91,6 @@ const PAIRS: [string, Abi, string, (() => Abi)?][] = [
     ["ATTESTATION_COORDINATOR_ABI", ATTESTATION_COORDINATOR_ABI, "AttestationCoordinator"],
     ["KEY_REGISTRY_ABI", KEY_REGISTRY_ABI, "KeyRegistry"],
     ["MEMBERS_REGISTRY_ABI", MEMBERS_REGISTRY_ABI, "MembersRegistry"],
-    ["FLORIN_TOKEN_ABI", FLORIN_TOKEN_ABI, "FlorinToken"],
-    ["USAGE_COUNTER_ABI", USAGE_COUNTER_ABI, "UsageCounter"],
-    ["RPGF_MINTER_ABI", RPGF_MINTER_ABI, "RpgfMinter"],
     ["BATCH_VERIFIER_ABI", BATCH_VERIFIER_ABI, "FigaroBatchVerifier"],
     ["WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI", WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, "WitnessSwapAndCommitCoordinator"],
 ];
@@ -128,9 +131,9 @@ describe("the SDK's ABIs are the contracts' ABIs", () => {
 
     it("an event the SDK drops is caught", () => {
         // The same reverse check for events: one event left out is a miss.
-        const dropped = BATCH_VERIFIER_ABI.filter((i) => !(i.type === "event" && i.name === "BatchAccrualSkipped")) as Abi;
+        const dropped = BATCH_VERIFIER_ABI.filter((i) => !(i.type === "event" && i.name === "BatchSettled")) as Abi;
         expect(missing("event", dropped, compiled("FigaroBatchVerifier"))).toEqual([
-            "event BatchAccrualSkipped(uint64 indexed,bytes)",
+            "event BatchSettled(uint64 indexed,bytes32 indexed,bytes32 indexed,uint256)",
         ]);
     });
 });
@@ -232,104 +235,6 @@ describe("the registries change state only by registering, updating a profile an
     });
 });
 
-/** Every function and event name an ABI carries, sorted. */
-function itemNames(abi: Abi, type: "function" | "event"): string[] {
-    return abi.filter((i) => i.type === type).map((i) => (i as { name: string }).name).sort();
-}
-
-/** The words of a machine that makes the chain believe a claim about the
- *  past: post a count, bond it, challenge it, dispute it, slash, propose,
- *  referee. `UsageCounter`'s NatSpec names that apparatus as what it replaces
- *  (src/rewards/UsageCounter.sol, the contract's @notice). "Finalize" is not
- *  among them: the minter's `finalize` writes a closed period's allocation
- *  from totals no one can move any more, takes nothing from its caller but a
- *  period index, and anyone may call it (src/rewards/RpgfMinter.sol
- *  `finalize`); no challenge window and no claim stands behind it. */
-const CLAIM_GAME = /post|bond|challenge|dispute|slash|propos|referee|adjudicat|appeal|arbitrat|veto|optimistic/i;
-
-describe("designer rewards: nothing to post, nothing to bond, nothing to dispute — the count is final when it is made", () => {
-    it("UsageCounter changes state only by counting a use: the direct record and the proved batch's accrual", () => {
-        // recordUse proves the order resolved and, for a process's first
-        // order, the provenance leaf under its signed fingerprint;
-        // applyBatchAccrual takes the uses a proof committed, from the
-        // verifier alone (src/rewards/UsageCounter.sol, `batchVerifier`).
-        expect(stateChanging(compiled("UsageCounter"))).toEqual(["applyBatchAccrual", "recordUse"]);
-    });
-
-    it("RpgfMinter changes state only through claim, which mints a closed period's share, and finalize, which writes a closed period's allocation", () => {
-        expect(stateChanging(compiled("RpgfMinter"))).toEqual(["claim", "finalize"]);
-    });
-
-    it("finalize takes a period index and nothing else: no count, no amount, no proof from its caller", () => {
-        const finalize = compiled("RpgfMinter").find((i) => i.type === "function" && i.name === "finalize");
-        expect(finalize && shape(finalize)).toBe("function finalize(uint8) returns ()");
-    });
-
-    it("no function or event of either contract is named for posting, bonding, challenging or disputing", () => {
-        const names = ["UsageCounter", "RpgfMinter"].flatMap((c) => [
-            ...itemNames(compiled(c), "function"), ...itemNames(compiled(c), "event"),
-        ]);
-        expect(names.filter((n) => CLAIM_GAME.test(n))).toEqual([]);
-    });
-
-    it("the check reads what it claims to: a posted claim and its challenge are caught", () => {
-        const extra = [
-            ...compiled("UsageCounter"),
-            { type: "function", name: "postUsage", inputs: [], outputs: [], stateMutability: "nonpayable" },
-            { type: "function", name: "challengeUsage", inputs: [], outputs: [], stateMutability: "payable" },
-        ] as Abi;
-        expect(stateChanging(extra)).toContain("postUsage");
-        expect(itemNames(extra, "function").filter((n) => CLAIM_GAME.test(n))).toEqual(["challengeUsage", "postUsage"]);
-    });
-});
-
-/** A claim on revenue or a vote, by the names an ERC-20 extension gives them:
- *  ERC20Votes (delegate, getVotes, checkpoints), snapshots, dividend and
- *  distribution tokens, governors. */
-const VOTE_OR_REVENUE = /delegat|vote|checkpoint|dividend|distribut|claim|snapshot|govern|proposal|quorum|revenue|profit|yield|share|withdraw/i;
-
-describe("designer rewards: the florin carries no claim on revenue and no vote", () => {
-    it("FlorinToken's functions are the ERC-20 surface, its EIP-2612 permit, the minter registration, mint and the renounce", () => {
-        // src/rewards/FlorinToken.sol: `ERC20Permit` plus registerMinter,
-        // mint and renounceDeployerMint, with their public state.
-        expect(itemNames(compiled("FlorinToken"), "function")).toEqual([
-            // ERC-20
-            "allowance", "approve", "balanceOf", "decimals", "name", "symbol", "totalSupply", "transfer", "transferFrom",
-            // EIP-2612 permit, an approval by signature, and EIP-5267's domain read
-            "DOMAIN_SEPARATOR", "eip712Domain", "nonces", "permit",
-            // the minter registry: capped, registered by the deployer until it renounces
-            "MAX_SUPPLY", "deployer", "deployerMintRenounced", "mint", "minters", "registerMinter",
-            "renounceDeployerMint", "totalRegisteredCap",
-        ].sort());
-    });
-
-    it("FlorinToken changes state only through the ERC-20 transfers and approval, permit, the minter registration, mint and the renounce", () => {
-        // src/rewards/FlorinToken.sol: registerMinter, mint and
-        // renounceDeployerMint beside what ERC20Permit inherits.
-        expect(stateChanging(compiled("FlorinToken"))).toEqual([
-            "approve", "mint", "permit", "registerMinter", "renounceDeployerMint", "transfer", "transferFrom",
-        ]);
-    });
-
-    it("FlorinToken's events are the ERC-20 events, EIP-5267's and the minter registration", () => {
-        expect(itemNames(compiled("FlorinToken"), "event")).toEqual(["Approval", "DeployerRenounced", "EIP712DomainChanged", "MinterRegistered", "Transfer"]);
-    });
-
-    it("no function or event of FlorinToken is named for a vote, a delegation, a snapshot or a payout", () => {
-        const names = [...itemNames(compiled("FlorinToken"), "function"), ...itemNames(compiled("FlorinToken"), "event")];
-        expect(names.filter((n) => VOTE_OR_REVENUE.test(n))).toEqual([]);
-    });
-
-    it("the check reads what it claims to: ERC20Votes' delegate and getVotes are caught", () => {
-        const extra = [
-            ...compiled("FlorinToken"),
-            { type: "function", name: "delegate", inputs: [], outputs: [], stateMutability: "nonpayable" },
-            { type: "function", name: "getVotes", inputs: [], outputs: [], stateMutability: "view" },
-        ] as Abi;
-        expect(itemNames(extra, "function").filter((n) => VOTE_OR_REVENUE.test(n))).toEqual(["delegate", "getVotes"]);
-    });
-});
-
 /** Every `string` and dynamic `bytes` an ABI carries in a function's inputs,
  *  a function's outputs or an event's fields, struct members included, as
  *  `function name(path): type` or `event name(path): type`. Errors are left
@@ -355,7 +260,7 @@ function dynamicFields(abi: Abi): string[] {
 
 const EIP5267 = "EIP-5267's domain read: the EIP-712 name and version, fixed at deploy, no party's data";
 
-/** Each `string` or dynamic `bytes` the Core, the counter and the registries
+/** Each `string` or dynamic `bytes` the Core, the batch verifier and the registries
  *  carry, with why it is there, read from the contract. Anything else fails. */
 const DYNAMIC_ALLOWED: Record<string, Record<string, string>> = {
     FigaroCore: {
@@ -368,13 +273,11 @@ const DYNAMIC_ALLOWED: Record<string, Record<string, string>> = {
     FigaroBatchVerifier: {
         "function settleBatch(in.proof): bytes": "the SP1 proof's bytes",
         "function settleBatch(in.publicValues): bytes": "the proof's public values, decoded by _decodePV",
-        "function settleBatch(in.operations): bytes": "the batch's operation stream: commitments, signatures, wallet-code authorizations and usage claims, never clause content",
+        "function settleBatch(in.operations): bytes": "the batch's operation stream: commitments, signatures and wallet-code authorizations, never clause content",
         "event BatchOperations(operations): bytes": "the same operation stream, logged so the batch path's state rebuilds from the chain",
-        "event BatchAccrualSkipped(reason): bytes": "the revert data of UsageCounter.applyBatchAccrual, caught so a refused accrual never blocks a batch",
         "function eip712Domain(out.name): string": EIP5267,
         "function eip712Domain(out.version): string": EIP5267,
     },
-    UsageCounter: {},
     // The registries carry a designer's or a member's URI in plain text: a
     // pointer to a public document, never a trade's content. The clause,
     // agreement and process design registries are one source, KeyRegistry,
@@ -401,8 +304,8 @@ describe("data: the chain holds a fingerprint, never content; the protocol holds
         });
     }
 
-    it("no function and no event of the Core or the counter takes a string", () => {
-        const strings = ["FigaroCore", "AttestationCoordinator", "FigaroBatchVerifier", "UsageCounter"]
+    it("no function and no event of the Core or the batch verifier takes a string", () => {
+        const strings = ["FigaroCore", "AttestationCoordinator", "FigaroBatchVerifier"]
             .flatMap((c) => dynamicFields(compiled(c)).filter((f) => f.endsWith("string")).map((f) => `${c}: ${f}`));
         expect(strings.filter((f) => !f.includes("function eip712Domain(out."))).toEqual([]);
     });
@@ -418,8 +321,8 @@ describe("data: the chain holds a fingerprint, never content; the protocol holds
 });
 
 /** The contracts whose events a trade causes: the Core's three that declare
- *  events (`CommitmentTypes` is a library) and the counter a resolution calls. */
-const TRADE_EMITTERS = ["FigaroCore", "AttestationCoordinator", "FigaroBatchVerifier", "UsageCounter"];
+ *  events (`CommitmentTypes` is a library). */
+const TRADE_EMITTERS = ["FigaroCore", "AttestationCoordinator", "FigaroBatchVerifier"];
 
 /** The table of docs/DATA_LAYER.md § "The fields the chain's events carry, and
  *  who reads them": one row per field, its reader and its grain. */
@@ -486,17 +389,17 @@ describe("data: every field an event carries has a row in docs/DATA_LAYER.md, wi
                 ? { ...i, inputs: [...i.inputs, { name: "note", type: "bytes32", indexed: false }] }
                 : i,
         ) as Abi;
-        const retyped = compiled("UsageCounter").map((i) =>
-            i.type === "event" && i.name === "UsageRecorded"
-                ? { ...i, inputs: i.inputs.map((p) => (p.name === "tally" ? { ...p, type: "uint64" } : p)) }
+        const retyped = compiled("FigaroBatchVerifier").map((i) =>
+            i.type === "event" && i.name === "BatchSettled"
+                ? { ...i, inputs: i.inputs.map((p) => (p.name === "positionCount" ? { ...p, type: "uint64" } : p)) }
                 : i,
         ) as Abi;
         const documented = new Set(tableFields(rows));
         expect(eventFields("FigaroCore", added).filter((f) => !documented.has(f))).toEqual([
             "FigaroCore.OrderCommitted #10 note: bytes32",
         ]);
-        expect(eventFields("UsageCounter", retyped).filter((f) => !documented.has(f))).toEqual([
-            "UsageCounter.UsageRecorded #4 tally: uint64",
+        expect(eventFields("FigaroBatchVerifier", retyped).filter((f) => !documented.has(f))).toEqual([
+            "FigaroBatchVerifier.BatchSettled #3 positionCount: uint64",
         ]);
     });
 });
@@ -554,11 +457,11 @@ describe("docs: a line pointer written with its symbol lands on a line that hold
         expect(strayPointers(pointers, read)).toEqual([]);
     });
 
-    it("the verification map and the bond figure carry such pointers, into the verifier, the Core, the counter, the guest and the relay's client", () => {
+    it("the verification map and the bond figure carry such pointers, into the verifier, the Core, the guest and the relay's client", () => {
         const from = new Set(pointers.map((p) => p.from));
         for (const f of ["docs/VERIFICATION_MAP.md", "frontend/components/figures/LockedFundsStateFigure.tsx"]) expect(from.has(f), f).toBe(true);
         const named = new Set(pointers.map((p) => p.file));
-        for (const f of ["FigaroBatchVerifier.sol", "FigaroCore.sol", "UsageCounter.sol", "kernel.rs", "sdk/src/agent/sequencer.ts"]) {
+        for (const f of ["FigaroBatchVerifier.sol", "FigaroCore.sol", "kernel.rs", "sdk/src/agent/sequencer.ts"]) {
             expect(named.has(f), f).toBe(true);
         }
     });

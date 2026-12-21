@@ -24,6 +24,12 @@
  * `OrderCommitted` in this transaction), and the contract may have handed
  * FigaroCore other bytes than its own calldata carries.
  *
+ * A commit sent with the order fee goes inside a Multicall3 `aggregate3Value`
+ * bundle (docs/DESIGN_DECISIONS.md § 62). Its calls are read one by one, and
+ * the one that commits this order is the one decoded; Multicall3 passes each
+ * call's calldata on unchanged. The bundle is another contract than FigaroCore,
+ * so its verdicts read as through any other contract: "valid" or "indirect".
+ *
  * The decoded struct is bound back to the order by recomputing the on-chain
  * order hash (`computeOrderHash`); a transaction whose decoded commitment does
  * not reproduce this order's hash (a wrapped commit this reader cannot parse)
@@ -74,6 +80,7 @@ import { decodeFunctionData, type Hex } from "viem";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
+    MULTICALL3_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     computeOrderHash,
     verifyCommitmentSignature,
@@ -156,6 +163,17 @@ export function decodeCommitCalldata(
     return null;
 }
 
+/** The calls a transaction's calldata carries: each call of a Multicall3
+ *  `aggregate3Value` bundle, or the calldata itself. */
+function callsIn(input: Hex): Hex[] {
+    try {
+        const { args } = decodeFunctionData({ abi: MULTICALL3_ABI, data: input });
+        return args[0].map((call) => call.callData);
+    } catch {
+        return [input];
+    }
+}
+
 /**
  * Verdicts for one commit transaction's calldata, bound to `orderHash`.
  * Returns null when the calldata does not decode as a commit, or decodes to a
@@ -167,10 +185,11 @@ export async function verdictsForCommitCalldata(
     orderHash: string,
     ctx: { chainId: number; core: `0x${string}` },
 ): Promise<Pick<OrderSignatureVerdicts, "buyer" | "seller"> | null> {
-    const decoded = decodeCommitCalldata(input);
+    const decoded = callsIn(input)
+        .map(decodeCommitCalldata)
+        .find((d) => d !== null && hexEqual(computeOrderHash(d.commitment, ctx.chainId, ctx.core), orderHash));
     if (!decoded) return null;
     const { commitment, buyerSig, sellerSig } = decoded;
-    if (!hexEqual(computeOrderHash(commitment, ctx.chainId, ctx.core), orderHash)) return null;
     const [buyerOk, sellerOk] = await Promise.all([
         verifyCommitmentSignature(commitment, buyerSig, commitment.buyer, ctx),
         verifyCommitmentSignature(commitment, sellerSig, commitment.seller, ctx),

@@ -57,7 +57,7 @@ import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOr
 
 
 
-// anvil[18] — the process design's REGISTERED_BY, also rpgf-rewards' trade buyer:
+// anvil[18] — the process design's REGISTERED_BY:
 // each run leaves a fresh binding of theirs withdrawn.
 const REGISTERED_BY = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 18 }).address as Hex;
 // The registering wallet is the buyer: the gate verifies only an order its own

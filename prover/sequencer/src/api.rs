@@ -29,7 +29,7 @@ use alloy_primitives::{Address, B256};
 use crate::mempool::{Mempool, SubmitError};
 use crate::state::StateMirror;
 use crate::submitter::{self, FundingGate};
-use figaro_kernel::types::{KernelOp, UsageClaim};
+use figaro_kernel::types::KernelOp;
 
 /// Shared application state for axum handlers.
 #[derive(Clone)]
@@ -130,9 +130,6 @@ pub fn parse_browser_submit_origins(value: Option<&str>) -> Result<Vec<String>, 
 /// (`dropped_ops`), so a party reads the reason the relay dropped its own operation.
 /// An id names one operation within one run of the relay: the ids count from
 /// 1 at each start, and the log is in memory.
-/// Usage claims dropped without
-/// landing are counted apart, with their own last reason: a claim is not an
-/// operation, and one figure for both would tell neither reader the truth.
 #[derive(Clone, Default)]
 pub struct FailureLog {
     inner: std::sync::Arc<tokio::sync::RwLock<FailureLogInner>>,
@@ -164,8 +161,6 @@ struct FailureLogInner {
     dead_lettered_ops: u64,
     last_error: Option<String>,
     dropped_ops: std::collections::VecDeque<(u64, String)>,
-    dropped_usage_claims: u64,
-    last_claim_error: Option<String>,
 }
 
 impl FailureLog {
@@ -208,23 +203,6 @@ impl FailureLog {
     pub async fn snapshot(&self) -> (u64, Option<String>) {
         let inner = self.inner.read().await;
         (inner.dead_lettered_ops, inner.last_error.clone())
-    }
-
-    /// Count `claims` usage claims dropped without landing, with the reason,
-    /// every URL in it taken out ([`without_urls`]).
-    pub async fn record_claims(&self, claims: u64, error: String) {
-        if claims == 0 {
-            return;
-        }
-        let mut inner = self.inner.write().await;
-        inner.dropped_usage_claims += claims;
-        inner.last_claim_error = Some(without_urls(&error));
-    }
-
-    /// The usage claims dropped so far, and the last reason.
-    pub async fn claims_snapshot(&self) -> (u64, Option<String>) {
-        let inner = self.inner.read().await;
-        (inner.dropped_usage_claims, inner.last_claim_error.clone())
     }
 }
 
@@ -272,23 +250,6 @@ pub fn without_urls(text: &str) -> String {
     out
 }
 
-/// Log every usage claim dropped at `stage`, each with its reason, so a
-/// claim drop counts on `/status` apart from the operations. Returns how
-/// many were recorded.
-pub async fn record_dropped_claims(
-    failures: &FailureLog,
-    dropped: &[(UsageClaim, String)],
-    stage: &str,
-) -> u64 {
-    for (claim, reason) in dropped {
-        tracing::warn!(seller = ?claim.order.seller, names_a_process_design = claim.provenance.is_some(), %reason, "Usage claim dropped at {stage}");
-        failures
-            .record_claims(1, format!("dropped at {stage}: {reason}"))
-            .await;
-    }
-    dropped.len() as u64
-}
-
 /// Record every operation dropped at `stage` (batch formation, say), each
 /// with its reason, so a drop counts on `/status` whatever its path. Returns
 /// how many were recorded.
@@ -318,7 +279,7 @@ pub struct ApiConfig {
     pub request_timeout: Duration,
     /// Requests in flight at once, across every route; the rest wait.
     pub max_in_flight: usize,
-    /// Submissions (`/submit`, `/submit-usage`) one client address may make
+    /// Submissions (`POST /submit`) one client address may make
     /// per minute before it is answered `429`; zero disables the limit.
     pub submits_per_minute_per_ip: u32,
 }
@@ -440,11 +401,6 @@ pub struct SubmitRequest {
     pub operation: KernelOp,
 }
 
-#[derive(Deserialize, Serialize)]
-pub struct SubmitUsageRequest {
-    pub claim: UsageClaim,
-}
-
 #[derive(Serialize)]
 pub struct SubmitResponse {
     pub id: u64,
@@ -470,7 +426,6 @@ pub struct StatusResponse {
     pub browser_submit_origins: Vec<String>,
     pub state_root: String,
     pub pending_ops: usize,
-    pub pending_usage_claims: usize,
     pub batches_settled: u64,
     /// Cumulative ops dropped without resolving — a growing figure DURING a
     /// wait means the wait is over, whatever `batches_settled` says.
@@ -482,11 +437,6 @@ pub struct StatusResponse {
     /// above zero, the relay is trying halves of a refused batch, and the
     /// queue waits behind them.
     pub isolating_ops: usize,
-    /// Cumulative usage claims dropped without landing — counted apart from
-    /// the operations: a claim credits a designer, it resolves nothing.
-    pub dropped_usage_claims: u64,
-    /// The most recent claim drop's reason, its URLs taken out; null while clean.
-    pub last_dropped_claim_error: Option<String>,
     /// The operations dropped without resolving, each by the id `/submit`
     /// answered with its own reason, its URLs taken out; oldest first, the
     /// latest [`DROPPED_OPS_KEPT`].
@@ -506,7 +456,6 @@ pub struct DroppedOp {
 pub struct HealthResponse {
     pub status: &'static str,
     pub pending_ops: usize,
-    pub pending_usage_claims: usize,
     pub batches_settled: u64,
 }
 
@@ -524,7 +473,6 @@ pub fn router(state: AppState, config: ApiConfig) -> Router {
     // per-address limit.
     let submissions = Router::new()
         .route("/submit", post(submit_op))
-        .route("/submit-usage", post(submit_usage))
         .route_layer(middleware::from_fn_with_state(
             RateLimiter::new(config.submits_per_minute_per_ip),
             rate_limit,
@@ -849,30 +797,6 @@ async fn submit_op(
     }
 }
 
-/// Submit an RPGF usage claim for an order the batch path has resolved.
-/// Separate from `/submit` because a claim is not a FigaroCore operation — it
-/// changes no FigaroCore state and is applied against the batch's post-state.
-async fn submit_usage(
-    State(state): State<AppState>,
-    payload: Result<StrictJson<SubmitUsageRequest>, StrictJsonRejection>,
-) -> Response {
-    let StrictJson(req) = match payload {
-        Ok(p) => p,
-        Err(rej) => return rej.respond("/submit-usage"),
-    };
-    match state.mempool.submit_usage_claim(req.claim).await {
-        Ok(pending) => {
-            info!(route = "/submit-usage", pending, "usage claim admitted");
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({ "pending": pending })),
-            )
-                .into_response()
-        }
-        Err(e) => submit_error("/submit-usage", "UsageClaim", e),
-    }
-}
-
 /// Liveness + bounded queue counts. Deliberately the ONLY info surface
 /// besides `/status`: resolved state is read from the chain, not from a
 /// relay.
@@ -880,7 +804,6 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     Json(HealthResponse {
         status: "ok",
         pending_ops: state.mempool.len().await,
-        pending_usage_claims: state.mempool.usage_len().await,
         batches_settled: *state.batch_count.read().await,
     })
 }
@@ -889,10 +812,8 @@ async fn status(State(state): State<AppState>) -> impl IntoResponse {
     let root = state.state_mirror.state_root().await;
     let pending = state.mempool.len().await;
     let isolating_ops = state.mempool.isolating_len().await;
-    let pending_usage = state.mempool.usage_len().await;
     let batches = *state.batch_count.read().await;
     let (dead_lettered_ops, last_settle_error) = state.failures.snapshot().await;
-    let (dropped_usage_claims, last_dropped_claim_error) = state.failures.claims_snapshot().await;
     let dropped_ops = state
         .failures
         .dropped_ops()
@@ -909,13 +830,10 @@ async fn status(State(state): State<AppState>) -> impl IntoResponse {
         browser_submit_origins: state.identity.browser_submit_origins.clone(),
         state_root: format!("{root:?}"),
         pending_ops: pending,
-        pending_usage_claims: pending_usage,
         batches_settled: batches,
         dead_lettered_ops,
         last_settle_error,
         isolating_ops,
-        dropped_usage_claims,
-        last_dropped_claim_error,
         dropped_ops,
     })
 }
@@ -1359,60 +1277,5 @@ mod funding_door_tests {
             "{error}"
         );
         assert_eq!(state.mempool.len().await, 1, "the commitment alone");
-    }
-
-    /// `/submit-usage` answers a claim it queues with the number pending,
-    /// `200`; a claim the mempool finds malformed with `400`, naming why; and
-    /// a claim past the queue's cap with `503`.
-    #[tokio::test]
-    async fn the_usage_door_maps_each_answer_of_the_claim_queue() {
-        let post = |state: &AppState, claim: &figaro_kernel::types::UsageClaim| {
-            let app = router(state.clone(), ApiConfig::default());
-            let req = Request::builder()
-                .method("POST")
-                .uri("/submit-usage")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    serde_json::to_vec(&serde_json::json!({ "claim": claim })).unwrap(),
-                ))
-                .unwrap();
-            async move {
-                let res = app.oneshot(req).await.unwrap();
-                let status = res.status();
-                let body = axum::body::to_bytes(res.into_body(), 1 << 20)
-                    .await
-                    .unwrap();
-                (
-                    status,
-                    serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-                )
-            }
-        };
-        let claim = build_canonical_batch_input().usage_claims[0].clone();
-
-        let state = relay("http://127.0.0.1:1".to_string());
-        let (status, json) = post(&state, &claim).await;
-        assert_eq!(status, StatusCode::OK, "{json}");
-        assert_eq!(json, serde_json::json!({ "pending": 1 }));
-
-        let mut malformed = claim.clone();
-        malformed.order.checkout_hash = B256::ZERO;
-        let (status, json) = post(&state, &malformed).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{json}");
-        assert!(
-            json["error"]
-                .as_str()
-                .unwrap()
-                .contains("usage claim order carries no checkout hash"),
-            "{json}"
-        );
-
-        let full = AppState {
-            mempool: Mempool::with_caps(CHAIN_ID, CORE, usize::MAX, 0),
-            ..relay("http://127.0.0.1:1".to_string())
-        };
-        let (status, json) = post(&full, &claim).await;
-        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{json}");
-        assert_eq!(full.mempool.usage_len().await, 0, "nothing is queued");
     }
 }

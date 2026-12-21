@@ -42,8 +42,8 @@ library CommitmentTypes {
     ///         format's reserved provenance key, `dataHash` the keccak256 of the
     ///         clause's committed bytes. Double-hashed so a leaf (a 32-byte outer
     ///         preimage) never collides with an internal node (64 bytes). The one
-    ///         definition `AttestationCoordinator` and `UsageCounter` open proofs
-    ///         against, and the SDK's `computeClauseLeaf` builds. A process design's
+    ///         definition `AttestationCoordinator` opens proofs against, and
+    ///         the SDK's `computeClauseLeaf` builds. A process design's
     ///         tree uses its own shape, with a domain, which the Core never builds.
     function clauseLeaf(bytes32 key, bytes32 dataHash) internal pure returns (bytes32) {
         return keccak256(bytes.concat(keccak256(abi.encodePacked(key, dataHash))));

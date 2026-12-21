@@ -10,9 +10,7 @@
 
 use alloy_primitives::{Address, B256, U256};
 use figaro_kernel::operation_stream::{encode_operation_stream, wallet_code_attestations};
-use figaro_kernel::types::{
-    AttestationWitness, AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageProvenance,
-};
+use figaro_kernel::types::{AttestationWitness, AttesterRole, Commitment, KernelOp, Signature};
 use serde_json::{json, Value};
 
 mod common;
@@ -56,39 +54,15 @@ fn commitment_json(c: &Commitment) -> Value {
 /// The vectors: a root commit; a process of two orders (a root commit, an
 /// extension naming the process, a resolve of both); the same process
 /// resolved by its buyer's wallet code, with authorizations of 17, 0 and 300
-/// bytes (the length's low byte alone, none, and its high byte); a
-/// claim-bearing stream
-/// whose claims the chain parses and skips (one naming no process design,
-/// one naming a process design with a one-word proof); and a stream that
-/// carries an attestation authorized by wallet code in each role (the
+/// bytes (the length's low byte alone, none, and its high byte); and a stream
+/// that carries an attestation authorized by wallet code in each role (the
 /// seller's on an order of a named process, with 17 bytes; the buyer's on a
-/// root order, whose process id the verifier derives, with none) and a first
-/// order's claim whose provenance proof has two words.
+/// root order, whose process id the verifier derives, with none).
 fn vectors() -> Value {
     let process = B256::repeat_byte(0xAA);
     let root = commitment(1, B256::ZERO, 100);
     let first = commitment(2, process, 200);
     let second = commitment(3, process, 500);
-    let claim = UsageClaim {
-        order: first.clone(),
-        provenance: None,
-    };
-    let first_order_claim = UsageClaim {
-        order: root.clone(),
-        provenance: Some(UsageProvenance {
-            agreement_hash: B256::repeat_byte(0x91),
-            process_design_hash: B256::repeat_byte(0x92),
-            inclusion_proof: vec![B256::repeat_byte(0x93)],
-        }),
-    };
-    let first_order_claim_two_words = UsageClaim {
-        order: root.clone(),
-        provenance: Some(UsageProvenance {
-            agreement_hash: B256::repeat_byte(0xA1),
-            process_design_hash: B256::repeat_byte(0xA2),
-            inclusion_proof: vec![B256::repeat_byte(0xA3), B256::repeat_byte(0xA4)],
-        }),
-    };
     let attest_by_wallet_code =
         |role: AttesterRole, target: &Commitment, seed: u8, authorization: Vec<u8>| {
             KernelOp::AttestByWalletCode {
@@ -113,7 +87,6 @@ fn vectors() -> Value {
                 buyer_sig: signature(1),
                 seller_sig: signature(2),
             }],
-            vec![],
         ),
         (
             "twoOrdersCommittedAndResolved",
@@ -135,7 +108,6 @@ fn vectors() -> Value {
                     buyer_sig: signature(7),
                 },
             ],
-            vec![],
         ),
         (
             "twoOrdersResolvedByWalletCode",
@@ -157,7 +129,6 @@ fn vectors() -> Value {
                     authorization: alloy_primitives::Bytes::from(b"guardian-approval".to_vec()),
                 },
             ],
-            vec![],
         ),
         (
             "walletCodeResolveWithAnEmptyAuthorization",
@@ -167,7 +138,6 @@ fn vectors() -> Value {
                 commitments: vec![first.clone(), second.clone()],
                 authorization: alloy_primitives::Bytes::new(),
             }],
-            vec![],
         ),
         (
             "walletCodeResolveWithA300ByteAuthorization",
@@ -179,19 +149,9 @@ fn vectors() -> Value {
                     (0..300u16).map(|i| i as u8).collect::<Vec<u8>>(),
                 ),
             }],
-            vec![],
         ),
         (
-            "claimsAfterOperations",
-            vec![KernelOp::Commit {
-                commitment: first.clone(),
-                buyer_sig: signature(3),
-                seller_sig: signature(4),
-            }],
-            vec![claim, first_order_claim],
-        ),
-        (
-            "walletCodeAttestationsAndAFirstOrderClaim",
+            "walletCodeAttestationsInEachRole",
             vec![
                 KernelOp::Commit {
                     commitment: root.clone(),
@@ -206,12 +166,11 @@ fn vectors() -> Value {
                 ),
                 attest_by_wallet_code(AttesterRole::Buyer, &root, 2, vec![]),
             ],
-            vec![first_order_claim_two_words],
         ),
     ];
     let mut out = Vec::new();
-    for (name, ops, claims) in streams {
-        let bytes = encode_operation_stream(&ops, &claims);
+    for (name, ops) in streams {
+        let bytes = encode_operation_stream(&ops);
         let mut entries = Vec::new();
         for op in &ops {
             match op {
@@ -260,7 +219,6 @@ fn vectors() -> Value {
             "stream": format!("0x{}", alloy_primitives::hex::encode(&bytes)),
             "entryCount": entries.len(),
             "entries": entries,
-            "claimCount": claims.len(),
         }));
     }
     json!({ "streamCount": out.len(), "streams": out })

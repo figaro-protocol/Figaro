@@ -152,7 +152,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         let forgedCase: Forged | undefined;
         for (const found of assemblies) {
             // The seller bonds in the devnet's token: a design whose designer
-            // pins another token (the florin-gated twins) is not this case.
+            // pins another token is not this case.
             const pinned = designerPinnedToken(found);
             if (pinned !== undefined && pinned.toLowerCase() !== token.toLowerCase()) continue;
             const [root] = planProcessOrders(found.hydrated);

@@ -122,8 +122,8 @@ function ReadFailed() {
 /**
  * What the page IS, above the wallet gate. The static export prerenders the
  * pre-mount branch, so before this every visitor and every crawler met a bare
- * "Loading…" card with no heading. Sibling shape: `RewardsView` / `OrdersList`
- * keep their heading and prose above the gate rather than returning nothing.
+ * "Loading…" card with no heading. Sibling shape: `OrdersList`
+ * keeps its heading and prose above the gate rather than returning nothing.
  * It renders in the pre-dashboard states ONLY — the registered dashboard's own
  * h1 is the member's name, so the page carries exactly one h1 at any moment.
  */

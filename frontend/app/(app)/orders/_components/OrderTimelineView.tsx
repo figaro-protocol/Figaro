@@ -314,10 +314,6 @@ export function OrderTimelineView({ processId }: Props) {
                     On the batch path your wallet signs each act above and sends no transaction for it: the relay takes the signature, and the wallet that submits the batch pays its gas.
                 </p>
             )}
-            {/* Each usage count after the resolve: its call exists only
-                once the resolve has landed, so its gas cost shows from then,
-                while the wallet asks to send it. */}
-            <GasCostLine call={workspace.usageSendingCall} testId="usage-count-gas-cost" />
             {workspace.actionError && (
                 <p className="text-sm text-error-fg" data-testid="workspace-action-error">{workspace.actionError}</p>
             )}

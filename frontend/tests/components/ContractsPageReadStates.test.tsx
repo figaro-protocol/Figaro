@@ -187,8 +187,7 @@ describe("the page's own deployment", () => {
         const keys = Object.keys(SCRIPT_CONTRACTS);
         const envOf: Record<string, string> = {
             attestationCoordinator: "NEXT_PUBLIC_ATTESTATION_COORDINATOR", keyRegistry: "NEXT_PUBLIC_KEY_REGISTRY",
-            membersRegistry: "NEXT_PUBLIC_MEMBERS_REGISTRY", florinToken: "NEXT_PUBLIC_FLORIN_TOKEN_ADDRESS",
-            usageCounter: "NEXT_PUBLIC_USAGE_COUNTER", rpgfMinter: "NEXT_PUBLIC_RPGF_MINTER", batchVerifier: "NEXT_PUBLIC_BATCH_VERIFIER",
+            membersRegistry: "NEXT_PUBLIC_MEMBERS_REGISTRY", batchVerifier: "NEXT_PUBLIC_BATCH_VERIFIER",
             witnessSwapAndCommitCoordinator: "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR",
         };
         keys.filter((k) => k !== "figaroCore").forEach((k, i) => vi.stubEnv(envOf[k], `0x${(i + 2).toString(16).padStart(40, "0")}`));

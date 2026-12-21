@@ -91,9 +91,6 @@ jobs:
                     - src/core/verifier/FigaroBatchVerifier.sol
                     - src/registries/KeyRegistry.sol
                     - src/registries/MembersRegistry.sol
-                    - src/rewards/UsageCounter.sol
-                    - src/rewards/RpgfMinter.sol
-                    - src/rewards/FlorinToken.sol
                     - src/composability/WitnessSwapAndCommitCoordinator.sol
                 group: ["ER", "CR", "IF,IT,NR,RCI,RDV"]
         env:
@@ -215,13 +212,6 @@ jobs:
                   src/core/kernel/FigaroCore.sol | 'if (orderStatus[orderHash] != 0) revert DuplicateCommitment();' -> 'if (false) revert DuplicateCommitment();'
                   src/core/verifier/FigaroBatchVerifier.sol | 'return bytes32(0);' -> '/* return bytes32(0); */'
                   src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
-                  src/rewards/FlorinToken.sol | 'if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded();' -> '/* if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded(); */'
-                  src/rewards/FlorinToken.sol | 'if (totalSupply() + amount > MAX_SUPPLY) revert SupplyCapExceeded();' -> 'if (false) revert SupplyCapExceeded();'
-                  src/rewards/RpgfMinter.sol | 'if (tally == 0) return (0, 0);' -> '/* if (tally == 0) return (0, 0); */'
-                  src/rewards/RpgfMinter.sol | 'if (tally == 0) return (0, 0);' -> 'if (false) return (0, 0);'
-                  src/rewards/UsageCounter.sol | 'if (!pu.counted) {' -> 'if (true) {'
-                  src/rewards/UsageCounter.sol | 'return "";' -> '/* return ""; */'
-                  src/rewards/UsageCounter.sol | 'return "";' -> 'return bytes("");'
                   READ
                   sed -i 's/^ *//' "$out/read.txt"
                   grep 'Uncaught  |' "$out/uncaught.txt" \

@@ -124,7 +124,7 @@ export function ReclaimStakeRow({
                         withdrawn
                             ? `This ${family}'s registration stake has already been reclaimed.`
                             : (withdrawBlockedReason(gate)
-                                ?? `Reclaim your registration stake. The binding stays anchored; the ${family} de-surfaces for new compositions. Claim its closed reward periods on /rewards first: withdrawing the stake forfeits any not yet claimed.`)
+                                ?? `Reclaim your registration stake. The binding stays anchored; the ${family} de-surfaces for new compositions.`)
                     }
                 >
                     {withdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}

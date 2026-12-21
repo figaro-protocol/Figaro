@@ -11,8 +11,8 @@
 //   "processDesignToken": the token the seeding filled into the process designs'
 //                         denomination pin (PROCESS_DESIGN_TOKEN_ADDRESS); the
 //                         process design's key depends on it. A written process design that
-//                         names an address of the deployment for its pin (`deployTimeCurrency`,
-//                         the florin-gated twins' `florinToken`) takes that
+//                         names an address of the deployment for its pin (`deployTimeCurrency`)
+//                         takes that
 //                         entry's address from the deployment record instead.
 // The key is derived the way the seeding derives it (populate-clauses.mjs:
 // the agreement's merkle root over its composed clauses, the process design's hash

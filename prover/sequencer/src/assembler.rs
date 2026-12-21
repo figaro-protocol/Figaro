@@ -1,30 +1,11 @@
 /// Batch assembler — drains the mempool and builds a BatchInput for
 /// the SP1 prover.
 use alloy_primitives::{Address, B256};
-use figaro_kernel::kernel::{apply_claims, apply_operations};
+use figaro_kernel::kernel::apply_operations;
 use figaro_kernel::state::KernelState;
-use figaro_kernel::types::{BatchInput, KernelError, KernelOp, KernelStateSnapshot, UsageClaim};
+use figaro_kernel::types::{BatchInput, KernelError, KernelOp, KernelStateSnapshot};
 
 use crate::mempool::PendingOp;
-
-/// The designer-rewards context a batch resolves under — the claims to credit and the
-/// period they land in. The provenance leaf's key is no part of it: the
-/// guest proves a first order's provenance against its own constant
-/// (`kernel::PROVENANCE_LEAF_KEY`).
-///
-/// THE PERIOD IS A CHAIN FACT, read from `UsageCounter.currentPeriod()`,
-/// never guessed from a local clock: the counter re-checks it at
-/// resolution and refuses a mismatch (`UsageCounter.applyBatchAccrual`,
-/// `PeriodMismatch`), and the verifier catches the refusal
-/// (`BatchAccrualSkipped`). A batch assembled before a period boundary and
-/// resolved after it still resolves its tokens and counts none of its uses;
-/// only a later batch that proves those uses again under the new period
-/// counts them.
-#[derive(Clone, Debug, Default)]
-pub struct UsageContext {
-    pub claims: Vec<UsageClaim>,
-    pub period: u8,
-}
 
 /// Configuration for batch assembly triggers.
 #[derive(Clone, Debug)]
@@ -48,7 +29,6 @@ pub fn assemble_batch(
     block_timestamp: u64,
     operations: Vec<KernelOp>,
     prev_state: KernelStateSnapshot,
-    usage: UsageContext,
 ) -> BatchInput {
     BatchInput {
         chain_id,
@@ -56,8 +36,6 @@ pub fn assemble_batch(
         block_timestamp,
         operations,
         prev_state,
-        usage_claims: usage.claims,
-        usage_period: usage.period,
     }
 }
 
@@ -189,10 +167,6 @@ pub fn is_permanent_refusal(e: &KernelError, op: &KernelOp, domain: &B256) -> bo
         | KernelError::NotAuthorized
         | KernelError::InvalidInclusionProof => true,
         KernelError::UnknownProcess | KernelError::UnknownOrder => false,
-        // A usage claim's refusals; an operation never meets them.
-        KernelError::UsageOrderNotResolved(_)
-        | KernelError::UsageInvalidInclusionProof
-        | KernelError::UsageNotRootOrder(_) => false,
         // The guest's witnessed run's refusals; the relay runs every batch on
         // the full state, where no key is unwitnessed, and never meets them.
         KernelError::UnwitnessedKey
@@ -433,111 +407,6 @@ pub fn filter_commits_within_resolve_capacity(
     (kept, dropped)
 }
 
-/// Trial-prove usage claims against the batch's POST-OP state, partitioning
-/// them into claims that can be batched and poison claims that would abort the
-/// whole proof.
-///
-/// The guest proves every claim in `apply_usage_claims` AFTER the ops,
-/// against the post-state, and the batch is all-or-nothing: one claim that
-/// fails a check the SEQUENCER's registry pre-filter cannot see — the order not
-/// RESOLVED in this post-state, a bad merkle inclusion proof — aborts the
-/// ENTIRE proof. That dead-letters the whole batch (`main`'s prove-failure arm)
-/// and discards every co-batched legitimate trade with it. A usage claim is
-/// publicly submittable, so without this filter one crafted claim (real
-/// resolved order + garbage inclusion proof) is a gas-free batch-resolution DoS.
-///
-/// So each claim is trial-proved one at a time against the post-op state and
-/// poison is returned separately for the caller to drop. A second claim of a
-/// (process, seller) the batch already carries is dropped too: the guest
-/// would give it no use of its own, so it would cost the batch its stream
-/// bytes for nothing — except that a first order's claim naming its process
-/// design takes the place of a claim of the same (process, seller) naming
-/// none, which is then dropped, since the guest keeps the one naming it.
-/// This is the usage-claim twin of `filter_applicable_ops`; claims move no
-/// state, so a single pass suffices. The attribution, seasoning, stake,
-/// period and already-counted gates the guest CANNOT see are pre-filtered
-/// upstream (`submitter::filter_usage_claims`); this covers the disjoint set
-/// of classes only the guest decides: the order RESOLVED in this post-state,
-/// a provenance only on a process's first order, and its inclusion proof.
-///
-/// `valid_ops` must be the ops the batch will actually carry, in the order
-/// `filter_applicable_ops` returned them (they apply cleanly as a group); the
-/// state is built by applying them, reproducing the exact post-state the
-/// guest proves claims against.
-pub fn filter_applicable_claims(
-    chain_id: u64,
-    verifying_contract: Address,
-    block_timestamp: u64,
-    prev_state: &KernelStateSnapshot,
-    valid_ops: &[KernelOp],
-    claims: Vec<UsageClaim>,
-) -> (Vec<UsageClaim>, Vec<(UsageClaim, String)>) {
-    if claims.is_empty() {
-        return (Vec::new(), Vec::new());
-    }
-    // The post-op state the guest proves claims against, reached through the
-    // same function (`apply_operations`), no root computed. `valid_ops`
-    // already trial-applied cleanly in this order, so the group apply
-    // succeeds; if it somehow does not, every claim is undecidable and
-    // dropped conservatively (re-submittable).
-    let mut state = KernelState::from_snapshot(prev_state);
-    if let Err(e) = apply_operations(
-        &mut state,
-        chain_id,
-        verifying_contract,
-        block_timestamp,
-        valid_ops,
-    ) {
-        let why = format!("post-op state did not assemble: {e}");
-        return (
-            Vec::new(),
-            claims.into_iter().map(|c| (c, why.clone())).collect(),
-        );
-    }
-
-    // (process, seller) → the index in `valid` of the claim carrying it, and
-    // whether that claim names a process design.
-    let mut carried: std::collections::HashMap<(B256, Address), (usize, bool)> =
-        std::collections::HashMap::new();
-    let mut valid: Vec<UsageClaim> = Vec::with_capacity(claims.len());
-    let mut poison = Vec::new();
-    let duplicate = "the batch already carries a claim of this (process, seller)";
-    for claim in claims {
-        match apply_claims(
-            &state,
-            chain_id,
-            verifying_contract,
-            std::slice::from_ref(&claim),
-        ) {
-            Ok(uses) => match uses.first() {
-                Some(u) => {
-                    let key = (u.process_id, u.seller);
-                    let names = u.process_design_hash != B256::ZERO;
-                    match carried.get(&key).copied() {
-                        None => {
-                            carried.insert(key, (valid.len(), names));
-                            valid.push(claim);
-                        }
-                        Some((i, false)) if names => {
-                            carried.insert(key, (i, true));
-                            let replaced = std::mem::replace(&mut valid[i], claim);
-                            poison.push((
-                                replaced,
-                                "replaced by the first order's claim naming its process design"
-                                    .to_string(),
-                            ));
-                        }
-                        Some(_) => poison.push((claim, duplicate.to_string())),
-                    }
-                }
-                None => poison.push((claim, "the claim gives no use".to_string())),
-            },
-            Err(e) => poison.push((claim, e.to_string())),
-        }
-    }
-    (valid, poison)
-}
-
 /// Trial-apply a single op against `state`, returning the post-state on
 /// success or the mirror error string on failure.
 fn trial_apply(
@@ -562,9 +431,6 @@ fn trial_apply_kernel(
     state: &KernelState,
     op: &KernelOp,
 ) -> Result<KernelState, KernelError> {
-    // Ops only — a trial-apply asks "does this operation apply cleanly
-    // against the running state?", and usage claims answer a different
-    // question against the batch's POST-state.
     let mut trial = state.clone();
     apply_operations(
         &mut trial,

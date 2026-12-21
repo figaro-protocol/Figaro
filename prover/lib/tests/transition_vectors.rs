@@ -116,8 +116,6 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
             block_timestamp: BLOCK_TIMESTAMP,
             operations: ops,
             prev_state: empty_snapshot(),
-            usage_claims: vec![],
-            usage_period: 0,
         };
         // Both entries: the guest's witnessed run reaches the native run's
         // public values, positions and events (`common::run_both_with_state`).
@@ -222,8 +220,6 @@ fn the_guest_refuses_a_witness_missing_an_entry_or_carrying_a_wrong_value() {
         block_timestamp: BLOCK_TIMESTAMP,
         operations: vec![commit.clone()],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let (_, _, _, state) = apply_batch_with_state(&first).unwrap();
 

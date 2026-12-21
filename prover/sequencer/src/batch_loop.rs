@@ -55,9 +55,6 @@ pub struct Relay {
 pub struct TickMemory {
     /// The verifier root this relay last found it holds no state for.
     out_of_step: Option<B256>,
-    /// The claims were cut to what the operations left last tick: this tick
-    /// the operations plan on half the budget, so the claims get their turn.
-    claims_starved: bool,
     /// The cap against the block's limit, when startup could not read it.
     cap_checked: bool,
     /// Refusals caused by a revoked approval, counted per address for the
@@ -70,7 +67,6 @@ impl TickMemory {
     pub fn new(config: &AssemblerConfig) -> Self {
         Self {
             out_of_step: None,
-            claims_starved: false,
             cap_checked: config.settle_gas_cap_checked,
             revocations: submitter::RevocationLog::new(submitter::REVOCATION_SIGNAL_WINDOW),
         }
@@ -97,7 +93,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let (chain_id, verifying_contract) = (*chain_id, *verifying_contract);
     let TickMemory {
         out_of_step,
-        claims_starved,
         cap_checked,
         revocations,
     } = memory;
@@ -157,38 +152,13 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         }
     };
 
-    // Drain pending operations AND the usage claims together.
-    //
-    // Claims are proved against the batch's POST-state, so a claim for an
-    // order this same batch resolves is credited by this same batch. But a
-    // claim ALONE is also a valid batch: its uses ride the public values,
-    // so a batch that moves no state still carries them to the counter.
-    // Draining before the empty-check (and admitting a claims-only batch
-    // below) is what stops a claim submitted after the last trade from
-    // sitting in the mempool forever.
     // At most MAX_BATCH_OPS operations: a batch has to fit in one block
     // and be proved in one sitting. The rest wait for the next tick. The
     // queue is drained first; deferred operations ride only in the room
     // it leaves empty.
     let pending = mempool.drain_up_to(config.max_ops).await;
-    let usage_claims = mempool.drain_usage().await;
 
-    // Pre-filter usage claims against live chain state so a claim the
-    // counter would not count (a process not attributed, a process design
-    // or a seller not live or not seasoned at the chain's clock, a process
-    // counted in an earlier period, a seller of a process already counted)
-    // never enters a proof. The counter's own gates remain the on-chain
-    // backstop for the residual race (a seller unstaking after this read).
-    let (usage_claims, dropped_claims) =
-        submitter::filter_usage_claims(submitter_config, usage_claims, timestamp).await;
-    api::record_dropped_claims(
-        failures,
-        &dropped_claims,
-        "the usage-claim pre-filter — the counter would reject it",
-    )
-    .await;
-
-    if pending.is_empty() && usage_claims.is_empty() {
+    if pending.is_empty() {
         return Ok(());
     }
 
@@ -301,62 +271,16 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // what was filtered behind it.
     let expired = mempool.defer(to_defer, now).await;
     api::record_dropped(failures, &expired, "batch formation").await;
-    if valid.is_empty() && usage_claims.is_empty() {
+    if valid.is_empty() {
         return Ok(());
     }
-    // Falling through with `valid` empty and claims present is deliberate:
-    // the claims prove against state that already resolved, so they are
-    // independent of whatever poisoned the ops.
-
     let op_count = valid.len();
-    info!(
-        ops = op_count,
-        usage_claims = usage_claims.len(),
-        deferred = poison_count,
-        "Assembling batch"
-    );
-
-    // The period is a CHAIN fact — asked of the counter, never derived
-    // from the sequencer's clock. If there is no counter, or accrual has
-    // closed, the batch resolves crediting nothing, and the claims are
-    // dropped. A read the node never answered says nothing of the period:
-    // the claims wait for the next tick, and this batch credits nothing.
-    let mut usage = match submitter::read_usage_context(
-        &submitter_config.rpc_url,
-        submitter_config.usage_counter_address,
-    )
-    .await
-    {
-        Ok(submitter::UsagePeriod::Open(period)) => assembler::UsageContext {
-            claims: usage_claims,
-            period,
-        },
-        Ok(answer) => {
-            if !usage_claims.is_empty() {
-                let why = match answer {
-                    submitter::UsagePeriod::NoCounter => "no usage counter is configured",
-                    _ => "accrual has closed: the counter refuses currentPeriod()",
-                };
-                warn!(claims = usage_claims.len(), "Dropping usage claims — {why}");
-                failures
-                    .record_claims(usage_claims.len() as u64, why.to_string())
-                    .await;
-            }
-            assembler::UsageContext::default()
-        }
-        Err(e) => {
-            if !usage_claims.is_empty() {
-                warn!(%e, claims = usage_claims.len(), "Usage claims wait for the next tick — the counter's period could not be read");
-                mempool.requeue_usage(usage_claims).await;
-            }
-            assembler::UsageContext::default()
-        }
-    };
+    info!(ops = op_count, deferred = poison_count, "Assembling batch");
 
     // The batch's landing has to fit one block, under the chain's cap on
     // one transaction: what it costs the chain is what it publishes
     // (`gas.rs`), planned from the batch's own execution — the
-    // positions, events and uses it would publish, the
+    // positions and events it would publish, the
     // calldata it would carry — against the budget. The limit is the
     // latest block's, read every tick; a tick on which it cannot be read
     // plans under the cap alone. MAX_BATCH_OPS stays the operator's bound
@@ -388,10 +312,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let mut estimate = |input: &BatchInput| {
         let (pv, positions, events, _) =
             apply_batch_with_state(input).map_err(|e| format!("kernel execution failed: {e}"))?;
-        let stream = figaro_kernel::operation_stream::encode_operation_stream(
-            &input.operations,
-            &input.usage_claims,
-        );
+        let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
         // The plan `submit_batch` holds the proved batch to, read the
         // same way.
         submitter::settle_plan(&positions, &events, &pv.abi_encode(), proof_len, &stream)
@@ -434,31 +355,11 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         valid = again;
     }
 
-    // The claims against every operation drained: a claim that credits
-    // no order the batch resolves, in any order, is poison and is dropped
-    // (the guest would abort the whole proof on it). A second claim of a
-    // (process, seller) the batch already carries would not abort it —
-    // the guest gives it no use of its own — and is dropped too, so the
-    // batch carries no stream bytes for nothing. A claim stranded by the
-    // cut below is another matter, and waits.
-    let all_ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    if !usage.claims.is_empty() {
-        let (kept, dropped) = assembler::filter_applicable_claims(
-            chain_id,
-            verifying_contract,
-            timestamp,
-            &prev_state,
-            &all_ops,
-            std::mem::take(&mut usage.claims),
-        );
-        api::record_dropped_claims(failures, &dropped, "batch formation — it would abort the batch proof, or repeats a use the batch already carries").await;
-        usage.claims = kept;
-    }
-    if valid.is_empty() && usage.claims.is_empty() {
+    if valid.is_empty() {
         return Ok(());
     }
 
-    // First the operations: the longest prefix of the execution order
+    // The longest prefix of the execution order
     // whose landing fits this tick's budget. An operation that fits no
     // landing under the chain's cap on its own is dead-lettered with the
     // gas it was planned at, and the rest are filtered again without it —
@@ -466,11 +367,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // the plan goes on; one that fits the cap but not this tick's budget
     // waits. The operations after the kept prefix go back to the front
     // of the mempool untried.
-    let ops_budget = if *claims_starved && !usage.claims.is_empty() {
-        budget / 2
-    } else {
-        budget
-    };
     let batch = loop {
         let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
         let batch = assembler::assemble_batch(
@@ -479,15 +375,8 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             timestamp,
             ops,
             prev_state.clone(),
-            usage.clone(),
         );
-        let planned = match gas::trim_ops_to_budget(
-            batch,
-            cap_budget,
-            budget,
-            ops_budget,
-            &mut estimate,
-        ) {
+        let planned = match gas::trim_ops_to_budget(batch, cap_budget, budget, &mut estimate) {
             Ok(planned) => planned,
             // Only the first operation alone fails here: a longer prefix
             // that fails to plan is cut, its rest given back
@@ -540,60 +429,11 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         }
         break Some(planned.batch);
     };
-    let Some(mut batch) = batch else {
-        // No operation is left to prove. The claims were admitted against
-        // operations that are gone: they wait for the next tick.
-        if !usage.claims.is_empty() {
-            mempool
-                .requeue_usage(std::mem::take(&mut usage.claims))
-                .await;
-        }
+    // No operation is left to prove.
+    let Some(batch) = batch else {
         return Ok(());
     };
-
-    // Then the claims, filtered again against the operations kept — a
-    // claim credits an order the batch resolves — the stranded ones set
-    // aside for the tick their order lands in, and cut to the budget the
-    // same way; the claims cut wait too, and take the next tick's turn.
-    if batch.operations.len() != all_ops.len() && !batch.usage_claims.is_empty() {
-        let (kept_claims, stranded) = assembler::filter_applicable_claims(
-            chain_id,
-            verifying_contract,
-            timestamp,
-            &batch.prev_state,
-            &batch.operations,
-            std::mem::take(&mut batch.usage_claims),
-        );
-        if !stranded.is_empty() {
-            info!(claims = stranded.len(), "Usage claims set aside with the operations they credit; they wait for the next tick");
-            mempool
-                .requeue_usage(stranded.into_iter().map(|(claim, _)| claim).collect())
-                .await;
-        }
-        batch.usage_claims = kept_claims;
-    }
-    let claims_planned = batch.usage_claims.len() as u64;
-    let (batch, claims_given_back) = match gas::trim_claims_to_budget(batch, budget, &mut estimate)
-    {
-        Ok(cut) => cut,
-        Err(e) => {
-            let n = valid.len();
-            error!(%e, ops = n, "Batch failed to execute while its claims were planned — dead-lettered");
-            failures
-                .record(&ids_of(&valid), format!("planning failed: {e}"))
-                .await;
-            failures
-                .record_claims(claims_planned, format!("planning failed: {e}"))
-                .await;
-            return Ok(());
-        }
-    };
-    *claims_starved = !claims_given_back.is_empty();
-    if *claims_starved {
-        info!(claims = claims_given_back.len(), %budget, "Usage claims cut to the block's gas budget; the rest wait for the next tick, and take its first half");
-        mempool.requeue_usage(claims_given_back).await;
-    }
-    if batch.operations.is_empty() && batch.usage_claims.is_empty() {
+    if batch.operations.is_empty() {
         return Ok(());
     }
     let op_count = batch.operations.len();
@@ -609,12 +449,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             error!(%e, ops = op_count, "Batch failed to prove after filtering — dead-lettered");
             failures
                 .record(&ids_of(&valid), format!("prove failed: {e}"))
-                .await;
-            failures
-                .record_claims(
-                    batch.usage_claims.len() as u64,
-                    format!("prove failed: {e}"),
-                )
                 .await;
             return Ok(());
         }
@@ -636,12 +470,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         if let Err(e) = state_store.hold_next(next.clone()).await {
             error!(%e, "Could not write the batch's state — the batch is not sent; re-queuing operations");
             requeue_or_dead_letter(mempool, failures, valid).await;
-            failures
-                .record_claims(
-                    batch.usage_claims.len() as u64,
-                    format!("the batch's state could not be written: {e}"),
-                )
-                .await;
             return Ok(());
         }
     }
@@ -729,7 +557,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // than the transaction, or burn the forwarded gas, for
                 // free); a batch with neither is isolated by splitting
                 // (`classify_deterministic_revert`, `Mempool::isolate`).
-                let named_revoker = !revoked.is_empty();
                 let verdict = submitter::classify_deterministic_revert(
                     &order,
                     still_funded,
@@ -737,7 +564,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     unverifiable.into_iter().map(|(op, _, _)| op).collect(),
                     code_refused,
                 );
-                let claims_reason = verdict.claims_reason(named_revoker, &e.message);
                 if !verdict.named() {
                     // Nobody named: some other deterministic cause, or
                     // the re-read could not see one (a revoker who
@@ -753,7 +579,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     // refused batch itself is never re-sent. Past the
                     // budget the rest of a set refused again is
                     // dead-lettered unattributed, with the reason, on
-                    // /status. A batch of claims alone isolates nothing.
+                    // /status.
                     if !verdict.isolate.is_empty() {
                         warn!(error = %e, ops = verdict.isolate.len(), "Deterministic resolve revert naming nobody — isolating the operations by splitting, NOT re-sending the batch");
                         for (op, why) in mempool.isolate(verdict.isolate).await {
@@ -761,9 +587,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                             failures.record(&[op.id], why).await;
                         }
                     }
-                    failures
-                        .record_claims(batch.usage_claims.len() as u64, claims_reason)
-                        .await;
                 } else {
                     let mut signaled: Vec<Address> = Vec::new();
                     for (op, why, who) in &verdict.dead {
@@ -775,9 +598,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                             }
                         }
                     }
-                    failures
-                        .record_claims(batch.usage_claims.len() as u64, claims_reason)
-                        .await;
                     for who in signaled {
                         let hits = revocations.record(who);
                         if hits > 1 {
@@ -801,12 +621,6 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // never lands is not re-proved forever.
                 error!(error = %e, "On-chain submission failed (transient) — re-queuing operations");
                 requeue_or_dead_letter(mempool, failures, valid).await;
-                failures
-                    .record_claims(
-                        batch.usage_claims.len() as u64,
-                        format!("on-chain submission failed (transient): {}", e.message),
-                    )
-                    .await;
             }
         }
     } else {

@@ -7,9 +7,7 @@ import "test/core/verifier/OperationStreamVectorsTest.t.sol";
 ///         `certora/BatchVerifierStateRoot.spec` summarizes exposed as they
 ///         are written: the operation stream's walk and the token step.
 contract VerifierSteps is FigaroBatchVerifier {
-    constructor(address _verifier, bytes32 _programVKey, address _usageCounter)
-        FigaroBatchVerifier(_verifier, _programVKey, _usageCounter)
-    {}
+    constructor(address _verifier, bytes32 _programVKey) FigaroBatchVerifier(_verifier, _programVKey) {}
 
     function walk(bytes calldata operations, bool publish) external {
         _walkOperations(operations, publish);
@@ -35,14 +33,9 @@ contract BatchVerifierStepsWriteNoStorageTest is OperationStreamVectorsFixture {
     address payee = address(0xCAFE);
 
     /// The steps contract replaces the verifier, so the wallet-code digests the
-    /// inherited helpers derive are under its domain. The counter names its
-    /// verifier immutably; the constructor's binding check reads the steps
-    /// contract's own address back from it.
+    /// inherited helpers derive are under its domain.
     function _deploySteps() internal {
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
-        vm.mockCall(address(counter), abi.encodeWithSignature("batchVerifier()"), abi.encode(predicted));
-        steps = new VerifierSteps(address(sp1), VKEY, address(counter));
-        vm.clearMockedCalls();
+        steps = new VerifierSteps(address(sp1), VKEY);
         verifier = FigaroBatchVerifier(address(steps));
     }
 

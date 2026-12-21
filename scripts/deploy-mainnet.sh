@@ -6,9 +6,8 @@ set -e
 # deployments/1.json (see deployments/README.md for the channel this
 # populates).
 #
-# This is a production, irreversible broadcast: DeployMainnet.s.sol mints the
-# genesis florin allocation and renounces further deployer minting rights at
-# the end of the run (see that file's header comment). Every guardrail below
+# This is a production, irreversible broadcast: nothing it deploys can be
+# upgraded or re-parameterized (see that file's header comment). Every guardrail below
 # exists to make an accidental or under-verified run impossible rather than
 # merely discouraged:
 #
@@ -68,7 +67,6 @@ set -e
 #   MAINNET_DEPLOY_CONFIRM=yes \
 #   RPC_URL=https://... \
 #   DEPLOYER_ADDRESS=0x... [DEPLOYER_LEDGER_HD_PATH="m/44'/60'/0'/0/0"] \
-#   FOUNDER_WALLET=0x... SUPPORTERS_WALLET=0x... \
 #   SP1_VERIFIER_GATEWAY=0x... SP1_PROGRAM_VKEY=0x... \
 #   ETHERSCAN_API_KEY=... \
 #   ./scripts/deploy-mainnet.sh
@@ -95,9 +93,8 @@ verify_only_if_asked "$MAINNET_CHAIN_ID"
 # ── Guard 1: explicit confirmation ──────────────────────────────────────────
 if [ "${MAINNET_DEPLOY_CONFIRM:-}" != "yes" ]; then
   echo "❌ Refusing to deploy to mainnet."
-  echo "   This broadcasts real transactions, spends real ETH, mints the"
-  echo "   genesis florin allocation, and renounces further deployer minting"
-  echo "   — irreversibly. Set MAINNET_DEPLOY_CONFIRM=yes to proceed."
+  echo "   This broadcasts real transactions and spends real ETH, irreversibly."
+  echo "   Set MAINNET_DEPLOY_CONFIRM=yes to proceed."
   exit 1
 fi
 
@@ -111,12 +108,8 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #                              only. Unset here, the script broadcasts as forge's
 #                              --sender, DEPLOYER_ADDRESS, and the Ledger signs;
 #                              a key forge loads beside another sender reverts
-#   FOUNDER_WALLET          — _validateEnv(): must be nonzero
-#   SUPPORTERS_WALLET       — _validateEnv(): must be nonzero
 #   DAO_WALLET              — _validateEnv(): must be nonzero; set by this wrapper
 #                              to the treasury's Safe, never by hand
-#   RPGF_GENESIS            — _validateEnv(): RPGF_GENESIS + one period > now; set by this
-#                             wrapper to the chain's time at the broadcast
 #   SP1_VERIFIER_GATEWAY    — the gateway the routed verifier is looked up on (Guard 4);
 #                             the script binds that route as SP1_VERIFIER, exported here
 #   SP1_PROGRAM_VKEY        — _deployProtocol(): must be nonzero
@@ -133,8 +126,7 @@ export PERMIT2="${PERMIT2:-$CANONICAL_PERMIT2}"
 #                              written, unless SKIP_VERIFY=1 (fork rehearsal)
 #   DEPLOYER_ADDRESS        — the deployer's address on the Ledger; checked by
 #                              choose_signer below, once the chain is known
-require_env FOUNDER_WALLET SUPPORTERS_WALLET \
-            SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER
+require_env SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY RPC_URL SWAP_ROUTER
 
 # ── Guard 3: chain-id read-back before broadcasting ─────────────────────────
 guard_chain_id "$MAINNET_CHAIN_ID" "Ethereum mainnet" \
@@ -156,19 +148,13 @@ guard_swap_venue
 # ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
 
-# ── The rewards schedule starts at this broadcast ───────────────────────────
-start_schedule_at_chain_time
-
 # ── The treasury's Safe ──────────────────────────────────────────────────────
 ensure_treasury_safe
 
 echo ""
 echo "🚀 Deploying Figaro Protocol stack to MAINNET (chain id $ACTUAL_CHAIN_ID)..."
 echo "   deployer ($SIGNER_MODE)        = $DEPLOYER_ADDR"
-echo "   founder wallet              = $FOUNDER_WALLET"
-echo "   supporters wallet           = $SUPPORTERS_WALLET"
 echo "   dao wallet                  = $DAO_WALLET"
-echo "   rpgf genesis (unix)         = $RPGF_GENESIS"
 echo ""
 
 read_deployment_block

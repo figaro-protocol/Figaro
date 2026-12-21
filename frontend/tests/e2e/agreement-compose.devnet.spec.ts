@@ -1,8 +1,7 @@
 /**
  * agreement-compose.devnet.spec.ts — a designer composes a process design from
  * a REGISTERED agreement and a NEW one, publishes, and a process checked out
- * from it is counted for that process design, seller by seller, as the
- * counter's gates decide.
+ * from it commits and resolves, each order's agreement naming the design.
  *
  *   ACTION (UI): on the canvas, the root agreement binds a registered
  *   agreement from the drawer's agreements tab (one row per live
@@ -24,38 +23,24 @@
  *   binds the registered agreement's hash and its sub entry a key the
  *   registry now binds to the publishing wallet; a process walked from the
  *   hydrated design commits and resolves; each order's agreement names both
- *   keys in its provenance. The counter counts only a process design, one
- *   count for each seller of each resolved process whose first order names
- *   it, once the design's registration and the seller's member stake have
- *   each stood the seasoning time. The spec reads every gate out of band
- *   (`usageGates`), records the uses, and asserts that the `UsageRecorded`
- *   events name exactly the sellers the gates admit and that `tallyOf` rose
- *   by exactly that many. It records twice: at once, when the new design is
- *   not seasoned and nothing counts; and after moving the chain's clock past
- *   the seasoning time, when the root seller (staked before the jump) counts
- *   and the sub-order's seller (a fresh key staked after the jump) is refused
- *   `SellerNotSeasoned`.
+ *   keys in its provenance.
  */
 import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
     ERC20_ABI,
     MEMBERS_REGISTRY_ABI,
-    USAGE_COUNTER_ABI,
     agreementHashOf,
     calculateBonds,
     generateSalt,
     reconstructOrdersFromProcessDesign,
     processDesignHashOf,
 } from '@figaro-protocol/sdk';
-import { recordProcessUsage } from '@figaro-protocol/sdk/agent';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { test, expect } from './devnet-multi-test';
 import {
     LOCAL_ANVIL,
     RPC_URL,
-    advanceChainClock,
-    countedSellers,
     discoverAnchoredAssemblies,
     fundDevnetWallets,
     keyOf,
@@ -67,7 +52,6 @@ import {
     readLocalDeploymentConfig,
     referenceAssemblyBuilt,
     readRegisteredAgreementDocument,
-    usageGates,
     waitForConnected,
     reviewDraft,
 } from './devnet-helpers';
@@ -78,22 +62,21 @@ import { TEST_TOKEN_ABI } from './devnet-steps';
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
 // so the overlap is harmless to that spec. The sub-order's seller is a fresh
-// key each run, so its member stake is always younger than the seasoning time.
+// key each run.
 const BUYER_KEY = ANVIL_KEYS[0] as Hex;
 const SELLER_KEY = ANVIL_KEYS[36] as Hex;
 
-test.describe('AGREEMENTS — bind a registered agreement, compose a new one, publish, check out, count each seller under the process design (devnet)', () => {
+test.describe('AGREEMENTS — bind a registered agreement, compose a new one, publish, check out and resolve under the process design (devnet)', () => {
     test.setTimeout(300_000);
 
-    test('the process design binds both agreements, and the counter counts exactly the sellers its gates admit', async ({ page }) => {
+    test('the process design binds both agreements, and a process checked out from it commits and resolves', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await primeRegisteredClauseSpecs();
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const membersRegistry = config.membersRegistry as Hex;
-        const usageCounter = config.usageCounter as Hex;
-        expect(core && token && membersRegistry && usageCounter, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        expect(core && token && membersRegistry, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
         const publicClient = localPublicClient();
         const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
 
@@ -241,60 +224,6 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
             args: [processId, orders.map((o) => o.commitment)],
         }));
         expect(resolved.status, 'the buyer resolves the process').toBe('success');
-
-        // ── COUNT the uses (permissionless), twice, each against the gates
-        //    read out of band. ──
-        const design = anchored!.processDesignHash as Hex;
-        const sellers = orders.map((o) => o.commitment.seller as Hex);
-        const tallyAt = (period: number) => publicClient.readContract({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'tallyOf', args: [design, period],
-        });
-        const record = async (label: string) => {
-            const gates = await usageGates(usageCounter, design, processId, sellers);
-            const period = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'currentPeriod' });
-            const tallyBefore = await tallyAt(period);
-            const fromBlock = (await publicClient.getBlockNumber()) + 1n;
-            const report = await recordProcessUsage(buyerWallet, publicClient as never, usageCounter, orders.map((o) => ({
-                commitment: o.commitment, agreement: o.agreement,
-            })));
-            expect(report.failures, `${label}: every usage call the SDK sends lands`).toEqual([]);
-            const recorded = await publicClient.getContractEvents({
-                address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'UsageRecorded', args: { processId }, fromBlock,
-            });
-            const expected = countedSellers(gates);
-            expect(recorded.map((e) => (e.args.seller as string).toLowerCase()).sort(), `${label}: the counter counts exactly the sellers its gates admit`)
-                .toEqual(expected);
-            expect(recorded.every((e) => (e.args.processDesignHash as string).toLowerCase() === design.toLowerCase() && e.args.period === period), `${label}: each count is the design's, in the open period`)
-                .toBe(true);
-            expect((await tallyAt(period)) - tallyBefore, `${label}: the design's tally rose by the number counted`).toBe(BigInt(expected.length));
-            return gates;
-        };
-
-        // At once: the design was registered in this test, so no seller counts.
-        const first = await record('before seasoning');
-        expect(Object.fromEntries(first), 'a design registered in this run is refused for every seller').toEqual({
-            [seller.address.toLowerCase()]: 'ProcessDesignNotSeasoned',
-            [subSeller.address.toLowerCase()]: 'ProcessDesignNotSeasoned',
-        });
-        const attributed = await publicClient.getContractEvents({
-            address: usageCounter, abi: USAGE_COUNTER_ABI, eventName: 'ProcessAttributed', args: { processId }, fromBlock: resolved.blockNumber,
-        });
-        expect(attributed.map((e) => (e.args.processDesignHash as string).toLowerCase()), 'the first order attributes the process to its process design, once')
-            .toEqual([design.toLowerCase()]);
-
-        // Past the seasoning time: the root seller counts; the sub-order's
-        // seller stakes only now, so its stake is refused as too young.
-        const seasoning = await publicClient.readContract({ address: usageCounter, abi: USAGE_COUNTER_ABI, functionName: 'seasoning' });
-        await advanceChainClock(BigInt(seasoning) + 5n);
-        const subDeposit = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
-        await receipt(await subSellerWallet.writeContract({
-            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [`ipfs://agreement-compose-${nonce}`], value: subDeposit,
-        }));
-        const second = await record('after seasoning');
-        expect(Object.fromEntries(second), 'the root seller counts; the seller staked after the jump is refused').toEqual({
-            [seller.address.toLowerCase()]: 'count',
-            [subSeller.address.toLowerCase()]: 'SellerNotSeasoned',
-        });
     });
     test('a designer registers an agreement on its own from the drawer, and the drawer offers it', async ({ page }) => {
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });

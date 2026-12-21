@@ -13,16 +13,15 @@
  *    buyer's attestation of the provenance leaf at `AttestationCoordinator`
  *    names the process design;
  *  - batch path: `FigaroBatchVerifier` emits the four `OrderCommitted`, and
- *    `UsageCounter` emits a `ProcessAttributed` naming the process and its
- *    process design (the counter emits it once, from the process's first
- *    order, on either path).
+ *    re-emits the buyer's batched attestation of the provenance leaf as the
+ *    coordinator's `Attestation`, under its own address.
  *
  * The logs are the bytes a node returns, read through the real order reader,
  * the real corpus hook (`useGraphCorpus`) and the real page (`DataExplorer`).
  * The page holds no agreement, so no order's edges are known: the market
  * counts the process as unshaped, and the page's line names the design's
  * entries and never an order. A process with neither link carries no such
- * line, and a failed `ProcessAttributed` read links nothing.
+ * line.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,13 +29,11 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, usageEventsMock, CORE, COORDINATOR, VERIFIER, COUNTER, CLIENT, CHOICES, SPECS, params } = vi.hoisted(() => ({
+const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT, CHOICES, SPECS, params } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
-    usageEventsMock: vi.fn(),
     CORE: "0x1111111111111111111111111111111111111111",
     COORDINATOR: "0x3333333333333333333333333333333333333333",
     VERIFIER: "0x2222222222222222222222222222222222222222",
-    COUNTER: "0x4444444444444444444444444444444444444444",
     CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
     CHOICES: { current: null as unknown },
     SPECS: { version: 0, loaded: true },
@@ -47,15 +44,11 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
     scanClient: () => CLIENT,
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetContractEvents: (...args: unknown[]) => usageEventsMock(...args),
+    cachedGetContractEvents: vi.fn(async () => []),
     cachedGetReceiptLogs: vi.fn(),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/rewards/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/rewards/contracts")>()),
-    getUsageCounter: () => COUNTER,
-}));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => null,
 }));
@@ -114,10 +107,11 @@ function commits(address: string, block: (i: number) => bigint): FixtureLog[] {
     }));
 }
 
-const provenance = attestationLog({
-    address: COORDINATOR, blockNumber: 5n, orderHash: R, processId: PROCESS, attester: BUYER,
+const provenanceAt = (address: string) => attestationLog({
+    address, blockNumber: 5n, orderHash: R, processId: PROCESS, attester: BUYER,
     clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, DESIGN),
 });
+const provenance = provenanceAt(COORDINATOR);
 
 /** Each address answers its own logs by event name; every other read answers nothing. */
 function chainAnswers(logs: { at: string; event: string; rows: FixtureLog[] }[]) {
@@ -154,7 +148,6 @@ async function designLine(): Promise<string> {
 describe("/data/explore — siblings committed out of the design's order, direct path, linked by the provenance attestation", () => {
     beforeEach(() => {
         designLoaded();
-        usageEventsMock.mockReset().mockResolvedValue([]);
         chainAnswers([
             { at: CORE, event: "OrderCommitted", rows: commits(CORE, (i) => BigInt(2 + i)) },
             { at: COORDINATOR, event: "Attestation", rows: [provenance] },
@@ -177,51 +170,31 @@ describe("/data/explore — siblings committed out of the design's order, direct
     });
 });
 
-describe("/data/explore — siblings committed out of the design's order, batch path, linked by ProcessAttributed", () => {
+describe("/data/explore — siblings committed out of the design's order, batch path, linked by the batched provenance attestation", () => {
     beforeEach(() => {
         designLoaded();
-        // The verifier lands all four commits in one block; no provenance attestation is read.
-        chainAnswers([{ at: VERIFIER, event: "OrderCommitted", rows: commits(VERIFIER, () => 9n) }]);
-        usageEventsMock.mockReset().mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            opts.address === COUNTER && opts.eventName === "ProcessAttributed"
-                ? [{ args: { processId: PROCESS, processDesignHash: DESIGN } }]
-                : []);
+        // The verifier lands all four commits in one block and re-emits the
+        // buyer's batched attestation of the provenance leaf.
+        chainAnswers([
+            { at: VERIFIER, event: "OrderCommitted", rows: commits(VERIFIER, () => 9n) },
+            { at: VERIFIER, event: "Attestation", rows: [provenanceAt(VERIFIER)] },
+        ]);
     });
 
-    it("the corpus links the design from the counter's attribution alone", async () => {
+    it("the corpus links the design from the verifier's attestation", async () => {
         const corpus = await readCorpus();
-        // The counter's record attributes the process (the SDK's
-        // `attributeProcessDesigns`), with no attestation read.
         expect([...corpus.attributionByProcess]).toEqual([[PROCESS.toLowerCase(), DESIGN.toLowerCase()]]);
         expect(corpus.designByProcess.get(PROCESS.toLowerCase())).toEqual({ processDesignHash: DESIGN, entries: designEntries });
     });
 
-    it("the page shows the design's line under the unattributed process, naming no order", async () => {
+    it("the page shows the design's line under the process, naming no order", async () => {
         await designLine();
-    });
-
-    it("a count with no attribution links nothing: the corpus reads ProcessAttributed alone", async () => {
-        usageEventsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            opts.address === COUNTER && opts.eventName === "UsageRecorded"
-                ? [{ args: { processDesignHash: DESIGN, period: 0, processId: PROCESS } }]
-                : []);
-        const corpus = await readCorpus();
-        expect(corpus.designByProcess.has(PROCESS.toLowerCase())).toBe(false);
-    });
-
-    it("a failed ProcessAttributed read links nothing, and the corpus still lands", async () => {
-        vi.spyOn(console, "warn").mockImplementation(() => undefined);
-        usageEventsMock.mockRejectedValue(new Error("fetch failed"));
-        const corpus = await readCorpus();
-        expect(corpus.designByProcess.has(PROCESS.toLowerCase())).toBe(false);
-        expect(corpus.process.processes.get(PROCESS)?.orders.size).toBe(4);
     });
 });
 
 describe("/data/explore — a process with no link", () => {
     beforeEach(() => {
         designLoaded();
-        usageEventsMock.mockReset().mockResolvedValue([]);
         chainAnswers([{ at: CORE, event: "OrderCommitted", rows: commits(CORE, (i) => BigInt(2 + i)) }]);
     });
 
@@ -240,10 +213,9 @@ describe("/data/explore — a process with no link", () => {
  * Attribution is the SDK's `attributeProcessDesigns`. Two attestations of the
  * provenance leaf that name two loaded designs leave the process contested:
  * a later one never moves it to another design, and the page shows it as
- * unattributed with no design in its place. The counter's record wins over
- * any attestation.
+ * unattributed with no design in its place.
  */
-describe("/data/explore — attribution: contested and counted", () => {
+describe("/data/explore — attribution: contested", () => {
     const OTHER = word(0xb55);
     const otherProvenance = attestationLog({
         address: COORDINATOR, blockNumber: 7n, orderHash: A, processId: PROCESS, attester: SELLER,
@@ -254,7 +226,6 @@ describe("/data/explore — attribution: contested and counted", () => {
         const current = CHOICES.current as { read: { value: { processDesignHash: string; name: string }[] } };
         const [design] = current.read.value;
         current.read.value = [design, { ...design, processDesignHash: OTHER, name: "Other" }];
-        usageEventsMock.mockReset().mockResolvedValue([]);
         chainAnswers([
             { at: CORE, event: "OrderCommitted", rows: commits(CORE, (i) => BigInt(2 + i)) },
             { at: COORDINATOR, event: "Attestation", rows: [provenance, otherProvenance] },
@@ -276,15 +247,5 @@ describe("/data/explore — attribution: contested and counted", () => {
         expect(screen.getByTestId("market-processes-unattributed")).toBeTruthy();
         expect(screen.getByTestId(`process-row-${PROCESS.toLowerCase()}`)).toBeTruthy();
         expect(screen.queryByTestId(`process-designed-edges-${PROCESS.toLowerCase()}`)).toBeNull();
-    });
-
-    it("the counter's record wins over the attestations", async () => {
-        usageEventsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            opts.address === COUNTER && opts.eventName === "ProcessAttributed"
-                ? [{ args: { processId: PROCESS, processDesignHash: OTHER } }]
-                : []);
-        const corpus = await readCorpus();
-        expect(corpus.attributionByProcess.get(PROCESS.toLowerCase())).toBe(OTHER.toLowerCase());
-        expect(corpus.contestedProcesses.size).toBe(0);
     });
 });

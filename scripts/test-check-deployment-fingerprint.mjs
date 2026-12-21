@@ -115,8 +115,8 @@ test("Hoodi's expectations name the swap coordinator, which its deploy does not 
     const { failures, withheld } = fingerprintCheck(helper, record, hoodi);
     assert.deepEqual(failures, []);
     assert.deepEqual(withheld, [COORDINATOR]);
-    delete record.florinToken;
-    assert.deepEqual(fingerprintCheck(helper, record, hoodi).failures.map((b) => b.field), ["florinToken"], "Hoodi's deploy creates the florin, so the record must hold it");
+    delete record.batchVerifier;
+    assert.deepEqual(fingerprintCheck(helper, record, hoodi).failures.map((b) => b.field), ["batchVerifier"], "Hoodi's deploy creates the batch verifier, so the record must hold it");
 });
 
 test("a helper with no markers is refused", () => {

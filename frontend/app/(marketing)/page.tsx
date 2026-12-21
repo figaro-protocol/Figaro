@@ -7,7 +7,7 @@ import { CtaLink } from "@/components/marketing/CtaLink";
 export const metadata: Metadata = withOg({
     title: "Figaro",
     description:
-        "Figaro is a decentralized, permissionless protocol on which people who have never met work and trade together, with no one above them. Signed terms, one closing that pays every seller at once, and a bond each side locks before the work make keeping your word the better move, so you keep your terms, your whole payment and your data. The cost is gas.",
+        "Figaro is a decentralized, permissionless protocol on which people who have never met work and trade together, with no one above them. Signed terms, one closing that pays every seller at once, and a bond each side locks before the work make keeping your word the better move, so you keep your terms, your whole payment and your data.",
 });
 
 // THE HOME PAGE. Its reader is the designer who organizes a community's work through wallets,
@@ -36,7 +36,7 @@ const DOORS: { label: string; line: string; href: string }[] = [
     },
     {
         label: "Build",
-        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, buyers select them, and you are rewarded in florins by how much they are used.",
+        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, and buyers select them.",
         href: "/terms",
     },
     {
@@ -65,7 +65,7 @@ const KEEPS: { title: string; body: string }[] = [
     },
     {
         title: "What you are paid in, and all of it.",
-        body: "A process runs in any ERC-20 token, a community’s own among them. Nobody takes a cut: the cost is gas, and the time the bond is locked.",
+        body: "A process runs in any ERC-20 token, a community’s own among them. Nobody takes a cut of the payment.",
     },
     {
         title: "Your data.",

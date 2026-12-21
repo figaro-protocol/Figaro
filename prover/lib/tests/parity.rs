@@ -135,8 +135,6 @@ fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
 
     let (pv, positions, _events) = run_both(&input).unwrap();
@@ -222,8 +220,6 @@ fn test_full_batch_commit_resolve_payouts() {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
 
     let (_pv, positions, _events) = run_both(&input).unwrap();
@@ -343,8 +339,6 @@ fn run_attest_batch(
             op,
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     run_both(&input)
 }
@@ -514,8 +508,6 @@ fn an_attestation_on_an_order_of_another_agreement_is_refused() {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
 
     match run_both(&input) {
@@ -597,8 +589,6 @@ fn attest_on_resolved_order_fails() {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
 
     match run_both(&input) {
@@ -622,8 +612,6 @@ fn commit_at(timestamp: u64) -> Result<(PublicValues, Vec<NetPosition>, BatchEve
             commitment: root,
         }],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     run_both(&input)
 }
@@ -660,8 +648,6 @@ fn an_attestation_on_an_order_nobody_committed_is_an_unknown_order() {
         block_timestamp: 1000,
         operations: vec![op],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     match run_both(&input) {
         Err(KernelError::UnknownOrder) => {}
@@ -792,116 +778,12 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
             seller_sig: sig,
         }],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let result = run_both(&input);
     assert!(
         matches!(result, Err(KernelError::Overflow)),
         "expected a clean Overflow error, got {result:?}",
     );
-}
-
-// ── First orders' claims against the SDK's vectors ───────────────
-//
-// Each agreement of `test/fixtures/process-design-vectors.json` is
-// instantiated as one first order whose agreement carries the agreement's
-// provenance leaf (as the lone leaf, so the inclusion proof is empty), then
-// committed, resolved and claimed with the provenance the SDK froze: the
-// use names the process design.
-
-/// A resolved order under `checkout_hash`, and the batch's operations.
-fn resolved_order_under(checkout_hash: B256, salt: u64) -> (Commitment, Vec<KernelOp>) {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
-    let domain = domain();
-    let order = Commitment {
-        process_id: B256::ZERO,
-        buyer: BUYER,
-        seller: SELLER1,
-        token: TOKEN,
-        payment: U256::from(100u64),
-        running_total: U256::from(100u64),
-        checkout_hash,
-        salt: U256::from(salt),
-        commit_deadline: U256::from(2000u64),
-    };
-    let process_id = typed_data_hash(&domain, &commitment_struct_hash(&order));
-    let ops = vec![
-        KernelOp::Commit {
-            commitment: order.clone(),
-            buyer_sig: sign_commitment(&order, &domain, &buyer_key),
-            seller_sig: sign_commitment(&order, &domain, &seller_key),
-        },
-        KernelOp::Resolve {
-            process_id,
-            running_total: order.payment,
-            commitments: vec![order.clone()],
-            buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer_key),
-        },
-    ];
-    (order, ops)
-}
-
-fn claims_batch(ops: Vec<KernelOp>, claims: Vec<UsageClaim>) -> BatchInput {
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: ops,
-        prev_state: empty_snapshot(),
-        usage_claims: claims,
-        usage_period: 0,
-    }
-}
-
-/// A first order's claim with the provenance a vector's agreement froze.
-fn first_order_claim(order: &Commitment, entry: &serde_json::Value) -> UsageClaim {
-    UsageClaim {
-        order: order.clone(),
-        provenance: Some(UsageProvenance {
-            agreement_hash: b256(&entry["provenance"]["agreementHash"]),
-            process_design_hash: b256(&entry["provenance"]["processDesignHash"]),
-            inclusion_proof: vec![],
-        }),
-    }
-}
-
-#[test]
-fn every_vector_agreement_s_first_order_names_its_process_design() {
-    let fx = fixture("process-design-vectors.json");
-    let mut salt = 1000u64;
-    for design in fx["processDesigns"].as_array().unwrap() {
-        let process_design_hash = b256(&design["processDesignHash"]);
-        for entry in design["agreements"].as_array().unwrap() {
-            salt += 1;
-            let (order, ops) = resolved_order_under(b256(&entry["provenance"]["leaf"]), salt);
-            let (_, _, events) =
-                run_both(&claims_batch(ops, vec![first_order_claim(&order, entry)]))
-                    .unwrap_or_else(|e| panic!("{} {}: {e}", design["label"], entry["id"]));
-            assert_eq!(events.uses.len(), 1);
-            assert_eq!(events.uses[0].process_design_hash, process_design_hash);
-            assert_eq!(events.uses[0].seller, SELLER1);
-        }
-    }
-}
-
-/// A first order's claim naming another agreement of the same process
-/// design than the one its provenance leaf names derives other bytes and
-/// opens nothing.
-#[test]
-fn a_vector_claim_with_the_wrong_agreement_hash_is_refused() {
-    let fx = fixture("process-design-vectors.json");
-    let entry = &fx["processDesigns"][2]["agreements"][2];
-    let (order, ops) = resolved_order_under(b256(&entry["provenance"]["leaf"]), 1);
-    let mut claim = first_order_claim(&order, entry);
-    if let Some(p) = claim.provenance.as_mut() {
-        p.agreement_hash = b256(&fx["processDesigns"][2]["agreements"][0]["agreementHash"]);
-    }
-    match run_both(&claims_batch(ops, vec![claim])).map(|_| ()) {
-        Err(KernelError::UsageInvalidInclusionProof) => {}
-        other => panic!("expected UsageInvalidInclusionProof, got {other:?}"),
-    }
 }
 
 // ── The resolve authorization binds the state it was given for ────
@@ -939,8 +821,6 @@ fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     }
 }
 
@@ -1063,13 +943,13 @@ fn a_wallet_code_resolve_is_accepted_and_published_in_the_operation_stream() {
         U256::from(350u64) * ether,
         "the second seller is paid"
     );
-    let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations, &[]);
+    let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
     assert_eq!(
         pv.operations_hash,
         keccak256(&stream),
         "the stream the guest commits carries the entry"
     );
-    let (ops, _, _) =
+    let (ops, _) =
         figaro_kernel::operation_stream::decode_operation_stream(&stream).expect("decodes");
     match &ops[2] {
         KernelOp::ResolveByWalletCode {
@@ -1166,16 +1046,15 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
             "public value 5 carries the signed attestations only"
         );
 
-        let stream = figaro_kernel::operation_stream::encode_operation_stream(&ops, &[]);
+        let stream = figaro_kernel::operation_stream::encode_operation_stream(&ops);
         assert_eq!(
             pv.operations_hash,
             keccak256(&stream),
-            "public value 8 binds the entry"
+            "public value 7 binds the entry"
         );
-        let (decoded_ops, entries, claims) =
+        let (decoded_ops, entries) =
             figaro_kernel::operation_stream::decode_operation_stream(&stream).expect("decodes");
         assert_eq!(decoded_ops.len(), 1, "the commit");
-        assert!(claims.is_empty());
         assert_eq!(
             entries.len(),
             1,
@@ -1202,7 +1081,7 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
             "the bytes the verifier hands the code"
         );
         assert_eq!(
-            figaro_kernel::operation_stream::encode_stream_parts(&decoded_ops, &entries, &claims),
+            figaro_kernel::operation_stream::encode_stream_parts(&decoded_ops, &entries),
             stream,
             "decoding and re-encoding gives back the same bytes"
         );
@@ -1222,8 +1101,6 @@ fn a_wallet_code_attestation_runs_the_signed_form_s_gates() {
         block_timestamp: 1000,
         operations: vec![op],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     match run_both(&input) {
         Err(KernelError::UnknownOrder) => {}

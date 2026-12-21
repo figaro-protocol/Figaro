@@ -157,8 +157,8 @@ describe('getMemberState', () => {
 
     it('returns null once the member REQUESTS withdrawal — not only once paid', async () => {
         // De-surfacing is the request. The claim can be a whole cooldown later,
-        // and reading liveness off it would keep a departed member surfaced —
-        // and reported as RPGF-eligible — for that entire window.
+        // and reading liveness off it would keep a departed member surfaced
+        // for that entire window.
         mockEvents({ registered: [regLog()], withdrawn: [withdrawLog()] });
 
         const result = await getMemberState(CHAIN_ID, SELLER);

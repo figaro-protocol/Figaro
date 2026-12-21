@@ -62,7 +62,7 @@ export default function CoreDoor() {
         <>
             <MarketingHero
                 title="Figaro Core: where a stranger's word is made good before the work"
-                lead="What the four smart contracts of the Core are, and where each is specified. The Core holds the one closing that pays every seller at once and each party's bond, and ties each party's reports to the terms it signed; the terms stay with the parties, and the registries and the designer rewards stand beside the Core. Everything built above depends on these contracts, so they have no admin, no pause and no upgrade."
+                lead="What the four smart contracts of the Core are, and where each is specified. The Core holds the one closing that pays every seller at once and each party's bond, and ties each party's reports to the terms it signed; the terms stay with the parties, and the registries stand beside the Core. Everything built above depends on these contracts, so they have no admin, no pause and no upgrade."
             >
                 <div className="flex flex-wrap gap-4 mb-8">
                     <CtaLink href="/docs/protocol/contracts/" external>Read the spec</CtaLink>

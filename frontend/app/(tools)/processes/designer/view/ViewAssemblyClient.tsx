@@ -642,7 +642,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                         stakeWithdrawn
                             ? "This process design's registration stake has already been reclaimed."
                             : (withdrawBlockedReason(withdrawGate)
-                                ?? "Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new orders. Claim its closed reward periods on /rewards first: withdrawing the stake forfeits any not yet claimed.")
+                                ?? "Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new orders.")
                     }
                 >
                     {stakeWithdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}

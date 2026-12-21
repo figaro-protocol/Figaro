@@ -65,8 +65,8 @@ function mockFetch(responses: Map<string, { status: number; body: unknown }>): t
 
 /**
  * Registering never enters a batch. The relay takes the operations of the
- * Rust `KernelOp` (prover/lib/src/types.rs) on `/submit` and usage claims on
- * `/submit-usage`; the client sends each through one `submit*` method. The
+ * Rust `KernelOp` (prover/lib/src/types.rs) on `/submit`; the client sends
+ * each through one `submit*` method. The
  * check calls every `submit*` method the client has and records what reaches
  * the relay, so a new kind of operation, or one that registers anything, fails
  * here until this list is changed on purpose.
@@ -83,21 +83,17 @@ describe("registering never enters a batch: the operations the SDK sends the rel
         submitAttestAsBuyer: (c) => c.submitAttestAsBuyer({ target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, buyerSig: DUMMY_SIG, ...witness }),
         submitSignedAttestation: (c) => c.submitSignedAttestation("buyer", { target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, clauseDataHash: ZERO_HASH, proof: [] }, DUMMY_SIG),
         submitAttestByWalletCode: (c) => c.submitAttestByWalletCode({ role: "Seller", target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, authorization: "0x01", ...witness }),
-        submitUsageClaim: (c) => c.submitUsageClaim({
-            order: toSequencerCommitment(testCommitment),
-            provenance: { agreement_hash: ZERO_HASH, process_design_hash: ZERO_HASH, inclusion_proof: [] },
-        }),
     };
 
-    /** What each `submit*` method sends: the path and the operation's tag, or whether the claim carries a provenance. */
+    /** What each `submit*` method sends: the path and the operation's tag. */
     async function sent(): Promise<string[]> {
         const seen: string[] = [];
         const client = new SequencerClient({
             url: "http://localhost:3001",
             fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                const body = JSON.parse(String(init?.body)) as { operation?: Record<string, unknown>; claim?: { provenance: unknown } };
+                const body = JSON.parse(String(init?.body)) as { operation: Record<string, unknown> };
                 const pathname = new URL(String(input)).pathname;
-                const tag = body.operation ? Object.keys(body.operation)[0] : `claim:${body.claim!.provenance === null ? "plain" : "provenance"}`;
+                const tag = Object.keys(body.operation)[0];
                 seen.push(`${pathname} ${tag}`);
                 return new Response(JSON.stringify({ id: 1, pending: 1 }), { status: 200 });
             }) as typeof globalThis.fetch,
@@ -111,10 +107,10 @@ describe("registering never enters a batch: the operations the SDK sends the rel
         expect(methods).toEqual(Object.keys(calls).sort());
     });
 
-    it("every operation it sends is a Core operation or an attestation, and a claim goes to its own door", async () => {
+    it("every operation it sends is a Core operation or an attestation, through the one door", async () => {
         const seen = await sent();
         expect([...new Set(seen.filter((s) => s.startsWith("/submit ")).map((s) => s.slice("/submit ".length)))].sort()).toEqual(KERNEL_OPS);
-        expect(seen.filter((s) => !s.startsWith("/submit "))).toEqual(["/submit-usage claim:provenance"]);
+        expect(seen.filter((s) => !s.startsWith("/submit "))).toEqual([]);
     });
 });
 
@@ -405,19 +401,13 @@ describe("SequencerClient", () => {
             ...IDENTITY,
             state_root: "0xabc",
             pending_ops: 3,
-            pending_usage_claims: 0,
             batches_settled: 5,
             dead_lettered_ops: 1,
-            dropped_usage_claims: 2,
-            last_dropped_claim_error: "dropped at batch formation: UsageOrderNotResolved",
         }).status();
         expect(status.state_root).toBe("0xabc");
         expect(status.pending_ops).toBe(3);
         expect(status.batches_settled).toBe(5);
-        // Claims are counted apart from the operations.
         expect(status.dead_lettered_ops).toBe(1);
-        expect(status.dropped_usage_claims).toBe(2);
-        expect(status.last_dropped_claim_error).toContain("UsageOrderNotResolved");
         // What the relay proves for, compared with the chain before anything is sent.
         expect(status.wire_format_version).toBe(RELAY_WIRE_FORMAT_VERSION);
         expect(status.chain_id).toBe(31337);
@@ -431,7 +421,6 @@ describe("SequencerClient", () => {
             ...IDENTITY,
             state_root: "0xabc",
             pending_ops: 0,
-            pending_usage_claims: 0,
             batches_settled: 0,
             dead_lettered_ops: 2,
             last_settle_error: "prove failed: divergence",
@@ -460,7 +449,7 @@ describe("SequencerClient", () => {
         ["a dropped operation whose id is negative", { ...IDENTITY, dropped_ops: [{ id: -1, reason: "r" }] }],
         ["a dropped operation with no reason", { ...IDENTITY, dropped_ops: [{ id: 4 }] }],
     ])("status refuses an answer with %s", async (_name, identity) => {
-        const body = { ...identity, state_root: "0xabc", pending_ops: 0, pending_usage_claims: 0, batches_settled: 0 };
+        const body = { ...identity, state_root: "0xabc", pending_ops: 0, batches_settled: 0 };
         await expect(statusClient(body).status()).rejects.toThrow(SequencerError);
     });
 
@@ -530,8 +519,6 @@ describe("SequencerClient reads every response under MAX_SEQUENCER_RESPONSE_BYTE
     const cases: Array<{ name: string; status: number; call: (c: SequencerClient) => Promise<unknown> }> = [
         { name: "submit (accepted)", status: 200, call: (c) => c.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG) },
         { name: "submit (refused)", status: 400, call: (c) => c.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG) },
-        { name: "submitUsageClaim (accepted)", status: 200, call: (c) => c.submitUsageClaim({} as never) },
-        { name: "submitUsageClaim (refused)", status: 400, call: (c) => c.submitUsageClaim({} as never) },
         { name: "status", status: 200, call: (c) => c.status() },
     ];
 
@@ -577,7 +564,6 @@ describe("the relay client — the edges of each check", () => {
         browser_submit_origins: [],
         state_root: "0xabc",
         pending_ops: 0,
-        pending_usage_claims: 0,
         batches_settled: 0,
     };
     const refusal = (body: unknown): string => {
@@ -617,7 +603,7 @@ describe("the relay client — the edges of each check", () => {
     });
 
     it("refuses each count that is absent, negative, a fraction or a string, by the count's name", () => {
-        for (const count of ["pending_ops", "pending_usage_claims", "batches_settled"]) {
+        for (const count of ["pending_ops", "batches_settled"]) {
             for (const value of [undefined, -1, 1.5, "3"]) {
                 expect(refusal({ ...GOOD, [count]: value })).toBe(said(`carries no ${count} count`));
             }
@@ -641,7 +627,7 @@ describe("the relay client — the edges of each check", () => {
     it("names a refusal after the response: the status text for a body that is no JSON, the error field as it is, the status otherwise", async () => {
         const refused = async (body: string) => {
             const res = new Response(body, { status: 500, statusText: "Relay Down" });
-            return answering(res).submitUsageClaim({ order: toSequencerCommitment(testCommitment), provenance: null }).catch((e: SequencerError) => e);
+            return answering(res).submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG).catch((e: SequencerError) => e);
         };
         for (const [body, message] of [["not json", "Relay Down"], ["", "Relay Down"], ["7", "Sequencer returned 500"], ['{"error":""}', ""], ['{"error":"full"}', "full"]]) {
             const error = await refused(body) as SequencerError;

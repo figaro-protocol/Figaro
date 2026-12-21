@@ -27,8 +27,7 @@
  *   resolves to nothing and its entry stays fingerprint-only.
  *
  *   process-design attribution is the SDK's (`attributeProcessDesigns`):
- *   the counter's `ProcessAttributed` first, else a
- *   party's attestation of the agreement format's provenance leaf
+ *   a party's attestation of the agreement format's provenance leaf
  *   (`PROVENANCE_LEAF_KEY`), never a clause name. Two attestations naming
  *   two designs leave the process contested, and a contested process is
  *   unattributed: neither design stands in. A process neither source names
@@ -46,7 +45,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { decodeEventLog, type Hex, type PublicClient } from "viem";
 import {
-    USAGE_COUNTER_ABI,
     readSwapCoordinatorContracts,
     type Address,
     type OrderCommittedEvent,
@@ -81,7 +79,6 @@ import { cachedGetContractEvents, openHistoryView, type HistoryView } from "@/li
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { fetchWitnessContent } from "@/lib/core/witnessContent";
 import { ERC20_ABI } from "@/lib/core/contracts";
-import { getUsageCounter } from "@/lib/rewards/contracts";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
@@ -137,8 +134,8 @@ export interface GraphCorpus {
      *  is the honest unattributed case, counted in
      *  `market.unattributedProcessCount`. */
     attributionByProcess: Map<string, string>;
-    /** processIds (lowercased) two attestations name two designs for, and the
-     *  counter names none: absent from `attributionByProcess`, so they are
+    /** processIds (lowercased) two attestations name two designs for:
+     *  absent from `attributionByProcess`, so they are
      *  unattributed, with no design in their place. */
     contestedProcesses: Set<string>;
     /** processId (lowercased) → the edges of the loaded registered process
@@ -289,34 +286,6 @@ async function readCommitFundingLegs(
 }
 
 /**
- * The counter's `ProcessAttributed` events, the SDK attribution's first
- * source: a direct call and a proved batch both emit one when a process's
- * first order names its process design, and it stands even when that
- * seller's count was refused. A deployment with no counter, or a read that
- * fails, yields none this pass: those processes keep whatever attribution
- * their provenance attestations give.
- */
-async function readCounterAttributions(
-    chainId: number,
-    view: HistoryView,
-): Promise<{ processDesignHash: Hex; processId: Hex }[]> {
-    const counter = getUsageCounter();
-    if (!counter) return [];
-    let logs: Awaited<ReturnType<typeof cachedGetContractEvents>>;
-    try {
-        logs = await cachedGetContractEvents(chainId, { address: counter, abi: USAGE_COUNTER_ABI, eventName: "ProcessAttributed" }, { view });
-    } catch (err) {
-        console.warn("[graphCorpus] ProcessAttributed is unreadable this pass; no process is attributed by the counter:", err);
-        return [];
-    }
-    return logs.flatMap((log) => {
-        const a = log.args as { processDesignHash?: Hex; processId?: Hex } | undefined;
-        if (!a?.processDesignHash || !a.processId) return [];
-        return [{ processDesignHash: a.processDesignHash, processId: a.processId }];
-    });
-}
-
-/**
  * The registered process design a process is attributed to, with the
  * design's own edges between its entries. The link holds only when the page
  * loaded that design. The edges are the design's, and no entry is matched to
@@ -374,17 +343,16 @@ async function readGraphCorpus(
     const chainId = deps?.chainId ?? activeChain.id;
 
     // 1. FETCH — the order events and the attestations, each from both emitters.
-    const [{ events: core, committedLogs }, attestations, counterAttributions] = await Promise.all([
+    const [{ events: core, committedLogs }, attestations] = await Promise.all([
         getCoreEvents(chainId, { view }),
         getAllAttestationRecords(chainId, { view }),
-        readCounterAttributions(chainId, view),
     ]);
     const scope = coreReadScope(chainId, view);
     const { legs: fundingLegs, unread: fundingUnread } = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
-    const projectWith = await corpusProjector({ client, chainId, scope, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted });
+    const projectWith = await corpusProjector({ client, chainId, scope, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, attempted });
 
     // 2. DRAW what the chain alone holds. Content a party withheld costs the
     //    gateway its own miss deadline, and several such misses hold every
@@ -425,17 +393,16 @@ async function corpusProjector(input: {
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
     fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>["legs"];
     fundingUnread: FundingLegsUnread;
-    counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
     attempted: number;
 }): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
-    const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, counterAttributions, attempted } = input;
+    const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
     const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
+    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
@@ -444,7 +411,6 @@ function projectCorpus(input: {
     deps: { assemblies: readonly CorpusAssembly[] };
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
-    counterAttributions: Awaited<ReturnType<typeof readCounterAttributions>>;
     attempted: number;
     specs: ReturnType<typeof specSource>;
     resolution: ResolutionGraph;
@@ -454,7 +420,7 @@ function projectCorpus(input: {
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, scope, deps, core, attestations, counterAttributions, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
+    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -463,7 +429,7 @@ function projectCorpus(input: {
     const process = projectProcessGraph(core);
     const overlays = extractOverlays(records, specs);
 
-    const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [], counterAttributions });
+    const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [] });
     const byProcess = new Map<string, string>();
     for (const [processId, { processDesignHash }] of attribution.byProcess) {
         byProcess.set(processId, processDesignHash.toLowerCase());

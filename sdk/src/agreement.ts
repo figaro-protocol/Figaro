@@ -127,19 +127,17 @@ export interface AgreementProvenance {
  *  `keccak256(bytes(label))` of a bare string no spec serializes to. */
 export const PROVENANCE_LEAF_LABEL = "figaro-agreement-provenance";
 
-/** The reserved leaf key, fixed by the agreement format and mirrored in
- *  `UsageCounter.provenanceLeaf()` and the guest: the one leaf whose content
- *  is reproduced from the agreement and assembly claimed rather than read
- *  from a spec. */
+/** The reserved leaf key, fixed by the agreement format: the one leaf whose
+ *  content is reproduced from the agreement and process design named rather
+ *  than read from a spec. A party attests to it as to a clause, under this
+ *  key. */
 export const PROVENANCE_LEAF_KEY: Hex = keccak256(toHex(PROVENANCE_LEAF_LABEL));
 
 // Every 32-byte value the format reads below is checked by `isBytes32Hex` (./types.ts).
 
 /** The provenance leaf's committed bytes — canonical JSON of the two keys,
  *  `{"agreementHash":"0x<64 lowercase hex>","processDesignHash":"0x<64 lowercase hex>"}` —
- *  exactly what the counter reproduces from the claimed keys
- *  (`UsageCounter.recordUse`, for a process's first order) and the guest
- *  reproduces for a batch claim. */
+ *  exactly what a reader reproduces from the two keys. */
 export function provenanceLeafBytes(agreementHash: Hex, processDesignHash: Hex): Hex {
     if (!isBytes32Hex(agreementHash)) {
         throw new Error(`provenance agreementHash is not a 32-byte hex hash: ${agreementHash}`);
@@ -232,7 +230,7 @@ export function topologyContentRef(follows: readonly Hex[]): Hex {
  *  dataHash))`, `n` the number of edges as a 32-byte big-endian word. The
  *  inner preimage is 96 bytes where a clause leaf's (a clause key and a data
  *  hash) is 64, so no clause key, registered or not, reproduces it: no
- *  attestation and no usage claim opens it. The outer hash keeps every leaf
+ *  attestation opens it. The outer hash keeps every leaf
  *  apart from an internal node, as for every leaf of the format. */
 export function computeTopologyLeaf(follows: readonly Hex[]): Hex {
     const dataHash = topologyContentRef(follows);
@@ -766,9 +764,8 @@ export function buildSignedClauseInclusionProof(
 }
 
 /**
- * Build the inclusion proof of the reserved provenance leaf — what
- * `UsageCounter.recordUse` and the batch path's usage claim verify against
- * the signed root for a process's first order.
+ * Build the inclusion proof of the reserved provenance leaf under the
+ * signed root: what an attestation to the leaf carries.
  * Throws if the agreement names no design.
  */
 export function buildProvenanceInclusionProof(agreement: Agreement): { leaf: Hex; proof: Hex[] } {

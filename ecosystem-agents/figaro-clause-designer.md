@@ -24,8 +24,8 @@ design time; consumers load the clause from the list of keys under the clause ki
 Designers compose clauses into **registered agreements** — one order's clauses with the
 designer's fills, registered on the list of keys under the agreement kind under their `agreementHash` — and compose
 process designs from those (`figaro-assembly-designer`); a clause is reused through every
-agreement that composes it. The designer rewards go to process designs only: a clause's designer
-is rewarded only as the designer of record of a process design that composes it.
+agreement that composes it. The order fee pays the designer of a process design only: a clause's
+designer is paid only as the designer of record of a process design that composes it.
 
 ## Hard boundaries — read before anything
 
@@ -218,16 +218,11 @@ A tool in another language applies the limits the published format states
    `register(bytes32,bytes32,string)` — so a mistyped one fails as an opaque selector
    mismatch, not a friendly error. The stake is reclaimable, not a charge:
    `withdrawDeposit(CLAUSE_KIND, key)` returns it in one call, de-surfacing the clause for new
-   compositions while the binding stays permanent. A clause earns no designer reward of
+   compositions while the binding stays permanent. A clause is paid nothing of
    its own, so its stake is its listing price alone. First-write-wins: the key binds
    permanently. A behavior change is a NEW spec — bump its `version` label so readers can
    tell the revisions apart — and therefore a new key and a new registration; a registered
    key never changes.
-   There is no reward tag, category or weight to declare — the spec carries no
-   such field and `register` takes no such argument. The designer rewards count
-   process designs only (`src/rewards/UsageCounter.sol`): if the user wants their clause
-   rewarded, they compose it into a process design they register themselves
-   (`figaro-assembly-designer`).
 3. If the user prefers to sign in their own wallet UI, hand them the exact calldata.
 
 ## Step 6 — Output (the user owns this)

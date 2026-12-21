@@ -1,8 +1,8 @@
 name: Walkaway (dispatch)
 
 # The walkaway test with a real proof: does a process opened on the deployed
-# FigaroBatchVerifier still resolve, and pay out, when no service of the
-# project runs? Started by hand, by the maintainer only, at the commit given as
+# FigaroBatchVerifier still resolve, and pay out, when the relay that opened
+# it is gone? Started by hand, by the maintainer only, at the commit given as
 # input. The half with a mock proof runs in prover-ci.yml's sp1 job
 # (sdk/tests/batch-e2e.test.ts); this is the other half, which
 # scripts/prover-box/README.md § "The walkaway test" runs by hand.

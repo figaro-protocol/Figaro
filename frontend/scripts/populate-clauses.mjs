@@ -98,8 +98,7 @@
  *                                   leaves unfilled (Sepolia: USDC)
  *   DEPLOYMENT_RECORD             — the deployment record's path: a written
  *                                   reference that names an address of the deployment for
- *                                   its pin (`deployTimeCurrency`, e.g. the
- *                                   florin-gated twins' `florinToken`) is
+ *                                   its pin (`deployTimeCurrency`) is
  *                                   filled with that entry's address instead
  *
  * INCREMENTAL RELEASE controls (the nudge-per-session Sepolia rollout):
@@ -740,8 +739,8 @@ export function readBuiltAssembly(file, authored = loadAuthoredSpecs(), agreemen
 
 /** An authored reference assembly built as a deployment anchors it: its
  *  denomination pin, when the written file leaves it unfilled, filled with
- *  the token the file names in the deployment record (`deployTimeCurrency`,
- *  e.g. the record's `florinToken`) or else with `deploymentToken`
+ *  the token the file names in the deployment record (`deployTimeCurrency`)
+ *  or else with `deploymentToken`
  *  (`deployTimeCurrencyOf`, then `fillDeployTimeCurrency`, both the SDK's).
  *  `{ assembly, agreements, token }`; throws when the token is not decided.
  *  The ONE build every anchoring and every check of an anchored key reads.

@@ -1,16 +1,18 @@
 // Core hook for Figaro protocol actions (unified commit, Commitment[] resolution)
 
-import { useWriteContract, useWaitForTransactionReceipt, useAccount, usePublicClient } from "wagmi";
+import { useWriteContract, useWaitForTransactionReceipt, useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Abi } from "viem";
 import { CORE_ABI, CONTRACTS } from "@/lib/core/contracts";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
-import type { Commitment } from "@figaro-protocol/sdk";
+import { sendWithOrderFee, type OrderFeeSendClient } from "@/lib/fee/orderFee";
+import type { Agreement, Commitment } from "@figaro-protocol/sdk";
 
 // Re-export for existing consumers
 export type { Commitment };
 
 /** FigaroCore's `commit` of one fully signed commitment: the call `commit`
- *  below sends, and the call whose gas cost a page reads before the send. */
+ *  below sends with the order fee, and the call whose gas cost a page reads
+ *  before the send. */
 export function coreCommitCall(
     commitment: Commitment,
     buyerSig: `0x${string}`,
@@ -42,6 +44,7 @@ export const useFigaroActions = () => {
     const { writeContractAsync, data: hash, isPending } = useWriteContract();
     const { isLoading: isConfirming, isSuccess: isConfirmed } = useWaitForTransactionReceipt({ hash });
     const { address: account } = useAccount();
+    const chainId = useChainId();
     const publicClient = usePublicClient();
 
     /** One write through the shared simulate → send → verify: the dry-run
@@ -60,11 +63,29 @@ export const useFigaroActions = () => {
     // Unified commit: root and sub-orders use the same function.
     // Root orders: processId = 0x00...00, runningTotal = payment
     // Sub-orders: processId = existing process, runningTotal = prev + payment
+    // Sent with the order fee in one Multicall3 transaction
+    // (`sendWithOrderFee`); `agreement` names the process design whose
+    // designer takes its share.
     const commit = async (
         commitment: Commitment,
         buyerSig: `0x${string}`,
         sellerSig: `0x${string}`,
-    ): Promise<`0x${string}`> => send(coreCommitCall(commitment, buyerSig, sellerSig), "The order was not committed.");
+        agreement: Agreement | null,
+    ): Promise<`0x${string}`> => {
+        if (!publicClient) throw new Error("No public client available to send the transaction.");
+        if (!account) throw new Error("Wallet not connected.");
+        const { hash } = await sendWithOrderFee({
+            client: publicClient as unknown as OrderFeeSendClient,
+            writeContractAsync,
+            chainId,
+            account,
+            commitment,
+            agreement,
+            committing: coreCommitCall(commitment, buyerSig, sellerSig),
+            failureMessage: "The order was not committed.",
+        });
+        return hash;
+    };
 
     // Resolve process: takes full Commitment[] (FigaroCore re-derives orderHash from each).
     const resolveProcess = async (

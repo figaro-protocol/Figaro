@@ -47,7 +47,7 @@ contract KeyBurnInOneTransactionTest is Test {
         (address registeredBy, uint64 registeredAt, bool depositWithdrawn) = registry.standing(KIND, KEY);
         assertEq(registeredBy, address(burner), "the entry stays, under the helper");
         assertGt(registeredAt, 0);
-        assertTrue(depositWithdrawn, "withdrawn: no reader surfaces it, and the rewards read it as not live");
+        assertTrue(depositWithdrawn, "withdrawn: no reader surfaces it");
 
         vm.prank(author);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.AlreadyRegistered.selector, KIND, KEY));

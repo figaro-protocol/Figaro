@@ -127,25 +127,6 @@ fn one_of_each_operation() -> Vec<KernelOp> {
     ops
 }
 
-/// One usage claim of each form: without a provenance, and a first order's
-/// with one.
-fn one_of_each_claim() -> Vec<UsageClaim> {
-    vec![
-        UsageClaim {
-            order: commitment(9),
-            provenance: None,
-        },
-        UsageClaim {
-            order: commitment(9),
-            provenance: Some(UsageProvenance {
-                agreement_hash: B256::repeat_byte(0x03),
-                process_design_hash: B256::repeat_byte(0x04),
-                inclusion_proof: vec![B256::repeat_byte(0x05), B256::repeat_byte(0x06)],
-            }),
-        },
-    ]
-}
-
 /// Serialize as SP1's stdin does, read back as the guest does, and hold the
 /// two to each other: every field, and the bytes again.
 fn crosses(input: &GuestInput) -> GuestInput {
@@ -164,7 +145,7 @@ fn crosses(input: &GuestInput) -> GuestInput {
     decoded
 }
 
-/// Every operation variant, both usage-claim forms, every proof item and
+/// Every operation variant, every proof item and
 /// both an absent and a present entry of each map of the witness cross.
 #[test]
 fn a_guest_input_with_every_variant_crosses_bincode_unchanged() {
@@ -200,8 +181,6 @@ fn a_guest_input_with_every_variant_crosses_bincode_unchanged() {
                 ProofItem::Node(B256::repeat_byte(0xc3)),
             ],
         },
-        usage_claims: one_of_each_claim(),
-        usage_period: 2,
     };
     crosses(&input);
 }
@@ -243,8 +222,6 @@ fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
             },
         ],
         prev_state: empty_snapshot(),
-        usage_claims: vec![],
-        usage_period: 0,
     };
     let guest = guest_input(&input).expect("the witness builds");
     assert!(
@@ -257,13 +234,12 @@ fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
     assert_eq!(read_pv.abi_encode(), written_pv.abi_encode());
 }
 
-/// The ABI layout `FigaroBatchVerifier._decodePV` decodes: 9 words, 288
+/// The ABI layout `FigaroBatchVerifier._decodePV` decodes: 8 words, 256
 /// bytes, in the order prev root, new root, chain id, verifying contract,
-/// token ops hash, attestation events hash, usage accrual hash, block
-/// timestamp, operations hash. A drift here silently mis-decodes on chain,
-/// and the 320-byte layout that carried a spec-bindings word is refused.
+/// token ops hash, attestation events hash, block
+/// timestamp, operations hash. A drift here silently mis-decodes on chain.
 #[test]
-fn the_public_values_are_nine_words_each_at_its_index() {
+fn the_public_values_are_eight_words_each_at_its_index() {
     let pv = PublicValues {
         prev_state_root: B256::repeat_byte(0x01),
         new_state_root: B256::repeat_byte(0x02),
@@ -271,12 +247,11 @@ fn the_public_values_are_nine_words_each_at_its_index() {
         verifying_contract: BUYER,
         token_ops_hash: B256::repeat_byte(0x03),
         attestation_events_hash: B256::repeat_byte(0x04),
-        usage_accrual_hash: B256::repeat_byte(0x05),
         block_timestamp: 1000,
-        operations_hash: B256::repeat_byte(0x06),
+        operations_hash: B256::repeat_byte(0x05),
     };
     let abi = pv.abi_encode();
-    assert_eq!(abi.len(), 288, "public values are 9 × 32-byte words");
+    assert_eq!(abi.len(), 256, "public values are 8 × 32-byte words");
 
     let word = |i: usize| B256::from_slice(&abi[i * 32..(i + 1) * 32]);
     let mut chain_word = [0u8; 32];
@@ -299,13 +274,8 @@ fn the_public_values_are_nine_words_each_at_its_index() {
         pv.attestation_events_hash,
         "word 5: the attestation events hash"
     );
-    assert_eq!(
-        word(6),
-        pv.usage_accrual_hash,
-        "word 6: the usage accrual hash"
-    );
-    assert_eq!(word(7), B256::from(ts_word), "word 7: the block timestamp");
-    assert_eq!(word(8), pv.operations_hash, "word 8: the operations hash");
+    assert_eq!(word(6), B256::from(ts_word), "word 6: the block timestamp");
+    assert_eq!(word(7), pv.operations_hash, "word 7: the operations hash");
 
     let decoded = PublicValues::abi_decode(&abi).expect("its own encoding decodes");
     assert_eq!(decoded.prev_state_root, pv.prev_state_root);
@@ -314,21 +284,19 @@ fn the_public_values_are_nine_words_each_at_its_index() {
     assert_eq!(decoded.verifying_contract, pv.verifying_contract);
     assert_eq!(decoded.token_ops_hash, pv.token_ops_hash);
     assert_eq!(decoded.attestation_events_hash, pv.attestation_events_hash);
-    assert_eq!(decoded.usage_accrual_hash, pv.usage_accrual_hash);
     assert_eq!(decoded.block_timestamp, pv.block_timestamp);
     assert_eq!(decoded.operations_hash, pv.operations_hash);
 
-    // Ten words, the length that carried a spec-bindings word: refused.
-    let mut ten_words = abi.clone();
-    ten_words.extend_from_slice(&[0u8; 32]);
-    assert_eq!(ten_words.len(), 320);
+    // One word more, or one word less: refused.
+    let mut nine_words = abi.clone();
+    nine_words.extend_from_slice(&[0u8; 32]);
     assert!(
-        PublicValues::abi_decode(&ten_words).is_err(),
-        "320 bytes are refused"
+        PublicValues::abi_decode(&nine_words).is_err(),
+        "nine words are refused"
     );
     assert!(
-        PublicValues::abi_decode(&abi[..256]).is_err(),
-        "eight words are refused"
+        PublicValues::abi_decode(&abi[..224]).is_err(),
+        "seven words are refused"
     );
 }
 
@@ -346,9 +314,8 @@ fn the_public_values_refuse_a_nonzero_pad_byte_in_each_padded_word() {
         verifying_contract: BUYER,
         token_ops_hash: B256::repeat_byte(0x03),
         attestation_events_hash: B256::repeat_byte(0x04),
-        usage_accrual_hash: B256::repeat_byte(0x05),
         block_timestamp: 1000,
-        operations_hash: B256::repeat_byte(0x06),
+        operations_hash: B256::repeat_byte(0x05),
     };
     let abi = pv.abi_encode();
     PublicValues::abi_decode(&abi).expect("the unchanged stream decodes");
@@ -357,7 +324,7 @@ fn the_public_values_refuse_a_nonzero_pad_byte_in_each_padded_word() {
     for (word, pad, field) in [
         (2usize, 24usize, "chain_id"),
         (3, 12, "verifying_contract"),
-        (7, 24, "block_timestamp"),
+        (6, 24, "block_timestamp"),
     ] {
         for i in 0..pad {
             let mut changed = abi.clone();

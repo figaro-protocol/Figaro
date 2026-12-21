@@ -177,8 +177,6 @@ const BANNED_IDENTIFIERS = [
     "KernelOp",
     "FigaroBatchVerifier",
     "settleBatch",
-    "UsageCounter",
-    "applyBatchAccrual",
     "FigaroCore",
     "resolveProcess",
     "transferFrom",
@@ -356,18 +354,17 @@ describe("WholeSystemFigure", () => {
     const PART_TITLES = [
         "The bonded commitment",
         "The stake",
-        "The designs and the designers\u2019 rewards",
-        "The florin",
+        "The designs",
         "The DAO",
         "The denominations",
         "The composition with law and the market",
-        "7  The data",
+        "6  The data",
     ];
-    // The numbers are the paper's (§ 2): the stack holds parts 1 to 6 and 8,
-    // and part 7, the data, is the strip along the side.
-    const STACK_NUMBERS = [1, 2, 3, 4, 5, 6, 8];
+    // The numbers are the paper's (§ 2): the stack holds parts 1 to 5 and 7,
+    // and part 6, the data, is the strip along the side.
+    const STACK_NUMBERS = [1, 2, 3, 4, 5, 7];
 
-    it("renders the eight part titles under the paper's own numbers, above the base chain", () => {
+    it("renders the seven part titles under the paper's own numbers, above the base chain", () => {
         const { container } = render(<WholeSystemFigure />);
         const texts = Array.from(container.querySelectorAll("svg text")).map((t) => t.textContent ?? "");
         const positions = PART_TITLES.map((title) => texts.indexOf(title));

@@ -123,7 +123,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({
             wire_format_version: 1, chain_id: 31337, batch_verifier: m.relayVerifier, program_vkey: m.VKEY,
             browser_submit_origins: [window.location.origin],
-            state_root: `0x${"00".repeat(32)}`, pending_ops: 0, pending_usage_claims: 0, batches_settled: 0,
+            state_root: `0x${"00".repeat(32)}`, pending_ops: 0, batches_settled: 0,
         }), { status: 200 });
     }));
 });

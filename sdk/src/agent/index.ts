@@ -61,9 +61,8 @@ export {
     prepareAttestationContent,
     attestAsBuyer,
     executeAction,
-    recordProcessUsage,
 } from "./autonomous.js";
-export type { TxResult, AttestationArgs, ActionResult, ExecuteActionConfig, ActionExecutionInputs, UsageRecordingEntry, UsageRecordingReport } from "./autonomous.js";
+export type { TxResult, AttestationArgs, ActionResult, ExecuteActionConfig, ActionExecutionInputs } from "./autonomous.js";
 
 // Coordination channel + offer envelope (the two-party origination transport)
 export {
@@ -250,8 +249,6 @@ export type {
     SequencerClientConfig,
     SequencerOp,
     SequencerCommitment,
-    SequencerUsageClaim,
-    SequencerUsageProvenance,
     SequencerSignature,
     SequencerAttestationWitness,
     SequencerStatus,

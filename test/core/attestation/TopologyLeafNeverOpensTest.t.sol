@@ -5,32 +5,26 @@ import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
-import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 
 /// @notice An agreement's topology leaf does not open as a clause leaf.
 ///
 ///         The topology leaf is `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`,
-///         a 96-byte inner preimage, where the clause leaf both contracts
-///         rebuild, `CommitmentTypes.clauseLeaf`, hashes a 64-byte one
+///         a 96-byte inner preimage, where the clause leaf the coordinator
+///         rebuilds, `CommitmentTypes.clauseLeaf`, hashes a 64-byte one
 ///         (`docs/DESIGN_DECISIONS.md` § 31; `computeTopologyLeaf`,
 ///         `sdk/src/agreement.ts`). This file builds an agreement root over
 ///         one clause leaf and one topology leaf, in the SDK's bytes (pinned to
 ///         the SDK's vector in `test/fixtures/merkle-vectors.json`), and hands
-///         each contract the topology leaf's own inclusion proof.
+///         the coordinator the topology leaf's own inclusion proof.
 ///
 ///         What it proves: `AttestationCoordinator` refuses an attestation, by
 ///         buyer or seller, that names the topology leaf's position under the
 ///         topology domain as its clause key, or under a fuzzed key, with a
 ///         fuzzed `clauseDataHash`; the clause leaf of the same order opens
 ///         there, so the refusal is the leaf's shape and nothing else.
-///         `UsageCounter.recordUse` opens only the provenance leaf, whose key is
-///         its constant: once the order resolves, it refuses the topology
-///         leaf's proof, and the clause leaf's, under any two keys.
 ///
 ///         What it does not prove: a fuzz test samples the inputs; it shows no
 ///         sampled (key, hash) pair opens the leaf, not that none exists. That
@@ -49,11 +43,9 @@ contract TopologyLeafNeverOpensTest is Test {
 
     uint256 internal constant BUYER_KEY = 0xB0;
     uint256 internal constant SELLER_KEY = 0x51;
-    uint64 internal constant P0_END = 1_000_000;
 
     FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    UsageCounter internal counter;
     MockERC20 internal token;
 
     address internal buyer;
@@ -87,15 +79,6 @@ contract TopologyLeafNeverOpensTest is Test {
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
         token = new MockERC20("Test", "TST");
-
-        MembersRegistry members = new MembersRegistry(0, 0);
-        vm.prank(seller);
-        members.register("ipfs://seller");
-        MockProcessDesignStake stake = new MockProcessDesignStake();
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = P0_END;
-        counter = new UsageCounter(address(core), address(members), address(stake), address(0xBA7C), 0, 0, periods[0]);
-        vm.warp(P0_END - 1000);
 
         bytes32[] memory follows = new bytes32[](1);
         follows[0] = FOLLOWED;
@@ -156,13 +139,6 @@ contract TopologyLeafNeverOpensTest is Test {
         return vm.parseJsonBytes32(json, ".topologyVectors[0].leaf");
     }
 
-    function _resolve() internal {
-        CommitmentTypes.Commitment[] memory all = new CommitmentTypes.Commitment[](1);
-        all[0] = order;
-        vm.prank(buyer);
-        core.resolveProcess(processId, all);
-    }
-
     function _expectCoordinatorRefuses(bytes32 clauseId, bytes32 clauseDataHash) internal {
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(AttestationCoordinator.InvalidInclusionProof.selector, root, clauseId));
@@ -201,26 +177,5 @@ contract TopologyLeafNeverOpensTest is Test {
     /// opens nothing in the coordinator.
     function testFuzz_theCoordinatorRefusesTheTopologyLeafUnderAnyKey(bytes32 clauseId, bytes32 clauseDataHash) public {
         _expectCoordinatorRefuses(clauseId, clauseDataHash);
-    }
-
-    /// Once the order resolves, the topology leaf's proof opens no
-    /// provenance leaf in the counter, under any sampled pair of keys.
-    function testFuzz_theCounterRefusesTheTopologyLeafUnderAnyKeys(bytes32 agreementHash, bytes32 processDesignHash)
-        public
-    {
-        vm.assume(processDesignHash != bytes32(0));
-        _resolve();
-        vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordUse(order, agreementHash, processDesignHash, topologyProof);
-    }
-
-    /// Nor does the clause leaf's proof: the counter opens no clause leaf.
-    function testFuzz_theCounterRefusesTheClauseLeafUnderAnyKeys(bytes32 agreementHash, bytes32 processDesignHash)
-        public
-    {
-        vm.assume(processDesignHash != bytes32(0));
-        _resolve();
-        vm.expectRevert(UsageCounter.InvalidInclusionProof.selector);
-        counter.recordUse(order, agreementHash, processDesignHash, clauseProof);
     }
 }

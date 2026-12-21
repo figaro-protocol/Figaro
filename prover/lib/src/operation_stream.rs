@@ -1,15 +1,13 @@
 //! The batch's operation stream: the canonical bytes of every operation that
 //! moved the state, in the order the guest applied them, then every
-//! attestation authorized by a party's wallet code and every usage claim the
-//! batch applied. The guest commits `keccak256` of these bytes as a
+//! attestation authorized by a party's wallet code. The guest commits `keccak256` of these bytes as a
 //! public value (`PublicValues::operations_hash`); `FigaroBatchVerifier.settleBatch`
 //! takes the bytes as calldata and refuses a batch whose bytes do not hash to
 //! the committed word. So a batch cannot land without publishing, in its own
 //! transaction, the signed operations behind its root. A stranger rebuilds
 //! the state behind any root from the chain alone with this stream and what
-//! the same transaction carries beside it: the period and the provenance
-//! leaf of the `usage` argument (bound by public value 6), and the chain id,
-//! the verifying contract and the clock of public values 2, 3 and 7.
+//! the same transaction carries beside it: the chain id, the verifying
+//! contract and the clock of public values 2, 3 and 6.
 //!
 //! What the stream carries, and what it does not:
 //! - every `Commit`, whole: the signed commitment and both signatures, as the
@@ -27,9 +25,6 @@
 //!   process and the listed payments, and calls the buyer's
 //!   `isValidSignature` (ERC-1271) with the bytes; the buyer is the listed
 //!   orders' (every order of a process carries its root buyer);
-//! - every usage claim, whole: a claim moves no state, but the uses the
-//!   verifier hands the counter are proved from the claims, so a replay of
-//!   the stream re-derives the batch's usage hash (public value 6);
 //! - every `AttestByWalletCode`, as its own entry after every commit and
 //!   resolve: the role byte naming the party, the target commitment whole,
 //!   the clause id, the stage, the content reference and the bytes the
@@ -53,40 +48,28 @@
 //! stream   := entry*
 //! entry    := 0x01 commitment sig sig            (Commit)
 //!           | 0x02 processId(32) sig count(2) commitment*   (Resolve)
-//!           | 0x03 commitment provenance                   (UsageClaim)
 //!           | 0x04 processId(32) len(2) authorization count(2) commitment*
 //!                                                   (ResolveByWalletCode)
 //!           | 0x05 role(1) commitment clauseId(32) stage(1) contentRef(32)
 //!                len(2) authorization              (AttestByWalletCode)
 //! role     := 0x00 the target's seller | 0x01 the target's buyer
 //! order    := the 0x01, 0x02 and 0x04 entries in the order applied, then
-//!             every 0x05, then every 0x03
+//!             every 0x05
 //! commitment := processId(32) buyer(20) seller(20) token(20) payment(32)
 //!               runningTotal(32) checkoutHash(32) salt(32) commitDeadline(32)
 //! sig      := r(32) s(32) v(1)
-//! provenance := 0x00                    (a claim naming no process design)
-//!             | 0x01 agreementHash(32) processDesignHash(32) proof
-//!                                       (a process's first order naming one)
-//! proof    := count(2) word(32)*
 //! ```
 //! Counts are big-endian `u16`; every length is prefixed, so the stream
 //! cannot be re-split into another reading of the same bytes.
 
 use alloy_primitives::{keccak256, Address, Bytes, B256, U256};
 
-use crate::types::{AttesterRole, Commitment, KernelOp, Signature, UsageClaim, UsageProvenance};
+use crate::types::{AttesterRole, Commitment, KernelOp, Signature};
 
 /// The tag of a `Commit` entry.
 pub const TAG_COMMIT: u8 = 0x01;
 /// The tag of a `Resolve` entry.
 pub const TAG_RESOLVE: u8 = 0x02;
-/// The tag of a usage claim's entry.
-pub const TAG_USAGE_CLAIM: u8 = 0x03;
-/// A usage claim's flag byte: the claim names no process design.
-pub const USAGE_FLAG_NONE: u8 = 0x00;
-/// A usage claim's flag byte: a process's first order names its process
-/// design, with the provenance leaf's proof.
-pub const USAGE_FLAG_PROVENANCE: u8 = 0x01;
 /// The tag of a `ResolveByWalletCode` entry.
 pub const TAG_RESOLVE_BY_WALLET_CODE: u8 = 0x04;
 /// The tag of an `AttestByWalletCode` entry.
@@ -142,19 +125,17 @@ pub const SIGNATURE_BYTES: usize = 65;
 pub const RESOLVE_BY_WALLET_CODE_FIXED_BYTES: usize = 1 + 32 + 2 + 2;
 
 /// Encode the stream of `operations` (signed attestations skipped, each
-/// wallet-code attestation an entry after the commits and resolves) followed
-/// by `claims`, in their given order.
-pub fn encode_operation_stream(operations: &[KernelOp], claims: &[UsageClaim]) -> Vec<u8> {
-    encode_stream_parts(operations, &wallet_code_attestations(operations), claims)
+/// wallet-code attestation an entry after the commits and resolves).
+pub fn encode_operation_stream(operations: &[KernelOp]) -> Vec<u8> {
+    encode_stream_parts(operations, &wallet_code_attestations(operations))
 }
 
-/// Encode a stream from its three lists, as `decode_operation_stream`
+/// Encode a stream from its two lists, as `decode_operation_stream`
 /// returns them: the commits and resolves of `operations` (any attestation
-/// in it skipped), then `attestations` as `0x05` entries, then `claims`.
+/// in it skipped), then `attestations` as `0x05` entries.
 pub fn encode_stream_parts(
     operations: &[KernelOp],
     attestations: &[WalletCodeAttestation],
-    claims: &[UsageClaim],
 ) -> Vec<u8> {
     let mut out = Vec::new();
     for op in operations {
@@ -213,19 +194,6 @@ pub fn encode_stream_parts(
         put_count(&mut out, a.authorization.len());
         out.extend_from_slice(&a.authorization);
     }
-    for claim in claims {
-        out.push(TAG_USAGE_CLAIM);
-        put_commitment(&mut out, &claim.order);
-        match &claim.provenance {
-            None => out.push(USAGE_FLAG_NONE),
-            Some(p) => {
-                out.push(USAGE_FLAG_PROVENANCE);
-                out.extend_from_slice(p.agreement_hash.as_slice());
-                out.extend_from_slice(p.process_design_hash.as_slice());
-                put_words(&mut out, &p.inclusion_proof);
-            }
-        }
-    }
     out
 }
 
@@ -234,14 +202,14 @@ pub fn compute_operations_hash(stream: &[u8]) -> B256 {
     keccak256(stream)
 }
 
-/// What a stream decodes to: the commits and resolves, the wallet-code
-/// attestations' entries, and the usage claims.
-pub type DecodedStream = (Vec<KernelOp>, Vec<WalletCodeAttestation>, Vec<UsageClaim>);
+/// What a stream decodes to: the commits and resolves, and the
+/// wallet-code attestations' entries.
+pub type DecodedStream = (Vec<KernelOp>, Vec<WalletCodeAttestation>);
 
-/// Decode a stream back into its three lists; `encode_stream_parts` of them
+/// Decode a stream back into its two lists; `encode_stream_parts` of them
 /// gives back the same bytes. Strict: an unknown tag or role, a short read,
 /// a trailing byte, or an entry out of its place (a commit or resolve after
-/// a `0x05` or a `0x03`, a `0x05` after a `0x03`) is an error.
+/// a `0x05`) is an error.
 pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
     let mut r = Reader {
         data: stream,
@@ -249,12 +217,11 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
     };
     let mut operations = Vec::new();
     let mut attestations: Vec<WalletCodeAttestation> = Vec::new();
-    let mut claims = Vec::new();
     while !r.done() {
         match r.u8()? {
             TAG_COMMIT => {
-                if !claims.is_empty() || !attestations.is_empty() {
-                    return Err("a commit after a usage claim or a wallet-code attestation".into());
+                if !attestations.is_empty() {
+                    return Err("a commit after a wallet-code attestation".into());
                 }
                 operations.push(KernelOp::Commit {
                     commitment: r.commitment()?,
@@ -263,8 +230,8 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                 });
             }
             TAG_RESOLVE => {
-                if !claims.is_empty() || !attestations.is_empty() {
-                    return Err("a resolve after a usage claim or a wallet-code attestation".into());
+                if !attestations.is_empty() {
+                    return Err("a resolve after a wallet-code attestation".into());
                 }
                 let process_id = r.b256()?;
                 let buyer_sig = r.signature()?;
@@ -283,8 +250,8 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                 });
             }
             TAG_RESOLVE_BY_WALLET_CODE => {
-                if !claims.is_empty() || !attestations.is_empty() {
-                    return Err("a resolve after a usage claim or a wallet-code attestation".into());
+                if !attestations.is_empty() {
+                    return Err("a resolve after a wallet-code attestation".into());
                 }
                 let process_id = r.b256()?;
                 let len = r.count()?;
@@ -304,9 +271,6 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                 });
             }
             TAG_ATTEST_BY_WALLET_CODE => {
-                if !claims.is_empty() {
-                    return Err("a wallet-code attestation after a usage claim".into());
-                }
                 let role_byte = r.u8()?;
                 let role = AttesterRole::from_code(role_byte)
                     .ok_or_else(|| format!("unknown attester role 0x{role_byte:02x}"))?;
@@ -325,19 +289,6 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                     authorization,
                 });
             }
-            TAG_USAGE_CLAIM => {
-                let order = r.commitment()?;
-                let provenance = match r.u8()? {
-                    USAGE_FLAG_NONE => None,
-                    USAGE_FLAG_PROVENANCE => Some(UsageProvenance {
-                        agreement_hash: r.b256()?,
-                        process_design_hash: r.b256()?,
-                        inclusion_proof: r.words()?,
-                    }),
-                    f => return Err(format!("unknown usage claim flag 0x{f:02x}")),
-                };
-                claims.push(UsageClaim { order, provenance });
-            }
             t => {
                 return Err(format!(
                     "unknown stream tag 0x{t:02x} at byte {}",
@@ -346,7 +297,7 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
             }
         }
     }
-    Ok((operations, attestations, claims))
+    Ok((operations, attestations))
 }
 
 /// The cumulative value a resolve listing `commitments` signs when it
@@ -380,13 +331,6 @@ fn put_count(out: &mut Vec<u8>, n: usize) {
     let n = u16::try_from(n)
         .expect("a stream count fits u16: a batch never carries 65,536 of one thing");
     out.extend_from_slice(&n.to_be_bytes());
-}
-
-fn put_words(out: &mut Vec<u8>, words: &[B256]) {
-    put_count(out, words.len());
-    for w in words {
-        out.extend_from_slice(w.as_slice());
-    }
 }
 
 struct Reader<'a> {
@@ -444,13 +388,5 @@ impl<'a> Reader<'a> {
             salt: self.u256()?,
             commit_deadline: self.u256()?,
         })
-    }
-    fn words(&mut self) -> Result<Vec<B256>, String> {
-        let n = self.count()?;
-        let mut v = Vec::with_capacity(n);
-        for _ in 0..n {
-            v.push(self.b256()?);
-        }
-        Ok(v)
     }
 }

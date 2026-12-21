@@ -4,10 +4,7 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
-import {MockProcessDesignStake} from "test/helpers/MockProcessDesignStake.sol";
 import {FigaroBatchVerifier} from "src/core/verifier/FigaroBatchVerifier.sol";
-import {IUsageCounter} from "src/core/verifier/FigaroBatchVerifier.sol";
-import {UsageCounter} from "src/rewards/UsageCounter.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
@@ -31,15 +28,13 @@ contract CallsRegister {
 /// registry holds, and a resolution) under Foundry's state-diff recording, which
 /// lists every call made during it. The test reads that list: no one calls a
 /// write function of either registry (the list of keys, the members registry), and the verifier itself makes
-/// no call at all, read or write, to any of them. The usage counter the
-/// verifier hands each batch's uses to reads the registries on its own account;
-/// the assertion on reads is about the verifier's own calls only. The operation
-/// stream's own tags are the proof program's side (not tested here).
+/// no call at all, read or write, to any of them. The operation stream's own
+/// tags are the proof program's side (not tested here).
 contract BatchVerifierNeverRegistersTest is Test {
     bytes32 constant VKEY = bytes32(uint256(0xF16A20));
     uint256 constant DEPOSIT = 0.001 ether;
-    /// @dev The deploy's period (`script/DeployBase.s.sol` `PERIOD`), from a genesis of 0.
-    uint64 constant PERIOD_END = 365 days / 2;
+    /// @dev The block time the test runs at.
+    uint64 constant START = 180 days;
     /// A clause key no registry holds: the batch attests it all the same.
     bytes32 constant CLAUSE_KEY = keccak256("a clause no registry holds");
     bytes32 constant PROCESS = keccak256("never-registers-process");
@@ -59,17 +54,9 @@ contract BatchVerifierNeverRegistersTest is Test {
         MockSP1Verifier sp1 = new MockSP1Verifier();
         keys = new KeyRegistry(DEPOSIT);
         members = new MembersRegistry(0, 0);
-        FigaroCore core = new FigaroCore();
+        verifier = new FigaroBatchVerifier(address(sp1), VKEY);
 
-        uint64[] memory periods = new uint64[](1);
-        periods[0] = PERIOD_END;
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        UsageCounter counter =
-            new UsageCounter(address(core), address(members), address(keys), predicted, 0, 0, periods[0]);
-        verifier = new FigaroBatchVerifier(address(sp1), VKEY, address(counter));
-        assertEq(address(verifier), predicted, "verifier address prediction");
-
-        vm.warp(PERIOD_END - 1000);
+        vm.warp(START);
 
         token = new MockERC20("Mock", "MOCK");
         token.mint(depositor, 1_000 ether);
@@ -198,8 +185,6 @@ contract BatchVerifierNeverRegistersTest is Test {
             keccak256("order"), PROCESS, seller, CLAUSE_KEY, 0, keccak256("content")
         );
         FigaroBatchVerifier.BatchEventData memory events = FigaroBatchVerifier.BatchEventData(atts);
-        FigaroBatchVerifier.BatchUsageData memory usage;
-        usage.uses = new IUsageCounter.BatchUse[](0);
 
         bytes memory operations = _resolveEntry(c, authorization);
         bytes memory pv = abi.encode(
@@ -209,13 +194,12 @@ contract BatchVerifierNeverRegistersTest is Test {
             address(verifier),
             BatchHashes.positions(positions),
             BatchHashes.attestations(atts),
-            keccak256(abi.encodePacked(uint8(0), bytes32(0), uint64(0))),
             uint64(block.timestamp),
             keccak256(operations)
         );
 
         vm.startStateDiffRecording();
-        verifier.settleBatch(hex"", pv, positions, events, usage, operations);
+        verifier.settleBatch(hex"", pv, positions, events, operations);
         log = vm.stopAndReturnStateDiff();
         assertEq(verifier.stateRoot(), keccak256("never-registers-root"), "the batch lands");
     }

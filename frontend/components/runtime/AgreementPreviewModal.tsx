@@ -26,6 +26,7 @@ import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import type { ConfirmationIntent, SwapConfirmationDetails } from "@/lib/checkout/orderPreview";
+import { feeInEther, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
@@ -45,6 +46,9 @@ interface Props {
      *  with the order), each shown with its party, so every leg the send
      *  carries is reviewed in this confirm. */
     carriedSwaps?: readonly SwapConfirmationDetails[];
+    /** The order fee the send carries, when this wallet sends a direct-path
+     *  commit: shown with each recipient and how its address was checked. */
+    fee?: OrderFeeConfirmation | null;
     onConfirm: () => void;
     onCancel: () => void;
 }
@@ -136,7 +140,45 @@ function SwapLegFigures({ swap, own, onShown }: { swap: SwapConfirmationDetails;
     );
 }
 
-export function AgreementPreviewModal({ commitment, agreement, intent, swap, carriedSwaps = [], onConfirm, onCancel }: Props) {
+const FEE_ROLE_NAME = { designer: "Designer", dao: "DAO", founder: "Founder" } as const;
+
+/** The order fee the send carries: the total, each share with its recipient,
+ *  and how the page checked each recipient's address. */
+function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
+    return (
+        <section className="mt-5 border-t border-default pt-4" data-testid="preview-order-fee">
+            <h3 className="text-xs font-semibold text-ink-muted mb-2">
+                Order fee
+            </h3>
+            <p className="text-sm text-ink-body mb-2">
+                This site sends a fee with the commit, in the same transaction: a third of the
+                gas of this order&apos;s commit and resolve at the current base fee, about{" "}
+                <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(fee.feeWei)}</span>.
+                It is worked out again from the base fee when the transaction is sent. 60% goes
+                to the designer of the order&apos;s process design, 30% to the DAO and 10% to the
+                founder. A designer or founder whose address refuses ETH has its share sent to the
+                DAO.
+            </p>
+            <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
+                {fee.checks.map((check) => {
+                    const share = fee.shares.find((s) => s.role === check.role);
+                    return (
+                        <div key={check.role} className="contents" data-testid={`preview-order-fee-${check.role}`}>
+                            <dt className="text-ink-primary">{FEE_ROLE_NAME[check.role]}</dt>
+                            <dd className="text-ink-body">
+                                {share && <span className="font-mono text-xs">{feeInEther(share.value)}</span>}
+                                {check.address && <span className="block font-mono text-xs text-ink-primary break-all">{check.address}</span>}
+                                <span className="block text-xs text-ink-muted">{check.how}</span>
+                            </dd>
+                        </div>
+                    );
+                })}
+            </dl>
+        </section>
+    );
+}
+
+export function AgreementPreviewModal({ commitment, agreement, intent, swap, carriedSwaps = [], fee = null, onConfirm, onCancel }: Props) {
     const copy = INTENT_COPY[intent];
     // Confirm opens the wallet for every leg's max input, so it waits until
     // each leg's figure is on screen; a figure that cannot be read keeps it
@@ -212,6 +254,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                             <SwapLegFigures swap={carried} own={false} onShown={(value) => markShown(`carried-${i}`, value)} />
                         </section>
                     ))}
+                    {fee && <OrderFeeSection fee={fee} />}
                 </div>
 
                 {/* Footer */}

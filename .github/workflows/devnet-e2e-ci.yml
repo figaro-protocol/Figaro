@@ -412,9 +412,8 @@ jobs:
 
             # ── The watcher under test, last: it changes the devnet ──────
             # Each alert scripts/monitor-sepolia.mjs promises, produced with
-            # real contracts (a florin minter and mint after genesis, a
-            # withdrawal burst, FigaroCore short of its open bonds in a
-            # rebasing token) and asserted from the watcher's own output; a
+            # real contracts (a withdrawal burst, FigaroCore short of its
+            # open bonds in a rebasing token) and asserted from the watcher's own output; a
             # clean devnet raises nothing, and a record address with no code
             # fails the watch.
             - name: Run the watcher's test
