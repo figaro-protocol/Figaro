@@ -398,10 +398,10 @@ at the price of one order. A reader that counts what each order's sender paid an
 did not get back (the gas, the fee's shares to others, the time value of the
 bonds) sells its credit to a faker at par, on either path.
 
-Open [maintainer]: whether the data explorer's market ranking
-(`frontend/lib/data/explorer.ts`), which ranks process designs by their count of
-processes, counts cost instead; and whether the bonds' time value enters that
-count, at a rate the reader chooses.
+The site's own data explorer ranks nothing by use: its rows stand in a neutral
+order and the reader sorts them. Today it ranks process designs, tokens and clause
+families by their counts (`frontend/lib/data/explorer.ts`), which changes with this
+task.
 
 Check: on the local chain, a batch the relay lands carries each committed order's
 three shares in the same transaction, and a batch whose shares fail does not land.
