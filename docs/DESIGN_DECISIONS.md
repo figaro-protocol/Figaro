@@ -272,8 +272,8 @@ front-runner can become designer of record there too, at the same stake.
 parties fixed in what both of them signed, each with its own key. Nothing in
 `src/` sets a price or picks a counterparty after the signatures. How the parties
 reached the price and found each other happens before they sign, outside the
-Core: a catalog rate (for example rate × geohash distance), a public rule that
-matches parties, or an auction run off the chain whose result both sign.
+Core: a catalog rate (for example rate × geohash distance), or an auction or
+other public rule, on the chain or off it, whose result both sign.
 
 **Why it looks wrong**: a market protocol with no price-setting contract looks
 unfinished.
