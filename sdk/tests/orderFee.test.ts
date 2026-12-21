@@ -101,6 +101,10 @@ describe("the shares", () => {
         }
     });
 
+    it("refuse a negative fee", () => {
+        expect(() => orderFeeShares(-1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toThrow(/negative/);
+    });
+
     it("leave out a share of zero wei", () => {
         expect(orderFeeShares(1n, { designer: DESIGNER, dao: DAO, founder: FOUNDER })).toEqual([
             { role: "founder", to: FOUNDER, value: 1n },
@@ -190,6 +194,14 @@ describe("commitWithOrderFee", () => {
             [CORE, 0n, false],
         ]);
         expect(MULTICALL3_ABI.find((i) => i.type === "function")?.name).toBe("aggregate3Value");
+    });
+
+    it("refuses a wallet client with no account, and reads and sends nothing", async () => {
+        const { publicClient, walletClient, simulated, sent } = stubs(GWEI);
+        const accountless = { ...walletClient, account: undefined } as unknown as WalletClient;
+        await expect(commitWithOrderFee(accountless, publicClient, CORE, ROOT, SIG, SIG, recipients)).rejects.toThrow(/no account/);
+        expect(simulated).toHaveLength(0);
+        expect(sent).toHaveLength(0);
     });
 
     it("simulates first with each transfer allowed to fail and the commit not", async () => {
