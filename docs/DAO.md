@@ -10,7 +10,7 @@ it acts, and what it cannot reach.
 
 The DAO's treasury is a Safe, named in each deployment record as
 `daoTreasury`. It receives 30% of the order fee the project's frontend and SDK
-send with a direct-path commit, and every share of that fee no other recipient
+send with a commit, on either path, and every share of that fee no other recipient
 can be paid (`docs/DESIGN_DECISIONS.md` § 62). No contract charges the fee: an
 order sent another way pays the DAO nothing.
 

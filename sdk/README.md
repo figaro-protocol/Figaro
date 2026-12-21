@@ -180,9 +180,7 @@ designer of the process design the order runs on, 30% to the DAO's Safe and
 No contract charges it. `FigaroCore.commit` takes no ETH and never reads its
 sender, so the three transfers and the commit go in one transaction through
 Multicall3's `aggregate3Value`, and land together or not at all. A party that
-calls `commit` itself pays no fee, and the Core treats its order the same. The
-batch path charges none: there the relay sends the transaction and pays its
-gas.
+calls `commit` itself pays no fee, and the Core treats its order the same.
 
 ```ts
 import { commitWithOrderFee, readProcessDesigner } from "@figaro-protocol/sdk";
@@ -197,6 +195,31 @@ const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, b
 });
 // sent: { hash, baseFeePerGas, fee, shares, refused }
 ```
+
+On the batch path the relay's operator charges the same fee, and the order's
+share of the batch's gas, to the party that sends the commit. The party's wallet
+grants the operator an allowance in ETH for that order (ERC-7715), and the
+operator draws it in the transaction that lands the batch.
+
+```ts
+import { batchOrderCost, grantsOrderAllowance, isNewProcessId, orderAllowanceRequest, requestOrderAllowance } from "@figaro-protocol/sdk";
+import { SequencerClient, batchPayment } from "@figaro-protocol/sdk/agent";
+
+const relay = new SequencerClient({ url: SEQUENCER_URL });
+const quote = await relay.quote();    // check quote.dao and quote.founder are the ones you mean to pay
+const cost = batchOrderCost(quote, isNewProcessId(commitment.processId));  // { fee, gasShare, allowance }, in wei
+if (!(await grantsOrderAllowance(wallet, chainId))) { /* sign the order for the direct path instead */ }
+const { timestamp } = await pub.getBlock();
+const delegation = await requestOrderAllowance(wallet, orderAllowanceRequest({
+  quote, cost, chainId, from: account, now: Number(timestamp), justification: "This order's fee and gas.",
+}), quote.delegation_manager);
+const { id } = await relay.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, delegation));
+```
+
+Ask before you sign: a signature names the path's contract, so an order signed
+for one path cannot be sent on the other. A program that holds its own key signs
+the same allowance with `signOrderAllowance`, from an account that carries
+`DELEGATION_FRAMEWORK.accountCode` (EIP-7702).
 
 The fee is the same for every order of the same gas, whoever receives it. An
 order that names no process design, one nobody registered, or one whose
@@ -264,6 +287,8 @@ definition) constant is a **root** export.
 | `anchorAttestationContent` | root | Attestation bytes as `Anchored<Hex>` when they hash to the event's `contentRef`; null otherwise. |
 | `anchorClauseSpec` | root | The fetched spec BYTES (or exact text), parsed, as `Anchored<unknown>` when `computeClauseKey` of the parsed spec (its canonical bytes without the top-level `block`, hashed) is the clause key; null otherwise. The key does not cover the `block`, so a reader of the `block` takes `anchorClauseSpecAtUri`. |
 | `anchorClauseSpecAtUri` | root | The fetched spec bytes as `Anchored<unknown>` when they hash to the CID their registered `contentURI` names (`checkContentAddress`) and the parsed spec hashes to the clause key; null otherwise. The CID holds the `block` the sign gate reads (the designer's fills, the field that pins the token) to the bytes the registrant pinned. |
+| `batchOrderCost` | root | What an order costs its party on the batch path under a relay's quote: the order fee, the most its share of the batch's gas comes to, and the allowance that covers both at the quote's highest base fee. |
+| `batchPayment` | `/agent` | What `submitCommit` sends beside a commit: the agreement's provenance leaf opened, and the delegation the wallet granted. |
 | `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with `parseProjectionHints` of its `block`; null when a check fails or the document is not a spec. |
 | `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
@@ -276,7 +301,10 @@ definition) constant is a **root** export.
 | `attestAsBuyer` | `/agent` | Submit a root-buyer attestation for one leaf of a committed order — a clause, or the provenance leaf. |
 | `attestAsSeller` | `/agent` | Submit a seller attestation for one clause of a committed order. |
 | `BitchatChannel` | `/agent` | Coordination channel over Bitchat's binary packet format, through a transport you back with a Bitchat client, the offer sealed as `prepareOffer` gives it; fragments above the link's frame limit. |
+| `grantsOrderAllowance` | root | Whether a wallet says it grants an ETH allowance with an expiry on a chain (ERC-7715's `wallet_getSupportedExecutionPermissions`). |
 | `openExchange` | `/handoff` | Open the answer to a request with the private key the request was made with. Rejects when the key does not open it. |
+| `orderAllowanceRequest` | root | The ERC-7715 request for one order's allowance, to the relay's operator and ending when its batch has landed. |
+| `requestOrderAllowance` | root | Ask the wallet for that allowance and return the delegation; refuses an answer the relay could not draw on. |
 | `serveBitchatOffers` | `/agent` | The seller's end of `BitchatChannel`: answers each offer that arrives on the transport as `answerOffer` does, and tells `onAnswer` each result; returns the function that stops it. |
 | `batchAttestationTypedData` | `/agent` | The typed data of a batch-path attestation, `AttestSeller` or `AttestBuyer`, under the batch verifier's domain; the wallet signs it and `SequencerClient.submitSignedAttestation` sends it. |
 | `buildChainOffers` | `/agent` | Buyer-sign a whole chain's offers, in commit order, through the one process design walk. |
@@ -285,6 +313,7 @@ definition) constant is a **root** export.
 | `buildDomain` | root | The EIP-712 domain for a chain id + `FigaroCore` address. |
 | `buildOrderAgreement` | root | Build one order's agreement document and its merkle tree from its clause map. |
 | `handoffMessageTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs for one ECDH message, under the domain of the contract the order lives in: the kind, the ceremony, the sender, the recipient, the sender's time and the body's hash (`HANDOFF_MESSAGE_TYPES`). |
+| `signOrderAllowance` | root | The same allowance signed by a key the program holds, for a wallet with no person to ask: a delegation of an amount of ETH in all, to the relay's operator, until an expiry. |
 | `verifyHandoffMessage` | `/handoff` | The receiver's checks on one ECDH message: this ceremony, the order's counterparty as sender, a signed time later than the last accepted of its kind, and a signature over typed data rebuilt with the receiver as recipient and its own view of the order's chain and contract. Returns `{ accepted: true }` or the refusal; never throws. |
 | `sealedReplyKeyTypedData` | `/handoff` | The EIP-712 typed data a sender's wallet signs to ask for an answer sealed to a reply key: a `HandoffMessage` of kind `SEALED_REPLY_KEY` under the order's domain, its ceremony the order hash, its recipient the wallet asked to answer, its body the reply key; a key in any spelling but its one throws. |
 | `verifySealedReplyKey` | `/handoff` | Is a sealed reply key signed by the order's other party, for this order hash, this recipient and this deployment? Returns `{ accepted: true }` or the refusal; never throws. |
@@ -1360,7 +1389,8 @@ const hydrated = anchoredDesign && await hydrateProcessDesign(anchoredDesign, as
 import { SequencerClient } from "@figaro-protocol/sdk/agent";
 const seq = new SequencerClient({ url: SEQUENCER_URL });
 if (!(await seq.isAvailable())) { /* open a NEW process on FigaroCore instead, signed for its domain */ }
-const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
+// payment: the relay takes no commit nobody pays for ("The order fee" above).
+const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, delegation));
 // `{ id }` is a queue receipt, never a resolution: a retry of an operation the
 // relay still holds pending returns the same id. Confirm from the chain, and
 // never by FigaroCore.orderStatus, which reads 0 for a batched order
@@ -1435,7 +1465,7 @@ const committed = await client.getContractEvents({
 // relay started with REBUILD_FROM_CHAIN=1 does it (prover/sequencer).
 // Errors are SequencerError with .statusCode: 400 signature/witness-gate
 // rejection (carrying FigaroCore's own reason string) or malformed JSON, 402
-// a commit whose bonds do not fund, 413 over the 1 MiB body cap, 415 wrong
+// a commit whose bonds do not fund or that nobody pays for, 413 over the 1 MiB body cap, 415 wrong
 // content type, 422 not a valid operation shape, 429 submission rate limit,
 // 503 mempool at capacity — capacity, never rejection; retry after the next
 // batch. The table under "The relay wire" lists each code.
@@ -1519,7 +1549,8 @@ relay's answers against its `$defs` the same way.
 
 | Route | Request | `200` body | Client method |
 |---|---|---|---|
-| `POST /submit` | `{ "operation": { "Commit" \| "Resolve" \| "ResolveByWalletCode" \| "AttestAsSeller" \| "AttestAsBuyer" \| "AttestByWalletCode": {…} } }` — a serde externally-tagged enum | `{ "id": n }` — a queue receipt, **not** resolution | `submitCommit` · `submitResolve` · `submitResolveByWalletCode` · `submitAttestAsSeller` · `submitAttestAsBuyer` · `submitAttestByWalletCode` |
+| `POST /submit` | `{ "operation": { "Commit" \| "Resolve" \| "ResolveByWalletCode" \| "AttestAsSeller" \| "AttestAsBuyer" \| "AttestByWalletCode": {…} } }` — a serde externally-tagged enum; a commit also carries `"payment": { "provenance", "delegation" }` (`batchPayment`) | `{ "id": n }` — a queue receipt, **not** resolution | `submitCommit` · `submitResolve` · `submitResolveByWalletCode` · `submitAttestAsSeller` · `submitAttestAsBuyer` · `submitAttestByWalletCode` |
+| `GET /quote` | — | the operator's terms for a commit: `operator`, `delegation_manager`, `dao`, `founder`, `base_fee_per_gas`, `max_base_fee_per_gas`, `max_gas_share`, `landing_secs` | `quote()` |
 | `GET /health` | — | `{ status, pending_ops, batches_settled }` | none — `isAvailable()` probes `/status` instead |
 | `GET /status` | — | what the relay proves for — `wire_format_version`, `chain_id`, `batch_verifier`, `program_vkey` — the page origins it lets submit from a browser (`browser_submit_origins`, empty by default), then the `/health` counts plus `state_root`, `dead_lettered_ops`, `last_settle_error`, `isolating_ops` and `dropped_ops`: each operation dropped without resolving, by the id `/submit` answered, with its own reason, the latest the relay keeps | `status()` |
 
@@ -1541,14 +1572,14 @@ client raises it as a `SequencerError` carrying `.statusCode`:
 
 | Code | When | Note |
 |---|---|---|
-| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer), malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
-| `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission) | the reason names the party and the shortfall; fund the bond and resubmit |
+| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer), a provenance proof that does not open the signed `checkoutHash`, a payment beside another operation than a commit, malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
+| `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission), or that nobody pays for (no delegation, one to another account, or one that does not cover the order) | the reason names the party and the shortfall, or what the payment lacks; fund the bond, or grant the allowance, and resubmit |
 | `408` | the relay's request timeout passed | retry |
 | `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
 | `415` | wrong content type | send `application/json` |
 | `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field, or a field the format does not name |
 | `429` | more submissions from one address than the relay's per-minute limit | retry after the window; the relay's operator sets the limit, and zero disables it |
-| `503` | mempool at capacity, or the relay could not read a commit's bonds or the account code behind a wallet-code resolve or attestation from the chain | never rejection — retry (after the next batch resolves, for capacity) |
+| `503` | mempool at capacity, a relay not configured to be paid and so taking no commit, or the relay could not read a commit's bonds, its payment or the account code behind a wallet-code resolve or attestation from the chain | never rejection — retry (after the next batch resolves, for capacity) |
 
 
 Full wire shapes, the environment

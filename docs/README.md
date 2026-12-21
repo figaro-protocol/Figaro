@@ -182,7 +182,7 @@ swept; the content is never forked.
 | The site's structure: routes and library tiers | the tree under `frontend/app/` and `frontend/lib/`; the reasons in `DESIGN_DECISIONS.md` § 56 |
 | The design system: tokens and shared components | `frontend/lib/shared/designTokenValues.ts`, `frontend/tailwind.config.ts`, `frontend/components/ui/` |
 | Commands, services, environment variables and the browser-test rules | `LOCAL_DEV.md` |
-| The order fee: its size, its three recipients and how each is checked, the one transaction | `DESIGN_DECISIONS.md` § 62; the code is `sdk/src/orderFee.ts` and `frontend/lib/fee/orderFee.ts` |
+| The order fee: its size, its three recipients and how each is checked, the one transaction, on each path | `DESIGN_DECISIONS.md` § 62; the code is `sdk/src/orderFee.ts`, `frontend/lib/fee/` and, on the batch path, `prover/sequencer/src/payment.rs` |
 | The DAO: what it receives, how it spends, who holds the treasury | `DAO.md` |
 | What is left before Figaro ships: the order, the conditions, the tasks, and the published checklists with their scores | `SHIP_READINESS.md` |
 | The handover to an outside auditor | `AUDITOR_HANDOVER.md` |

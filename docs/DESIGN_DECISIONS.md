@@ -2163,7 +2163,7 @@ router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
 (`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:340`; called from `acceptOrder`
 and `commitOrder` through
-`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:448`). A
+`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:449`). A
 buyer whose address holds code is answered by that code in Permit2, so the
 check leaves it to the transaction's dry run.
 
@@ -2417,7 +2417,9 @@ Foundry test deploys these contracts with the values above.
 
 **Pattern**: no contract charges a fee, and the Core takes nothing from a
 trade. The project's frontend and the SDK's `commitWithOrderFee` send one with
-each direct-path commit (`sdk/src/orderFee.ts`, `frontend/lib/fee/orderFee.ts`).
+each direct-path commit (`sdk/src/orderFee.ts`, `frontend/lib/fee/orderFee.ts`),
+and this project's relay charges the same one for each commit it lands
+(`prover/sequencer/src/fee.rs`, `prover/sequencer/src/payment.rs`).
 It is a third of the gas of the order's commit and resolve
 (`commitAndResolveGasOfOrder`), at the latest block's base fee, read when the
 bundle is planned, just before the wallet opens. 60% goes to the designer of
@@ -2433,14 +2435,27 @@ derives; the founder from the release's own expectations file,
 `deployments/<chainId>.expected.json`, `wallets.founder`. A share whose
 designer is missing, withdrawn or refuses ETH, and a founder's that is
 refused, goes to the DAO; when the DAO's transfer would fail, or the chain
-states no DAO or no founder, nothing is sent. The batch path carries none.
+states no DAO or no founder, nothing is sent.
+
+On the batch path the party that sends a commit pays the relay's operator, in
+the transaction that lands its batch: the fee above, and the order's share of
+the batch's gas. It grants the operator's address an allowance in ETH, a
+delegation from its own account (ERC-7710) that its EIP-7702 code honors. The
+operator's account redeems the delegations, pays each order's three shares and
+calls `settleBatch` in one transaction to itself, through the `execute` of its
+own EIP-7702 code. The recipients are the same: the designer is read from the
+process design the order's provenance leaf names, which the party opens against
+the signed `checkoutHash`; the DAO and the founder are the operator's
+configuration, which its `GET /quote` states and the site refuses when they are
+not its own. A commit nobody pays for is not batched.
 
 **Why it looks wrong**: a fee paid to a DAO and a founder looks like the rent
 the contracts are said to take none of, with an institution placed in every
 trade. A fee no contract enforces can be skipped by sending `commit` directly.
 Recipients read off the chain, one from a file the site ships, look
-spoofable. A fee sized by gas, not by the value traded, looks arbitrary. And a
-path that charges nothing looks like a hole.
+spoofable. A fee sized by gas, not by the value traded, looks arbitrary. And an
+allowance to a relay's operator looks like trust the batch path is said not to
+need.
 
 **Why it is correct**:
 1. **The protocol is untouched.** The Core names no recipient, reads no fee
@@ -2473,8 +2488,28 @@ path that charges nothing looks like a hole.
    release, stated for each chain in the expectations file: changing it is a
    new release, readable in its source. The
    confirm screen shows each address and where it was read.
-6. **The batch path carries none.** There the relay sends the transaction and
-   pays its gas; the party sends no transaction a fee could ride with.
+6. **The batch path costs a fake order the same fee.** A path that carried
+   none would be the cheaper one for it. The fee is a third of the gas the
+   order would take on the direct path, not of its share of the batch's, so
+   the designer, the DAO and the founder receive the same on either path.
+7. **A party of the order pays, never the operator.** An order somebody else
+   pays for costs its sender nothing, and a wallet that is designer, buyer
+   and seller at once would earn the designer's share on every fake order. So
+   the delegation's root is the order's buyer or its seller, and the
+   redemptions stand between the two hooks of the Delegation Framework's
+   `NativeBalanceChangeEnforcer`: account code that answers and pays nothing
+   reverts the transaction. The one exception is an operator that is itself a
+   party of the order, which pays from its own account.
+8. **The operator's own address redeems, never Multicall3.** Multicall3 calls
+   for whoever asks, so a delegation to it could be redeemed by anyone. The
+   relay refuses a delegation to any other address than its operator's, the
+   framework's "any delegate" included.
+9. **Nothing is held for a party.** There is no balance and no ledger. The site
+   asks the wallet (ERC-7715) for what this order can cost and no more, ending
+   when the operator says a batch has landed. The party sees the amount in its
+   wallet and may change it or grant another kind of allowance; the relay
+   reads no kind, and a redemption that simulates is the whole check. A wallet
+   that grants none takes the direct path.
 
 **Accepted residuals**: a party that registers a process design of its own,
 a fork of another's included, and runs its orders on it receives the
@@ -2484,7 +2519,15 @@ bind that design, so this is a designer paid for a design in use. A recipient
 whose transfer passes in the simulation and fails when the bundle is sent, a
 contract that changed in between, reverts the whole transaction: the order is
 not committed and the sender pays the gas, and sends again. The base fee is the one read when the bundle is planned,
-and the block that includes it may have another.
+and the block that includes it may have another. On the batch path the
+allowance does not name the order, so an operator can draw it without landing
+the order: the party's exposure is that one allowance until it ends, and every
+draw is public. The gas share is the node's estimate for the batch divided by
+the commits in it, never above the figure the operator quotes; a batch of
+resolves and attestations alone is at the operator's cost. A batch of one
+order can take more gas than the direct path, so a party saves only where the
+batch carries more. The operator pays the proof, and no party is charged
+for it.
 
 **Tests**: `sdk/tests/orderFee.test.ts` (the fee, the shares, the bundle,
 `planOrderFee`, `commitWithOrderFee`); `frontend/tests/lib/orderFeeSend.test.tsx`
@@ -2494,7 +2537,16 @@ missing DAO, typed reverts); `frontend/tests/components/AgreementPreviewModalOrd
 (what the confirm shows). No test sends the bundle with a commit on a chain;
 Multicall3's code, as `scripts/deploy-local.sh` sets it on a local chain
 (`scripts/fixtures/multicall3-runtime-code.json`), was run there with value
-transfers alone.
+transfers alone. The batch path: `test/fixtures/order-fee-vectors.json`, one set of
+fees, shares and provenance proofs the SDK
+(`sdk/tests/orderFeeVectors.test.ts`) and the relay (`prover/sequencer/src/fee.rs`)
+both read; the relay's own tests in `prover/sequencer/src/payment.rs` and
+`prover/sequencer/src/submitter.rs` (`a_paid_batch_lands_through_the_operators_own_account_and_never_multicall3`,
+`an_unpaid_commit_is_never_batched`); `sdk/tests/orderPayment.test.ts` (what the
+wallet is asked for); `frontend/tests/lib/orderCommitmentFlowBatchPath.test.tsx`
+(the confirm, the allowance, a wallet that cannot grant one); and on a local
+chain `sdk/tests/batch-e2e.test.ts` (the shares and the gas share paid by the
+batch that lands the order).
 
 ---
 
@@ -2564,4 +2616,4 @@ transfers alone.
 | 59 | The swap coordinator's `enabled` flags are in no signature | composability | A sender can override a party's choice to pay its bond from a swap | The commitment signature already lets anyone commit with each bond pulled under the party's approval to the Core; no token is lost, and the unused permit names this one commitment, which commits once |
 | 60 | The swap coordinator returns its whole balance of the input token | composability | A token sent by mistake goes to the next party that swaps from it | The coordinator holds no token between calls; it knows no sender of a stray token and has no admin, and sending the whole balance keeps it empty |
 | 61 | Constructor values no contract checks: the registries' stakes and cooldown | registry | A cooldown that overflows locks every stake, and a zero stake prices nothing | Each value is fixed once and public; a wrong one breaks only its deployment; no bound tells a right value on every chain; this repository's deploy passes safe values and `scripts/check-deployment.mjs` reads them back |
-| 62 | The order fee is the tool's, not the protocol's: a third of the order's gas, beside the commit in one Multicall3 transaction | order fee/frontend/SDK | A fee to a DAO and a founder looks like rent; no contract enforces it; recipients are read off the chain; sized by gas, not value; the batch path charges none | The Core names no recipient and treats every order alike, so neither Nash equilibrium moves; skipping it is allowed and it competes with other tools; the same gas pays the same fee, an unpayable share going to the DAO; transfers and commit land together or not at all; each recipient is read where it can be checked and shown before the wallet opens; on the batch path the relay sends the transaction |
+| 62 | The order fee is the tool's, not the protocol's: a third of the order's gas, beside the commit in one Multicall3 transaction | order fee/frontend/SDK | A fee to a DAO and a founder looks like rent; no contract enforces it; recipients are read off the chain; sized by gas, not value; the batch path asks an allowance to a relay's operator | The Core names no recipient and treats every order alike, so neither Nash equilibrium moves; skipping it is allowed and it competes with other tools; the same gas pays the same fee, an unpayable share going to the DAO; transfers and commit land together or not at all; each recipient is read where it can be checked and shown before the wallet opens; on the batch path a party of the order pays the operator from an allowance in its own wallet, in the transaction that lands the batch |
