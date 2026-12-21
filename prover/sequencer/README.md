@@ -81,9 +81,8 @@ proof and the chain — never the provenance of a download.
 
 ## Proving cost
 
-Proving is a **batch-operator** cost, not a per-trade cost paid by any buyer
-or seller — whoever runs the sequencer absorbs it once per batch, never once
-per order, and nothing in the protocol passes it through to participants. The
+Proving is paid once per batch, never once per order, by whoever runs the
+sequencer; no contract passes it on. The
 guest's cost in cycles is in `docs/VERIFICATION_MAP.md` § 14. No proof times
 are published here: proof time, memory, and proof size
 depend on your hardware, the batch size, and whether the k256 precompile
@@ -163,7 +162,7 @@ floors): Groth16 wrap ~14 GB RAM, PLONK wrap ~60 GB; both wrap through the
 | `RPC_URL` | `http://127.0.0.1:8545` | Chain RPC endpoint; the relay reads the chain id from it once at startup (the EIP-712 domain's), and refuses to start when it cannot |
 | `FIGARO_CORE_ADDRESS` | zero | EIP-712 verifying contract: the batch verifier, whose domain the batch path signs under; with `BATCH_VERIFIER_ADDRESS` set, any other value is a refusal to start |
 | `BATCH_VERIFIER_ADDRESS` | zero | `FigaroBatchVerifier`; zero = prove-only dry run |
-| `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE — the relay operator's cost, never the protocol's or its users'); the names are exact and in lower case, and any other stops the relay at startup — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
+| `SP1_PROVER` | `mock` | `mock` (for a batch verifier bound to `MockSP1Verifier`), `cpu` (local), `network` (the Succinct Prover Network; `NETWORK_PRIVATE_KEY` = the requester key that pays in PROVE, the relay operator's cost); the names are exact and in lower case, and any other stops the relay at startup — who proves, and who receives the batch input: under `network`, the network's provers receive every operation (the signed commitments, the signatures, the clause keys and stages, and the fingerprints); no operation carries a clause's content |
 | `SP1_PROOF_MODE` | `groth16` | `groth16` or `plonk` — the on-chain proof form; must match the SP1 verifier the deployed batch verifier is bound to |
 | `SEQUENCER_PRIVATE_KEY` | none — required | Resolution tx signer (pays gas; no protocol privilege); the relay refuses to start without it |
 | `LISTEN_ADDR` | `0.0.0.0:3001` | HTTP listen address |
@@ -318,7 +317,7 @@ The verifier holds a state ROOT. The state itself — every process of the
 batch path and the status of each order — is held off chain, and a bond
 committed on the batch path is refunded only by a batch built on that state.
 Every landed batch logs its whole operation stream (`BatchOperations`, its
-hash checked against the proof's public value 8), so anyone can rebuild the
+hash checked against the proof's public value 7), so anyone can rebuild the
 state from the verifier's logs (`REBUILD_FROM_CHAIN=1`, `src/rebuild.rs`).
 This relay also keeps it on disk:
 

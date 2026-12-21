@@ -217,9 +217,7 @@ export {
 export type { ProcessResolveCapacity, ResolveCapReader } from "./gasCeilings.js";
 export { commitAndResolveGasOfOrder } from "./gasCeilings.js";
 
-// The order fee: a third of an order's gas at the base fee, 60% to the
-// designer, 30% to the DAO's Safe, 10% to the founder, sent with `commit` in
-// one Multicall3 transaction. No contract charges it.
+// The order fee (./orderFee.ts; docs/DESIGN_DECISIONS.md § 62).
 export {
     ORDER_FEE_GAS_DIVISOR,
     ORDER_FEE_SHARES,

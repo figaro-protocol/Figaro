@@ -1,7 +1,7 @@
 /**
  * @figaro-protocol/sdk — The order fee
  *
- * The fee a client charges when it sends a `commit`: a third of the gas the
+ * The fee `commitWithOrderFee` sends with a `commit`: a third of the gas the
  * order costs the chain (`commitAndResolveGasOfOrder`), at the base fee of the
  * latest block, in ETH. Sixty percent goes to the designer of the process
  * design the order runs on, thirty to the DAO's Safe and ten to the founder.
@@ -43,7 +43,9 @@ export function orderFee(root: boolean, baseFeePerGas: bigint): bigint {
 }
 
 /** The three addresses the fee is paid to. The designer is absent when the
- *  order names no process design, or one nobody registered. */
+ *  order names no process design, one nobody registered, or one whose
+ *  deposit was withdrawn (`readProcessDesigner`'s `depositWithdrawn`;
+ *  `docs/DESIGN_DECISIONS.md` § 41): the caller leaves it out. */
 export interface OrderFeeRecipients {
     designer?: Address;
     dao: Address;

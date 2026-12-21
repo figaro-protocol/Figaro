@@ -1,13 +1,11 @@
 /**
- * @figaro-protocol/sdk/derive — Withdraw gate (commits==resolves)
+ * @figaro-protocol/sdk/derive — In-flight orders before a withdrawal (commits==resolves)
  *
- * The off-chain, advisory half of the K4 staked-intent model: the designer of
- * record of a clause, a registered agreement or an assembly (each registry's
- * `registeredBy`) must not reclaim their registration stake while trades
- * COMPOSED FROM it are still in flight. It is ADVISORY today (surfaced as a disabled affordance); an on-chain
- * inclusion-proof withdraw lock would harden it if one is ever built — a
- * deliberate open item, not machinery that exists. Nothing here touches the
- * FigaroCore.
+ * Counts the in-flight orders composed from a clause, a registered agreement
+ * or a process design, for a reader that shows them before its designer of
+ * record withdraws the stake. The list of keys returns a stake in one call,
+ * with no wait (`docs/DESIGN_DECISIONS.md` § 41); this count is advice to the
+ * designer, and no contract reads it. Nothing here touches the FigaroCore.
  *
  * The join, derived at read time from chain + IPFS, NEVER stored:
  *   1. an order is IN-FLIGHT when committed (`OrderCommitted`) but its process
@@ -25,19 +23,15 @@
  *
  * `canWithdraw(clauseOrProcess) == (inFlightCount === 0)`.
  *
- * VERIFIED in-flight trades block; UNVERIFIED trades are counted and SURFACED
- * but do not block. An in-flight order whose agreement could not be
+ * VERIFIED in-flight trades count against `canWithdraw`; UNVERIFIED trades are
+ * counted and SURFACED but do not. An in-flight order whose agreement could not be
  * fetched/verified is passed here as `agreement: null` and lands in
- * `unverifiedCount` — an informational caveat, never a veto. Two reasons,
- * both structural: (i) agreement bodies are PARTY-PRIVATE — a reader holds a
+ * `unverifiedCount` — an informational caveat, never a veto, because agreement
+ * bodies are PARTY-PRIVATE — a reader holds a
  * URI only for orders their own wallet witnessed — so a clause-or-assembly author can
  * never verify a stranger's trade; blocking on unverifiable foreign agreements
  * would dead-lock every author's withdraw whenever ANY trade is in flight
- * anywhere on the network. (ii) The on-chain hardening this advisory gate
- * anticipates is an opt-in INCLUSION-PROOF model: a trade locks the stake only
- * by PROVING the clause or assembly's leaf is in its committed agreement, so unrevealed
- * trades don't lock it there either — the advisory mirrors those semantics.
- * Absence stays absence: a clause or assembly with NO in-flight orders resolves to
+ * anywhere on the network. Absence stays absence: a clause or assembly with NO in-flight orders resolves to
  * `canWithdraw: true` (reads-at-edge — resolved-empty is absence, not error).
  */
 
