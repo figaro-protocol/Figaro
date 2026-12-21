@@ -27,6 +27,7 @@ use tracing::{info, warn};
 use alloy_primitives::{Address, B256};
 
 use crate::mempool::{Mempool, SubmitError};
+use crate::payment::{self, OrderPayment, PaymentGate, Refused};
 use crate::state::StateMirror;
 use crate::submitter::{self, FundingGate};
 use figaro_kernel::types::KernelOp;
@@ -43,6 +44,10 @@ pub struct AppState {
     /// Where a commit's bonds are checked at the door (`None`: no verifier
     /// configured, nothing is read — the prove-only dry run).
     pub funding: Option<FundingGate>,
+    /// What a commit pays and to whom, quoted on `/quote` and checked at the
+    /// door. `None` with a verifier configured: the relay takes no commit,
+    /// and lands resolves and attestations alone.
+    pub payments: Option<PaymentGate>,
     /// What this relay proves for, served on `/status`.
     pub identity: RelayIdentity,
 }
@@ -399,6 +404,9 @@ async fn rate_limit(
 #[derive(Deserialize, Serialize)]
 pub struct SubmitRequest {
     pub operation: KernelOp,
+    /// With a commit: its provenance leaf and the delegation that pays for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment: Option<OrderPayment>,
 }
 
 #[derive(Serialize)]
@@ -517,6 +525,7 @@ pub fn router(state: AppState, config: ApiConfig) -> Router {
     let reads = Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
+        .route("/quote", get(quote))
         .layer(TimeoutLayer::new(config.request_timeout))
         .layer(in_flight)
         .route_layer(
@@ -708,6 +717,28 @@ async fn submit_op(
         Err(rej) => return rej.respond("/submit"),
     };
     let kind = op_kind(&req.operation);
+    if req.payment.is_some() && !matches!(req.operation, KernelOp::Commit { .. }) {
+        return submit_error(
+            "/submit",
+            kind,
+            SubmitError::Invalid(
+                "a payment comes with a commitment alone: an order pays once, when it is committed"
+                    .to_string(),
+            ),
+        );
+    }
+    // A relay whose operator configured no payment carries no commit: the
+    // batch would land with its fee unpaid.
+    if matches!(req.operation, KernelOp::Commit { .. })
+        && state.funding.is_some()
+        && state.payments.is_none()
+    {
+        warn!(
+            route = "/submit",
+            kind, "commitment refused: no payment configured"
+        );
+        return unverifiable(NO_PAYMENTS.to_string());
+    }
     // The stateless checks first, so a refusal names the operation's own
     // fault; then an operation on a process or an order this relay can
     // verify nowhere — neither landed nor queued — is refused, never queued
@@ -750,6 +781,30 @@ async fn submit_op(
             }
         }
     }
+    // Then what the order pays: a provenance leaf the signed agreement does
+    // not hold is a false one, refused like any other; an allowance that does
+    // not pay the order is refused as its bonds are.
+    if let (Some(gate), KernelOp::Commit { commitment, .. }) = (&state.payments, &req.operation) {
+        match payment::check_payment(gate, commitment, req.payment.as_ref()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(refused)) => {
+                let status = match refused {
+                    Refused::Provenance(_) => StatusCode::BAD_REQUEST,
+                    Refused::Unpaid(_) => StatusCode::PAYMENT_REQUIRED,
+                };
+                let (Refused::Provenance(error) | Refused::Unpaid(error)) = refused;
+                warn!(route = "/submit", kind, %status, %error, "unpaid commitment refused");
+                return (status, Json(ErrorResponse { error })).into_response();
+            }
+            Err(read) => {
+                let read = without_urls(&read);
+                warn!(route = "/submit", kind, %read, "payment unverifiable at the door; refused");
+                return unverifiable(format!(
+                    "the order's payment could not be checked; retry: {read}"
+                ));
+            }
+        }
+    }
     // A wallet-code resolve or attestation is asked of its party's code at
     // the door (the buyer's for a resolve, the role's party's for an
     // attestation), as the verifier will ask it at resolution: bytes the code
@@ -782,7 +837,7 @@ async fn submit_op(
             }
         }
     }
-    match state.mempool.submit(req.operation).await {
+    match state.mempool.submit_with(req.operation, req.payment).await {
         Ok(admission) => {
             info!(
                 route = "/submit",
@@ -797,8 +852,26 @@ async fn submit_op(
     }
 }
 
+/// What a relay whose operator configured no payment answers a commit and
+/// `GET /quote`.
+const NO_PAYMENTS: &str =
+    "this relay takes no commitment: its operator configured no order payment; send the order on the direct path or through another relay";
+
+/// The operator's terms for a commit, at the latest base fee
+/// (`payment::Quote`): `503` on a relay that takes none, and where the chain
+/// could not be read.
+async fn quote(State(state): State<AppState>) -> Response {
+    let Some(gate) = &state.payments else {
+        return unverifiable(NO_PAYMENTS.to_string());
+    };
+    match payment::quote(gate).await {
+        Ok(quote) => Json(quote).into_response(),
+        Err(read) => unverifiable(format!("the quote could not be read; retry: {read}")),
+    }
+}
+
 /// Liveness + bounded queue counts. Deliberately the ONLY info surface
-/// besides `/status`: resolved state is read from the chain, not from a
+/// besides `/status` and `/quote`: resolved state is read from the chain, not from a
 /// relay.
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
     Json(HealthResponse {
@@ -991,7 +1064,7 @@ mod funding_door_tests {
     //! chain before the relay queues it.
 
     use super::*;
-    use crate::rpc_double::{call_of, hex_value, serve, unserved, Answer, RpcDouble};
+    use crate::rpc_double::{block_at, call_of, hex_value, serve, unserved, Answer, RpcDouble};
     use alloy_primitives::{keccak256, U256};
     use axum::body::Body;
     use axum::http::Request;
@@ -1024,6 +1097,7 @@ mod funding_door_tests {
         F: Fn([u8; 4], Address) -> Answer + Send + Sync + 'static,
     {
         serve(move |method, params| match method {
+            "eth_getBlockByNumber" => Ok(block_at(1)),
             "eth_call" => {
                 let (_, input) = call_of(params);
                 let sel: [u8; 4] = input[..4].try_into().unwrap();
@@ -1046,7 +1120,8 @@ mod funding_door_tests {
         Ok(hex_value(&amount.to_be_bytes::<32>()))
     }
 
-    /// A relay whose door reads the bonds from `rpc_url`.
+    /// A relay whose door reads the bonds from `rpc_url`. Its operator is the
+    /// canonical commit's buyer, who pays for its order from its own account.
     fn relay(rpc_url: String) -> AppState {
         AppState {
             mempool: Mempool::new(CHAIN_ID, CORE),
@@ -1054,9 +1129,13 @@ mod funding_door_tests {
             batch_count: Arc::new(tokio::sync::RwLock::new(0)),
             failures: FailureLog::default(),
             funding: Some(FundingGate {
-                rpc_url,
+                rpc_url: rpc_url.clone(),
                 verifier: VERIFIER,
                 chain_id: CHAIN_ID,
+            }),
+            payments: Some(PaymentGate {
+                operator: signed_commit().1.buyer,
+                ..crate::payment::test_gate(rpc_url)
             }),
             identity: RelayIdentity {
                 chain_id: CHAIN_ID,
@@ -1217,6 +1296,7 @@ mod funding_door_tests {
         // answer to `isValidSignature` is `answer`.
         let chain = |answer: Answer| {
             serve(move |method, params| match method {
+                "eth_getBlockByNumber" => Ok(block_at(1)),
                 "eth_getCode" => Ok(serde_json::json!("0x6001")),
                 "eth_call" => {
                     let (_, input) = call_of(params);

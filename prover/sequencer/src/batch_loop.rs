@@ -18,6 +18,7 @@ use crate::api::{self, FailureLog};
 use crate::assembler::{self, AssemblerConfig};
 use crate::gas;
 use crate::mempool::{Mempool, PendingOp};
+use crate::payment::{self, PaymentGate};
 use crate::prover::{self, ProveResult};
 use crate::state::{self, Held, NextState, StateMirror, StateStore};
 use crate::submitter::{self, FundingGate, SubmitterConfig};
@@ -46,6 +47,9 @@ pub struct Relay {
     pub config: AssemblerConfig,
     pub submitter_config: SubmitterConfig,
     pub funding: Option<FundingGate>,
+    /// What the orders pay and to whom; `None` in the prove-only dry run, and
+    /// on a relay whose operator configured no payment, which takes no commit.
+    pub payments: Option<PaymentGate>,
     pub chain_id: u64,
     pub verifying_contract: Address,
     pub prove: Prove,
@@ -86,6 +90,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         config,
         submitter_config,
         funding,
+        payments,
         chain_id,
         verifying_contract,
         prove,
@@ -226,17 +231,34 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // A wallet-code operation whose party's code does not validate it, as
     // the verifier will ask, reverts the whole batch on chain, a resolve
     // and an attestation alike: dropped here, alone.
-    let (mut valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
+    let (valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
     for (p, reason) in &unvalidated {
         warn!(id = p.id, %reason, "Dropped wallet-code operation at batch formation");
         failures.record(&[p.id], reason.clone()).await;
     }
+    // Every order pays its fee and its share of the gas in the transaction
+    // that lands it: a commit whose payment fails would revert the whole
+    // batch, or be carried unpaid. Judged before anything is proved, as its
+    // bonds are, and dead-lettered alone; one that could not be asked of the
+    // chain is deferred.
+    let paid = payment::filter_paid_commits(payments.as_ref(), valid).await;
+    let mut valid = paid.kept;
+    let unpaid = paid.unpaid;
+    for (p, reason, _) in &unpaid {
+        warn!(id = p.id, %reason, "Dropped unpaid commit at batch formation");
+        failures.record(&[p.id], reason.clone()).await;
+    }
+    let mut unread = unread;
+    unread.extend(paid.unread.into_iter().map(|(p, reason)| {
+        info!(id = p.id, %reason, "Deferred at batch formation — its payment could not be asked");
+        p
+    }));
     // What was filtered into an order behind a dropped commit or
     // attestation is filtered again without it, as after a capacity
     // drop: left in the batch, it would fail the Core's rules at planning and
     // cost the whole tick's batch. What applies once the deferred commits
     // are restored moves with them; the rest is dead-lettered.
-    if !unfunded.is_empty() || !unvalidated.is_empty() || !unread.is_empty() {
+    if !unfunded.is_empty() || !unvalidated.is_empty() || !unpaid.is_empty() || !unread.is_empty() {
         // Each that follows a deferred operation rides behind what it was
         // filtered behind, and is dead-lettered with it.
         let crate::mempool::Refiltered {
@@ -315,7 +337,9 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
         // The plan `submit_batch` holds the proved batch to, read the
         // same way.
-        submitter::settle_plan(&positions, &events, &pv.abi_encode(), proof_len, &stream)
+        let settle =
+            submitter::settle_plan(&positions, &events, &pv.abi_encode(), proof_len, &stream)?;
+        Ok(settle + submitter::planned_payments_gas(payments.as_ref(), &input.operations))
     };
 
     // A commit that would grow a batch-path process past what one landing
@@ -478,7 +502,13 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     if !dry_run {
         // The batch is held to its own plan, never the tick's whole
         // budget: `submit_batch` derives its ceiling from what it sends.
-        let outcome = submitter::submit_batch(submitter_config, &result, budget).await;
+        let outcome = submitter::submit_batch(
+            submitter_config,
+            &result,
+            budget,
+            payments.as_ref().map(|gate| (gate, valid.as_slice())),
+        )
+        .await;
         // The chain's root decides, not this transaction's fate alone:
         // the same batch sent on an earlier tick, its receipt unread,
         // may be what moved the root here. Asked only of a batch that
@@ -531,9 +561,21 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // Only a VERIFIED shortfall names a revoker; a wallet
                 // whose read failed is re-queued below
                 // and must not be logged as one.
-                let (revoked, unverifiable): (Vec<_>, Vec<_>) = unfunded
+                let (mut revoked, unverifiable): (Vec<_>, Vec<_>) = unfunded
                     .into_iter()
                     .partition(|(_, why, _)| !submitter::is_unverifiable_drop(why));
+                let mut unverifiable: Vec<PendingOp> =
+                    unverifiable.into_iter().map(|(op, _, _)| op).collect();
+                // So is a payment withdrawn, spent or expired since: its
+                // redemption reverts the batch the same way.
+                let paid = payment::filter_paid_commits(
+                    payments.as_ref(),
+                    std::mem::take(&mut still_funded),
+                )
+                .await;
+                still_funded = paid.kept;
+                revoked.extend(paid.unpaid);
+                unverifiable.extend(paid.unread.into_iter().map(|(op, _)| op));
                 // The other cause a party controls at no cost to anyone
                 // else's bond: a wallet-code operation whose party's code
                 // answered yes at formation and no at resolution, or
@@ -561,7 +603,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     &order,
                     still_funded,
                     revoked,
-                    unverifiable.into_iter().map(|(op, _, _)| op).collect(),
+                    unverifiable,
                     code_refused,
                 );
                 if !verdict.named() {

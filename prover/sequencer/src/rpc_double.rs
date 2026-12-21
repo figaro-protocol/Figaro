@@ -110,3 +110,29 @@ pub fn unserved(method: &str) -> Answer {
 pub fn reverted() -> Answer {
     Err((3, "execution reverted".to_string()))
 }
+
+/// The latest block the doubles answer: its time is `timestamp`, its
+/// gas limit 30,000,000.
+pub fn block_at(timestamp: u64) -> Value {
+    serde_json::json!({
+        "hash": alloy::primitives::B256::repeat_byte(0x0b),
+        "parentHash": alloy::primitives::B256::ZERO,
+        "sha3Uncles": alloy::primitives::B256::ZERO,
+        "miner": Address::ZERO,
+        "stateRoot": alloy::primitives::B256::ZERO,
+        "transactionsRoot": alloy::primitives::B256::ZERO,
+        "receiptsRoot": alloy::primitives::B256::ZERO,
+        "logsBloom": format!("0x{}", "00".repeat(256)),
+        "difficulty": "0x0",
+        "number": "0x2",
+        "gasLimit": format!("0x{:x}", 30_000_000u64),
+        "gasUsed": "0x0",
+        "timestamp": format!("0x{timestamp:x}"),
+        "extraData": "0x",
+        "mixHash": alloy::primitives::B256::ZERO,
+        "nonce": "0x0000000000000000",
+        "baseFeePerGas": "0x3b9aca00",
+        "uncles": [],
+        "transactions": [],
+    })
+}
