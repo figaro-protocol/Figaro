@@ -56,6 +56,7 @@ vi.mock("@/lib/composability/contracts", () => ({
 
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
+import { quoteOrderFee, type FeeRecipientsClient } from "@/lib/fee/orderFee";
 
 const CORE = "0x00000000000000000000000000000000000c0e01";
 const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
@@ -235,3 +236,34 @@ describe("useSwapAndCommitActions — the order fee and the coordinator's swapAn
     });
 });
 
+describe("quoteOrderFee — the confirmation shows the fee the send charges", () => {
+    const quote = (commitment: Commitment, agreement: Agreement | null) =>
+        quoteOrderFee(w.client as unknown as FeeRecipientsClient & { getBlock: () => Promise<{ baseFeePerGas: bigint }> }, 31337, commitment, agreement);
+    const byRole = (shares: readonly { role: string; to: string; value: bigint }[]) =>
+        Object.fromEntries(shares.map((x) => [x.role, { to: x.to.toLowerCase(), value: x.value }]));
+
+    it("quotes at the latest base fee the fee and the shares the bundle then carries", async () => {
+        const q = await quote(COMMITMENT, AGREEMENT);
+        expect(q.feeWei).toBe(FEE);
+        await commitWith(AGREEMENT);
+        const { config, calls } = sentBundle();
+        expect(config.value).toBe(q.feeWei);
+        expect(Object.fromEntries(q.shares.map((x) => [x.to.toLowerCase(), x.value]))).toEqual(sharesOf(calls));
+        expect(q.checks.map((c) => c.role)).toEqual(["designer", "dao", "founder"]);
+    });
+
+    it("an order of an open process quotes the fee of its kind", async () => {
+        const q = await quote({ ...COMMITMENT, processId: `0x${"01".repeat(32)}` }, AGREEMENT);
+        expect(q.feeWei).toBe(orderFee(false, BASE_FEE));
+    });
+
+    it("a designer the order lacks is quoted as the DAO's share, with the reason shown; the fee is the same", async () => {
+        w.withdrawn = true;
+        const q = await quote(COMMITMENT, AGREEMENT);
+        expect(q.feeWei).toBe(FEE);
+        expect(byRole(q.shares).designer).toBeUndefined();
+        expect(q.shares.reduce((sum, x) => sum + x.value, 0n)).toBe(FEE);
+        expect(q.checks[0]).toMatchObject({ role: "designer", address: null });
+        expect(q.checks[0].how).toMatch(/withdrew .* deposit/);
+    });
+});
