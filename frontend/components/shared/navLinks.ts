@@ -86,6 +86,7 @@ export const MARKETING_MAP: NavDoor[] = [
             { href: "/kernel", label: "Mechanism" },
             { href: "/invariants", label: "Invariants" },
             { href: "/core", label: "The Core's contracts" },
+            { href: "/dao", label: "The DAO" },
             { href: "/security", label: "Security" },
             { href: "/data", label: "Evidence" },
         ],
