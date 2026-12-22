@@ -2688,10 +2688,17 @@ has had no outside review and no line-by-line mutation run
 
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
 
-**Its interface has no reader yet**: no code of the SDK or the site calls the
-contract or reads its events. Its functions and events are the whole of what a
-client needs to pledge, deposit a truck, state an outcome, place, sign, commit
-and claim, and they stay for that client
+**Its events have one reader, its functions no caller yet.** The process
+timeline (`frontend/lib/data/audit/routeEvents.ts`) adds a route's events to
+the rows of a process the route made, so the audit report and the evidence
+page show them beside the Core's events and the attestations. No deployment
+record names a route contract: the reader finds it in the receipt of the
+process's own commit, where the route's `ProcessCommitted` sits beside the
+Core's `OrderCommitted`, and holds it to the process by the hash of each order
+`OrderMade` carries. A route whose process has not reached the Core is
+therefore in no report. No code of the SDK or the site calls the contract. Its
+functions are the whole of what a client needs to pledge, deposit a truck,
+state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
 **Tests**: `test/composability/route/`, 96 tests: the whole route on the

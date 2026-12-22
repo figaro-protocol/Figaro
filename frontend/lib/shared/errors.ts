@@ -86,6 +86,22 @@ export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     ReentrancyGuardReentrantCall: "A call entered the contract again while it was running.",
     InvalidShortString: "A short string given is not valid.",
     StringTooLong: "A string given is too long.",
+    StringsInsufficientHexLength: "A number given does not fit the length asked for.",
+    // RouteDeposits (`docs/DESIGN_DECISIONS.md` § 63).
+    AlreadyDone: "This was already done on the route: the side has handed in, or the process is already committed.",
+    BadEntry: "The pledge or the truck is not valid for this route: a quantity of zero or above a truck's capacity, a leg the route does not have, or the wrong number of data fingerprints.",
+    BadRoute: "The route is not valid: its times are out of order, a leg has no capacity or price, a price rises above its start, or a name holds a character that is not allowed.",
+    DoesNotWork: "The outcome stated does not work: a truck on that leg would carry less than the least it deposited for.",
+    NoApproval: "The party's allowance to the Core in the route's token is below the bond its orders need.",
+    NotAllReady: "The process cannot be committed yet: a party has not handed in its signature and bond.",
+    NotBetter: "The outcome stated is not better than the one that stands.",
+    NotPossible: "The outcome stated is not possible with what was deposited on the route, or the call is one only the route itself makes.",
+    NothingToClaim: "There is nothing to claim here: it is already claimed, or the order is funded.",
+    Unready: "A side of the order cannot be bonded: its allowance to the Core is too low, or the process in the Core is not as the order expects.",
+    WrongEntries: "The route, the pledges or the data given do not match what the route recorded.",
+    WrongOrder: "The orders given do not match the orders the route made for this process.",
+    WrongSignature: "The signature is not the party's signature of this order.",
+    WrongTime: "The route does not accept this call at this time.",
 };
 
 /** A contract's revert table: a decoded error name (and its args) to a

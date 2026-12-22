@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A route's events in the audit and evidence reports
+
+The process timeline, which the audit report and the evidence page both read, adds the events of the
+route that made a process (`RouteDeposits`): the route's creation and outcome, the orders it made, each
+hand-in, a party named not ready, the commit, and the pledges, trucks and payments of the process's own
+parties. Each row names the route contract as its emitter. The contract is found in the receipt of the
+process's commit and held to the process by its orders' hashes; no deployment record names it. A route
+process's attestations already appeared, as every clause's do. The SDK exports the contract's events and
+errors (`ROUTE_DEPOSITS_ABI`) and `abi/RouteDeposits.json` is in the ABI bundle.
+
 ### A route's deposits, beside the Core
 
 `RouteDeposits` (`src/composability/RouteDeposits.sol`) holds the deposits of a freight route until its

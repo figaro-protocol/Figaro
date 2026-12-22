@@ -31,7 +31,7 @@ import path from "node:path";
 import { parseAbi, type Abi, type AbiEvent, type AbiParameter } from "viem";
 import {
     CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI,
-    BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+    BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, ROUTE_DEPOSITS_ABI,
 } from "../src/abis.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -93,6 +93,7 @@ const PAIRS: [string, Abi, string, (() => Abi)?][] = [
     ["MEMBERS_REGISTRY_ABI", MEMBERS_REGISTRY_ABI, "MembersRegistry"],
     ["BATCH_VERIFIER_ABI", BATCH_VERIFIER_ABI, "FigaroBatchVerifier"],
     ["WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI", WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, "WitnessSwapAndCommitCoordinator"],
+    ["ROUTE_DEPOSITS_ABI", ROUTE_DEPOSITS_ABI, "RouteDeposits"],
 ];
 
 describe("the SDK's ABIs are the contracts' ABIs", () => {
