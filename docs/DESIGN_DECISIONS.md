@@ -2638,8 +2638,15 @@ that delivers less than asked is refused at the deposit, and a balance the
 token changes outside a transfer is not seen. Every function that moves
 tokens is `nonReentrant`.
 
-**Not decided**: who pays the gas of `place`; whether false freight from a
-haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
+False freight, units a haulier orders from itself from another wallet, is
+bounded and not prevented: riding its own truck of `k` units among `n` it
+gains at most `rise * k / (4 * n)`, a quarter of an `n`-th of a full truck at
+the start price since `rise <= start`, and carried by another's truck it
+costs the full price and never pays (`false_freight_capped`,
+`false_freight_on_another_truck_never_pays`, `formal/lean/FigaroRoute.lean`,
+for a given number of trucks).
+
+**Not decided**: who pays the gas of `place`. The contract is not deployed and
 has had no outside review, no Certora specification and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 

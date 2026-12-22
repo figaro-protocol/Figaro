@@ -8,7 +8,7 @@ last load goes to the first truck, from the last place on, that accepts it. Each
 is one process with one order a leg. Each side then signs; a side that does not sign pays, from its
 deposit, each side that did.
 
-Four parts:
+Five parts:
 
   1. Places. No leg is oversold, later pledges change no earlier pledge's answer, and the loads
      never fall when pledges are added, so an outcome that works still works.
@@ -18,11 +18,14 @@ Four parts:
   4. Signing. Each side signs whatever the others do, so everyone signing is a Nash equilibrium of
      the signing step and the only one; whoever was ready is made whole; one owner of several
      parties pays every other haulier's payment to break a process.
+  5. False freight. A haulier that orders from itself gains at most a bounded amount when the false
+     units ride its own truck, and nothing when another truck carries them.
 
 What is NOT claimed. These are models of the rules, not the Solidity; the Foundry tests in
 `test/composability/route/` hold the contract to the same rules. `truth_is_best` fixes the number
 of trucks: when a statement changes how many trucks run, a false least load can pay in rare cases
-(§ 63, accepted residuals). The signing step is one shot, with each side's outside option given as
+(§ 63, accepted residuals). The false-freight bounds fix it too, and leave out the floor of the
+contract's division, which moves a unit's price by less than one of the token's smallest units. The signing step is one shot, with each side's outside option given as
 a number. After the commit the bonds are the Core's, and its two Nash equilibria are
 `FigaroEquilibrium.lean`'s and `docs/THEORY.md`'s; nothing here is about them.
 
@@ -364,6 +367,55 @@ theorem no_deposit_no_trust (gain other : Int) (h : gain < other) (h0 : 0 ≤ ot
     bare gain other true true < bare gain other false true ∧
     bare gain other true false ≤ bare gain other false false := by
   simp [bare]; omega
+
+/-! ## 5. False freight: units a haulier orders from itself, from another wallet
+
+Such an order is signed and resolved, so no deposit is lost. On a leg whose trucks hold `n * k` units, `x` more
+units raise the price of a unit by `rise * x / (n * k)` (`priceOf`), and with it what the haulier is paid for
+the `t` real units it carries. The amounts below are times that capacity. -/
+
+/-- What `x` false units bring the `t` real units of one truck, times the leg's capacity. -/
+def falseFreight (rise t x : Nat) : Nat := t * (rise * x)
+
+theorem four_mul_le_sq (t x : Nat) : 4 * (t * x) ≤ (t + x) * (t + x) := by
+  have key : ∀ m d : Nat, 4 * ((m + d) * m) ≤ (m + d + m) * (m + d + m) := by
+    intro m d
+    have h : (m + d + m) * (m + d + m) = 4 * ((m + d) * m) + d * d := by
+      simp only [Nat.mul_add, Nat.add_mul, Nat.mul_comm d m]; omega
+    omega
+  rcases Nat.le_total x t with h | h
+  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h; exact key x d
+  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
+    have := key t d
+    rw [Nat.mul_comm t (t + d), Nat.add_comm t (t + d)]; exact this
+
+/-- **Riding the haulier's own truck, false freight brings at most `rise * k / (4 * n)`:** real and false units
+share the truck's `k` places. Times the capacity `n * k` and by 4: `4 * falseFreight ≤ rise * k * k`. Since a route
+has `rise ≤ start`, that is at most a quarter of a full truck's payment at the start price, among `n` trucks a
+quarter of an `n`-th. -/
+theorem false_freight_capped (rise t x k : Nat) (h : t + x ≤ k) : 4 * falseFreight rise t x ≤ rise * (k * k) := by
+  have h1 := four_mul_le_sq t x
+  have h2 : (t + x) * (t + x) ≤ k * k := Nat.mul_le_mul h h
+  have h3 := Nat.mul_le_mul_left rise (Nat.le_trans h1 h2)
+  have e : 4 * falseFreight rise t x = rise * (4 * (t * x)) := by
+    unfold falseFreight; rw [Nat.mul_left_comm t rise x, Nat.mul_left_comm 4 rise]
+  omega
+
+/-- **Carried by another haulier's truck, false freight never pays:** each false unit costs its price `p`, paid
+to that haulier, and `rise ≤ start ≤ p`. Times the capacity `n * k`. -/
+theorem false_freight_on_another_truck_never_pays (t x k n rise p : Nat) (ht : t ≤ k) (hr : rise ≤ p)
+    (hn : 1 ≤ n) : falseFreight rise t x ≤ (x * p) * (n * k) := by
+  unfold falseFreight
+  have a : t * (rise * x) ≤ k * (p * x) := Nat.mul_le_mul ht (Nat.mul_le_mul_right x hr)
+  have b : k * (p * x) ≤ (n * k) * (p * x) := Nat.mul_le_mul_right _ (by
+    calc k = 1 * k := (Nat.one_mul k).symm
+      _ ≤ n * k := Nat.mul_le_mul_right k hn)
+  calc t * (rise * x) ≤ (n * k) * (p * x) := Nat.le_trans a b
+    _ = (x * p) * (n * k) := by rw [Nat.mul_comm (n * k), Nat.mul_comm p x]
+
+/-- A truck of 24 units on a leg of one truck, rise 30: 19 real units and 5 false bring 2,850 / 24, about 119.
+The most, 12 and 12, is 4,320 / 24 = 180. -/
+theorem example_false_freight : falseFreight 30 19 5 = 2850 ∧ falseFreight 30 12 12 = 4320 := by decide
 
 /-- A first truck asks 24 units, the second 1, and 20 are left: the second takes them. -/
 theorem example_taker : taker (fun j => if j = 0 then 24 else 1) 20 0 2 = some 1 := by decide

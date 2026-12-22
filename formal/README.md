@@ -99,7 +99,9 @@ models of its rules. Places: `never_overfull` (no leg is sold beyond its trucks)
 (later pledges change no earlier pledge's answer), `still_works` (an outcome that works still works
 after more pledges, with the same takers). The last load: `taker_exists`, `taker_accepts`,
 `still_taken`, and `truth_is_best` (stating the true least load is a haulier's best answer, for a
-given number of trucks). Deposits: `deposit_fits_in_the_bond`, `deposit_covers`. Signing:
+given number of trucks). Deposits: `deposit_fits_in_the_bond`, `deposit_covers`. False freight: `false_freight_capped` and
+`false_freight_on_another_truck_never_pays` (what a haulier gains by ordering from itself is bounded,
+for a given number of trucks). Signing:
 `haulier_signs` and `shipper_signs` (each side signs whatever the others do), joined in
 `all_sign_is_the_only_nash`, the Nash equilibrium of the signing step, for any number of hauliers;
 `made_whole` (a ready haulier never loses by another's absence); `breaking_costs` (one owner of
