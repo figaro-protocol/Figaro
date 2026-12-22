@@ -29,6 +29,7 @@ import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { batchedOrderFeeUnread, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
+import { readRouteEvents, type ReceiptReader, type RouteOfProcess } from "./routeEvents";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -52,6 +53,9 @@ export interface TimelineEvent {
     /** The path that emitted the event: "direct" (FigaroCore, the coordinator)
      *  or "batch" (the batch verifier's re-emission). */
     universe: ResolutionUniverse;
+    /** The contract that emitted the event, when it is none of the timeline's
+     *  three (the Core, the coordinator, the batch verifier): a route's. */
+    emitter?: { contract: string; address: `0x${string}` };
     /** Key fields from the event, stringified for display. */
     details: Record<string, string>;
 }
@@ -71,6 +75,9 @@ export interface ProcessTimeline {
      *  the coordinator's: the site's for the page's deployment; null for any
      *  other deployment (a link names none, so no batched event was scanned). */
     batchVerifierAddress: `0x${string}` | null;
+    /** The process's place on each route that made it (`routeEvents.ts`):
+     *  empty for a process no route made. */
+    routes: RouteOfProcess[];
     /** The first block the scans read from. */
     scannedFromBlock: bigint;
     /** When the timeline was generated (ISO-8601). */
@@ -312,6 +319,23 @@ export async function buildProcessTimeline(
         });
     }
 
+    // ── The route that made the process, if one did ────────────────
+    // Found from the direct commits' own transactions; its rows name their
+    // emitter (`routeEvents.ts`).
+    const route = await readRouteEvents({
+        client: client as unknown as ReceiptReader,
+        chainId,
+        coreAddress,
+        commits: committedLogs
+            .filter((l) => l.universe === "direct")
+            .map((l) => ({ transactionHash: l.transactionHash, orderHash: String(l.args?.orderHash ?? "") })),
+        scanEvents,
+        timestampOf: (blockNumber) => getBlockTimestamp(client, blockNumber, blockCache),
+        amount: weiToDecimal,
+        missing,
+    });
+    events.push(...route.events);
+
     // ── Runtime attestations (every clause) ─────────────────────────
     // All attestations — lifecycle, proximity, disclosure, any permissionless
     // clause — arrive through the unified Attestation event, from the
@@ -370,6 +394,7 @@ export async function buildProcessTimeline(
         coreAddress,
         coordinatorAddress: coordinatorAddr,
         batchVerifierAddress: verifierAddr,
+        routes: route.routes,
         scannedFromBlock,
         generatedAt: new Date().toISOString(),
         events,

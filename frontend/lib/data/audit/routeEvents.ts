@@ -1,0 +1,232 @@
+/**
+ * A route's events, for the process timeline.
+ *
+ * A process made by a route (`RouteDeposits`, `docs/DESIGN_DECISIONS.md` § 63)
+ * has a history before the Core holds it: the route's creation, the pledges
+ * and the trucks, the outcome, the orders the route made and each party's
+ * hand-in. This reader adds those logs to the one timeline
+ * (`processTimeline.ts`), which the audit report and the evidence page both
+ * read. The route process's attestations are not read here: they are the
+ * coordinator's `Attestation` logs, which the timeline already reads for
+ * every clause.
+ *
+ * No deployment record names a route contract. It is found from the process
+ * itself: the transaction of a commit carries the route's `ProcessCommitted`
+ * beside the Core's `OrderCommitted`, and the contract that emitted it is
+ * held to the process by its own `OrderMade` logs, each order's hash computed
+ * here and compared with the Core's. A process whose commit went through no
+ * route has no such log and gains no row.
+ *
+ * `Pledged`, `TruckDeposited` and `Paid` carry no process: the rows kept are
+ * those of this process's own parties, and a `Paid` row is a payment of the
+ * route to that party, for whichever of its processes on the route.
+ */
+import { parseEventLogs, type Abi, type Log } from "viem";
+import { ROUTE_DEPOSITS_ABI, computeOrderHash, type Commitment } from "@figaro-protocol/sdk";
+import type { Unread } from "@figaro-protocol/sdk/derive";
+import { hexEqual } from "@/lib/shared/evm";
+import type { TimelineEvent } from "./processTimeline";
+
+type Hex = `0x${string}`;
+
+/** The one read this module makes of a transaction. */
+export interface ReceiptReader {
+    getTransactionReceipt(args: { hash: Hex }): Promise<{ logs: Log[] }>;
+}
+
+/** A log as the timeline's scans return it. */
+export interface RouteScanLog {
+    args?: Record<string, unknown>;
+    blockNumber?: number | bigint | null;
+    transactionHash?: Hex | null;
+}
+
+/** A process's place on a route. */
+export interface RouteOfProcess {
+    /** The `RouteDeposits` contract. */
+    address: Hex;
+    /** The route's id in that contract. */
+    id: Hex;
+    /** The process's number on the route. */
+    p: string;
+}
+
+export interface RouteEventsInput {
+    client: ReceiptReader;
+    chainId: number;
+    coreAddress: Hex;
+    /** The process's direct-path commits, as the timeline read them. */
+    commits: readonly { transactionHash?: Hex | null; orderHash: string }[];
+    /** The timeline's own scan of one event of one contract. */
+    scanEvents(params: { address: Hex; abi: Abi | readonly unknown[]; eventName: string }): Promise<RouteScanLog[]>;
+    timestampOf(blockNumber: bigint): Promise<number>;
+    /** An amount in the process token's units. */
+    amount(v: unknown): string;
+    missing: Unread[];
+}
+
+export const ROUTE_CONTRACT = "RouteDeposits";
+
+const str = (v: unknown): string => (v === undefined || v === null ? "" : String(v));
+
+/** The contracts that emitted a route's `ProcessCommitted` in the commits' transactions. */
+async function routeContractsOf(input: RouteEventsInput): Promise<Hex[]> {
+    const found = new Map<string, Hex>();
+    const seen = new Set<string>();
+    for (const commit of input.commits) {
+        const hash = commit.transactionHash;
+        if (!hash || seen.has(hash)) continue;
+        seen.add(hash);
+        try {
+            const receipt = await input.client.getTransactionReceipt({ hash });
+            for (const log of parseEventLogs({ abi: ROUTE_DEPOSITS_ABI, logs: receipt.logs, eventName: "ProcessCommitted" })) {
+                found.set(log.address.toLowerCase(), log.address);
+            }
+        } catch {
+            input.missing.push({
+                part: "The route's events, if a route made this process",
+                orderHash: commit.orderHash,
+                reason: `the read of the receipt of its commit transaction ${hash} failed, so the timeline cannot tell whether a route sent it`,
+            });
+        }
+    }
+    return [...found.values()];
+}
+
+/**
+ * The rows a route adds to a process's timeline, and the process's place on
+ * each route found. Empty when no commit went through a route.
+ */
+export async function readRouteEvents(input: RouteEventsInput): Promise<{ events: TimelineEvent[]; routes: RouteOfProcess[] }> {
+    const events: TimelineEvent[] = [];
+    const routes: RouteOfProcess[] = [];
+    const processOrders = new Set(input.commits.map((c) => c.orderHash.toLowerCase()));
+
+    for (const address of await routeContractsOf(input)) {
+        const scan = (eventName: string) => input.scanEvents({ address, abi: ROUTE_DEPOSITS_ABI, eventName });
+        const row = async (
+            log: RouteScanLog,
+            eventName: string,
+            label: string,
+            orderHash: string,
+            details: Record<string, string>,
+        ): Promise<void> => {
+            const blockNumber = BigInt(log.blockNumber ?? 0);
+            const timestamp = await input.timestampOf(blockNumber);
+            events.push({
+                label,
+                blockNumber,
+                timestamp,
+                iso: new Date(timestamp * 1000).toISOString(),
+                txHash: log.transactionHash ?? "",
+                orderHash,
+                eventName,
+                universe: "direct",
+                emitter: { contract: ROUTE_CONTRACT, address },
+                details,
+            });
+        };
+
+        // The orders the route made for this process: each `OrderMade` whose
+        // order hash, computed from the order it carries, the Core committed.
+        const made = (await scan("OrderMade")).flatMap((log) => {
+            const c = log.args?.c as Commitment | undefined;
+            if (!c) return [];
+            const orderHash = computeOrderHash(c, input.chainId, input.coreAddress);
+            return processOrders.has(orderHash.toLowerCase()) ? [{ log, c, orderHash }] : [];
+        });
+        if (made.length === 0) continue;
+        const id = str(made[0].log.args?.id) as Hex;
+        const p = str(made[0].log.args?.p);
+        routes.push({ address, id, p });
+
+        const ofRoute = (logs: RouteScanLog[]) => logs.filter((l) => hexEqual(str(l.args?.id), id));
+        const ofProcess = (logs: RouteScanLog[]) => ofRoute(logs).filter((l) => str(l.args?.p) === p);
+        const parties = new Set(made.flatMap((m) => [m.c.buyer.toLowerCase(), m.c.seller.toLowerCase()]));
+        const isParty = (v: unknown) => parties.has(str(v).toLowerCase());
+        const orderHashAt = (o: unknown) => made.find((m) => str(m.log.args?.o) === str(o))?.orderHash ?? "";
+        const place = { route: id, process: p };
+
+        for (const log of ofRoute(await scan("RouteCreated"))) {
+            const r = (log.args?.route ?? {}) as Record<string, unknown> & { legs?: unknown[] };
+            await row(log, "RouteCreated", "Route created", "", {
+                route: id,
+                currency: str(r.token),
+                legs: str(r.legs?.length),
+                closeAt: str(r.closeAt),
+                outcomeEnd: str(r.outcomeEnd),
+                signEnd: str(r.signEnd),
+                commitEnd: str(r.commitEnd),
+            });
+        }
+        for (const log of ofRoute(await scan("Pledged"))) {
+            const pledge = (log.args?.pledge ?? {}) as Record<string, unknown>;
+            if (!isParty(pledge.shipper)) continue;
+            await row(log, "Pledged", "Load pledged on the route", "", {
+                route: id,
+                pledge: str(log.args?.i),
+                shipper: str(pledge.shipper),
+                units: str(pledge.q),
+                legs: str(pledge.mask),
+                dataHash: str(pledge.data),
+            });
+        }
+        for (const log of ofRoute(await scan("TruckDeposited"))) {
+            if (!isParty(log.args?.haulier)) continue;
+            await row(log, "TruckDeposited", "Truck deposited on the route", "", {
+                route: id,
+                leg: str(log.args?.leg),
+                truck: str(log.args?.j),
+                haulier: str(log.args?.haulier),
+                least: str(log.args?.least),
+            });
+        }
+        for (const log of ofRoute(await scan("OutcomeStands"))) {
+            await row(log, "OutcomeStands", "Route outcome stated", "", {
+                route: id,
+                n: str(log.args?.n),
+                takers: str(log.args?.takers),
+                loads: str(log.args?.loads),
+                carried: str(log.args?.carried),
+            });
+        }
+        for (const m of made) {
+            await row(m.log, "OrderMade", "Order made by the route", m.orderHash, {
+                ...place,
+                order: str(m.log.args?.o),
+                buyer: m.c.buyer,
+                seller: m.c.seller,
+                payment: input.amount(m.c.payment),
+                orderHash: m.orderHash,
+            });
+        }
+        for (const log of ofProcess(await scan("HandedIn"))) {
+            await row(log, "HandedIn", "Order handed in to the route", orderHashAt(log.args?.o), {
+                ...place,
+                order: str(log.args?.o),
+                party: str(log.args?.party),
+                orderHash: orderHashAt(log.args?.o),
+            });
+        }
+        for (const log of ofProcess(await scan("NotReady"))) {
+            await row(log, "NotReady", "Party named not ready on the route", orderHashAt(log.args?.o), {
+                ...place,
+                order: str(log.args?.o),
+                side: log.args?.haulier ? "haulier" : "shipper",
+                orderHash: orderHashAt(log.args?.o),
+            });
+        }
+        for (const log of ofProcess(await scan("ProcessCommitted"))) {
+            await row(log, "ProcessCommitted", "Process committed by the route", "", place);
+        }
+        for (const log of ofRoute(await scan("Paid"))) {
+            if (!isParty(log.args?.party)) continue;
+            await row(log, "Paid", "Paid by the route", "", {
+                route: id,
+                party: str(log.args?.party),
+                amount: input.amount(log.args?.amount),
+            });
+        }
+    }
+    return { events, routes };
+}

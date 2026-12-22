@@ -343,3 +343,50 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     "error InvalidShortString()",
     "error StringTooLong(string str)",
 ]);
+
+// ── RouteDeposits ABI ───────────────────────────────────────────────────────
+//
+// A route's deposits beside the Core (`docs/DESIGN_DECISIONS.md` § 63): its
+// events and its errors. A reader finds the contract from a process's own
+// commit, whose transaction carries the route's `ProcessCommitted` beside the
+// Core's `OrderCommitted`; no deployment record names it. The calls are not
+// declared here: nothing in the SDK sends one yet.
+
+/** `RouteDeposits.Leg` as an ABI tuple string. */
+const ROUTE_LEG_TUPLE =
+    "(uint32 k, uint112 start, uint112 rise, string itemId, string name, bytes32[] fixedLeaves, bytes32[] keys)";
+
+export const ROUTE_DEPOSITS_ABI = parseAbi([
+    `event RouteCreated(bytes32 indexed id, (address token, uint64 closeAt, uint64 outcomeEnd, uint64 signEnd, uint64 commitEnd, bytes32 commerceKey, uint256 nonce, ${ROUTE_LEG_TUPLE}[] legs) route)`,
+    "event Pledged(bytes32 indexed id, uint256 indexed i, (address shipper, uint32 q, uint8 mask, bytes32 data) pledge, bytes32[] dataHashes)",
+    "event TruckDeposited(bytes32 indexed id, uint256 indexed leg, uint256 j, address haulier, uint32 least)",
+    "event OutcomeStands(bytes32 indexed id, uint256 n, uint256 takers, uint256 loads, uint256 carried)",
+    `event OrderMade(bytes32 indexed id, uint256 indexed p, uint256 o, ${COMMITMENT_TUPLE} c)`,
+    "event HandedIn(bytes32 indexed id, uint256 indexed p, uint256 o, address party, bytes signature)",
+    "event NotReady(bytes32 indexed id, uint256 indexed p, uint256 o, bool haulier)",
+    "event ProcessCommitted(bytes32 indexed id, uint256 indexed p)",
+    "event Paid(bytes32 indexed id, address indexed party, uint256 amount)",
+
+    // Every error abi/RouteDeposits.json compiles; sdk/tests/abiParity requires it.
+    "error AlreadyDone()",
+    "error BadEntry()",
+    "error BadRoute()",
+    "error DoesNotWork(uint256 leg)",
+    "error ECDSAInvalidSignature()",
+    "error ECDSAInvalidSignatureLength(uint256 length)",
+    "error ECDSAInvalidSignatureS(bytes32 s)",
+    "error FeeOnTransferDetected()",
+    "error NoApproval()",
+    "error NotAllReady()",
+    "error NotBetter()",
+    "error NotPossible()",
+    "error NothingToClaim()",
+    "error ReentrancyGuardReentrantCall()",
+    "error SafeERC20FailedOperation(address token)",
+    "error StringsInsufficientHexLength(uint256 value, uint256 length)",
+    "error Unready(uint256 o, bool haulier)",
+    "error WrongEntries()",
+    "error WrongOrder()",
+    "error WrongSignature()",
+    "error WrongTime()",
+]);

@@ -31,6 +31,7 @@ export {
     ERC20_ABI, PROOF_GATEWAY_ABI, MEMBERS_REGISTRY_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE,
     BATCH_VERIFIER_ABI,
+    ROUTE_DEPOSITS_ABI,
     // Commitment struct tuple — a core primitive, used by composition-layer
     // contract ABIs that take a Commitment as a calldata arg.
     COMMITMENT_TUPLE,
