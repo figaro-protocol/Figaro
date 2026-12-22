@@ -439,6 +439,7 @@ definition) constant is a **root** export.
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
+| `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle. The transfers leave no event, so this is how a report reads the fee back. |
 | `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; the designer's share, and any share named to it, to the DAO; the shares always add up to the fee. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit with the order fee (`commitWithOrderFee`). |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |

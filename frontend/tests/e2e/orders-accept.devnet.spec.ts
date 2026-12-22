@@ -294,10 +294,11 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             page.getByTestId('document-financial-statements-process'),
             'the consolidated financial statement renders',
         ).toBeVisible({ timeout: 30000 });
-        // One order: one cash-flow row per FigaroCore transfer, one of each kind.
+        // One order: one cash-flow row per FigaroCore transfer, one of each kind,
+        // and one for the order fee its commit paid.
         const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
-        await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer of the one order').toHaveCount(4, { timeout: 30000 });
-        for (const kind of ['commit-buyer-deposit', 'commit-seller-deposit', 'resolve-buyer-refund', 'resolve-seller-payout']) {
+        await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer of the one order, and one for its order fee').toHaveCount(5, { timeout: 30000 });
+        for (const kind of ['commit-buyer-deposit', 'commit-seller-deposit', 'resolve-buyer-refund', 'resolve-seller-payout', 'commit-order-fee']) {
             await expect(cashflowRows.filter({ hasText: kind }), `one ${kind} row`).toHaveCount(1);
         }
     });

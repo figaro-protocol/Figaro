@@ -186,3 +186,46 @@ describe("projectFinancialStatements: the edges of each check", () => {
         ]);
     });
 });
+
+describe("projectFinancialStatements: the order fee, in ETH and apart from every token", () => {
+    const FEE = 162_000_000_000_000n;
+    /** The buyer sent the first commit and the second seller its own. */
+    const paid = () => [
+        order({ orderHash: "0xa1", orderFee: { payer: BUYER, amount: FEE } }),
+        order({ orderHash: "0xa2", seller: SELLER2, payment: 150n, runningTotal: 250n, orderFee: { payer: SELLER2.toUpperCase().replace("0X", "0x"), amount: FEE / 2n } }),
+    ];
+
+    it("counts a fee to the account that paid it, whichever side of the order it holds", () => {
+        const buyer = projectFinancialStatements(paid(), { kind: "wallet", wallet: BUYER });
+        expect(buyer.native).toEqual([{ key: "Order fees paid (Σ, wei of ETH)", value: FEE }]);
+        const seller2 = projectFinancialStatements(paid(), { kind: "seller", seller: SELLER2 });
+        expect(seller2.native).toEqual([{ key: "Order fees paid (Σ, wei of ETH)", value: FEE / 2n }]);
+        expect(seller2.cashFlow.filter((c) => c.kind === "commit-order-fee").map((c) => [c.orderHash, c.amount])).toEqual([["0xa2", FEE / 2n]]);
+        // The first seller sent no commit: it paid no fee.
+        const seller = projectFinancialStatements(paid(), { kind: "seller", seller: SELLER });
+        expect(seller.native).toEqual([]);
+        expect(seller.cashFlow.some((c) => c.kind === "commit-order-fee")).toBe(false);
+    });
+
+    it("lists every fee's leg in the process scope and gives the process no row: the Core holds no ETH", () => {
+        const s = projectFinancialStatements(paid(), { kind: "process", processId: "0xP" });
+        expect(s.native).toEqual([]);
+        expect(s.cashFlow.filter((c) => c.kind === "commit-order-fee").map((c) => [c.party, c.amount])).toEqual([[BUYER, FEE], [paid()[1].orderFee!.payer, FEE / 2n]]);
+        expect(row(s, TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(500n + 700n);
+    });
+
+    it("leaves every token's figures as they are without it, and explains the labels it adds", () => {
+        const withFee = projectFinancialStatements(paid(), { kind: "wallet", wallet: BUYER });
+        const without = projectFinancialStatements(processA(OrderState.Active), { kind: "wallet", wallet: BUYER });
+        expect(withFee.byToken).toEqual(without.byToken);
+        expect(without.native).toEqual([]);
+        expect(withFee.legend.map((l) => l.key)).toEqual(expect.arrayContaining(["Order fees paid (Σ, wei of ETH)", "commit-order-fee"]));
+        expect(without.legend.some((l) => l.key === "commit-order-fee")).toBe(false);
+    });
+
+    it("shows no row and no leg for a fee of zero or an order whose fee was not read", () => {
+        const s = projectFinancialStatements([order({ orderFee: { payer: BUYER, amount: 0n } }), order({ orderHash: "0x02" })], { kind: "wallet", wallet: BUYER });
+        expect(s.native).toEqual([]);
+        expect(s.cashFlow.some((c) => c.kind === "commit-order-fee")).toBe(false);
+    });
+});

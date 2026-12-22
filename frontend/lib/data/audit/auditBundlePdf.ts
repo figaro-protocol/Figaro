@@ -37,6 +37,7 @@ import {
     buildProcessTimeline, type ProcessTimeline,
 } from "@/lib/data/audit/processTimeline";
 import { readProcessDecimals } from "@/lib/data/audit/tokenDecimals";
+import { readOrderFeesPaid, withOrderFees } from "@/lib/data/audit/orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { AuditBundlePdfData } from "@/lib/data/audit/pdfBundle";
 
@@ -184,9 +185,20 @@ export async function buildAuditBundleData(
     // Every document — invoice per seller, BoL per carriage leg, financial
     // statements per seller + consolidated — is the SAME RenderedDocument shape
     // from the SAME generic engine. No genre code, no bespoke financials page.
+    // The order fee each commit paid, read from its transaction: the
+    // statements count it to whoever paid it. The timeline names a batched
+    // order's fee as unread, so that note is not repeated from here.
+    let statementOrders: Parameters<typeof projectAllFinancialStatements>[0] = orders;
+    try {
+        const fees = await readOrderFeesPaid(chainId, orders.map((o) => o.orderHash), { view: await viewed });
+        statementOrders = withOrderFees(orders, fees.byOrder);
+        if (options.includeTimeline === false) missing.push(...fees.missing);
+    } catch {
+        missing.push({ part: "Order fees in the financial statements", reason: "the read of the commit events failed, so the statements show no order fee; the orders may have paid one" });
+    }
     const documents = [
         ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements),
-        ...projectAllFinancialStatements(orders, processId).map(statementsDocument),
+        ...projectAllFinancialStatements(statementOrders, processId).map(statementsDocument),
     ];
     const buyer = orders[0]?.buyer;
 

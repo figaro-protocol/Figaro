@@ -2530,6 +2530,15 @@ need.
    no more than one order's fee at the transaction's fee cap, then one
    committing call the policy allowlists, none allowed to fail.
 
+**What a party's reports show.** The transfers leave no event, so the audit
+and evidence reports read the fee from the calldata of the transaction that
+committed the order (`orderFeePaidIn`): the amount, who paid it and each
+address paid, on the commit's line of the timeline, and in the financial
+statements a row in ETH for the account that paid. They state a payment, as
+they state a bond; the fee's rule is told at the checkout's confirmation and
+here. A batched order's fee is paid in the transaction that lands its batch,
+which the reports do not read yet and name as unread.
+
 **Accepted residuals**: a party that registers a process design of its own,
 a fork of another's included, and runs its orders on it receives the
 designer's share of its own fee. Forking is open to anyone (§ 7), the sign

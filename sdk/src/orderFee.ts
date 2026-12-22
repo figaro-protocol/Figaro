@@ -21,7 +21,7 @@
  * grants its operator (`orderPayment.ts`).
  */
 
-import { encodeFunctionData, parseAbi, type PublicClient, type WalletClient } from "viem";
+import { decodeFunctionData, encodeFunctionData, parseAbi, type PublicClient, type WalletClient } from "viem";
 import { CORE_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
@@ -204,6 +204,47 @@ export function orderFeeCalls(
     shares: readonly OrderFeeShare[],
 ): { calls: Call3Value[]; value: bigint } {
     return orderFeeBundle(shares, coreCommittingCall(core, commitment, buyerSig, sellerSig));
+}
+
+// ── Reading it back ────────────────────────────────────────────────────────
+
+/** The order fee one commit's transaction paid, read from the transaction
+ *  itself: who sent it, the transfers and their sum, in wei. */
+export interface OrderFeePaid {
+    payer: Address;
+    fee: bigint;
+    transfers: { to: Address; value: bigint }[];
+}
+
+/**
+ * The order fee a transaction paid beside its commit, or null when the
+ * transaction is no order fee's bundle: one not sent to Multicall3, one that
+ * does not decode as `aggregate3Value`, or one with a call before its last
+ * that is no plain ETH transfer. The transfers leave no event, so this is
+ * how an account reads the fee back: from the calldata of the transaction
+ * that committed its order. The bundle names no role, so none is given: each
+ * transfer is an address and an amount. A bundle that paid no fee, at a base
+ * fee of zero, reads as a fee of zero.
+ */
+export function orderFeePaidIn(
+    tx: { from: Address; to?: Address | null; input: Hex },
+    multicall3: Address = MULTICALL3_ADDRESS,
+): OrderFeePaid | null {
+    if (!tx.to || tx.to.toLowerCase() !== multicall3.toLowerCase()) return null;
+    let calls: readonly Call3Value[];
+    try {
+        calls = decodeFunctionData({ abi: MULTICALL3_ABI, data: tx.input }).args[0];
+    } catch {
+        return null;
+    }
+    if (calls.length === 0) return null;
+    const transfers = calls.slice(0, -1);
+    if (transfers.some((c) => c.callData !== "0x")) return null;
+    return {
+        payer: tx.from,
+        fee: transfers.reduce((sum, c) => sum + c.value, 0n),
+        transfers: transfers.map((c) => ({ to: c.target, value: c.value })),
+    };
 }
 
 // ── Sending it ─────────────────────────────────────────────────────────────

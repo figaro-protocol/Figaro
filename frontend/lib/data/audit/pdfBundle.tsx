@@ -621,6 +621,7 @@ function shortDetails(ev: TimelineEvent): string {
     if (ev.eventName === "OrderCommitted") {
         if (ev.details.payment) parts.push(`P=${ev.details.payment}`);
         if (ev.details.seller) parts.push(`seller ${shortAddr(ev.details.seller)}`);
+        if (ev.details.orderFee) parts.push(`order fee ${ev.details.orderFee}, paid by ${shortAddr(ev.details.orderFeePaidBy ?? "")}`);
     } else if (ev.eventName === "OrderResolved") {
         if (ev.details.sellerPayout) parts.push(`seller +${ev.details.sellerPayout}`);
         if (ev.details.buyerPayout) parts.push(`buyer +${ev.details.buyerPayout}`);

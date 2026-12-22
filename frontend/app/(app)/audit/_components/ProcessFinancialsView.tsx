@@ -10,14 +10,19 @@
  * claims, with no equity and no income) — and draws each, as a document
  * (`statementsDocument`), through the one generic `DocumentView`. The statements are documents like any other (the same
  * `RenderedDocument` shape the invoice and bill of lading use), derived from
- * commit and resolve alone. There
+ * commit and resolve, and the order fee each commit's sender paid beside it,
+ * read from the commit's transaction (`readOrderFeesPaid`) and counted to
+ * whoever paid it, in ETH. There
  * is no bespoke financials layout and no per-order "line item" breakdown — the
  * per-seller line detail is the invoice document, carried in the audit bundle.
  *
  * Used by `/audit/view?process=<processId>`.
  */
 
+import { useEffect, useState } from "react";
+import { useChainId } from "wagmi";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
+import { readOrderFeesPaid, withOrderFees, type OrderFeesPaid } from "@/lib/data/audit/orderFeesPaid";
 import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
@@ -42,15 +47,38 @@ export function ProcessFinancialsView({ processId }: Props) {
     return <ProcessFinancials processId={processId} orders={read.value} />;
 }
 
-/** Every statement is projected from the process's orders alone: the commit
- *  and resolve events the Core emits on either path (`projectFinancialStatements`). */
+/** Every statement is projected from the process's orders: the commit and
+ *  resolve events the Core emits on either path (`projectFinancialStatements`),
+ *  and the order fee read from each commit's transaction. */
 const STATEMENT_BACKING: DocumentBacking = {
     boundary: "protocol-enforced",
-    source: "derived at read time from the order events",
+    source: "derived at read time from the order events and the commit transactions",
 };
 
+/** The order fees the commits paid: in flight, read, or a read that failed. */
+type FeesRead = { status: "pending" } | { status: "read"; value: OrderFeesPaid } | { status: "failed" };
+
+function useOrderFeesPaid(orders: readonly Order[]): FeesRead {
+    const chainId = useChainId();
+    const hashes = orders.map((o) => o.orderHash).join(",");
+    const [read, setRead] = useState<FeesRead & { of?: string }>({ status: "pending" });
+    useEffect(() => {
+        let live = true;
+        const of = `${chainId}:${hashes}`;
+        readOrderFeesPaid(chainId, hashes ? hashes.split(",") : [])
+            .then((value) => { if (live) setRead({ status: "read", value, of }); })
+            .catch(() => { if (live) setRead({ status: "failed", of }); });
+        return () => { live = false; };
+    }, [chainId, hashes]);
+    // A read made for other orders is not these orders' answer.
+    return read.of === `${chainId}:${hashes}` ? read : { status: "pending" };
+}
+
 function ProcessFinancials({ processId, orders }: { processId: string; orders: Order[] }) {
-    const statements = projectAllFinancialStatements(orders, processId).map(statementsDocument);
+    const fees = useOrderFeesPaid(orders);
+    const statements = fees.status === "pending"
+        ? []
+        : projectAllFinancialStatements(fees.status === "read" ? withOrderFees(orders, fees.value.byOrder) : orders, processId).map(statementsDocument);
     const buyer = orders[0]?.buyer;
 
     return (
@@ -83,7 +111,8 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                 <p className="text-[11px] text-ink-muted max-w-2xl mt-3">
                     One statement per seller, holding that seller&apos;s own position, plus
                     one consolidated statement for the process. Cash-basis projection of on-chain commit + resolve
-                    events. Each line traces to one or more on-chain events. Not an
+                    events. Each line traces to one or more on-chain events. An order fee, in ETH, is
+                    read from the transaction that committed the order and counted to the account that sent it. Not an
                     audited statement under any accounting standard — interpretation
                     under GAAP/IFRS requires accountant judgment. Amounts displayed in
                     the currency&apos;s smallest unit; reconcile against chain from the
@@ -96,10 +125,24 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     No orders found for this process: neither the Core nor its
                     batch verifier published a commitment under this processId.
                 </p>
+            ) : fees.status === "pending" ? (
+                <p className="text-sm text-ink-muted" data-testid="financials-fees-loading">Loading…</p>
             ) : (
-                statements.map((document, i) => (
-                    <DocumentView key={`${document.genre}-${i}`} document={document} backing={STATEMENT_BACKING} />
-                ))
+                <>
+                    {fees.status === "failed" && (
+                        <NetworkReadFailedNotice what="the order fees the commits paid" testId="financials-fees-read-failed" />
+                    )}
+                    {fees.status === "read" && fees.value.missing.length > 0 && (
+                        <ul className="text-xs text-ink-muted space-y-1" data-testid="financials-fees-unread">
+                            {fees.value.missing.map((m) => (
+                                <li key={`${m.part}-${m.reason}`}>{m.part}: {m.reason}.</li>
+                            ))}
+                        </ul>
+                    )}
+                    {statements.map((document, i) => (
+                        <DocumentView key={`${document.genre}-${i}`} document={document} backing={STATEMENT_BACKING} />
+                    ))}
+                </>
             )}
         </div>
     );

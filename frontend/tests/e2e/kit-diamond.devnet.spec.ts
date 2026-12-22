@@ -422,7 +422,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             'one financial-statements document per seller (lead + three suppliers)',
         ).toHaveCount(4, { timeout: 30000 });
         const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
-        await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer (4 orders × 4)').toHaveCount(16, { timeout: 30000 });
+        await expect(cashflowRows, 'per order, one cash-flow row per FigaroCore transfer and one for the order fee its commit paid (4 orders × 5)').toHaveCount(20, { timeout: 30000 });
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
         // Each clause is read under the order that committed it: commerce on all
