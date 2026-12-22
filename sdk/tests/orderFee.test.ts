@@ -242,6 +242,16 @@ describe("commitWithOrderFee", () => {
         expect(sent[0].value).toBe(out.fee);
     });
 
+    it("refuses, and sends nothing, a sub-order that would leave its process unresolvable", async () => {
+        // The resolve cap reads the chain's gas limit and the Core's
+        // `processes(id)` tuple, whose last word is the live order count.
+        const { publicClient, walletClient, sent } = stubs(GWEI, [], "0x6000", [SENDER, 0n, false, 221n] as never);
+        const sub: Commitment = { ...ROOT, processId: `0x${"aa".repeat(32)}` as Hex };
+        await expect(commitWithOrderFee(walletClient, publicClient, ADDRESSES, sub, SIG, SIG, DESIGN))
+            .rejects.toThrow(/permanently unresolvable/);
+        expect(sent).toEqual([]);
+    });
+
     it("sends nothing when the DAO's transfer fails", async () => {
         const { publicClient, walletClient, sent } = stubs(GWEI, [DAO]);
         await expect(commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN))

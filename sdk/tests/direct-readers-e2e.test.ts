@@ -41,7 +41,7 @@ import {
     orderToCommitment, restoreSignedProcessId,
     Topology, type Agreement, type Commitment,
 } from "../src/index.js";
-import { commit } from "../src/agent/autonomous.js";
+import { commitDirect } from "./commitDirect.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
 import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -141,7 +141,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const sign = async (c: typeof c1, seller: typeof sellerOne) =>
             [await buyer.signTypedData(c.typedData), await seller.signTypedData(c.typedData)] as const;
         const [b1, s1] = await sign(c1, sellerOne);
-        await commit(wallet(buyer), publicClient, core, c1.commitment, b1, s1).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
+        await commitDirect(wallet(buyer), publicClient, core, c1.commitment, b1, s1).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
 
         // ── The signer gate's bond against the Core's pull, second order ──
         // The gate reads the message as the signer daemon receives it, every
@@ -163,7 +163,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const balance = (a: Address) => publicClient.readContract({ address: token, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [a] });
         const [buyerBefore, sellerBefore] = [await balance(buyer.address), await balance(sellerTwo.address)];
         const [b2, s2] = await sign(c2, sellerTwo);
-        await commit(wallet(buyer), publicClient, core, c2.commitment, b2, s2).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
+        await commitDirect(wallet(buyer), publicClient, core, c2.commitment, b2, s2).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         const pulledFromSeller = sellerBefore - await balance(sellerTwo.address);
         const pulledFromBuyer = buyerBefore - await balance(buyer.address);
         // Worked by hand: the seller bonds 2×500, the buyer 2×200.

@@ -33,6 +33,8 @@ const IPFS_API = env.NEXT_PUBLIC_IPFS_API_URL || "http://127.0.0.1:5001";
 export const addresses = {
     core: env.NEXT_PUBLIC_FIGARO_CORE, keyRegistry: env.NEXT_PUBLIC_KEY_REGISTRY,
     membersRegistry: env.NEXT_PUBLIC_MEMBERS_REGISTRY,
+    // The order fee's DAO share goes here: every commit the SDK sends pays the fee.
+    daoTreasury: env.NEXT_PUBLIC_DAO_TREASURY,
 };
 export const TOKEN = env.NEXT_PUBLIC_TOKEN_ADDRESS;
 export const PAYMENT = 1000n;

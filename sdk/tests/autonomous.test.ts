@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { encodeFunctionData, keccak256, type Abi, type WalletClient, type PublicClient } from "viem";
-import { executeAction, commit, resolveProcess, attestAsBuyer, prepareAttestationContent } from "../src/agent/autonomous.js";
+import { executeAction, resolveProcess, attestAsBuyer, prepareAttestationContent } from "../src/agent/autonomous.js";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
 import { MULTICALL3_ADDRESS, founderOf, orderFee } from "../src/orderFee.js";
 import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
@@ -163,47 +163,6 @@ describe("executeAction — honest input gates (never fabricate)", () => {
 
 const BUYER_SIG = `0x${"b1".repeat(65)}` as Hex;
 const SELLER_SIG = `0x${"5e".repeat(65)}` as Hex;
-
-/** The resolve-cap reads `assertOrderFitsResolveCap` makes for a sub-order:
- *  the chain's gas limit and FigaroCore's `processes(id)` tuple, whose last
- *  word is the live process's active order count. */
-function capReader(activeOrderCount: bigint): PublicClient {
-    return {
-        getBlock: async () => ({ gasLimit: 30_000_000n }),
-        readContract: async () => [BUYER, TOKEN, 0n, activeOrderCount],
-    } as unknown as PublicClient;
-}
-
-describe("commit — the SDK's FigaroCore.commit write", () => {
-    it("writes commit(commitment, buyerSig, sellerSig) to FigaroCore and returns the hash", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
-        // A root (processId 0) opens a new process: the cap check reads nothing.
-        const result = await commit(buyerWallet, pub, CORE, root, BUYER_SIG, SELLER_SIG);
-        expect(result).toEqual({ hash: TX });
-        expect(calls).toHaveLength(1);
-        expect(calls[0].address).toBe(CORE);
-        expect(calls[0].abi).toBe(CORE_ABI);
-        expect(calls[0].functionName).toBe("commit");
-        expect(calls[0].args).toEqual([root, BUYER_SIG, SELLER_SIG]);
-    });
-
-    it("writes a sub-order into a process below the resolve ceiling", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const sub = orderToCommitment(mkOrder());
-        await commit(buyerWallet, capReader(10n), CORE, sub, BUYER_SIG, SELLER_SIG);
-        expect(calls.map((c) => c.functionName)).toEqual(["commit"]);
-        expect(calls[0].args).toEqual([sub, BUYER_SIG, SELLER_SIG]);
-    });
-
-    it("refuses, and writes nothing, a sub-order that would leave the process unresolvable", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const sub = orderToCommitment(mkOrder());
-        await expect(commit(buyerWallet, capReader(221n), CORE, sub, BUYER_SIG, SELLER_SIG))
-            .rejects.toThrow(/permanently unresolvable/);
-        expect(calls).toHaveLength(0);
-    });
-});
 
 describe("resolveProcess — the buyer-only FigaroCore.resolveProcess write", () => {
     const commitments = [orderToCommitment(mkOrder())];

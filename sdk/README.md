@@ -231,8 +231,9 @@ chain where Multicall3 has no code at its usual address is refused; pass
 another address as the last argument. A chain this release states no founder
 for (`FOUNDER_BY_CHAIN`), or a record that names no DAO, is refused too.
 
-`executeAction` sends an agent's commit the same way, so an order an agent
-opens pays the same fee. The policy signer signs that one Multicall3 call
+`executeAction`, `originateProcess` and `originateChain` send an agent's
+commit the same way, so an order an agent opens pays the same fee. The SDK
+has no function that sends a commit without it. The policy signer signs that one Multicall3 call
 after reading every call in it (§ "`@figaro-protocol/sdk/signer` — The Policy
 Signer").
 
@@ -366,7 +367,6 @@ definition) constant is a **root** export.
 | `registerPresentationVerifier` | root | Register a verifier under the name of a presentation standard. |
 | `verifySdJwtVcPresentation` | root | The verifier of SD-JWT VC presentations, as `registerPresentationVerifier` takes one. |
 | `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
-| `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
 | `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing. It takes the deployment's addresses and the order's process design, and reads every recipient itself; the share of a designer or founder whose transfer fails in the simulation goes to the DAO; nothing is sent when the DAO's fails. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
@@ -440,7 +440,7 @@ definition) constant is a **root** export.
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
 | `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; the designer's share, and any share named to it, to the DAO; the shares always add up to the fee. |
-| `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit. |
+| `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit with the order fee (`commitWithOrderFee`). |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |
 | `parseClauseSpec` | `/clauses` | Parse and validate an unknown value as a `ClauseSpec` (the spec's own structure, not its content). |
@@ -1026,7 +1026,8 @@ format over a mesh), all one interface.
 
 ```ts
 import { FigaroContext, proposeActions, proposeInitiations, ActionQueue } from "@figaro-protocol/sdk/agent";
-import { commit, executeAction } from "@figaro-protocol/sdk/agent";
+import { executeAction } from "@figaro-protocol/sdk/agent";
+import { commitWithOrderFee } from "@figaro-protocol/sdk";
 
 // Sync on-chain state into a live context — the agent's own processes AND the
 // live-staked network catalog (clauses, members, process designs).
@@ -1067,7 +1068,9 @@ const approved = queue.approve(1);
 console.log(approved.approvalContext?.runtimeSummary);
 
 // Autonomous: submit transactions directly after collecting both EIP-712 signatures
-const result = await commit(walletClient, publicClient, coreAddress, commitment, buyerSig, sellerSig);
+// The commit goes with the order fee, in one transaction (`processDesignHash` is the
+// design the order's agreement names, whose designer takes the designer's share).
+const result = await commitWithOrderFee(walletClient, publicClient, addresses, commitment, buyerSig, sellerSig, processDesignHash);
 // Or dispatch from a proposed action. resolve-process is self-contained; commit/
 // attest/initiate take signed `inputs` — the SDK never fabricates a signature.
 // FigaroCore and the attestation coordinator do not know a process on the batch

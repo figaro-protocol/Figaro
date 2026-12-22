@@ -35,8 +35,10 @@ transaction with the commit. A share that cannot be paid goes to the DAO, so the
 
 ### The agent's commit pays the order fee; the SDK states the founder's address
 
-`executeAction` sends an `initiate-process` commit through `commitWithOrderFee`, so an order an agent
-opens pays the same fee as one a person sends from the site. `commitWithOrderFee` takes the deployment's
+`executeAction`, `originateProcess` and each order of `originateChain` send their commit through
+`commitWithOrderFee`, so an order an agent opens pays the same fee as one a person sends from the site.
+The agent module's `commit`, which sent the commit alone, is deleted: the SDK has one function that
+sends a commit. `commitWithOrderFee` takes the deployment's
 addresses and the order's process design, and reads every recipient itself: the designer from the list
 of keys, the DAO from the record, the founder from `FOUNDER_BY_CHAIN`, which an SDK test holds to
 `deployments/<chainId>.expected.json`. `planOrderFee` takes the chain id and no founder. The policy

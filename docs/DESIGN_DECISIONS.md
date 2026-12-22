@@ -2520,7 +2520,10 @@ need.
    that grants none takes the direct path.
 10. **An agent's order pays the same fee.** A wallet an agent operates is a
    party like any other, and a path of this project's tools that carried no
-   fee would be the cheaper one for a fake order, as in point 6. The policy
+   fee would be the cheaper one for a fake order, as in point 6. The SDK has
+   one function that sends a commit, `commitWithOrderFee`, and every path
+   of its agent module sends through it: `executeAction`, `originateProcess`
+   and each order of `originateChain`. The policy
    signer grants Multicall3 one function, `aggregate3Value`, and reads the
    bundle call by call (`evaluateOrderFeeBundle`, `sdk/src/signer/gate.ts`):
    ETH transfers, at most three, that add up to the transaction's value and to

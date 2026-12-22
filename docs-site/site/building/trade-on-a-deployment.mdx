@@ -19,8 +19,8 @@ This ran end to end against a fresh chain with the SDK from the repository; only
 ```ts
 import { erc20Abi, keccak256, toBytes, parseUnits } from "viem";
 import { addressesFromDeploymentRecord, buildDomain, buildCommitment, computeCommitmentProcessId,
-         calculateRootApproval, readChainTimestamp, computeDeadline } from "@figaro-protocol/sdk";
-import { commit, resolveProcess } from "@figaro-protocol/sdk/agent";
+         calculateRootApproval, readChainTimestamp, computeDeadline, commitWithOrderFee } from "@figaro-protocol/sdk";
+import { resolveProcess } from "@figaro-protocol/sdk/agent";
 
 // publicClient, buyerWallet, sellerWallet: viem clients on the chain; deployment: the parsed JSON file
 const addresses = addressesFromDeploymentRecord(deployment);
@@ -48,7 +48,9 @@ await sellerWallet.writeContract({ address: token, abi: erc20Abi, functionName: 
 // (wait for both receipts before the commit)
 
 // 3. Any wallet sends the commit; the Core checks both signatures and pulls both bonds.
-await commit(buyerWallet, publicClient, addresses.core, commitment, buyerSig, sellerSig);
+//    The SDK sends it with the order fee, in one transaction. An order whose agreement
+//    names a process design passes the design's hash last, for the designer's share.
+await commitWithOrderFee(buyerWallet, publicClient, addresses, commitment, buyerSig, sellerSig);
 
 // 4. The work passes off the chain. Then the buyer, and only the buyer, resolves.
 const processId = computeCommitmentProcessId(commitment, chainId, addresses.core);

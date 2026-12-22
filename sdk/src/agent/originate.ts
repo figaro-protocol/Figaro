@@ -24,7 +24,8 @@ import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSig
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
-import { commit, type TxResult } from "./autonomous.js";
+import { type TxResult } from "./autonomous.js";
+import { commitWithOrderFee } from "../orderFee.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
 import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
@@ -643,7 +644,11 @@ export async function originateProcess(
     if (params.approveBond !== false) {
         await approveBond(wallet, publicClient, addresses.core, params.currency, calculateRootApproval(params.payment).buyerApproval);
     }
-    return commit(wallet, publicClient, addresses.core, commitment, buyerSig, sellerSig);
+    // The commit goes with the order fee, as every commit this SDK sends does.
+    const { hash } = await commitWithOrderFee(
+        wallet, publicClient, addresses, commitment, buyerSig, sellerSig, offer.agreement.provenance?.processDesignHash,
+    );
+    return { hash };
 }
 
 export interface SellerOfferHandlerOpts {
@@ -903,7 +908,10 @@ export async function originateChain(
     const hashes: Hex[] = [];
     for (const s of signed) {
         const { commitment, buyerSig, sellerSig } = offerToExecutionInputs(s);
-        const { hash } = await commit(wallet, publicClient, addresses.core, commitment, buyerSig, sellerSig);
+        // Each order pays its own fee, with its commit.
+        const { hash } = await commitWithOrderFee(
+            wallet, publicClient, addresses, commitment, buyerSig, sellerSig, s.agreement.provenance?.processDesignHash,
+        );
         await publicClient.waitForTransactionReceipt({ hash });
         hashes.push(hash);
     }
