@@ -21,7 +21,7 @@ a test file). Where each check runs, and what shows it is load-bearing:
 | Layer | Runs | Fails under a mutation |
 |---|---|---|
 | Foundry | the pre-commit hook; `foundry-ci` on every pull request and push to `main` or `develop` that touches its paths, the fork tests included | `mewt` over every contract under `src/` that holds code (`mewt-dispatch.yml`); the counts and each uncaught mutant's reading are § 14 |
-| Halmos | `foundry-ci` | every property of the three harnesses, each by a mutant of the code it covers, made for it (`scripts/test-formal-mutants.py`); each mutant and the properties it fails are in § 14 |
+| Halmos | `foundry-ci` | every property of the four harnesses, each by a mutant of the code it covers, made for it (`scripts/test-formal-mutants.py`); each mutant and the properties it fails are in § 14 |
 | Certora | the maintainer's gate — needs `CERTORAKEY`, never CI | every `BatchVerifierStateRoot` and `BatchVerifierTokenOps` rule, by `scripts/test-certora-mutants.sh` (§ 10); the other five specs are not mutation-checked |
 | Echidna | the gate | every property of `EchidnaFuzzer`, each by a mutant made for it (`scripts/test-formal-mutants.py`, § 14) |
 | TLA+ | the gate | `WitnessSwapAndCommitCoordinator` and `RelayState.tla`: each mutation and the property it fails are in § 7. `ResolutionUniverses.tla`: no mutation of the model is recorded (§ 7). `FigaroCore.tla`: each of its 7 counted invariants fails on a mutant of the model made for it (`scripts/test-formal-mutants.py`, § 14) |
@@ -513,7 +513,7 @@ made for it (`scripts/test-formal-mutants.py`); each change and its run are in �
 
 ## 9) Halmos symbolic testing — current posture
 
-### Harnesses: `test/core/kernel/HalmosFigaroCore.t.sol` + `test/registries/HalmosMembersRegistry.t.sol` + `test/registries/HalmosKeyRegistry.t.sol`
+### Harnesses: `test/core/kernel/HalmosFigaroCore.t.sol` + `test/registries/HalmosMembersRegistry.t.sol` + `test/registries/HalmosKeyRegistry.t.sol` + `test/composability/route/HalmosRouteDeposits.t.sol`
 
 Halmos proves each property for every input its bounded call trace admits, on the compiled bytecode (the harnesses `scripts/test-halmos.sh` names). The result of every pass: § 14.
 
@@ -566,8 +566,20 @@ withdrawal; a withdrawal is final: nothing restores the stake; cross-key
 isolation; and a registration and its withdrawal reached
 (`check_reach_aRegistrationAndItsWithdrawalSucceed`).
 
+**HalmosRouteDeposits** (`HalmosRouteDeposits.t.sol`) — what a route's deposits pull and give back
+(`docs/DESIGN_DECISIONS.md` § 63), on a route of two legs fixed in `setUp`, for every units, legs, least
+load, time and caller: a pledge pulls its units times the highest price of each leg it uses, and is
+within a truck of each; a truck pulls its units times the sum of every leg's highest price; nothing
+enters from the close on; nothing leaves before the time for stating outcomes ends; with no outcome a
+pledge and a truck each come back whole, once, whoever asks, with another deposit held beside it; a
+pledge passed again with another shipper, units or legs is refused; a truck nobody deposited gives
+nothing; and a pledge and a truck reached (`check_reach_aPledgeAndATruckSucceed`). The harness sets
+`--loop 9` itself, because `pledge` walks eight leg places: no path is cut. The steps after the close
+(the outcome, the orders, the signing, the commit, the claims on an order) are not in the harness;
+the Foundry tests of E-30 cover them.
+
 A property that passes may still be vacuous. A mutation of the code under proof shows it can fail:
-`scripts/test-formal-mutants.py` holds one or more mutants for each property of the three harnesses,
+`scripts/test-formal-mutants.py` holds one or more mutants for each property of the four harnesses,
 runs each property alone on its mutated copy, and marks it caught or survived; the runs are in
 § 14. A new property gets its mutant in that script before it is counted as evidence.
 
@@ -956,7 +968,9 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Foundry, `RouteDeposits` | `test/composability/route/`, 83 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
 | Slither, `RouteDeposits` | `src/composability` within the scan of § 16.1 | three Medium results, triaged in `docs/AUDITOR_HANDOVER.md` § Static analysis |
 | Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, and the signing step's Nash equilibrium | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
-| Certora, TLA+, Halmos, mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
+| Halmos, `RouteDeposits` | `HalmosRouteDeposits`, 10 properties of the deposits and their refunds with no outcome (§ 9) | Halmos 0.3.3 with z3 4.15.2, run locally: 10 passed, no path cut at the loop bound |
+| Halmos mutants, `RouteDeposits` | each of the harness's 10 properties fails on a change of the contract made for it | `scripts/test-formal-mutants.py`, 12 mutants, run locally: 12 of 12 caught. Every pledge refused fails `check_reach_aPledgeAndATruckSucceed`; a pledge that deposits the start price, `check_aPledgePullsItsLegsTops`; no check against a truck's units, `check_aPledgeIsWithinItsLegs`; a truck that deposits one leg's top, `check_aTruckPullsEveryLegsTop`; no close for a pledge, `check_nothingEntersFromTheClose`; a truck claimed early, `check_nothingLeavesBeforeTheOutcomeEnds`; a pledge refunded short, and one claimed twice, `check_aPledgeWithNoPlaceComesBackWhole`; a pledge not checked against its hash, `check_aPledgePassedWrongIsRefused`; a truck refunded short, and one claimed twice, `check_aTruckThatDoesNotRunComesBackWhole`; no check that a truck was deposited, `check_noTruckNoClaim` (this run took 2,069 s, the others under 100 s each) |
+| Certora, TLA+, Echidna, line-by-line mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
 | Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 
 ### 16.7 The proof program (`prover/program`, `prover/lib`)

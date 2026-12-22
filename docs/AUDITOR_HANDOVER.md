@@ -162,7 +162,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | Command | Expected |
 |---|---|
 | `MAINNET_RPC_URL=<rpc> SEPOLIA_RPC_URL=<rpc> forge test --via-ir` | 0 failed, 0 skipped. Without the URLs the three fork tests, against mainnet's Permit2 and Sepolia's SwapRouter02, fail, each naming the variable it lacks |
-| `./scripts/test-halmos.sh` | `✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry).` |
+| `./scripts/test-halmos.sh` | `✅ All 36 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry + 10 RouteDeposits).` |
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 7 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property of `EchidnaFuzzer`, the Core's harness, holds |
 | `./scripts/test-tla.sh` | all four models verify every invariant in their eight configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s named assumption set FALSE is an experiment expected to fail) |

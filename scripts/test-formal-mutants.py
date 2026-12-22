@@ -6,7 +6,7 @@ A property that passes proves something only if it can fail. Each mutant below
 changes one contract under src/, or formal/FigaroCore.tla, in a copy of the
 sources, and names the properties that must notice. The script runs each named
 property on the mutated copy, alone, and records it as caught or survived. Between
-them the mutants name every property of the three Halmos harnesses
+them the mutants name every property of the four Halmos harnesses
 (scripts/test-halmos.sh), of the Echidna harness (scripts/test-echidna.sh)
 and every counted invariant of formal/MC.cfg (scripts/test-tla.sh, pass 1).
 
@@ -63,6 +63,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = "src/core/kernel/FigaroCore.sol"
 KEYS = "src/registries/KeyRegistry.sol"
 MEMBERS = "src/registries/MembersRegistry.sol"
+ROUTE = "src/composability/RouteDeposits.sol"
 TLA = "formal/FigaroCore.tla"
 
 # Each harness: the tool, the file that holds it, and the contract to run.
@@ -70,6 +71,7 @@ HARNESSES = {
     "HalmosFigaroCore": ("halmos", "test/core/kernel/HalmosFigaroCore.t.sol"),
     "HalmosKeyRegistry": ("halmos", "test/registries/HalmosKeyRegistry.t.sol"),
     "HalmosMembersRegistry": ("halmos", "test/registries/HalmosMembersRegistry.t.sol"),
+    "HalmosRouteDeposits": ("halmos", "test/composability/route/HalmosRouteDeposits.t.sol"),
     "EchidnaFuzzer": ("echidna", "src/echidna/EchidnaFuzzer.sol"),
     "MC": ("tla", "formal/MC.tla"),
 }
@@ -145,6 +147,48 @@ MUTANTS = {
         "        binding.depositWithdrawn = true;\n",
         "        binding.depositWithdrawn = true;\n        bindings[~kind][key].depositWithdrawn = true;\n")], {
         "HalmosKeyRegistry": ["check_crossKindIsolation_oneKeyUnderTwoKindsIsTwoEntries"]}),
+
+    # ── RouteDeposits ───────────────────────────────────────────────────
+    "route-refuses-every-pledge": (ROUTE, [(
+        "if (q == 0 || mask == 0 || uint256(mask) >> s.legs != 0) revert BadEntry();",
+        "if (q != 0 || mask == 0 || uint256(mask) >> s.legs != 0) revert BadEntry();")], {
+        "HalmosRouteDeposits": ["check_reach_aPledgeAndATruckSucceed"]}),
+    "route-pledge-deposits-the-start": (ROUTE, [(
+        "deposit += uint256(q) * _top(g);", "deposit += uint256(q) * g.start;")], {
+        "HalmosRouteDeposits": ["check_aPledgePullsItsLegsTops"]}),
+    "route-pledge-beyond-a-truck": (ROUTE, [drop("            if (q > g.k) revert BadEntry();\n")], {
+        "HalmosRouteDeposits": ["check_aPledgeIsWithinItsLegs"]}),
+    "route-truck-deposits-one-leg": (ROUTE, [(
+        "_pullExact(IERC20(s.token), msg.sender, g.k * s.tops);",
+        "_pullExact(IERC20(s.token), msg.sender, g.k * _top(g));")], {
+        "HalmosRouteDeposits": ["check_aTruckPullsEveryLegsTop"]}),
+    "route-pledge-after-the-close": (ROUTE, [(
+        "if (s.legs == 0 || block.timestamp >= s.closeAt) revert WrongTime();",
+        "if (s.legs == 0) revert WrongTime();")], {
+        "HalmosRouteDeposits": ["check_nothingEntersFromTheClose"]}),
+    "route-truck-claimed-early": (ROUTE, [(
+        "        if (block.timestamp < s.outcomeEnd) revert WrongTime();\n"
+        "        if (t.haulier == address(0) || t.claimed) revert NothingToClaim();\n",
+        "        if (t.haulier == address(0) || t.claimed) revert NothingToClaim();\n")], {
+        "HalmosRouteDeposits": ["check_nothingLeavesBeforeTheOutcomeEnds"]}),
+    "route-pledge-refund-short": (ROUTE, [(
+        "amount += uint256(p.q) * _top(legs[id][l]);", "amount += uint256(p.q) * legs[id][l].start;")], {
+        "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
+    "route-pledge-claimed-twice": (ROUTE, [drop("        flags[id][16 * i] = PLEDGE_CLAIMED;\n")], {
+        "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
+    "route-pledge-not-checked": (ROUTE, [(
+        "if (i >= s.pledges || keccak256(abi.encode(i == 0 ? id : pledgeHash[id][i - 1], p)) != pledgeHash[id][i]) {",
+        "if (i >= s.pledges) {")], {
+        "HalmosRouteDeposits": ["check_aPledgePassedWrongIsRefused"]}),
+    "route-truck-refund-short": (ROUTE, [(
+        "_pay(id, s, t.haulier, (g.k - used) * s.tops);", "_pay(id, s, t.haulier, (g.k - used) * s.tops / 2);")], {
+        "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
+    "route-truck-claimed-twice": (ROUTE, [drop("        t.claimed = true;\n")], {
+        "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
+    "route-truck-nobody-deposited": (ROUTE, [(
+        "if (t.haulier == address(0) || t.claimed) revert NothingToClaim();",
+        "if (t.claimed) revert NothingToClaim();")], {
+        "HalmosRouteDeposits": ["check_noTruckNoClaim"]}),
 
     # ── MembersRegistry ─────────────────────────────────────────────────
     "members-pending-doubled": (MEMBERS, [(
