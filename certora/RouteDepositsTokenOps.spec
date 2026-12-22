@@ -39,6 +39,12 @@ methods {
     ] default NONDET;
 }
 
+// The token adds to a receiver's balance unchecked, relying on its own rule that
+// balances sum to at most the total supply (OpenZeppelin ERC20._update). The
+// prover starts from any storage, where that sum can pass 2^256 and wrap, which
+// the second run (job 9512759/08de9b3c…) showed on the three claims and the
+// commit. Each such rule states the token's rule for the balances it reads.
+
 /// The route `id` is denominated in the scene's token.
 function inTheScenesToken(bytes32 id) {
     require currentContract.routes[id].token == token;
@@ -123,6 +129,7 @@ rule aPledgesClaimPaysItsShipper(env e, bytes32 id, uint256 i, RouteDeposits.Ple
     mathint routeBefore = token.balanceOf(currentContract);
     mathint shipperBefore = token.balanceOf(p.shipper);
     mathint otherBefore = token.balanceOf(other);
+    require routeBefore + shipperBefore <= max_uint256;
 
     claimPledge(e, id, i, p);
 
@@ -140,6 +147,7 @@ rule aTrucksClaimPaysItsHaulier(env e, bytes32 id, uint256 l, uint256 j, address
     mathint routeBefore = token.balanceOf(currentContract);
     mathint haulierBefore = token.balanceOf(haulier);
     mathint otherBefore = token.balanceOf(other);
+    require routeBefore + haulierBefore <= max_uint256;
 
     claimTruck(e, id, l, j);
 
@@ -160,6 +168,7 @@ rule anOrdersClaimPaysItsSide(
     mathint routeBefore = token.balanceOf(currentContract);
     mathint sideBefore = token.balanceOf(side);
     mathint otherBefore = token.balanceOf(other);
+    require routeBefore + sideBefore <= max_uint256;
 
     claimOrder(e, id, p, o, cs, haulier);
 
@@ -197,6 +206,7 @@ rule aCommitMovesTokensAmongTheRouteThePartiesAndTheCore(
     mathint buyerBefore = token.balanceOf(buyer);
     mathint sellerBefore = token.balanceOf(seller);
     mathint otherBefore = token.balanceOf(other);
+    require routeBefore + coreBefore + buyerBefore + sellerBefore <= max_uint256;
 
     commitProcess(e, id, p, cs, shipperSigs, haulierSigs);
 
