@@ -955,6 +955,7 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Mutation, `mewt` | the coordinator | § 14: no uncaught mutant in the coordinator |
 | Foundry, `RouteDeposits` | `test/composability/route/`, 83 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
 | Slither, `RouteDeposits` | `src/composability` within the scan of § 16.1 | three Medium results, triaged in `docs/AUDITOR_HANDOVER.md` § Static analysis |
+| Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, and the signing step's Nash equilibrium | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
 | Certora, TLA+, Halmos, mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
 | Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 

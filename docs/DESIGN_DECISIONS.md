@@ -2640,7 +2640,7 @@ tokens is `nonReentrant`.
 
 **Not decided**: who pays the gas of `place`; whether false freight from a
 haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
-has had no outside review, no formal specification and no mutation run
+has had no outside review, no formal specification of its code and no mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
@@ -2659,7 +2659,9 @@ untouched (`Nash`), the closed attacks (`Holes`), tokens (`Tokens`), random
 routes and walks (`Fuzz`, `Invariant`), gas (`Gas`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in
-`test/fixtures/`.
+`test/fixtures/`. `formal/lean/FigaroRoute.lean` proves the rules these tests
+hold the contract to, over models: the places, the last load, the deposits,
+and that everyone signing is the only Nash equilibrium of the signing step.
 
 ---
 

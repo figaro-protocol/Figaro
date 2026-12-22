@@ -91,6 +91,23 @@ failed outcomes and how co-sellers settle on performing are argued in `/papers/a
 are not claimed by the file. `lake build` in `formal/lean/` checks it with core Lean 4 and `omega`,
 no network beyond the pinned toolchain.
 
+## A route's deposits (Lean)
+
+`lean/FigaroRoute.lean` checks what `RouteDeposits` relies on (`docs/DESIGN_DECISIONS.md` § 63), over
+models of its rules. Places: `never_overfull` (no leg is sold beyond its trucks), `order_is_kept`
+(later pledges change no earlier pledge's answer), `still_works` (an outcome that works still works
+after more pledges, with the same takers). The last load: `taker_exists`, `taker_accepts`,
+`still_taken`, and `truth_is_best` (stating the true least load is a haulier's best answer, for a
+given number of trucks). Deposits: `deposit_fits_in_the_bond`, `deposit_covers`. Signing:
+`haulier_signs` and `shipper_signs` (each side signs whatever the others do), joined in
+`all_sign_is_the_only_nash`, the Nash equilibrium of the signing step, for any number of hauliers;
+`made_whole` (a ready haulier never loses by another's absence); `breaking_costs` (one owner of
+several parties pays every other haulier's payment to break a process); `no_deposit_no_trust`
+(without deposits, nobody signing is a Nash equilibrium too). These are models, not the Solidity:
+the Foundry tests in `test/composability/route/` hold the contract to the same rules. The Core's two
+Nash equilibria are not this file's subject. The same `lake build` checks it, with core Lean 4 and
+`omega`.
+
 ## The data lemmas (Lean)
 
 The same `lake build` checks two lemmas about the data, each a model of the code it names with
@@ -115,6 +132,7 @@ would be vacuous.
 | `MC.tla` | Model-checking configuration (constants, model values) |
 | `MC.cfg` | TLC configuration (specification, constant bindings, invariant list) |
 | `lean/FigaroEquilibrium.lean` | The best-response inequalities, machine-checked (above) |
+| `lean/FigaroRoute.lean` | A route's places, last load, deposits and signing step, for `RouteDeposits` (above) |
 | `lean/FigaroKeccak.lean` | The 32-byte word, and `CollisionIn`, the form the data lemmas conclude about keccak (above) |
 | `lean/FigaroMerkle.lean` | Merkle binding for the agreement and process design trees (above) |
 | `lean/FigaroStateTree.lean` | The state tree's update, for the batch path (above) |
