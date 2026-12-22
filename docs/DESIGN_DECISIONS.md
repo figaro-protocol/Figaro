@@ -2639,14 +2639,26 @@ token changes outside a transfer is not seen. Every function that moves
 tokens is `nonReentrant`.
 
 False freight, units a haulier orders from itself from another wallet, is
-bounded and not prevented: riding its own truck of `k` units among `n` it
-gains at most `rise * k / (4 * n)`, a quarter of an `n`-th of a full truck at
-the start price since `rise <= start`, and carried by another's truck it
-costs the full price and never pays (`false_freight_capped`,
-`false_freight_on_another_truck_never_pays`, `formal/lean/FigaroRoute.lean`,
-for a given number of trucks).
+not prevented. It touches none of the Nash equilibria: such an order is
+signed like any other, so everyone signing still stands, and in the Core it
+is bonded and resolved like any other. What is left is a haulier raising a
+leg's price against the shippers it shares the route with, which is between
+members who meet again. How far it can go is bounded: riding its own truck
+of `k` units among `n` it gains at most `rise * k / (4 * n)`, and carried by
+another's truck it costs the full price and never pays
+(`false_freight_capped`, `false_freight_on_another_truck_never_pays`,
+`formal/lean/FigaroRoute.lean`, for a given number of trucks).
 
-**Not decided**: who pays the gas of `place`. The contract is not deployed and
+**Who calls `place`**: no rule of the contract says, and nothing is paid for
+it. Until `place` has gone through a pledge, the pledge has no orders and its
+deposit does not come back, so every party of the route needs the call and
+one call serves all. Calling is each party's best answer when nobody else
+has, and waiting is when another does (`calls_when_nobody_else`,
+`waits_when_another_calls`, the same file): nobody calling is not a Nash
+equilibrium, and which party calls is settled among the parties of the
+route.
+
+The contract is not deployed and
 has had no outside review, no Certora specification and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 

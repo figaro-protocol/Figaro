@@ -101,7 +101,8 @@ after more pledges, with the same takers). The last load: `taker_exists`, `taker
 `still_taken`, and `truth_is_best` (stating the true least load is a haulier's best answer, for a
 given number of trucks). Deposits: `deposit_fits_in_the_bond`, `deposit_covers`. False freight: `false_freight_capped` and
 `false_freight_on_another_truck_never_pays` (what a haulier gains by ordering from itself is bounded,
-for a given number of trucks). Signing:
+for a given number of trucks). Making the orders: `calls_when_nobody_else` and `waits_when_another_calls`
+(calling `place` is each party's best answer when nobody else has). Signing:
 `haulier_signs` and `shipper_signs` (each side signs whatever the others do), joined in
 `all_sign_is_the_only_nash`, the Nash equilibrium of the signing step, for any number of hauliers;
 `made_whole` (a ready haulier never loses by another's absence); `breaking_costs` (one owner of
