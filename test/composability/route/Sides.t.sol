@@ -558,4 +558,27 @@ contract SidesTest is SidesBase {
         assertTrue(_commit(0));
         _end();
     }
+
+    /// The same without the early claim: the hand-in pulls for every order, and the claim gives the first one's back.
+    function test_hand_in_after_an_order_went_to_the_core_unclaimed() public {
+        _simple();
+        _commitInCore(0, 0);
+        _signShipper(0);
+        _signHaulier(0, 1);
+        assertTrue(_commit(0));
+        _end();
+    }
+
+    /// The same with the claim after the hand-in: it pays what was handed in for that order, at once.
+    function test_claim_after_the_hand_in_of_an_order_that_went_to_the_core() public {
+        _simple();
+        _commitInCore(0, 0);
+        _signShipper(0);
+        uint256 had = _bal(s1);
+        _claim(0, 0, false);
+        assertEq(_bal(s1) - had, 2 * ord[0][0].payment);
+        _signHaulier(0, 1);
+        assertTrue(_commit(0));
+        _end();
+    }
 }
