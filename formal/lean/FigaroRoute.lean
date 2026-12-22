@@ -8,7 +8,7 @@ last load goes to the first truck, from the last place on, that accepts it. Each
 is one process with one order a leg. Each side then signs; a side that does not sign pays, from its
 deposit, each side that did.
 
-Five parts:
+Six parts:
 
   1. Places. No leg is oversold, later pledges change no earlier pledge's answer, and the loads
      never fall when pledges are added, so an outcome that works still works.
@@ -20,6 +20,8 @@ Five parts:
      parties pays every other haulier's payment to break a process.
   5. False freight. A haulier that orders from itself gains at most a bounded amount when the false
      units ride its own truck, and nothing when another truck carries them.
+  6. Making the orders. Calling `place` is each party's best answer when nobody else has, and
+     waiting is when another does.
 
 What is NOT claimed. These are models of the rules, not the Solidity; the Foundry tests in
 `test/composability/route/` hold the contract to the same rules. `truth_is_best` fixes the number
@@ -416,6 +418,26 @@ theorem false_freight_on_another_truck_never_pays (t x k n rise p : Nat) (ht : t
 /-- A truck of 24 units on a leg of one truck, rise 30: 19 real units and 5 false bring 2,850 / 24, about 119.
 The most, 12 and 12, is 4,320 / 24 = 180. -/
 theorem example_false_freight : falseFreight 30 19 5 = 2850 ∧ falseFreight 30 12 12 = 4320 := by decide
+
+/-! ## 6. Making the orders: who calls `place`
+
+Until `place` has gone through a pledge, that pledge has no orders and its deposit does not come back, and the
+trucks' orders do not exist either. So every party of the route needs the call made, and one call serves all.
+`d` is what the call frees for a party, `g` the gas of making it. -/
+
+/-- What a party has, by whether another party calls and whether it calls itself. -/
+def placing (d g : Int) (another me : Bool) : Int :=
+  if me then d - g else if another then d else 0
+
+/-- **When nobody else calls, calling is the best answer**, as long as the gas is less than what the call frees.
+So nobody calling is not a Nash equilibrium. -/
+theorem calls_when_nobody_else (d g : Int) (h : g < d) : placing d g false false < placing d g false true := by
+  simp [placing]; omega
+
+/-- **When another calls, waiting is the best answer.** So the Nash equilibria are the outcomes in which exactly
+one party calls. Which party is not settled here: the parties of a route settle it among themselves. -/
+theorem waits_when_another_calls (d g : Int) (h : 0 < g) : placing d g true true < placing d g true false := by
+  simp [placing]; omega
 
 /-- A first truck asks 24 units, the second 1, and 20 are left: the second takes them. -/
 theorem example_taker : taker (fun j => if j = 0 then 24 else 1) 20 0 2 = some 1 := by decide
