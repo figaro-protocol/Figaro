@@ -15,7 +15,7 @@
 //     that (claimPledge, claimTruck, claimOrder: `_pay`);
 //   - a commit moves tokens only among the route, the order's two parties and the
 //     Core, and makes none (commitProcess: `_bond`, then the Core's own pulls);
-//   - no other function moves a token (noOtherFunctionMovesATruckOrAPledge).
+//   - no other function of the route moves a token (noOtherFunctionMovesAToken).
 // Amounts, who is owed what, and "tokens in, tokens out" over a whole route are
 // the Foundry tests' and the TLA+ model's (docs/VERIFICATION_MAP.md § 16.6).
 
@@ -28,6 +28,15 @@ methods {
     function _.balanceOf(address) external => DISPATCHER(true);
     function _.allowance(address, address) external => DISPATCHER(true);
     function token.balanceOf(address) external returns (uint256) envfree;
+    // SafeERC20 reaches the token through an assembly call, which names no function
+    // the prover can read. The first run (job 9512759/d1c317db…) havoced each of
+    // them, so every balance could change and eight rules failed on the scene, not
+    // on the contract. Such a call resolves to the token's two transfers; any other
+    // unresolved call (a wallet's signature check) changes no state.
+    unresolved external in _._ => DISPATCH [
+        MockERC20A.transfer(address, uint256),
+        MockERC20A.transferFrom(address, address, uint256)
+    ] default NONDET;
 }
 
 /// The route `id` is denominated in the scene's token.
@@ -204,6 +213,7 @@ rule aCommitMovesTokensAmongTheRouteThePartiesAndTheCore(
 rule noOtherFunctionMovesAToken(env e, method f, calldataarg args, address holder)
     filtered {
         f -> !f.isView
+            && f.contract == currentContract
             && f.selector != sig:pledge(bytes32, uint32, uint8, bytes32[]).selector
             && f.selector != sig:depositTruck(bytes32, uint256, uint32).selector
             && f.selector != sig:handInShipper(bytes32, uint256, CommitmentTypes.Commitment[], bytes[]).selector

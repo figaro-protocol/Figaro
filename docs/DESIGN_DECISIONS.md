@@ -2665,10 +2665,16 @@ holds the parties together.** The proofs carry conditions: deposits that
 cover the payments, a given number of trucks, one party at least that calls.
 Within them each party's best answer is the one the route needs. What they
 leave open, which party calls and what a member does to those it shares a
-leg with, no rule of the contract settles. A route names one token, and its
-shippers and hauliers hold and earn it: its worth rises or falls with the
-economy of those who use it (`docs/OPEN_WORLD.md`, pattern 8), so their
-interests meet in the routes of that token working.
+leg with, no rule of the contract settles. A route names one token, its
+creator's choice among the ERC-20 tokens that exist (`Route.token`), and
+every pledge, deposit and order of the route is in it: the route is open to
+whoever holds that token, and a haulier that deposits a truck accepts it.
+The contract issues no token and reads none but the route's. How far the
+token holds the parties together is the token's own matter. One that anyone
+holds gates nothing. One a community issues, to its own members by its own
+rule, makes holding it membership: its worth rises or falls with the economy
+of those who use it (`docs/OPEN_WORLD.md`, pattern 8), so their interests
+meet in the routes of that token working.
 
 The contract is not deployed and
 has had no outside review, no Certora specification and no line-by-line mutation run
