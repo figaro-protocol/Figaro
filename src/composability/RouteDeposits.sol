@@ -22,12 +22,25 @@ interface IFigaroCore {
     function DOMAIN_SEPARATOR() external view returns (bytes32);
 }
 
-/// PROTOTYPE, not for deployment. Holds a route's deposits until its orders are signed.
+/// @title RouteDeposits
+/// @notice Holds the deposits of a freight route until its orders are signed and committed in FigaroCore.
 ///
-/// Shippers pledge units and hauliers deposit trucks until the close. Anyone then states how many trucks run on each
-/// leg and which truck takes the last load; the outcome that works and carries the most units stands. Pledges are cut
-/// where a truck ends; each piece is one process, with one order a leg. The contract computes every field of every order, takes both sides' signatures and bond tokens, and has each process committed in FigaroCore in
-/// one transaction. It signs for nobody, never resolves, and holds no bond of the Core. No owner, no upgrade.
+/// A route has legs. Until the close, shippers pledge units and hauliers deposit trucks, each with a deposit. Anyone
+/// then states how many trucks run on each leg and which truck takes the last load; the outcome that works and carries
+/// the most units stands. Pledges are cut where a truck ends; each piece is one process, with one order a leg. The
+/// contract computes every field of every order, takes both sides' signatures and bond tokens, and has each process
+/// committed in FigaroCore in one transaction. After signing ends, whoever was ready is made whole from the deposit
+/// of whoever was not.
+///
+/// Where it stands beside the Core (`docs/OPEN_WORLD.md` section 2). It supplies terms: every field of an order,
+/// fixed before either party signs it (placement 1). It supplies funding at the Core's pull: it sends each party its
+/// bond tokens and relays the commitment both parties signed (placement 2). To learn whether an order was committed
+/// it reads the Core's `orderStatus`, whoever sent the commit. The five conditions: it signs for nobody and writes
+/// no Core state of its own, since `commit` recovers both signatures itself; it never resolves; it holds no Core bond;
+/// it accepts no content under a clause; and what it pays depends on whether an order was committed, never on how
+/// a process resolves. So after the commit the Core's two Nash equilibria stand as they do without it.
+///
+/// No owner, no upgrade, no fee. Not deployed: no deployment record names it.
 ///
 /// Times: pledges and trucks before `closeAt`; outcomes before `outcomeEnd`; orders placed from `outcomeEnd`;
 /// signatures before `signEnd`; commits up to and including `commitEnd`, which is the orders' commitDeadline.
@@ -35,6 +48,9 @@ interface IFigaroCore {
 /// A process is numbered 16 times its pledge's number, plus its piece's.
 ///
 /// Numbers by leg are packed: leg `l` is bits 32*l to 32*l+31 of one word, so a route has at most 8 legs.
+///
+/// Size: within EIP-170 in the via-IR build CI makes and a deployment would use. The legacy build, which the tests
+/// may run on, is larger; a test's chain does not apply the limit.
 contract RouteDeposits is ReentrancyGuard, ExactPull {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;

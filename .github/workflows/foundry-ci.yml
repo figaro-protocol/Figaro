@@ -328,6 +328,9 @@ jobs:
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.withdraw :: unlockAt == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0",
                       "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0",
+                      "Medium reentrancy-no-eth src/composability/RouteDeposits.sol:RouteDeposits.commitProcess :: this.commitAll(id,p,cs,shipperSigs,haulierSigs) ; _markUnready(id,p,f,cs,why) ; flags[id][p] = f",
+                      "Medium unused-return src/composability/RouteDeposits.sol:RouteDeposits._bond :: (None,None,total,open) = core.processes(c.processId)",
+                      "Medium unused-return src/composability/RouteDeposits.sol:RouteDeposits.commitAll :: core.commit(cs[o_scope_0],shipperSigs[o_scope_0],haulierSigs[o_scope_0])",
                   ])
                   if found != triaged:
                       print("Slither High/Medium results differ from docs/AUDITOR_HANDOVER.md § Static analysis:")

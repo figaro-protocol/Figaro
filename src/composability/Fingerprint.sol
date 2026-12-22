@@ -4,8 +4,11 @@ pragma solidity 0.8.39;
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 
-/// Rebuilds an order's checkoutHash from the route's fixed leaves, the shipper's data hashes and what the close
-/// decides. Taken from work/florin/fingerprint, where 40 generated agreements match the SDK.
+/// @title Fingerprint
+/// @notice Builds an order's `checkoutHash` on the chain, for `RouteDeposits`: from the route's fixed leaves, the
+/// hashes of the shipper's data, the line item the close decides and the topology leaf. It follows the SDK's
+/// `computeCheckoutHash` (`sdk/src/agreement.ts`); `sdk/tests/routeDepositsParity.test.ts` holds every order of
+/// `test/composability/route/Flow.t.sol` to it.
 library Fingerprint {
     bytes32 internal constant TOPOLOGY = keccak256("figaro-agreement-topology");
 
