@@ -70,6 +70,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
         name: state.profile.name,
         description: state.profile.description,
         specialty: state.profile.specialty,
+        taxNumber: state.profile.taxNumber,
         location: state.profile.location?.geohash || state.profile.location?.addressText
             ? {
                 geohash: state.profile.location?.geohash ?? "",

@@ -44,9 +44,10 @@ two readers of the same data derive the same books.
 A requirement with no clause yet is met the same way: anyone writes a clause that names
 it, registers it, and the parties sign it.
 
-Two limits. The invoice carries the core alone: the tax number, the rate and the
-category depend on the jurisdiction, and a clause written for that jurisdiction supplies
-them. An attestation shows what a party attested, never that it is true
+Two limits. The invoice carries the core alone. It names each party's tax number when
+the member's profile stated one at the order's commit
+(`frontend/lib/data/audit/partyTaxNumbers.ts`); the rate and the category depend on the
+jurisdiction, and a clause written for that jurisdiction supplies them. An attestation shows what a party attested, never that it is true
 (§ "Truth boundaries — what a row is worth").
 
 ## The public side, and the rule that decides it
@@ -119,7 +120,7 @@ table against the compiled events and each pointer on the line of its symbol.
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 4 | `token` | `address` | A forum's evidence file names the token the chain moved (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`); the resolution graph's denomination (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The token's address |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`marketShape` `sdk/src/derive/queries.ts:123`) and the bonds locked (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The exact amount, in the token's smallest unit |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 6 | `runningTotal` | `uint256` | Any reader derives each seller's bond from it (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`); a software agent of a party reads it to know a seller's bond (`sellerBond` `sdk/src/agent/proposer.ts:144`) | The exact amount |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`buildHashAppendix` `frontend/lib/data/audit/hashAppendix.ts:121`) and looks the agreement up by it (`cleartextAgreement` `frontend/lib/data/audit/auditBundlePdf.ts:145`) | A fingerprint: the agreement's merkle root |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`buildHashAppendix` `frontend/lib/data/audit/hashAppendix.ts:121`) and looks the agreement up by it (`cleartextAgreement` `frontend/lib/data/audit/auditBundlePdf.ts:151`) | A fingerprint: the agreement's merkle root |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 8 | `salt` | `uint256` | Whoever rebuilds the signed commitment from events alone: the buyer's resolution (`orderToCommitment` `sdk/src/commitments.ts:306`, called by `orderToCommitment` `sdk/src/agent/proposer.ts:166`) and a forum's evidence file (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`) | A random 256-bit number (`generateSalt` `sdk/src/commitments.ts:344`), no party's data |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 9 | `commitDeadline` | `uint256` | The same readers (`orderToCommitment` `sdk/src/commitments.ts:306`, `extractContract` `frontend/lib/data/audit/contractExtract.ts:113`) | A time in seconds |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderSeller` | 0 | `orderHash` | `bytes32 indexed` | A reader listing the orders a wallet sold, the seller itself among them (`getOrderCommittedBySeller` `frontend/lib/core/indexer.ts:317`) | A fingerprint, repeated from `OrderCommitted` |

@@ -40,6 +40,7 @@ interface FormState {
     name: string;
     description: string;
     specialty: string;
+    taxNumber: string;
     geohash: string;
     addressText: string;
     geohashPrecision: 4 | 5 | 6;
@@ -62,6 +63,7 @@ const EMPTY_FORM: FormState = {
     name: "",
     description: "",
     specialty: "",
+    taxNumber: "",
     geohash: "",
     addressText: "",
     geohashPrecision: PUBLIC_GEOHASH_MAX_PRECISION,
@@ -104,6 +106,7 @@ export function fromDraft(draft: OnboardingProfileDraft | undefined): FormState 
         name: draft.name ?? "",
         description: draft.description ?? "",
         specialty: draft.specialty ?? "",
+        taxNumber: draft.taxNumber ?? "",
         // A pre-cap draft may carry a finer hash — clamp on the way in.
         geohash: clampPublicGeohash(storedGeohash),
         addressText: draft.location?.addressText ?? "",
@@ -152,6 +155,7 @@ export function toDraft(form: FormState): OnboardingProfileDraft {
         name: form.name.trim() || undefined,
         description: form.description.trim() || undefined,
         specialty: form.specialty.trim() || undefined,
+        taxNumber: form.taxNumber.trim() || undefined,
         location: form.geohash.trim() || form.addressText.trim()
             ? {
                 geohash: form.geohash.trim(),
@@ -455,6 +459,22 @@ export function OnboardingProfileForm({
                     />
                     <p className="text-xs text-ink-muted mt-1">
                         Free-form. What you specialize in, in your own words.
+                    </p>
+                </FormField>
+                <FormField label="Tax number" inputId="profile-tax-number">
+                    <Input
+                        id="profile-tax-number"
+                        type="text"
+                        autoComplete="off"
+                        placeholder='e.g. "IT01234567890", "DE123456789"'
+                        value={form.taxNumber}
+                        onChange={(e) => setField("taxNumber", e.target.value)}
+                    />
+                    <p className="text-xs text-ink-muted mt-1" data-testid="profile-tax-number-note">
+                        Optional. Written as your jurisdiction writes it, with its country prefix
+                        if it has one. An invoice for your orders names it. Your profile is public
+                        and anyone can keep a copy of it: if your tax number is personal, as a sole
+                        trader&apos;s can be, leave this empty.
                     </p>
                 </FormField>
                 {/* Profile-sourced clause values (dimweight's divisor, a declared

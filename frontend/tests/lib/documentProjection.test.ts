@@ -52,6 +52,22 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
         expect(merchant.lines!.total).toMatchObject({ value: "100" });
     });
 
+    it("commercial-invoice: names a party's tax number, and has no row for a party that stated none", async () => {
+        await primeClauseSpecs(ALL);
+        const orders = [mkOrder({ orderHash: "0xA", seller: "0xS", payment: 5n, checkoutHash: "0xh" })];
+        const agreements = new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]);
+        const labels = (taxNumberOf?: Parameters<typeof projectDocuments>[3]) =>
+            doc(projectDocuments(DOCUMENT_LAYOUTS, orders, agreements, taxNumberOf), "commercial-invoice")[0].header;
+
+        const named = labels((_o, party) => (party === "seller" ? "IT01234567890" : undefined));
+        expect(named.find((h) => h.label === "Seller tax identifier")?.value).toBe("IT01234567890");
+        expect(named.some((h) => h.label === "Buyer tax identifier")).toBe(false);
+        // The seller's row follows the seller's.
+        expect(named.map((h) => h.label).indexOf("Seller tax identifier")).toBe(named.map((h) => h.label).indexOf("Seller (BG-4)") + 1);
+        // No reader given: no document names one.
+        expect(labels().some((h) => h.label.endsWith("tax identifier"))).toBe(false);
+    });
+
     it("commercial-invoice: the currency is the commitment's token, never a clause's copy", async () => {
         await primeClauseSpecs(ALL);
         const currencyOf = (agreements: Map<string, Agreement>) => doc(

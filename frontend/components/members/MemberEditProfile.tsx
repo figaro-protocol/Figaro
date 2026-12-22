@@ -20,6 +20,7 @@ const seedProfile: UseMemberProfileEditorOptions["seed"] = (existingProfile, upd
         name: existingProfile.name,
         description: existingProfile.description,
         specialty: existingProfile.specialty,
+        taxNumber: existingProfile.taxNumber,
         location: existingProfile.location,
         branding: existingProfile.branding,
         assets: existingProfile.assets,
@@ -52,8 +53,11 @@ async function saveProfile(editor: UseMemberProfileEditorResult, draft: Onboardi
             addressText: draft.location.addressText,
         }
         : undefined;
+    // An emptied tax number is removed from the profile: a patch leaves a
+    // field it does not name as it was, and a member must be able to take
+    // its tax number back out.
     await editor.updater.save({
         ...draft,
         location: normalizedLocation,
-    });
+    }, { clear: draft.taxNumber ? [] : ["taxNumber"] });
 }
