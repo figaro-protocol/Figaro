@@ -2638,9 +2638,52 @@ that delivers less than asked is refused at the deposit, and a balance the
 token changes outside a transfer is not seen. Every function that moves
 tokens is `nonReentrant`.
 
-**Not decided**: who pays the gas of `place`; whether false freight from a
-haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
-has had no outside review, no formal specification and no mutation run
+False freight, units a haulier orders from itself from another wallet, is
+not prevented. It touches none of the Nash equilibria: such an order is
+signed like any other, so everyone signing still stands, and in the Core it
+is bonded and resolved like any other. What is left is a haulier raising a
+leg's price against the shippers it shares the route with. No rule tells a
+false unit from a real one (`docs/OPEN_WORLD.md`, pattern 9): what answers it
+is the route's public events and the members who read them. How far it can
+go is bounded: riding its own truck
+of `k` units among `n` it gains at most `rise * k / (4 * n)`, and carried by
+another's truck it costs the full price and never pays
+(`false_freight_capped`, `false_freight_on_another_truck_never_pays`,
+`formal/lean/FigaroRoute.lean`, for a given number of trucks).
+
+**Who calls `place`**: no rule of the contract says, and nothing is paid for
+it. Until `place` has gone through a pledge, the pledge has no orders and its
+deposit does not come back, so every party of the route needs the call and
+one call serves all. Calling is each party's best answer when nobody else
+has, and waiting is when another does (`calls_when_nobody_else`,
+`waits_when_another_calls`, the same file): nobody calling is not a Nash
+equilibrium, and which party calls is settled among the parties of the
+route.
+
+**Inside its conditions the route corrects itself; outside them the token
+holds the parties together.** The proofs carry conditions: deposits that
+cover the payments, a given number of trucks, one party at least that calls.
+Within them each party's best answer is the one the route needs. What they
+leave open, which party calls and what a member does to those it shares a
+leg with, no rule of the contract settles. A route names one token, and
+every pledge, deposit and order of the route is in it: the route is open to
+whoever holds that token, and a haulier that deposits a truck accepts it.
+Which token is the process design's to say, as for any process: a design
+that pins one (`figaro-utility-token`) fixes it for every route made from it.
+The contract takes the token as a field of the route (`Route.token`) and,
+reading no clause, does not hold it to the design; that check is the sign
+gate's, which no code yet makes for a route's orders. The contract issues no
+token and reads none but the route's. Nothing in a
+route is local: the contract is one address that a haulier anywhere can use,
+and routes that name the same token form one economy wherever they run. That
+token is the way in to every haulier and every truck deposited on those
+routes, so a shipper in any market reaches them by holding it, and its worth
+rises or falls with all the trade done through it (`docs/OPEN_WORLD.md`,
+pattern 8). The interests of its holders, in whatever market they are, meet
+in the routes of that token working.
+
+The contract is not deployed and
+has had no outside review and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
@@ -2651,15 +2694,23 @@ client needs to pledge, deposit a truck, state an outcome, place, sign, commit
 and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 83 tests: the whole route on the
+**Tests**: `test/composability/route/`, 96 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
 untouched (`Nash`), the closed attacks (`Holes`), tokens (`Tokens`), random
-routes and walks (`Fuzz`, `Invariant`), gas (`Gas`). Each order's
+routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
+harness's ten properties run on random inputs (`Properties`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in
-`test/fixtures/`.
+`test/fixtures/`. `formal/lean/FigaroRoute.lean` proves the rules these tests
+hold the contract to, over models: the places, the last load, the deposits,
+and that everyone signing is the only Nash equilibrium of the signing step.
+`HalmosRouteDeposits` proves, on the bytecode, what the deposits pull and give
+back until an outcome stands, and `formal/RouteDeposits.tla` checks the
+signing, the commit and the claims of one process, call by call in any order:
+no token made or lost, nothing left in the route, whoever was ready made
+whole, nobody gaining by not being ready.
 
 ---
 

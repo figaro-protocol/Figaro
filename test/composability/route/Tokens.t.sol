@@ -127,3 +127,41 @@ contract FeeOnTransferTest is OneLeg {
         rd.pledge(id, 1, 1, d);
     }
 }
+
+/// Creating a route, stating an outcome and placing call the token not at all: it emits nothing while they run.
+/// The Certora rule `noOtherFunctionMovesAToken` holds this for `stateOutcome`; the prover reaches no completing
+/// path of `createRoute` or `place` within its loop bound, so for those two this test is what holds it.
+contract NoTokenCallTest is Base {
+    function _noTokenLog() internal {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            assertTrue(logs[i].emitter != address(token), "the token was called");
+        }
+    }
+
+    function test_create_state_and_place_call_no_token() public {
+        _plainLeg(24, 100, 10);
+        vm.recordLogs();
+        _create();
+        _noTokenLog();
+
+        (address s1, address h1) = (_who("s1"), _who("h1"));
+        _pledge(s1, 10, 1);
+        _truck(h1, 0, 1);
+        uint256 held = _bal(address(rd));
+        uint256 supply = token.totalSupply();
+
+        vm.warp(CLOSE);
+        vm.recordLogs();
+        _state(1);
+        _noTokenLog();
+
+        vm.warp(OUTCOME);
+        vm.recordLogs();
+        _place();
+        _noTokenLog();
+
+        assertEq(_bal(address(rd)), held, "the route holds what it held");
+        assertEq(token.totalSupply(), supply, "no token made or burnt");
+    }
+}

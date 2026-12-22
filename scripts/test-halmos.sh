@@ -2,9 +2,9 @@
 # test-halmos.sh — Reproducible Halmos symbolic proofs for Figaro.
 #
 # Halmos symbolically executes the harnesses against the Z3 SMT solver and
-# proves 26 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
+# proves 36 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
 # 8 HalmosMembersRegistry + 8 HalmosKeyRegistry (the one list the clause, agreement and process design
-# kinds are registered in). Each harness carries one check_reach_* property,
+# kinds are registered in) + 10 HalmosRouteDeposits (what a route's deposits pull and give back). Each harness carries one check_reach_* property,
 # which fails when the commit or withdrawal its other
 # properties rely on is unreachable: a reverting path is no counterexample.
 #
@@ -44,7 +44,7 @@
 #   HALMOS_SOLVER_TIMEOUT_MS=900000 ./scripts/test-halmos.sh   # raise per-assertion timeout (ms)
 #
 # Exit codes:
-#   0  — all 26 properties proved
+#   0  — all 36 properties proved
 #   >0 — at least one property failed or the environment is misconfigured
 
 set -e
@@ -129,7 +129,7 @@ CORE_ARGS=(
 
 # ── Pass 1: nine fast properties, batched ───────────────────────────────────
 
-echo "▶ Pass 1/4 — 9 batched FigaroCore properties (fast)"
+echo "▶ Pass 1/5 — 9 batched FigaroCore properties (fast)"
 echo ""
 
 run_pass "Pass 1 (FigaroCore, batched)" \
@@ -138,7 +138,7 @@ run_pass "Pass 1 (FigaroCore, batched)" \
     "$@"
 
 echo ""
-echo "▶ Pass 2/4 — check_resolutionPayouts (run in isolation)"
+echo "▶ Pass 2/5 — check_resolutionPayouts (run in isolation)"
 echo ""
 
 # ── Pass 2: the one heavy property, in a fresh halmos process ──────────────
@@ -149,7 +149,7 @@ run_pass "Pass 2 (FigaroCore, check_resolutionPayouts)" \
     "$@"
 
 echo ""
-echo "▶ Pass 3/4 — MembersRegistry: the state machine the Sybil bound rests on"
+echo "▶ Pass 3/5 — MembersRegistry: the state machine the Sybil bound rests on"
 echo ""
 
 # ── Pass 3: the stake mechanics the economic bound assumes ────────────────
@@ -167,7 +167,7 @@ run_pass "Pass 3 (MembersRegistry)" \
     "$@"
 
 echo ""
-echo "▶ Pass 4/4 — KeyRegistry: the stake machine behind every registered key"
+echo "▶ Pass 4/5 — KeyRegistry: the stake machine behind every registered key"
 echo ""
 
 # ── Pass 4: the key registry's stake machine ──
@@ -185,6 +185,24 @@ run_pass "Pass 4 (KeyRegistry)" \
     "$@"
 
 echo ""
+echo "▶ Pass 5/5 — RouteDeposits: what a route's deposits pull and give back"
+echo ""
+
+# ── Pass 5: a route's deposits, until the close and with no outcome ──
+#
+# A pledge pulls its units times the highest price of each leg it uses, a
+# truck its units times every leg's; nothing enters from the close on, nothing
+# leaves before the time for outcomes ends; with no outcome each comes back
+# whole, once. The harness raises the loop bound itself (`@custom:halmos
+# --loop 9`): `pledge` walks eight leg places, and no path is cut.
+
+run_pass "Pass 5 (RouteDeposits)" \
+    --contract HalmosRouteDeposits \
+    --solver z3 \
+    --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
+    "$@"
+
+echo ""
 if [ "${#FAILED_PASSES[@]}" -gt 0 ]; then
     echo "❌ ${#FAILED_PASSES[@]} pass(es) failed:"
     for name in "${FAILED_PASSES[@]}"; do
@@ -192,4 +210,4 @@ if [ "${#FAILED_PASSES[@]}" -gt 0 ]; then
     done
     exit 1
 fi
-echo "✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry)."
+echo "✅ All 36 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry + 10 RouteDeposits)."
