@@ -2694,12 +2694,13 @@ client needs to pledge, deposit a truck, state an outcome, place, sign, commit
 and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 84 tests: the whole route on the
+**Tests**: `test/composability/route/`, 96 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
 untouched (`Nash`), the closed attacks (`Holes`), tokens (`Tokens`), random
-routes and walks (`Fuzz`, `Invariant`), gas (`Gas`). Each order's
+routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
+harness's ten properties run on random inputs (`Properties`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in
 `test/fixtures/`. `formal/lean/FigaroRoute.lean` proves the rules these tests

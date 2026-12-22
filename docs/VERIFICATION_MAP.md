@@ -1005,7 +1005,7 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Certora | `SwapCoordinatorTokenOps.spec` | § 14 |
 | TLA+ | `formal/WitnessSwapAndCommitCoordinator.tla` | § 14, the coordinator model's row; a model, not the code |
 | Mutation, `mewt` | the coordinator | § 14: no uncaught mutant in the coordinator |
-| Foundry, `RouteDeposits` | `test/composability/route/`, 84 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
+| Foundry, `RouteDeposits` | `test/composability/route/`, 96 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
 | Slither, `RouteDeposits` | `src/composability` within the scan of § 16.1 | three Medium results, triaged in `docs/AUDITOR_HANDOVER.md` § Static analysis |
 | Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, the signing step's Nash equilibrium, and the bound on false freight | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
 | Halmos, `RouteDeposits` | `HalmosRouteDeposits`, 10 properties of the deposits and their refunds with no outcome (§ 9) | Halmos 0.3.3 with z3 4.15.2, run locally: 10 passed, no path cut at the loop bound |
