@@ -771,15 +771,17 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // ── EVERY VALUE EVENT: one cash-flow row per FigaroCore ERC-20 transfer —
         //    each commit pulls both deposits, the resolve refunds the buyer and
-        //    pays out the seller, per order: exactly 8 rows, 2 of each kind. The
+        //    pays out the seller, per order: 8 rows, 2 of each kind. Each commit
+        //    also paid its order fee, in ETH beside the Core: 2 rows more. The
         //    cash flow is the consolidated statement's line table. ──
         const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
-        await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer').toHaveCount(8, { timeout: 30000 });
+        await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer, and one per order fee').toHaveCount(10, { timeout: 30000 });
         for (const [kind, count] of [
             ['commit-buyer-deposit', 2],
             ['commit-seller-deposit', 2],
             ['resolve-buyer-refund', 2],
             ['resolve-seller-payout', 2],
+            ['commit-order-fee', 2],
         ] as const) {
             await expect(cashflowRows.filter({ hasText: kind }), `${count}× ${kind}`).toHaveCount(count);
         }

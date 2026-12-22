@@ -480,8 +480,8 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         ).toBeVisible({ timeout: 30000 });
         await expect(
             page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr'),
-            'one cash-flow row per FigaroCore transfer (3 orders × 4: two bonds in, payout and refund out)',
-        ).toHaveCount(12, { timeout: 30000 });
+            'per order, one cash-flow row per FigaroCore transfer (two bonds in, payout and refund out) and one for the order fee its commit paid: 3 orders × 5',
+        ).toHaveCount(15, { timeout: 30000 });
 
         // Evidence documents: the chain's committed clause leaves surface by
         // their registered spec titles — the commerce leaves, the coordination
