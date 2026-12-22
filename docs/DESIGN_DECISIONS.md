@@ -2669,12 +2669,14 @@ leg with, no rule of the contract settles. A route names one token, its
 creator's choice among the ERC-20 tokens that exist (`Route.token`), and
 every pledge, deposit and order of the route is in it: the route is open to
 whoever holds that token, and a haulier that deposits a truck accepts it.
-The contract issues no token and reads none but the route's. How far the
-token holds the parties together is the token's own matter. One that anyone
-holds gates nothing. One a community issues, to its own members by its own
-rule, makes holding it membership: its worth rises or falls with the economy
-of those who use it (`docs/OPEN_WORLD.md`, pattern 8), so their interests
-meet in the routes of that token working.
+The contract issues no token and reads none but the route's. Nothing in a
+route is local: the contract is one address that a haulier anywhere can use,
+and routes that name the same token form one economy wherever they run. That
+token is the way in to every haulier and every truck deposited on those
+routes, so a shipper in any market reaches them by holding it, and its worth
+rises or falls with all the trade done through it (`docs/OPEN_WORLD.md`,
+pattern 8). The interests of its holders, in whatever market they are, meet
+in the routes of that token working.
 
 The contract is not deployed and
 has had no outside review, no Certora specification and no line-by-line mutation run
