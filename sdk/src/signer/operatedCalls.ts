@@ -17,6 +17,7 @@ import {
     CORE_ABI, ATTESTATION_COORDINATOR_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, BATCH_VERIFIER_ABI,
 } from "../abis.js";
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS } from "../orderFee.js";
 import { isAddressHex } from "../types.js";
 import { APPROVE_SELECTOR } from "./policy.js";
 
@@ -39,6 +40,28 @@ export const OPERATED_CALLS = {
 } as const satisfies Record<string, { abi: Abi; functions: readonly string[] }>;
 
 export type OperatedRecordKey = keyof typeof OPERATED_CALLS;
+
+/** The calls that commit an order and read no sender, so Multicall3 may make
+ *  them as the last call of an order fee's bundle
+ *  (`docs/DESIGN_DECISIONS.md` § 62), by record key and function name. */
+export const COMMITTING_CALLS = [
+    ["figaroCore", "commit"],
+    ["witnessSwapAndCommitCoordinator", "swapAndCommit"],
+] as const satisfies readonly (readonly [keyof typeof OPERATED_CALLS, string])[];
+
+/** Multicall3's address, lowercased, and the one selector an operated wallet
+ *  may call on it: `aggregate3Value`, which carries the order fee and the
+ *  commit. No record names Multicall3: its address is the same on every chain. */
+export const MULTICALL3_TARGET = MULTICALL3_ADDRESS.toLowerCase() as Address;
+export const AGGREGATE3_VALUE_SELECTOR = toFunctionSelector(
+    functionNamed(MULTICALL3_ABI as Abi, "aggregate3Value", "multicall3"),
+).toLowerCase() as Hex;
+
+/** The selectors of `COMMITTING_CALLS`, lowercased. */
+export function committingSelectors(): Hex[] {
+    return COMMITTING_CALLS.map(([key, name]) =>
+        toFunctionSelector(functionNamed(OPERATED_CALLS[key].abi as Abi, name, key)).toLowerCase() as Hex);
+}
 
 /** The record keys of the two EIP-712 domains a Figaro wallet signs under:
  *  the direct path's and the batch path's. */
@@ -67,7 +90,7 @@ export function operatedSelectors(): Record<OperatedRecordKey, Hex[]> {
 /** Selector → `recordKey.functionName`, for every selector the source
  *  computes, and `token.approve`. */
 export function selectorNames(): Map<Hex, string> {
-    const names = new Map<Hex, string>([[APPROVE_SELECTOR, "token.approve"]]);
+    const names = new Map<Hex, string>([[APPROVE_SELECTOR, "token.approve"], [AGGREGATE3_VALUE_SELECTOR, "multicall3.aggregate3Value"]]);
     const sels = operatedSelectors();
     for (const [key, list] of Object.entries(sels) as [OperatedRecordKey, Hex[]][]) {
         list.forEach((s, i) => names.set(s, `${key}.${OPERATED_CALLS[key].functions[i]}`));
@@ -86,7 +109,8 @@ export interface PolicyCalls {
 
 /**
  * The source paired with one record: each named key's address gets its
- * selectors, `token` gets `approve` alone, and the signing domains are the
+ * selectors, `token` gets `approve` alone, Multicall3 gets `aggregate3Value`
+ * alone, and the signing domains are the
  * record's addresses under `SIGNING_DOMAINS`. A key the record does not hold
  * is listed in `missing`; whether that is an error is the caller's to say.
  */
@@ -100,6 +124,7 @@ export function policyCallsFromRecord(record: Record<string, unknown>, token: Ad
         contracts[addr] = sels[key];
     }
     contracts[token] = [APPROVE_SELECTOR];
+    contracts[MULTICALL3_TARGET] = [AGGREGATE3_VALUE_SELECTOR];
     const verifyingContracts = SIGNING_DOMAINS.map((k) => record[k]).filter(isAddressHex);
     return { verifyingContracts, contracts, missing };
 }
@@ -162,7 +187,7 @@ export function checkPolicyCalls(
         const policyOnly = have.filter((s) => !want.includes(s));
         const sourceOnly = want.filter((s) => !have.includes(s)).map((s) => names.get(s) ?? s);
         if (policyOnly.length || sourceOnly.length) {
-            mismatched.push({ key: lower(policy.token) === addr ? "token" : key, address: addr as Address, policyOnly, sourceOnly });
+            mismatched.push({ key: lower(policy.token) === addr ? "token" : addr === MULTICALL3_TARGET ? "multicall3" : key, address: addr as Address, policyOnly, sourceOnly });
         }
     }
 

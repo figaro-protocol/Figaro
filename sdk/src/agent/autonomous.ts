@@ -19,11 +19,12 @@ import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../abis.js";
 import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, type ClauseSpec } from "../clauses/index.js";
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
 import { assertOrderFitsResolveCap } from "../gasCeilings.js";
+import { commitWithOrderFee } from "../orderFee.js";
 import {
     restoreSignedProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
 } from "../commitments.js";
 import { isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
-import type { ProposedAction, ResolveProcessAction, AttestAction } from "./proposer.js";
+import type { ProposedAction, InitiateProcessAction, ResolveProcessAction, AttestAction } from "./proposer.js";
 import { batchAttestationTypedData, type SequencerClient } from "./sequencer.js";
 
 // ── Transaction result ──────────────────────────────────────────────────────
@@ -306,6 +307,9 @@ export interface ExecuteActionConfig {
  *   - initiate-process — a two-party commit: pass
  *     `{ commitment, buyerSig, sellerSig }`. The counterparty signature is
  *     gathered off-SDK; without it this throws rather than fabricate one.
+ *     The commit goes with the order fee, in one Multicall3 transaction
+ *     (`commitWithOrderFee`, `docs/DESIGN_DECISIONS.md` § 62), whose
+ *     designer's share goes to the designer of the action's process design.
  *     (There is NO runtime compose verb — extending a live process ad hoc was
  *     the deleted commit-sub-order arm; multi-order processes originate from
  *     an assembly.) A process always starts on the direct path here.
@@ -351,10 +355,11 @@ export async function executeAction(
                     `{ commitment, buyerSig, sellerSig }. The SDK will not fabricate a signature.`,
                 );
             }
-            return sent(await commit(
-                walletClient, publicClient, addresses.core,
-                inputs.commitment, inputs.buyerSig, inputs.sellerSig,
-            ));
+            const { hash } = await commitWithOrderFee(
+                walletClient, publicClient, addresses,
+                inputs.commitment, inputs.buyerSig, inputs.sellerSig, (action as InitiateProcessAction).processDesignHash,
+            );
+            return sent({ hash });
         }
         case "attest-as-seller":
         case "attest-as-buyer": {

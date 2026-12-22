@@ -25,8 +25,9 @@ signature you request passes the signer's own gate before it exists.
 The owner runs the signer daemon (`npx figaro-signer --policy <policy.json>
 --keystore <keystore>`, its socket at `~/.figaro-signer/signer.sock` — the reference policy ships per deployment,
 e.g. `deployments/signer-policy.<chainId>.json`, and allowlists the contracts a trade and a
-registration call. It leaves out Multicall3, which a commit with the order fee goes through, and the
-treasury, so a call to either needs the owner to add it. `deployments/11155111.json` names three
+registration call, and Multicall3's `aggregate3Value`, which a commit goes through with its order fee:
+the signer reads every call of that bundle and signs only ETH transfers of at most one order's fee
+followed by one commit. It leaves out the treasury, so a call to it needs the owner to add it. `deployments/11155111.json` names three
 registries, `clauseRegistry`, `processRegistry` and
 `agreementRegistry`, and no `keyRegistry`, so its policy allowlists those three), launches YOU through the sandbox
 wrapper (`figaro-run-sandboxed` in `ecosystem-agents/runtime/`, given the same

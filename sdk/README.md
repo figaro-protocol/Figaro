@@ -183,16 +183,14 @@ Multicall3's `aggregate3Value`, and land together or not at all. A party that
 calls `commit` itself pays no fee, and the Core treats its order the same.
 
 ```ts
-import { commitWithOrderFee, readProcessDesigner } from "@figaro-protocol/sdk";
+import { commitWithOrderFee } from "@figaro-protocol/sdk";
 
-// The designer is whoever registered the order's process design in the list of
-// keys, while the deposit of that registration stands.
-const designer = await readProcessDesigner(pub, addresses.keyRegistry!, agreement.provenance!.processDesignHash);
-const sent = await commitWithOrderFee(wallet, pub, addresses.core, commitment, buyerSig, sellerSig, {
-  designer: designer && !designer.depositWithdrawn ? designer.registeredBy : undefined,
-  dao: addresses.daoTreasury!,
-  founder,                      // the founder's address, which the client holds
-});
+// No recipient is yours to name. The designer is whoever registered the order's
+// process design in the list of keys, read at the send, while the deposit of
+// that registration stands. The DAO is the deployment record's `daoTreasury`.
+// The founder is the address this release states for the chain (`founderOf`).
+const sent = await commitWithOrderFee(wallet, pub, addresses, commitment, buyerSig, sellerSig,
+  agreement.provenance?.processDesignHash);
 // sent: { hash, baseFeePerGas, fee, shares, refused }
 ```
 
@@ -230,7 +228,13 @@ that refuses ETH), that share goes to the DAO too, reported in `refused`, so
 a refusing recipient never blocks the commit. A designer that refuses ETH is
 not paid for its design. When the DAO's transfer fails, nothing is sent. A
 chain where Multicall3 has no code at its usual address is refused; pass
-another address as the last argument.
+another address as the last argument. A chain this release states no founder
+for (`FOUNDER_BY_CHAIN`), or a record that names no DAO, is refused too.
+
+`executeAction` sends an agent's commit the same way, so an order an agent
+opens pays the same fee. The policy signer signs that one Multicall3 call
+after reading every call in it (§ "`@figaro-protocol/sdk/signer` — The Policy
+Signer").
 
 ## Eight Entry Points
 
@@ -363,7 +367,7 @@ definition) constant is a **root** export.
 | `verifySdJwtVcPresentation` | root | The verifier of SD-JWT VC presentations, as `registerPresentationVerifier` takes one. |
 | `sdJwtVcVerifier` | root | Build an SD-JWT VC verifier that takes an issuer's keys from the resolver you pass, in place of the issuer's published metadata. |
 | `commit` | `/agent` | Submit `FigaroCore.commit` with both signatures; any holder of the payload may broadcast. |
-| `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing; the share of a designer or founder whose transfer fails in the simulation goes to the DAO; nothing is sent when the DAO's fails. |
+| `commitWithOrderFee` | root | Send `commit` with the order fee in one Multicall3 transaction: the three transfers and the commit, all or nothing. It takes the deployment's addresses and the order's process design, and reads every recipient itself; the share of a designer or founder whose transfer fails in the simulation goes to the DAO; nothing is sent when the DAO's fails. |
 | `commitOrder` | `/derive` | A process's orders in commit order, by the running total each commit carried, the same on either path. |
 | `computeCheckoutHash` | root | The agreement's merkle root over its sorted clause leaves, its two-key provenance leaf and its topology leaf. |
 | `computeClauseKey` | root | A clause's key: `keccak256` of `clauseKeyPreimage(spec)`, the canonical bytes of the spec without its top-level `block` — the registry key, every clause's `clause`, and the attest calls' `clauseId`. |
@@ -387,7 +391,7 @@ definition) constant is a **root** export.
 | `didWebEndpointResolver` | `/agent` | Resolve a seller's coordination endpoint through `did:web`, address-checked. |
 | `DISABLED_SWAP_FUNDING_LEG` | root | The inert swap-funding leg — pass it for the party that is not swapping. |
 | `encodeContentFromSpec` | `/clauses` | JSON clause content to canonical ABI bytes — one generic encoder, no per-clause path. |
-| `executeAction` | `/agent` | The single dispatch point for any `ProposedAction`; restores each root's signed `processId` for you. A resolve or an attestation of a process on the batch path goes to the relay client its sixth argument names (`{ relay: SequencerClient }`), signed under the verifier's domain; with none, nothing is sent and the result is `sent: "nothing"`. It returns `ActionResult`: `sent: "transaction"` with the hash, `sent: "relay"` with the relay's operation id, or `sent: "nothing"`. |
+| `executeAction` | `/agent` | The single dispatch point for any `ProposedAction`; restores each root's signed `processId` for you. An `initiate-process` commit goes with the order fee (`commitWithOrderFee`). A resolve or an attestation of a process on the batch path goes to the relay client its sixth argument names (`{ relay: SequencerClient }`), signed under the verifier's domain; with none, nothing is sent and the result is `sent: "nothing"`. It returns `ActionResult`: `sent: "transaction"` with the hash, `sent: "relay"` with the relay's operation id, or `sent: "nothing"`. |
 | `filterActions` | `/agent` | The proposed actions of one type, typed to that type. |
 | `extractOverlays` | `/derive` | Group attestations into one overlay graph per clause family PRESENT — the open graph class. |
 | `extractServiceEndpoints` | `/agent` | Read a DID document's `service` entries — WHERE to reach the agent behind it. |
@@ -406,6 +410,7 @@ definition) constant is a **root** export.
 | `fillPricedLines` | root | Write the order's lines into the first composed clause whose spec marks priced lines (`block.checkout.pricedLines`), in the item shape the mark names; nothing when no such clause is composed. The payment and the token stay in the commitment. |
 | `fillProfileClauses` | root | Fold the seller's profile-filled clause values onto their leaves. |
 | `filterByClause` | `/derive` | Narrow attestation events to one clause. |
+| `FOUNDER_BY_CHAIN`, `founderOf` | root | The founder's address on each chain, as `deployments/<chainId>.expected.json` states it, and its read, which throws where none is stated. No caller passes the founder's address. |
 | `followsOfEdges` | `/derive` | The `followsOf` that `marketShape` takes, read from `processEdges`. |
 | `filterByOrder` | `/derive` | Narrow attestation events to one order hash. |
 | `filterByProcess` | `/derive` | Narrow attestation events to one process id. |

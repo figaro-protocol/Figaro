@@ -25,7 +25,7 @@ import { encodeFunctionData, parseAbi, type PublicClient, type WalletClient } fr
 import { CORE_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
-import type { Address, Commitment, Hex } from "./types.js";
+import type { Address, Commitment, FigaroAddresses, Hex } from "./types.js";
 
 // ── The rule ────────────────────────────────────────────────────────────────
 
@@ -47,12 +47,38 @@ export function orderFee(root: boolean, baseFeePerGas: bigint): bigint {
 /** The three addresses the fee is paid to. The designer is absent when the
  *  order names no process design, one nobody registered, or one whose
  *  deposit was withdrawn (`readProcessDesigner`'s `depositWithdrawn`;
- *  `docs/DESIGN_DECISIONS.md` § 41): the caller leaves it out. */
+ *  `docs/DESIGN_DECISIONS.md` § 41). */
 export interface OrderFeeRecipients {
     designer?: Address;
     dao: Address;
     founder: Address;
 }
+
+/** The founder's address on each chain, as `deployments/<chainId>.expected.json`
+ *  states it under `wallets.founder`; null where that file states none yet.
+ *  No contract names the founder, so the address is part of this release:
+ *  changing it is a new release, readable here. `sdk/tests/orderFee.test.ts`
+ *  holds this table to those files. */
+export const FOUNDER_BY_CHAIN: Readonly<Record<number, Address | null>> = {
+    1: null,
+    11155111: "0xB4592b12F02a46a8FD8529CE992f067403BDe3e9",
+    560048: null,
+    31337: "0x00000000000000000000000000000000000f0de5",
+};
+
+/** The founder's address on `chainId`. Throws where this release states
+ *  none: no caller supplies it, and the fee is not sent without it. */
+export function founderOf(chainId: number): Address {
+    const founder = FOUNDER_BY_CHAIN[chainId];
+    if (!founder) {
+        throw new Error(`this release states no founder's address for chain ${chainId} (deployments/${chainId}.expected.json, wallets.founder), so the order fee cannot be paid: nothing was sent`);
+    }
+    return founder;
+}
+
+/** The two recipients read at the send: the designer from the list of keys,
+ *  the DAO from the deployment record. The founder is `founderOf(chainId)`. */
+export type OrderFeeReadRecipients = Omit<OrderFeeRecipients, "founder">;
 
 export interface OrderFeeShare {
     role: OrderFeeRole;
@@ -218,7 +244,8 @@ export interface OrderFeePlanClient {
 
 /**
  * The bundle to send from `account`: the fee of an order that opens a process
- * (`root`) or joins one, divided among `recipients`, then `committing`.
+ * (`root`) or joins one, divided among `recipients` and the founder this
+ * release states for `chainId` (`founderOf`), then `committing`.
  *
  * The bundle is simulated first with every transfer allowed to fail. The
  * share of a designer or a founder whose transfer fails there goes to the
@@ -233,9 +260,11 @@ export async function planOrderFee(
     account: Address,
     root: boolean,
     committing: CommittingCall,
-    recipients: OrderFeeRecipients,
+    chainId: number,
+    read: OrderFeeReadRecipients,
     multicall3: Address = MULTICALL3_ADDRESS,
 ): Promise<{ calls: Call3Value[]; value: bigint } & OrderFeeQuote> {
+    const recipients: OrderFeeRecipients = { ...read, founder: founderOf(chainId) };
     const code = await client.getCode({ address: multicall3 });
     if (code === undefined || code === "0x") throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
 
@@ -267,28 +296,42 @@ export async function planOrderFee(
  * or not at all. When the DAO's transfer fails, or the commit would, nothing
  * is sent.
  *
+ * No recipient is the caller's to name. The designer is whoever registered
+ * `processDesignHash`, the process design the order's agreement names
+ * (`agreement.provenance.processDesignHash`), read from the list of keys
+ * while that registration's deposit stands; with no hash, no list of keys or
+ * no such designer, its share goes to the DAO. The DAO is the deployment
+ * record's `daoTreasury`, and the founder is this release's for the chain
+ * (`founderOf`). Throws, sending nothing, when either is not stated.
+ *
  * Refuses, as `commit` does, a sub-order that would push its process past
  * the resolve ceiling (`assertOrderFitsResolveCap`).
  */
 export async function commitWithOrderFee(
     walletClient: WalletClient,
     publicClient: PublicClient,
-    core: Address,
+    addresses: Pick<FigaroAddresses, "core" | "keyRegistry" | "daoTreasury">,
     commitment: Commitment,
     buyerSig: Hex,
     sellerSig: Hex,
-    recipients: OrderFeeRecipients,
+    processDesignHash?: Hex,
     multicall3: Address = MULTICALL3_ADDRESS,
 ): Promise<{ hash: Hex } & OrderFeeQuote> {
     const account = walletClient.account;
     if (!account) throw new Error("the wallet client has no account to send the bundle from");
-    await assertOrderFitsResolveCap(publicClient, core, commitment.processId);
+    const dao = addresses.daoTreasury;
+    if (!dao) throw new Error("the deployment record names no DAO treasury, so the order fee cannot be paid: nothing was sent");
+    await assertOrderFitsResolveCap(publicClient, addresses.core, commitment.processId);
+    const designer = processDesignHash && addresses.keyRegistry
+        ? await readProcessDesigner(publicClient as unknown as ProcessDesignerReader, addresses.keyRegistry, processDesignHash)
+        : null;
     const { calls, value, baseFeePerGas, fee, shares, refused } = await planOrderFee(
         publicClient as unknown as OrderFeePlanClient,
         account.address,
         isNewProcessId(commitment.processId),
-        coreCommittingCall(core, commitment, buyerSig, sellerSig),
-        recipients,
+        coreCommittingCall(addresses.core, commitment, buyerSig, sellerSig),
+        await publicClient.getChainId(),
+        { designer: designer && !designer.depositWithdrawn ? designer.registeredBy : undefined, dao },
         multicall3,
     );
     const hash = await walletClient.writeContract({

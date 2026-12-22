@@ -2423,6 +2423,7 @@ Foundry test deploys these contracts with the values above.
 **Pattern**: no contract charges a fee, and the Core takes nothing from a
 trade. The project's frontend and the SDK's `commitWithOrderFee` send one with
 each direct-path commit (`sdk/src/orderFee.ts`, `frontend/lib/fee/orderFee.ts`),
+the commit an agent sends through the SDK's `executeAction` among them,
 and this project's relay charges the same one for each commit it lands
 (`prover/sequencer/src/fee.rs`, `prover/sequencer/src/payment.rs`).
 It is a third of the gas of the order's commit and resolve
@@ -2437,7 +2438,8 @@ from the list of keys' `standing(kind, key)` at the send; the DAO from the
 deployment record's `daoTreasury`, which must hold code, and which
 `scripts/check-deployment.mjs` checks is the Safe the expectations file
 derives; the founder from the release's own expectations file,
-`deployments/<chainId>.expected.json`, `wallets.founder`. A share whose
+`deployments/<chainId>.expected.json`, `wallets.founder`, which the SDK
+carries as `FOUNDER_BY_CHAIN`, so that no caller names a recipient. A share whose
 designer is missing, withdrawn or refuses ETH, and a founder's that is
 refused, goes to the DAO; when the DAO's transfer would fail, or the chain
 states no DAO or no founder, nothing is sent.
@@ -2489,9 +2491,10 @@ need.
    design is the list of keys' to say, so it is read from the chain at the
    send. The DAO's Safe is a deployment's, so it comes from the deployment
    record, which the deployment check holds to the Safe's owners. No
-   contract names the founder, so its address is part of the site's
-   release, stated for each chain in the expectations file: changing it is a
-   new release, readable in its source. The
+   contract names the founder, so its address is part of the SDK's and the
+   site's release, stated for each chain in the expectations file: changing
+   it is a new release, readable in its source. `commitWithOrderFee` takes no
+   recipient from its caller. The
    confirm screen shows each address and where it was read.
 6. **The batch path costs a fake order the same fee.** A path that carried
    none would be the cheaper one for it. The fee is a third of the gas the
@@ -2515,6 +2518,14 @@ need.
    wallet and may change it or grant another kind of allowance; the relay
    reads no kind, and a redemption that simulates is the whole check. A wallet
    that grants none takes the direct path.
+10. **An agent's order pays the same fee.** A wallet an agent operates is a
+   party like any other, and a path of this project's tools that carried no
+   fee would be the cheaper one for a fake order, as in point 6. The policy
+   signer grants Multicall3 one function, `aggregate3Value`, and reads the
+   bundle call by call (`evaluateOrderFeeBundle`, `sdk/src/signer/gate.ts`):
+   ETH transfers, at most three, that add up to the transaction's value and to
+   no more than one order's fee at the transaction's fee cap, then one
+   committing call the policy allowlists, none allowed to fail.
 
 **Accepted residuals**: a party that registers a process design of its own,
 a fork of another's included, and runs its orders on it receives the
@@ -2531,11 +2542,17 @@ draw is public. The gas share is the node's estimate for the batch divided by
 the commits in it, never above the figure the operator quotes; a batch of
 resolves and attestations alone is at the operator's cost. A batch of one
 order can take more gas than the direct path, so a party saves only where the
-batch carries more. The operator pays the proof, and no party is charged
+batch carries more. The policy signer cannot check a transfer's recipient, since
+a designer is any account: an agent steered by what it read can send the shares
+of a commit it lands to other addresses, at most one order's fee each time,
+inside the policy's native ceilings. The operator pays the proof, and no party is charged
 for it.
 
 **Tests**: `sdk/tests/orderFee.test.ts` (the fee, the shares, the bundle,
-`planOrderFee`, `commitWithOrderFee`); `frontend/tests/lib/orderFeeSend.test.tsx`
+`planOrderFee`, `commitWithOrderFee`, the founder's table against the
+expectations files); `sdk/tests/autonomous.test.ts` (an agent's commit goes
+with the fee); `sdk/tests/signerGateOrderFee.test.ts` (what the policy signer
+signs of a bundle); `frontend/tests/lib/orderFeeSend.test.tsx`
 (both commit sites: the shares, the order of the calls, the same fee without
 a designer, with a withdrawn stake or a refusing designer, a refusing or
 missing DAO, typed reverts); `frontend/tests/components/AgreementPreviewModalOrderFee.test.tsx`
