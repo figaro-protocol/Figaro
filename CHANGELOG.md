@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A route's deposits, beside the Core
+
+`RouteDeposits` (`src/composability/RouteDeposits.sol`) holds the deposits of a freight route until its
+orders are signed: shippers pledge units and hauliers deposit trucks until a close, the close settles
+the trucks, one price a leg and who carries whom, and each piece of a pledge is committed in
+`FigaroCore` as an ordinary process with one order a leg. It signs for nobody, never resolves and holds
+no Core bond, and whoever was ready at signing is made whole from the deposit of whoever was not. The
+Core is unchanged. The contract is not deployed, and nothing in the SDK or the site uses it yet
+(`docs/DESIGN_DECISIONS.md` § 63).
+
 ### The two Nash equilibria
 
 The documents, the manual, the site and the agent prompts name both of the protocol's mechanisms, each

@@ -48,3 +48,10 @@ src/composability/WitnessSwapAndCommitCoordinator.sol :: WitnessSwapAndCommitCoo
 # `executePositions`, over two positions of any tokens, with the argument for
 # longer lists stated in the spec; the rest of `settleBatch` moves no token.
 src/core/verifier/FigaroBatchVerifier.sol :: FigaroBatchVerifier._executePositions :: IERC20(p.token).safeTransfer(p.user, net) | net payout → user | eachUserMovesByItsNetPosition, verifierMovesByTheBatchNetInEachToken, noOtherBalanceMoves, noPayoutWaitsOnAPull
+
+# RouteDeposits — a route's deposits (docs/DESIGN_DECISIONS.md § 63). Its pulls are ExactPull._pullExact, above.
+# No Certora spec covers the contract yet; Foundry holds its conservation (test/composability/route/:
+# "tokens in, tokens out" at the end of every route, FuzzTest, OwnersTest, InvariantTest).
+src/composability/RouteDeposits.sol :: RouteDeposits._bond :: token.safeTransfer(c.buyer, b) | the shipper's bond → the shipper, for the Core to pull | [PENDING: a token-ops spec for RouteDeposits]
+src/composability/RouteDeposits.sol :: RouteDeposits._bond :: token.safeTransfer(c.seller, _haulierHolds(id, flags[id][p], o, c)) | the haulier's bond and the rest of its deposit → the haulier | [PENDING: a token-ops spec for RouteDeposits]
+src/composability/RouteDeposits.sol :: RouteDeposits._pay :: IERC20(s.token).safeTransfer(to, amount) | a claim: a deposit returned, with what a side that was not ready owes | [PENDING: a token-ops spec for RouteDeposits]

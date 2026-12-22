@@ -2584,6 +2584,85 @@ batch that lands the order).
 
 ---
 
+## 63. A route's deposits stand beside the Core, and one party's deposit pays another
+
+**Pattern**: `RouteDeposits` (`src/composability/RouteDeposits.sol`) holds
+tokens for the parties of a freight route. A route has legs. Until a close,
+shippers pledge units and hauliers deposit trucks, each with a deposit. The
+close settles how many trucks run on each leg, one price a leg from a curve
+(`start + rise * (load - 1) / (n * k)`), and who carries whom. Each pledge is
+cut where a truck ends, and each piece is one ordinary process with one order
+a leg. The contract computes every field of every order, takes both sides'
+signatures and bond tokens, and has each process committed in `FigaroCore`
+in one transaction. After signing ends, a side that was ready is paid its
+order's payment from the deposit of the side that was not.
+
+**Why it looks wrong**: a contract that holds the parties' tokens and pays
+one from another's looks like the party in the middle the bonds exist to
+remove, and like an exit added to the mechanism.
+
+**Why it is correct**:
+
+1. **It is no party and decides nothing.** Every step is a public rule over
+   public inputs, which anyone runs and checks. It has no owner, no upgrade
+   and no fee. It signs for nobody: `commit` recovers both parties'
+   signatures itself.
+2. **It meets the five conditions of `docs/OPEN_WORLD.md` section 2.** It
+   never resolves and holds no Core bond: at the commit it sends each party
+   its bond tokens, and the Core pulls them from the party. What it pays
+   depends on whether an order was committed (`orderStatus` is not 0,
+   whoever sent the commit), never on how a process resolves.
+3. **The Core's two Nash equilibria are untouched.** After the commit the
+   bonds and `resolveProcess` are the Core's own, so buyer and seller, and
+   the co-sellers among themselves, face the choices they face without it.
+4. **Its own step has a Nash equilibrium of its own: everyone signs.** Each
+   party's deposit stands behind its signature. A side that does not sign
+   pays each ready side its order's payment, so one owner of several
+   parties cannot break a process for free.
+5. **A haulier that was not ready owes its share even when its own order
+   reached the Core.** Otherwise one owner of the shipper and the first
+   truck puts the first order in the Core in the last second, nobody seems
+   missing, and the next haulier loses its freight unpaid.
+6. **A party's duties are its own.** Its approval to the Core covers all it
+   signed and stands until commits end; an approval found short marks the
+   side not ready.
+
+**Accepted residuals**: when a haulier is missing, the first legs can still
+be committed in the Core directly, since signatures handed in are public; the
+shipper withdraws its approval if it does not want them alone. A unit worth
+less than the gas of signing for it makes a bad route. A haulier that
+misstates its least load can gain in rare cases, from nobody's deposit. The
+best outcome is not searched for on the chain: the best one stated stands.
+The token rule is the Core's (§ 9): every pull is `_pullExact`, so a token
+that delivers less than asked is refused at the deposit, and a balance the
+token changes outside a transfer is not seen. Every function that moves
+tokens is `nonReentrant`.
+
+**Not decided**: who pays the gas of `place`; whether false freight from a
+haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
+has had no outside review, no formal specification and no mutation run
+(`docs/VERIFICATION_MAP.md` § 16.6).
+
+**Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
+
+**Its interface has no reader yet**: no code of the SDK or the site calls the
+contract or reads its events. Its functions and events are the whole of what a
+client needs to pledge, deposit a truck, state an outcome, place, sign, commit
+and claim, and they stay for that client
+(`scripts/contract-surface-read.allowlist`).
+
+**Tests**: `test/composability/route/`, 83 tests: the whole route on the
+agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
+every ending for every set of parties one owner can hold on one, two and
+three legs (`Owners`), signing as each side's best answer and the Core
+untouched (`Nash`), the closed attacks (`Holes`), tokens (`Tokens`), random
+routes and walks (`Fuzz`, `Invariant`), gas (`Gas`). Each order's
+`checkoutHash` is held to the SDK's, and to its sign gate, by
+`sdk/tests/routeDepositsParity.test.ts` over two fixtures in
+`test/fixtures/`.
+
+---
+
 ## Summary Table
 
 | # | Pattern | Blast radius | Looks wrong because | Is correct because |
@@ -2651,3 +2730,4 @@ batch that lands the order).
 | 60 | The swap coordinator returns its whole balance of the input token | composability | A token sent by mistake goes to the next party that swaps from it | The coordinator holds no token between calls; it knows no sender of a stray token and has no admin, and sending the whole balance keeps it empty |
 | 61 | Constructor values no contract checks: the registries' stakes and cooldown | registry | A cooldown that overflows locks every stake, and a zero stake prices nothing | Each value is fixed once and public; a wrong one breaks only its deployment; no bound tells a right value on every chain; this repository's deploy passes safe values and `scripts/check-deployment.mjs` reads them back |
 | 62 | The order fee is the tool's, not the protocol's: a third of the order's gas, beside the commit in one Multicall3 transaction | order fee/frontend/SDK | A fee to a DAO and a founder looks like rent; no contract enforces it; recipients are read off the chain; sized by gas, not value; the batch path asks an allowance to a relay's operator | The Core names no recipient and treats every order alike, so neither Nash equilibrium moves; skipping it is allowed and it competes with other tools; the same gas pays the same fee, an unpayable share going to the DAO; transfers and commit land together or not at all; each recipient is read where it can be checked and shown before the wallet opens; on the batch path a party of the order pays the operator from an allowance in its own wallet, in the transaction that lands the batch |
+| 63 | A route's deposits stand beside the Core, and one party's deposit pays another | composability | A contract holding the parties' tokens looks like a party in the middle and an exit | It signs for nobody, never resolves and holds no Core bond; it pays on whether an order was committed, never on how a process resolves, so the Core's two Nash equilibria are untouched; every step is a public rule anyone runs |
