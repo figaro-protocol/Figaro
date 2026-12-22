@@ -712,6 +712,18 @@ Two positions of any token addresses and any users, each token a standard ERC-20
 
 The three `_fund` entries of `certora/token-ops.inventory` cite this rule. § 14 carries its run.
 
+**RouteDepositsTokenOps** (`RouteDeposits` linked to `FigaroCore` and one ERC-20 instance, the token of every route a rule reads)
+
+| CVL rule | Maps to | Type |
+|---|---|---|
+| `aPledgeComesFromTheCaller`, `aTruckComesFromTheCaller`, `aShippersHandInComesFromTheCaller`, `aHauliersHandInComesFromTheCaller` | E-30 | What a pledge, a truck's deposit or a hand-in brings in comes from the caller, the route gains exactly that, and no other balance moves |
+| `aPledgesClaimPaysItsShipper`, `aTrucksClaimPaysItsHaulier`, `anOrdersClaimPaysItsSide` | E-30 | What a claim pays goes to the party the entry names, the route loses exactly that, and no other balance moves, the caller's included |
+| `aCommitMovesTokensAmongTheRouteThePartiesAndTheCore` | E-30 | A commit of a one-order process moves tokens only among the route, the order's two parties and the Core, makes and loses none, brings nothing into the route and takes nothing out of the Core |
+| `noOtherFunctionMovesAToken` | E-30 | `stateOutcome` moves no token |
+| `onlyTheRouteCallsCommitAll` | E-30 | `commitAll` refuses every caller but the route |
+
+Bounds: one token for every route of a rule; two loop iterations; hand-ins and claims over at most two orders, the commit over one; the token keeps its own rule that balances sum within its supply, stated where a rule reads them. The prover reaches no completing path of `createRoute` or `place` within the loop bound, so `noOtherFunctionMovesAToken` leaves them out: Foundry `NoTokenCallTest` (`test/composability/route/Tokens.t.sol`) holds that the token is not called while a route is created, an outcome stated and the orders placed. Amounts and who is owed what are the Foundry tests' and the TLA+ model's. The three `RouteDeposits` entries of `certora/token-ops.inventory` cite these rules. § 16.6 carries the run. Not mutation-checked.
+
 ### Status
 
 Each `.conf` sets `rule_sanity: basic`. `BatchVerifierTokenOps` and
@@ -993,14 +1005,15 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Certora | `SwapCoordinatorTokenOps.spec` | § 14 |
 | TLA+ | `formal/WitnessSwapAndCommitCoordinator.tla` | § 14, the coordinator model's row; a model, not the code |
 | Mutation, `mewt` | the coordinator | § 14: no uncaught mutant in the coordinator |
-| Foundry, `RouteDeposits` | `test/composability/route/`, 83 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
+| Foundry, `RouteDeposits` | `test/composability/route/`, 84 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
 | Slither, `RouteDeposits` | `src/composability` within the scan of § 16.1 | three Medium results, triaged in `docs/AUDITOR_HANDOVER.md` § Static analysis |
 | Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, the signing step's Nash equilibrium, and the bound on false freight | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
 | Halmos, `RouteDeposits` | `HalmosRouteDeposits`, 10 properties of the deposits and their refunds with no outcome (§ 9) | Halmos 0.3.3 with z3 4.15.2, run locally: 10 passed, no path cut at the loop bound |
 | Halmos mutants, `RouteDeposits` | each of the harness's 10 properties fails on a change of the contract made for it | `scripts/test-formal-mutants.py`, 12 mutants, run locally: 12 of 12 caught. Every pledge refused fails `check_reach_aPledgeAndATruckSucceed`; a pledge that deposits the start price, `check_aPledgePullsItsLegsTops`; no check against a truck's units, `check_aPledgeIsWithinItsLegs`; a truck that deposits one leg's top, `check_aTruckPullsEveryLegsTop`; no close for a pledge, `check_nothingEntersFromTheClose`; a truck claimed early, `check_nothingLeavesBeforeTheOutcomeEnds`; a pledge refunded short, and one claimed twice, `check_aPledgeWithNoPlaceComesBackWhole`; a pledge not checked against its hash, `check_aPledgePassedWrongIsRefused`; a truck refunded short, and one claimed twice, `check_aTruckThatDoesNotRunComesBackWhole`; no check that a truck was deposited, `check_noTruckNoClaim` (this run took 2,069 s, the others under 100 s each) |
 | TLA+, `RouteDeposits` (its rules, modeled) | `formal/RouteDeposits.tla`, 9 invariants over one process of three orders (§ 7) | TLC 2.19, run locally: no error, 1,791,994 states generated, 219,408 distinct |
 | TLA+ mutants, `RouteDeposits.tla` | each of the 9 invariants fails on a change of the model made for it | `scripts/test-formal-mutants.py`, run locally: 9 of 9 caught. A fourth span of time fails `TypeOK`; a commit that keeps the tokens it sends, `Conservation`; a shipper's claim of a bond it never handed in, `Solvent`; a hand-in that pulls for an order already claimed, `NothingLeft`; a commit that sends only the orders whose haulier is ready, `AllOrNothing`; a ready shipper that pays where it is owed, `ReadyIsWhole` and `ReadyShipperIsPaid`; a ready haulier left unpaid, `ReadyHaulierIsPaid`; a missing haulier paid beside a missing shipper, `AbsenceNeverPays` |
-| Certora, Echidna, line-by-line mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
+| Certora, `RouteDeposits` | `RouteDepositsTokenOps.spec`, 10 rules on where the route's tokens come from and go (§ 14's Certora tables name them and their bounds) | Certora, run through the cloud prover: "No errors found by Prover!", each rule with its vacuity check (job `a348499be2734d8a8641df04f5be2b06`) |
+| Echidna, line-by-line mutation, mutation of the Certora rules, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
 | Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 
 ### 16.7 The proof program (`prover/program`, `prover/lib`)

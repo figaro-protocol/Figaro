@@ -29,7 +29,8 @@ Its formal work: `formal/lean/FigaroRoute.lean` (theorems over models of its rul
 everyone signing is the only Nash equilibrium of the signing step, and the bound on false freight); `HalmosRouteDeposits`, 10 symbolic
 properties of what the deposits pull and give back, the fifth pass of `scripts/test-halmos.sh`; and
 `formal/RouteDeposits.tla`, 9 invariants over the signing, the commit and the claims of one process,
-the ninth pass of `scripts/test-tla.sh`. `scripts/test-formal-mutants.py` holds a mutant for each
+the ninth pass of `scripts/test-tla.sh`; and `certora/RouteDepositsTokenOps.spec`, 10 rules on where the
+route's tokens come from and go, the eighth spec of `scripts/test-certora.sh`. `scripts/test-formal-mutants.py` holds a mutant for each
 Halmos property and each invariant. The model found that a hand-in pulled the rest of the bond of an
 order that had reached the Core from the wallets and whose deposit had been paid back; `handInShipper`
 leaves such an order out.

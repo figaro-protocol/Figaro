@@ -2683,7 +2683,7 @@ pattern 8). The interests of its holders, in whatever market they are, meet
 in the routes of that token working.
 
 The contract is not deployed and
-has had no outside review, no Certora specification and no line-by-line mutation run
+has had no outside review and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
@@ -2694,7 +2694,7 @@ client needs to pledge, deposit a truck, state an outcome, place, sign, commit
 and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 83 tests: the whole route on the
+**Tests**: `test/composability/route/`, 84 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core

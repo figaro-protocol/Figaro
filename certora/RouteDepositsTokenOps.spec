@@ -15,7 +15,8 @@
 //     that (claimPledge, claimTruck, claimOrder: `_pay`);
 //   - a commit moves tokens only among the route, the order's two parties and the
 //     Core, and makes none (commitProcess: `_bond`, then the Core's own pulls);
-//   - no other function of the route moves a token (noOtherFunctionMovesAToken).
+//   - stateOutcome moves no token (noOtherFunctionMovesAToken); createRoute and place
+//     are held by a Foundry test, for the reason given at the rule.
 // Amounts, who is owed what, and "tokens in, tokens out" over a whole route are
 // the Foundry tests' and the TLA+ model's (docs/VERIFICATION_MAP.md § 16.6).
 
@@ -233,13 +234,20 @@ rule noOtherFunctionMovesAToken(env e, method f, calldataarg args, address holde
             && f.selector != sig:claimOrder(bytes32, uint256, uint256, CommitmentTypes.Commitment[], bool).selector
             && f.selector != sig:commitProcess(bytes32, uint256, CommitmentTypes.Commitment[], bytes[], bytes[]).selector
             && f.selector != sig:commitAll(bytes32, uint256, CommitmentTypes.Commitment[], bytes[], bytes[]).selector
+            // The prover reaches no completing path of these two within the loop bound (their route argument
+            // is copied and hashed leg by leg, and `place` builds each order's leaves), so the rule would hold
+            // for them vacuously: jobs 9512759/21cea807… at two iterations and 9512759/a3abd4eb… at three.
+            // They are held by test/composability/route/Tokens.t.sol, NoTokenCallTest: the token emits nothing
+            // while a route is created, an outcome stated and the orders placed.
+            && f.selector != sig:createRoute(RouteDeposits.Route).selector
+            && f.selector != sig:place(bytes32, RouteDeposits.Route, uint256, RouteDeposits.Pledge[], bytes32[][]).selector
     }
 {
     mathint before = token.balanceOf(holder);
 
     f(e, args);
 
-    assert token.balanceOf(holder) == before, "createRoute, stateOutcome and place move no token";
+    assert token.balanceOf(holder) == before, "stateOutcome moves no token";
 }
 
 // `commitAll` answers only the route itself.
