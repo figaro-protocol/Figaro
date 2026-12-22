@@ -2665,11 +2665,15 @@ holds the parties together.** The proofs carry conditions: deposits that
 cover the payments, a given number of trucks, one party at least that calls.
 Within them each party's best answer is the one the route needs. What they
 leave open, which party calls and what a member does to those it shares a
-leg with, no rule of the contract settles. A route names one token, its
-creator's choice among the ERC-20 tokens that exist (`Route.token`), and
+leg with, no rule of the contract settles. A route names one token, and
 every pledge, deposit and order of the route is in it: the route is open to
 whoever holds that token, and a haulier that deposits a truck accepts it.
-The contract issues no token and reads none but the route's. Nothing in a
+Which token is the process design's to say, as for any process: a design
+that pins one (`figaro-utility-token`) fixes it for every route made from it.
+The contract takes the token as a field of the route (`Route.token`) and,
+reading no clause, does not hold it to the design; that check is the sign
+gate's, which no code yet makes for a route's orders. The contract issues no
+token and reads none but the route's. Nothing in a
 route is local: the contract is one address that a haulier anywhere can use,
 and routes that name the same token form one economy wherever they run. That
 token is the way in to every haulier and every truck deposited on those
