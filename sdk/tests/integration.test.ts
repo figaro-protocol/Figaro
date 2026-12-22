@@ -42,7 +42,6 @@ import {
     parseOrderCommittedLogs,
 } from "../src/index.js";
 import {
-    commit,
     resolveProcess,
     buildQuoteRequest,
     requestQuotes,
@@ -52,6 +51,7 @@ import {
 } from "../src/agent/index.js";
 import type { FigaroAddresses } from "../src/types.js";
 import { ANVIL_URL, requireAnvil } from "./batchHarness.js";
+import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -214,7 +214,7 @@ describe("SDK Integration (Anvil)", () => {
         const sellerSig = await sellerWallet.signTypedData(typedData);
 
         // ── 5. Commit order on-chain through the SDK's write ────────────
-        const { hash: commitHash } = await commit(buyerWallet, publicClient, coreAddress, commitment, buyerSig, sellerSig);
+        const { hash: commitHash } = await commitDirect(buyerWallet, publicClient, coreAddress, commitment, buyerSig, sellerSig);
         const commitReceipt = await publicClient.waitForTransactionReceipt({ hash: commitHash });
         expect(commitReceipt.status).toBe("success");
 
@@ -340,7 +340,7 @@ describe("SDK Integration (Anvil)", () => {
         const buyerSig = await buyerWallet.signTypedData({
             domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: winner!.reply.commitment,
         });
-        const commitReceipt = await commit(buyerWallet, publicClient, coreAddress, winner!.reply.commitment, buyerSig, winner!.reply.sellerSig!)
+        const commitReceipt = await commitDirect(buyerWallet, publicClient, coreAddress, winner!.reply.commitment, buyerSig, winner!.reply.sellerSig!)
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(commitReceipt.status).toBe("success");
         {

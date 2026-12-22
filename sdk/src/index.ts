@@ -221,6 +221,8 @@ export { commitAndResolveGasOfOrder } from "./gasCeilings.js";
 export {
     ORDER_FEE_GAS_DIVISOR,
     ORDER_FEE_SHARES,
+    FOUNDER_BY_CHAIN,
+    founderOf,
     MULTICALL3_ADDRESS,
     MULTICALL3_ABI,
     orderFee,

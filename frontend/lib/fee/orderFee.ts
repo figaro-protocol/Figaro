@@ -9,8 +9,10 @@
  * (`batchPayment.ts`).
  *
  * Each recipient is read, and checked, where the page can check it:
- *   - the founder: the address `deployments/<chainId>.expected.json` states
- *     under `wallets.founder`, part of this site's release;
+ *   - the founder: the address the SDK this site is built with states for
+ *     the chain (`FOUNDER_BY_CHAIN`), which is the one
+ *     `deployments/<chainId>.expected.json` states under `wallets.founder`,
+ *     so part of this site's release;
  *   - the DAO: the deployment record's `daoTreasury`, which must hold code on
  *     the chain (`scripts/check-deployment.mjs` checks it is the Safe the
  *     expectations file derives);
@@ -23,6 +25,7 @@
  */
 import { encodeFunctionData, formatEther, type Abi } from "viem";
 import {
+    FOUNDER_BY_CHAIN,
     MULTICALL3_ABI,
     MULTICALL3_ADDRESS,
     isNewProcessId,
@@ -40,25 +43,12 @@ import {
     type OrderFeeShare,
     type ProcessDesignerReader,
 } from "@figaro-protocol/sdk";
-import mainnet from "../../../deployments/1.expected.json";
-import sepolia from "../../../deployments/11155111.expected.json";
-import hoodi from "../../../deployments/560048.expected.json";
-import devnet from "../../../deployments/31337.expected.json";
 import { pageRecord } from "@/lib/shared/chains";
 import { getKeyRegistry } from "@/lib/registries/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
 import { simulateWrite, simulateWriteVerify, type ContractCall, type WriteContractAsync } from "@/lib/shared/contractWrite";
 
 type Address = `0x${string}`;
-
-/** The founder's address each chain's expectations file states; null where
- *  it states none. */
-const FOUNDER_BY_CHAIN: Readonly<Record<number, string | null | undefined>> = {
-    1: mainnet.wallets.founder,
-    11155111: sepolia.wallets.founder,
-    560048: hoodi.wallets.founder,
-    31337: devnet.wallets.founder,
-};
 
 /** One recipient as the confirmation shows it: its role, its address (null
  *  for a designer the order lacks) and how the page checked it. */
@@ -186,7 +176,7 @@ export async function sendWithOrderFee(params: {
     await simulateWrite(client, { ...committing, account });
     const { recipients } = await readOrderFeeRecipients(client, chainId, agreement);
     const callData = encodeFunctionData({ abi: committing.abi, functionName: committing.functionName, args: committing.args });
-    const plan = await planOrderFee(client, account, isNewProcessId(commitment.processId), { target: committing.address, callData }, recipients);
+    const plan = await planOrderFee(client, account, isNewProcessId(commitment.processId), { target: committing.address, callData }, chainId, { designer: recipients.designer, dao: recipients.dao });
     const hash = await simulateWriteVerify({
         address: MULTICALL3_ADDRESS,
         abi: MULTICALL3_ABI as Abi,

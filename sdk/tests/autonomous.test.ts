@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { encodeFunctionData, keccak256, type Abi, type WalletClient, type PublicClient } from "viem";
-import { executeAction, commit, resolveProcess, attestAsBuyer, prepareAttestationContent } from "../src/agent/autonomous.js";
+import { executeAction, resolveProcess, attestAsBuyer, prepareAttestationContent } from "../src/agent/autonomous.js";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
+import { MULTICALL3_ADDRESS, founderOf, orderFee } from "../src/orderFee.js";
 import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
 import { orderToCommitment, restoreSignedProcessId, computeCommitmentProcessId, ZERO_PROCESS_ID } from "../src/commitments.js";
 import { OrderState } from "../src/types.js";
@@ -22,6 +23,26 @@ const wallet = {} as unknown as WalletClient;
 const pub = {} as unknown as PublicClient;
 const COORDINATOR = "0x000000000000000000000000000000000000a77e" as Address;
 const TX = `0x${"11".repeat(32)}` as Hex;
+
+const DAO = "0x00000000000000000000000000000000000da0da" as Address;
+const KEYS = "0x00000000000000000000000000000000000004e5" as Address;
+const DESIGNER = "0x000000000000000000000000000000000000d351" as Address;
+/** The local chain, where this release states a founder, with every read an
+ *  order fee's plan makes: the designer of record, a base fee, Multicall3's
+ *  code and a simulation in which every call succeeds. */
+const feePub = {
+    getChainId: async () => 31337,
+    readContract: async () => [DESIGNER, 1n, false] as const,
+    getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n }),
+    getCode: async () => "0x6000" as Hex,
+    simulateContract: async (args: { args: readonly [readonly unknown[]] }) => ({ result: args.args[0].map(() => ({ success: true, returnData: "0x" })) }),
+} as unknown as PublicClient;
+const feeAddresses: FigaroAddresses = { core: CORE, keyRegistry: KEYS, daoTreasury: DAO };
+
+/** The calls of an order fee's bundle, from the request sent to Multicall3. */
+function bundleOf(req: WriteRequest): { target: Address; value: bigint; callData: Hex }[] {
+    return req.args[0] as { target: Address; value: bigint; callData: Hex }[];
+}
 
 /** One `writeContract` request as the SDK sends it. */
 interface WriteRequest {
@@ -143,47 +164,6 @@ describe("executeAction — honest input gates (never fabricate)", () => {
 const BUYER_SIG = `0x${"b1".repeat(65)}` as Hex;
 const SELLER_SIG = `0x${"5e".repeat(65)}` as Hex;
 
-/** The resolve-cap reads `assertOrderFitsResolveCap` makes for a sub-order:
- *  the chain's gas limit and FigaroCore's `processes(id)` tuple, whose last
- *  word is the live process's active order count. */
-function capReader(activeOrderCount: bigint): PublicClient {
-    return {
-        getBlock: async () => ({ gasLimit: 30_000_000n }),
-        readContract: async () => [BUYER, TOKEN, 0n, activeOrderCount],
-    } as unknown as PublicClient;
-}
-
-describe("commit — the SDK's FigaroCore.commit write", () => {
-    it("writes commit(commitment, buyerSig, sellerSig) to FigaroCore and returns the hash", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
-        // A root (processId 0) opens a new process: the cap check reads nothing.
-        const result = await commit(buyerWallet, pub, CORE, root, BUYER_SIG, SELLER_SIG);
-        expect(result).toEqual({ hash: TX });
-        expect(calls).toHaveLength(1);
-        expect(calls[0].address).toBe(CORE);
-        expect(calls[0].abi).toBe(CORE_ABI);
-        expect(calls[0].functionName).toBe("commit");
-        expect(calls[0].args).toEqual([root, BUYER_SIG, SELLER_SIG]);
-    });
-
-    it("writes a sub-order into a process below the resolve ceiling", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const sub = orderToCommitment(mkOrder());
-        await commit(buyerWallet, capReader(10n), CORE, sub, BUYER_SIG, SELLER_SIG);
-        expect(calls.map((c) => c.functionName)).toEqual(["commit"]);
-        expect(calls[0].args).toEqual([sub, BUYER_SIG, SELLER_SIG]);
-    });
-
-    it("refuses, and writes nothing, a sub-order that would leave the process unresolvable", async () => {
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const sub = orderToCommitment(mkOrder());
-        await expect(commit(buyerWallet, capReader(221n), CORE, sub, BUYER_SIG, SELLER_SIG))
-            .rejects.toThrow(/permanently unresolvable/);
-        expect(calls).toHaveLength(0);
-    });
-});
-
 describe("resolveProcess — the buyer-only FigaroCore.resolveProcess write", () => {
     const commitments = [orderToCommitment(mkOrder())];
 
@@ -252,14 +232,30 @@ describe("executeAction — the success paths reach the writes", () => {
         expect(calls[0].args).toEqual([derived, [root]]);
     });
 
-    it("initiate-process writes commit with the given commitment and both signatures", async () => {
+    it("initiate-process sends the commit with the order fee, in one Multicall3 transaction", async () => {
+        const design = `0x${"ab".repeat(32)}` as Hex;
+        const action: InitiateProcessAction = { type: "initiate-process", description: "", processId: ZERO_PROCESS_ID, buyer: BUYER, processDesignHash: design, contentURI: "ipfs://x", registeredBy: SELLER };
+        const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
+        await executeAction(buyerWallet, feePub, feeAddresses, action, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG });
+        expect(calls).toHaveLength(1);
+        expect(calls[0].address).toBe(MULTICALL3_ADDRESS);
+        expect(calls[0].functionName).toBe("aggregate3Value");
+        const bundle = bundleOf(calls[0]);
+        // The designer read from the list of keys, the record's DAO, this
+        // release's founder, then the commit.
+        expect(bundle.map((c) => c.target)).toEqual([DESIGNER, DAO, founderOf(31337), CORE]);
+        expect(bundle.slice(0, 3).reduce((sum, c) => sum + c.value, 0n)).toBe(orderFee(true, 10n ** 9n));
+        expect(bundle[3].callData).toBe(encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [root, BUYER_SIG, SELLER_SIG] }));
+    });
+
+    it("initiate-process sends nothing where the record names no DAO: no commit leaves without its fee", async () => {
         const action: InitiateProcessAction = { type: "initiate-process", description: "", processId: ZERO_PROCESS_ID, buyer: BUYER, processDesignHash: `0x${"ab".repeat(32)}` as Hex, contentURI: "ipfs://x", registeredBy: SELLER };
         const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
         const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        await executeAction(buyerWallet, pub, addresses, action, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG });
-        expect(calls).toHaveLength(1);
-        expect(calls[0].functionName).toBe("commit");
-        expect(calls[0].args).toEqual([root, BUYER_SIG, SELLER_SIG]);
+        await expect(executeAction(buyerWallet, feePub, addresses, action, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG }))
+            .rejects.toThrow(/names no DAO treasury/);
+        expect(calls).toHaveLength(0);
     });
 
     it("attest-as-buyer writes attestAsBuyer to the configured coordinator", async () => {
@@ -356,19 +352,20 @@ describe("the agent's writes — the edges of each check", () => {
         expect(calls).toHaveLength(0);
     });
 
-    it("an initiation and each attestation give back the transaction's hash, and the commit goes to FigaroCore", async () => {
+    it("an initiation and each attestation give back the transaction's hash, and the commit goes through Multicall3 to FigaroCore", async () => {
         const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
         const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const withCoordinator: FigaroAddresses = { core: CORE, attestationCoordinator: COORDINATOR };
-        expect(await executeAction(buyerWallet, pub, withCoordinator, initiate, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG }))
+        const withCoordinator: FigaroAddresses = { ...feeAddresses, attestationCoordinator: COORDINATOR };
+        expect(await executeAction(buyerWallet, feePub, withCoordinator, initiate, { commitment: root, buyerSig: BUYER_SIG, sellerSig: SELLER_SIG }))
             .toEqual({ sent: "transaction", hash: TX });
-        expect(calls[0].address).toBe(CORE);
+        expect(calls[0].address).toBe(MULTICALL3_ADDRESS);
+        expect(bundleOf(calls[0]).at(-1)?.target).toBe(CORE);
         const attestation = { target: orderToCommitment(mkOrder()), clauseId: CLAUSE_ID, stage: 1, clauseDataHash: `0x${"cd".repeat(32)}` as Hex, proof: [], contentRef: `0x${"ce".repeat(32)}` as Hex };
         for (const type of ["attest-as-seller", "attest-as-buyer"] as const) {
             const action: AttestAction = { type, description: "", processId: PROCESS, attester: BUYER, orderHashes: [] };
             expect(await executeAction(buyerWallet, pub, withCoordinator, action, { attestation })).toEqual({ sent: "transaction", hash: TX });
         }
-        expect(calls.map((c) => c.functionName)).toEqual(["commit", "attestAsSeller", "attestAsBuyer"]);
+        expect(calls.map((c) => c.functionName)).toEqual(["aggregate3Value", "attestAsSeller", "attestAsBuyer"]);
     });
 
     it("on the batch path, a relay with no verifier address or no account to sign with is refused by name", async () => {

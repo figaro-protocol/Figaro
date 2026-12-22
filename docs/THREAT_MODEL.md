@@ -67,7 +67,7 @@ The invariants are `docs/VERIFICATION_MAP.md` § 2, the outside dependencies its
 
 ## 3. The order fee (`sdk/src/orderFee.ts`, `frontend/lib/fee/`, `prover/sequencer/src/payment.rs`)
 
-The fee is a tool row: no contract charges it, and a party that sends its order another way pays none (`docs/DESIGN_DECISIONS.md` § 62). D-9 to D-16 are the batch path's, where the relay's operator draws the fee and the order's share of the batch's gas from an allowance in the party's wallet.
+The fee is a tool row: no contract charges it, and a party that sends its order another way pays none (`docs/DESIGN_DECISIONS.md` § 62). D-9 to D-16 are the batch path's, where the relay's operator draws the fee and the order's share of the batch's gas from an allowance in the party's wallet. D-17 and D-18 are an agent's and a builder's, through the SDK.
 
 | # | Threat | Who | Assumption | Outcome | Held in |
 |---|---|---|---|---|---|
@@ -87,6 +87,8 @@ The fee is a tool row: no contract charges it, and a party that sends its order 
 | D-14 | A recipient on the batch path refuses its share, and so blocks the batch. | That recipient | None | **refused**: a designer's or founder's share goes to the DAO and the fee is the same; with a DAO that refuses, nothing is sent | `plan_charges`, `prover/sequencer/src/payment.rs` |
 | D-15 | A party empties its account or revokes its allowance between the simulation and the landing, and so reverts a batch the relay proved. | A party | None | **accepted**: the relay asks each payment again, dead-letters the unpaid commits by name and lands the rest in a new batch. The operator loses the proof and the reverted transaction's gas | `prover/sequencer/src/batch_loop.rs`; `prover/sequencer/README.md` § "What an order pays" |
 | D-16 | The operator pays the shares to other addresses than the deployment's. | The relay's operator | None | **refused** by the site when the relay's quote names another DAO or founder. What the operator then sends is **accepted**, and public on the chain | `priceBatchOrder`, `frontend/lib/fee/batchPayment.ts`; `frontend/tests/lib/orderCommitmentFlowBatchPath.test.tsx` |
+| D-17 | An agent steered by what it read sends ETH through Multicall3 to an address of the attacker's, or makes another call through it. | Whoever writes content the agent reads | None | **refused** by the policy signer beyond one order's fee: it signs `aggregate3Value` alone, and only ETH transfers of at most that fee at the transaction's fee cap followed by one allowlisted committing call. Within that, a misdirected share is **accepted**: a designer is any account, so no recipient can be checked | `evaluateOrderFeeBundle`, `sdk/src/signer/gate.ts`; `sdk/tests/signerGateOrderFee.test.ts` |
+| D-18 | A program built on the SDK names its own address as the founder's or the DAO's. | A builder | None | **refused** by `commitWithOrderFee`, which takes no recipient: the founder is the release's (`FOUNDER_BY_CHAIN`), the DAO the deployment record's, the designer the list of keys'. A program that builds its own bundle is D-1 | `sdk/tests/orderFee.test.ts`, "takes no recipient from its caller" |
 
 ## 4. Composability (`src/composability/`)
 

@@ -55,7 +55,6 @@ export type {
 
 // Autonomous gateway
 export {
-    commit,
     resolveProcess,
     attestAsSeller,
     prepareAttestationContent,

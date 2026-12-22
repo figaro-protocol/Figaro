@@ -33,6 +33,20 @@ its registration stake stands, 30% to the DAO's treasury and 10% to the founder,
 transaction with the commit. A share that cannot be paid goes to the DAO, so the fee is the same
 (`docs/DESIGN_DECISIONS.md` § 41 and § 62).
 
+### The agent's commit pays the order fee; the SDK states the founder's address
+
+`executeAction`, `originateProcess` and each order of `originateChain` send their commit through
+`commitWithOrderFee`, so an order an agent opens pays the same fee as one a person sends from the site.
+The agent module's `commit`, which sent the commit alone, is deleted: the SDK has one function that
+sends a commit. `commitWithOrderFee` takes the deployment's
+addresses and the order's process design, and reads every recipient itself: the designer from the list
+of keys, the DAO from the record, the founder from `FOUNDER_BY_CHAIN`, which an SDK test holds to
+`deployments/<chainId>.expected.json`. `planOrderFee` takes the chain id and no founder. The policy
+signer grants Multicall3's `aggregate3Value` and reads the bundle: ETH transfers of at most one
+order's fee at the transaction's fee cap, then one allowlisted committing call, none allowed to fail.
+A policy written before this grants no Multicall3 call, and is derived again from its record
+(`sdk/scripts/signer-policy-from-record.mjs`).
+
 ### The order fee on the batch path
 
 The relay charges each commit the same order fee, and its share of the batch's gas, from the wallet of

@@ -18,12 +18,12 @@ import { keccak256 } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../abis.js";
 import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, type ClauseSpec } from "../clauses/index.js";
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
-import { assertOrderFitsResolveCap } from "../gasCeilings.js";
+import { commitWithOrderFee } from "../orderFee.js";
 import {
     restoreSignedProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
 } from "../commitments.js";
 import { isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
-import type { ProposedAction, ResolveProcessAction, AttestAction } from "./proposer.js";
+import type { ProposedAction, InitiateProcessAction, ResolveProcessAction, AttestAction } from "./proposer.js";
 import { batchAttestationTypedData, type SequencerClient } from "./sequencer.js";
 
 // ── Transaction result ──────────────────────────────────────────────────────
@@ -34,38 +34,6 @@ export interface TxResult {
 }
 
 // ── Direct contract calls ───────────────────────────────────────────────────
-
-/**
- * Submit a commitment to FigaroCore.commit.
- * Both signatures must be provided (obtained via signTypedData). EITHER
- * party — or any relayer holding the signed payload — may broadcast: the
- * FigaroCore verifies the two signatures, never the sender.
- *
- * Refuses a sub-order commit that would push the live process past the
- * chain's resolve ceiling (`assertOrderFitsResolveCap`) — past it, every
- * bond in the process is locked forever. FigaroCore cannot enforce the
- * ceiling, so the write path does; an agent must never bond into an
- * unresolvable process.
- */
-export async function commit(
-    walletClient: WalletClient,
-    publicClient: PublicClient,
-    coreAddress: Address,
-    commitment: Commitment,
-    buyerSig: Hex,
-    sellerSig: Hex,
-): Promise<TxResult> {
-    await assertOrderFitsResolveCap(publicClient, coreAddress, commitment.processId);
-    const hash = await walletClient.writeContract({
-        chain: walletClient.chain ?? null,
-        account: walletClient.account!,
-        address: coreAddress,
-        abi: CORE_ABI,
-        functionName: "commit",
-        args: [commitment, buyerSig, sellerSig],
-    });
-    return { hash };
-}
 
 /**
  * Resolve a process (buyer-only). Resolves all active orders atomically.
@@ -306,6 +274,9 @@ export interface ExecuteActionConfig {
  *   - initiate-process — a two-party commit: pass
  *     `{ commitment, buyerSig, sellerSig }`. The counterparty signature is
  *     gathered off-SDK; without it this throws rather than fabricate one.
+ *     The commit goes with the order fee, in one Multicall3 transaction
+ *     (`commitWithOrderFee`, `docs/DESIGN_DECISIONS.md` § 62), whose
+ *     designer's share goes to the designer of the action's process design.
  *     (There is NO runtime compose verb — extending a live process ad hoc was
  *     the deleted commit-sub-order arm; multi-order processes originate from
  *     an assembly.) A process always starts on the direct path here.
@@ -351,10 +322,11 @@ export async function executeAction(
                     `{ commitment, buyerSig, sellerSig }. The SDK will not fabricate a signature.`,
                 );
             }
-            return sent(await commit(
-                walletClient, publicClient, addresses.core,
-                inputs.commitment, inputs.buyerSig, inputs.sellerSig,
-            ));
+            const { hash } = await commitWithOrderFee(
+                walletClient, publicClient, addresses,
+                inputs.commitment, inputs.buyerSig, inputs.sellerSig, (action as InitiateProcessAction).processDesignHash,
+            );
+            return sent({ hash });
         }
         case "attest-as-seller":
         case "attest-as-buyer": {

@@ -11,7 +11,9 @@
  * `approve` at its amount bounds all token outflow; native ETH leaves as a
  * payable call's `value` and as the transaction's fee, counted together
  * against the native ceiling (absent = zero = every transaction refused: a
- * fee is ETH). A transaction
+ * fee is ETH). The one call that sends ETH to other addresses is the order
+ * fee's Multicall3 bundle, read call by call (`evaluateOrderFeeBundle`): its
+ * transfers are bounded by the fee itself. A transaction
  * is read field by field, and one carrying a field the gate does not
  * evaluate is refused. A typed-data signature's risk is the wallet's bonds
  * under the 2× bond math on a Commitment — both when it is buyer and seller.
@@ -23,8 +25,10 @@
  * its decision. The attestation structs put nothing at risk.
  */
 
-import type { Address, Hex } from "viem";
+import { decodeFunctionData, type Address, type Hex } from "viem";
 import { calculateBonds } from "../bonds.js";
+import { MULTICALL3_ABI, orderFee } from "../orderFee.js";
+import { AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET, committingSelectors } from "./operatedCalls.js";
 import { isBytes32Hex } from "../types.js";
 import { APPROVE_SELECTOR, QUANTITY_TX_FIELDS, parseAmount, readQuantity, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
 
@@ -192,6 +196,53 @@ const EVALUATED_TX_FIELDS = new Set([
 const EVALUATED_TX_TYPES = new Set(["legacy", "eip2930", "eip1559"]);
 
 /**
+ * Read an order fee's bundle, the calldata of Multicall3's `aggregate3Value`
+ * (`docs/DESIGN_DECISIONS.md` § 62): ETH transfers, then one call that commits
+ * an order. Multicall3 calls for whoever asks, so every call is read and none
+ * may fail. The last call is a committing call the policy allowlists on its
+ * own target, with no value. Each call before it is a transfer: a value and
+ * no calldata. There are at most three, the fee's shares, the transaction's
+ * value is their sum, and that sum is at most the fee of an order at the
+ * transaction's fee cap, which the base fee never exceeds. So a wallet whose
+ * agent was steered loses at most one order's fee for each commit it lands,
+ * inside the native ceilings. Returns the reason to refuse, or null.
+ */
+function evaluateOrderFeeBundle(policy: SignerPolicy, data: Hex, value: bigint, feeCap: bigint): string | null {
+    let calls: readonly { target: Address; allowFailure: boolean; value: bigint; callData: Hex }[];
+    try {
+        const decoded = decodeFunctionData({ abi: MULTICALL3_ABI, data });
+        calls = decoded.args[0];
+    } catch {
+        return "Multicall3 calldata does not decode as aggregate3Value — never signed blind";
+    }
+    if (calls.length === 0) return "the Multicall3 bundle is empty";
+    const committing = calls[calls.length - 1];
+    const transfers = calls.slice(0, -1);
+    if (calls.some((c) => c.allowFailure)) return "a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all";
+
+    const target = committing.target.toLowerCase() as Address;
+    const selector = committing.callData.toLowerCase().slice(0, 10) as Hex;
+    if (committing.callData.length < 10 || !committingSelectors().includes(selector) || !policy.contracts[target]?.includes(selector)) {
+        return `the Multicall3 bundle's last call (${selector} on ${target}) is not an allowlisted call that commits an order`;
+    }
+    if (committing.value !== 0n) return "the Multicall3 bundle's committing call carries value";
+
+    if (transfers.length > 3) return `the Multicall3 bundle carries ${transfers.length} transfers — an order fee has at most three shares`;
+    let sum = 0n;
+    for (const t of transfers) {
+        if (t.callData !== "0x") return `the Multicall3 bundle calls ${t.target.toLowerCase()} before the commit — only ETH transfers go there`;
+        if (t.value === 0n) return "the Multicall3 bundle carries a transfer of nothing";
+        sum += t.value;
+    }
+    if (sum !== value) return `the transaction's value ${value} is not the sum of the bundle's transfers ${sum}`;
+    const rootFee = orderFee(true, feeCap);
+    const laterFee = orderFee(false, feeCap);
+    const most = rootFee > laterFee ? rootFee : laterFee;
+    if (sum > most) return `the Multicall3 bundle transfers ${sum}, above an order's fee at the transaction's fee cap (${most})`;
+    return null;
+}
+
+/**
  * Decide a `signTransaction` request: target + selector must be allowlisted;
  * an `approve` on the denomination counts its amount (and its spender
  * must itself be an allowlisted contract); the payable `value` and the
@@ -251,7 +302,16 @@ export function evaluateTransaction(
     if (gas === null || caps.length === 0) {
         return refuse("transaction carries no gas limit or no fee cap — its fee cannot be bounded");
     }
-    const fee = gas * caps.reduce((a, b) => (a > b ? a : b));
+    const feeCap = caps.reduce((a, b) => (a > b ? a : b));
+    const fee = gas * feeCap;
+
+    // Multicall3 calls for whoever asks: whatever a policy grants on it, the
+    // gate signs the one call it reads.
+    if (to === MULTICALL3_TARGET) {
+        if (selector !== AGGREGATE3_VALUE_SELECTOR) return refuse(`selector ${selector} on Multicall3 is not one the gate reads — only aggregate3Value (${AGGREGATE3_VALUE_SELECTOR})`);
+        const refusal = evaluateOrderFeeBundle(policy, data as Hex, value, feeCap);
+        if (refusal !== null) return refuse(refusal);
+    }
 
     let tokenRisk = 0n;
     if (to === policy.token && selector === APPROVE_SELECTOR) {
