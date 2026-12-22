@@ -570,6 +570,7 @@ describe("member profile — the edges of each check", () => {
             name: "Bob",
             subjectAddress: SUBJECT,
             specialty: "Italian",
+            taxNumber: "IT01234567890",
             catalogURI: "ipfs://QmCatalog123",
             location: { geohash: "dr5reg", addressText: "Manhattan, NY" },
             assets: { imageBaseURI: "ipfs://QmImages/" },
@@ -579,6 +580,7 @@ describe("member profile — the edges of each check", () => {
         });
         expect(parsed.subjectAddress).toBe(SUBJECT);
         expect(parsed.specialty).toBe("Italian");
+        expect(parsed.taxNumber).toBe("IT01234567890");
         expect(parsed.catalogURI).toBe("ipfs://QmCatalog123");
         expect(parsed.location).toEqual({ geohash: "dr5reg", addressText: "Manhattan, NY" });
         expect(parsed.assets).toEqual({ imageBaseURI: "ipfs://QmImages/" });

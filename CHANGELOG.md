@@ -22,6 +22,13 @@ with its own Nash equilibrium: asymmetric bonding, between the buyer and each se
 with atomic resolution, among the sellers. `docs/THEORY.md` states them in plain words, `KERNEL_EQUILIBRIUM`
 carries them as `mechanisms`, and `scripts/lint-equilibrium-owner.sh` fails when a page it reads drops one.
 
+### A member's tax number, on the invoice
+
+A member profile has an optional `taxNumber`, which the profile form asks for with the notice that the
+profile is public. The commercial invoice names the seller's and the buyer's, each read from the
+profile in force when the order was committed, so a later edit changes no invoice already issued. A
+profile that cannot be read is listed among the evidence file's missing parts.
+
 ### The order fee, and no florin
 
 The florin, the designer rewards and their counter (`FlorinToken`, `UsageCounter`, `RpgfMinter`,

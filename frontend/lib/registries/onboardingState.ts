@@ -39,6 +39,8 @@ export interface OnboardingProfileDraft {
     name?: string;
     description?: string;
     specialty?: string;
+    /** The member's tax number, as its jurisdiction writes it. Optional. */
+    taxNumber?: string;
     location?: {
         geohash?: string;
         addressText?: string;

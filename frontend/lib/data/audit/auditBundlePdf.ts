@@ -30,7 +30,9 @@ import type {
     MemberRegistrationRow,
 } from "@/lib/data/audit/membersRegistryExtract";
 import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
-import { projectDocuments, statementsDocument } from "@/lib/data/audit/documentProjection";
+import { projectDocuments, statementsDocument, type TaxNumberOf } from "@/lib/data/audit/documentProjection";
+import { readPartyTaxNumbers, type ProfileRow } from "@/lib/data/audit/partyTaxNumbers";
+import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { DOCUMENT_LAYOUTS } from "@/lib/data/audit/documentLayouts";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import {
@@ -110,6 +112,9 @@ export async function buildAuditBundleData(
     ]));
 
     let memberRegisteredAll: MemberRegistrationRow[] = [];
+    // Every registration and profile update, as read: the invoice takes each
+    // party's tax number from the profile in force at the order's commit.
+    let profileRows: ProfileRow[] | null = null;
     try {
         // SDK-decoded rows; project to the audit extractor's shape.
         // `getActiveMembers` already folds MemberRegistered +
@@ -125,6 +130,7 @@ export async function buildAuditBundleData(
             getActiveMembers(chainId, { view: await viewed }),
         ]);
         const activeMembers = new Set(active.map((m) => m.address));
+        profileRows = rows;
         memberRegisteredAll = rows.map((row) => ({
             member: row.member,
             metadataURI: row.metadataURI,
@@ -196,8 +202,14 @@ export async function buildAuditBundleData(
     } catch {
         missing.push({ part: "Order fees in the financial statements", reason: "the read of the commit events failed, so the statements show no order fee; the orders may have paid one" });
     }
+    let taxNumberOf: TaxNumberOf | undefined;
+    if (profileRows) {
+        taxNumberOf = await readPartyTaxNumbers(orders, profileRows, fetchMemberProfile, missing);
+    } else {
+        missing.push({ part: "Tax numbers on the invoices", reason: "the read of the members registry failed, so no invoice names a tax number; a party may state one" });
+    }
     const documents = [
-        ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements),
+        ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements, taxNumberOf),
         ...projectAllFinancialStatements(statementOrders, processId).map(statementsDocument),
     ];
     const buyer = orders[0]?.buyer;

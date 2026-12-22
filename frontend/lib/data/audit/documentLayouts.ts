@@ -27,6 +27,10 @@ import type { DocumentLayout } from "@/lib/data/audit/documentProjection";
  *  were taken from it. EN 16931-1:2026 replaces that edition and adds terms; these
  *  identifiers have not been read against it, so the title names the edition it holds.
  *  The interpretive VAT class is jurisdiction/graph-supplied and absent from the core.
+ *  A party's tax identifier is the tax number its member profile stated when the order
+ *  was committed. The norm separates a VAT identifier (BT-31 seller, BT-48 buyer) from a
+ *  tax registration identifier (BT-32); a profile states one number and not which of
+ *  these it is, so the rows carry no BT identifier.
  *  Applies wherever a clause whose spec marks priced lines was committed; its currency
  *  is the commitment's token, never a clause's. */
 const COMMERCIAL_INVOICE: DocumentLayout = {
@@ -39,7 +43,9 @@ const COMMERCIAL_INVOICE: DocumentLayout = {
         { label: "Issue date (BT-2)", ref: { resolvedDate: true } },
         { label: "Type (BT-3)", ref: { const: "380 — commercial invoice" } },
         { label: "Seller (BG-4)", ref: { party: "seller" } },
+        { label: "Seller tax identifier", ref: { partyTaxNumber: "seller" } },
         { label: "Buyer (BG-7)", ref: { party: "buyer" } },
+        { label: "Buyer tax identifier", ref: { partyTaxNumber: "buyer" } },
         { label: "Currency (BT-5)", ref: { currency: true } },
     ],
     lines: {
@@ -53,7 +59,7 @@ const COMMERCIAL_INVOICE: DocumentLayout = {
     leafParts: [
         { label: "Delivery terms", part: "delivery-terms" },
     ],
-    note: "Derived from the committed data — not separately written. The interpretive VAT class is jurisdiction/graph-supplied and absent from this core projection (applicable, with a stablecoin denomination, to the EU e-invoice profile).",
+    note: "Derived from the committed data — not separately written. A tax identifier is the tax number the party's member profile stated when the order was committed. The interpretive VAT class is jurisdiction/graph-supplied and absent from this core projection (applicable, with a stablecoin denomination, to the EU e-invoice profile).",
 };
 
 /** Non-negotiable Bill of Lading — one per carriage-leg ORDER. Never a document of

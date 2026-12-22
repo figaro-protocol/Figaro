@@ -37,6 +37,7 @@ export type ValueRef =
     | { const: string }
     | { orderHash: true }
     | { party: PartyRole }
+    | { partyTaxNumber: PartyRole }                       // the tax number the party's profile stated when the order was committed; the row is left out when it stated none
     | { followedSellers: true }                           // the sellers of the orders this order follows (topology)
     | { payment: true }                                   // smallest-unit amount (exact + verifiable)
     | { currency: true }                                  // the commitment's token, from its OrderCommitted event
@@ -114,7 +115,12 @@ function routeEnd(agreement: Agreement | undefined, end: "from" | "to"): string 
 
 /** A "unit" a document is scoped to: its primary order/agreement (for header +
  *  leaf parts) and the full order list (for lines + totals). */
+/** The tax number a party of an order stated in the profile in force when
+ *  the order was committed, or undefined (`readPartyTaxNumbers`). */
+export type TaxNumberOf = (order: Order, party: PartyRole) => string | undefined;
+
 interface Unit {
+    taxNumberOf?: TaxNumberOf;
     primary: Order;
     agreement: Agreement | undefined;
     orders: readonly Order[];
@@ -131,6 +137,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     if ("const" in ref) return ref.const;
     if ("orderHash" in ref) return order.orderHash;
     if ("party" in ref) return ref.party === "seller" ? order.seller : order.buyer;
+    if ("partyTaxNumber" in ref) return unit.taxNumberOf?.(order, ref.partyTaxNumber) ?? "";
     if ("followedSellers" in ref) {
         // The parent orders the committed topology names, found among the
         // process's orders; an edge to an order not read resolves to nothing.
@@ -172,7 +179,12 @@ function appliesTo(pred: Predicate, agreement: Agreement | undefined): boolean {
 }
 
 function render(layout: DocumentLayout, unit: Unit): RenderedDocument {
-    const header = layout.header.map((r) => ({ label: r.label, value: resolve(r.ref, unit.primary, unit) }));
+    // A party that stated no tax number has no such row: absence is shown
+    // as absence, never as an empty identifier.
+    const header = layout.header
+        .map((r) => ({ label: r.label, value: resolve(r.ref, unit.primary, unit), optional: "partyTaxNumber" in r.ref }))
+        .filter((r) => !r.optional || r.value !== "")
+        .map(({ label, value }) => ({ label, value }));
     const doc: RenderedDocument = { genre: layout.genre, title: layout.title, header };
     if (layout.lines) {
         const columns = layout.lines.fields.map((f) => f.label);
@@ -198,11 +210,14 @@ function render(layout: DocumentLayout, unit: Unit): RenderedDocument {
  * Order-scoped layouts emit one document per matching order; seller-scoped emit
  * one per seller (orders grouped by seller). Layouts are applied in catalog
  * order; genres are added by adding a layout, never engine code.
+ * `taxNumberOf` gives the tax number a party's profile stated when an order
+ * was committed; without it no document names one.
  */
 export function projectDocuments(
     layouts: readonly DocumentLayout[],
     orders: readonly Order[],
     agreements: ReadonlyMap<string, Agreement>,
+    taxNumberOf?: TaxNumberOf,
 ): RenderedDocument[] {
     const out: RenderedDocument[] = [];
     for (const layout of layouts) {
@@ -210,7 +225,7 @@ export function projectDocuments(
             for (const order of orders) {
                 const agreement = agreementOf(order, agreements);
                 if (appliesTo(layout.appliesWhen, agreement)) {
-                    out.push(render(layout, { primary: order, agreement, orders: [order], processOrders: orders, agreements }));
+                    out.push(render(layout, { primary: order, agreement, orders: [order], processOrders: orders, agreements, taxNumberOf }));
                 }
             }
         } else {
@@ -223,7 +238,7 @@ export function projectDocuments(
                 const primary = group[0];
                 const agreement = agreementOf(primary, agreements);
                 if (appliesTo(layout.appliesWhen, agreement)) {
-                    out.push(render(layout, { primary, agreement, orders: group, processOrders: orders, agreements }));
+                    out.push(render(layout, { primary, agreement, orders: group, processOrders: orders, agreements, taxNumberOf }));
                 }
             }
         }

@@ -214,6 +214,16 @@ export interface MemberProfileMetadata {
     description?: string;
     /** Free-form self-description ("Italian café", "immigration law", "bicycle repair"). Not a closed taxonomy. */
     specialty?: string;
+    /**
+     * The member's tax number, written as its jurisdiction writes it, country
+     * prefix included where it has one ("IT01234567890", "DE123456789"). Free
+     * text: the SDK checks no format, since each jurisdiction has its own.
+     * It stays the same over a member's trades, so it is a fact of the member
+     * and not of a clause. An invoice names it as the seller's or the buyer's
+     * tax identifier. The profile is public and pinned for good: a sole
+     * trader whose tax number is personal leaves it out.
+     */
+    taxNumber?: string;
     /** Geographic anchor — geohash plus optional human-readable address. */
     location?: MemberLocation;
     /** Branding (logo, hero, accent, theme class). Pinned on the profile so buyer frontends can skin against the member's identity. */
@@ -527,6 +537,7 @@ export function parseMemberProfileDocument(
         name: asString(record.name, `${sourceLabel}.name`),
         description: asOptionalString(record.description, `${sourceLabel}.description`),
         specialty: asOptionalString(record.specialty, `${sourceLabel}.specialty`),
+        taxNumber: asOptionalString(record.taxNumber, `${sourceLabel}.taxNumber`),
         location: parseLocation(record.location, `${sourceLabel}.location`),
         branding: parseBrandingField(record.branding, `${sourceLabel}.branding`),
         assets: parseAssetsField(record.assets, `${sourceLabel}.assets`),

@@ -50,6 +50,9 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({
     ],
     getActiveMembers: async () => [{ address: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller" }],
 }));
+// The parties' profiles, as the invoice's tax numbers read them: each is the
+// profile in force at the order's commit.
+vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => ({ name: "A member" }) }));
 vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], statementsDocument: () => ({ genre: "", title: "", header: [] }) }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
@@ -120,6 +123,8 @@ function orderOf(orderHash: `0x${string}`): Order {
         orderHash, processId: PROCESS, buyer: BUYER, seller: SELLER, token: TOKEN, checkoutHash: CHECKOUT[orderHash],
         payment: PAYMENT[orderHash], runningTotal: PAYMENT[orderHash], state: OrderState.Resolved,
         sellerBond: 0n, buyerBond: 0n, salt: 1n, commitDeadline: 1n,
+        // Committed after both parties registered (block 1).
+        blockNumber: 2,
     } as Order;
 }
 const ORDERS = [orderOf(ORDER_A), orderOf(ORDER_B), orderOf(ORDER_C)];
