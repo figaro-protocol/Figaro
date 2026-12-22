@@ -1,0 +1,124 @@
+# Figaro
+
+Solidity contracts (`src/`), a Rust prover and relay (`prover/`), a TypeScript SDK (`sdk/`),
+a statically exported Next.js site (`frontend/`) and a manual (`docs-site/`).
+
+## What Figaro is
+
+Infrastructure for trade between strangers with no party in the middle. Each fact names the document
+that owns it; read that document before working on the subject.
+
+- **The firm turned inside out.** If you find yourself reasoning from a firm, turn it inside out, then
+  read outward from the Core, layer by layer:
+  1. *Processes.* The firm's internal processes are on the outside: published process designs that
+     anyone composes and runs, one process per trade.
+  2. *Members.* Every participant acts with its own key, whether it sits inside a firm or not.
+  3. *Coordination.* The two Nash equilibria bind them, in place of the contract and the boss. Only
+     the bonds and the resolution are enforced on the chain.
+  4. *Data.* A trade leaves data at the edges, public and private, held by the parties.
+  5. *Existing institutions.* Law, tax, courts and compliance are not replaced. They connect through
+     clauses a design composes, through the data a trade leaves, and through separate contracts at
+     the edges. The Core reads none of it.
+  6. *Data as an asset.* Its holder seals it, discloses part of it, or sells it in a trade of its own.
+  7. *Composability.* The firm's departments are other products, on the chain or off it, used as a
+     process needs them. Each stands on what the Core enforces and changes none of it, and one
+     product can stand on another.
+  8. *Economies.* A token defines an economy or a community wherever it is, and a swap shows value
+     priced in one flowing into another.
+
+  Nothing sits in the centre: no operator, no price list, no central data. Economics here means Nash
+  equilibria that build trust, not finance: a product works if it keeps its own and leaves the Core's
+  two intact. Never price Figaro against a firm. `docs/THEORY.md`, `docs/OPEN_WORLD.md`,
+  `docs/DATA_LAYER.md`
+- **Bonds:** the buyer locks twice the payment, each seller twice the running total through its order.
+  Only the buyer resolves, and every order resolves together. There is no fee, owner, timeout or
+  cancellation, and adding an exit breaks the mechanism. `docs/THEORY.md`
+- **Two mechanisms, two Nash equilibria.** Asymmetric bonding (`commit`), between the buyer and each
+  seller: the seller performs, the buyer resolves once it has. Buyer dominance with atomic resolution
+  (`resolveProcess`), among the sellers: each performs because the others do, so each presses whoever
+  holds out, seller or buyer, as in Grameen lending groups. It holds for people and for agents
+  operating a wallet. Never write "the equilibrium", and never drop the second. A buyer who resolves
+  regardless, or sellers who all hold out, are failed outcomes, not the second. `docs/THEORY.md`
+- **Tokens are assets**, valued in fiat currency. They are not money. Tokens can form economies/communities. `docs/OPEN_WORLD.md` section 1
+- **Nothing is a fixed list.** Clauses, agreements, process designs and members are whatever the chain
+  holds when it is read. Code follows a clause's spec, never its name. `docs/OPEN_WORLD.md`
+- **Who can trade:** any account with its own private key, a person's or an agent's. A contract's
+  address cannot sign an order. A multisig trades through an operator account that has a key and
+  carries EIP-7702 code, as the DAO does. `docs/DAO.md`, `docs/RELEASE_READINESS.md`
+- **Lost keys:** EIP-7702 code installed beforehand can still resolve and attest. It cannot sign new
+  orders. `docs/DESIGN_DECISIONS.md` section 4
+- **Public and Private Data:** the chain shows the parties, token, amounts and fingerprints. The content stays with the
+  parties, to seal, disclose in part or sell. `docs/DATA_LAYER.md`
+- **Law, tax and other contracts** connect through clauses, through the data a trade leaves, and
+  through separate contracts at the edges. The Core reads none of it. `docs/OPEN_WORLD.md` section 2
+- **Order fee:** the site and the SDK send it with each commit, a third of the order's gas: 60% to the
+  design's designer, 30% to the DAO, 10% to the founder. The Core knows nothing of it.
+  `docs/DESIGN_DECISIONS.md` section 62
+- **Names:** `docs/LEXICON.md` has the one name for each thing.
+- **Papers** (`frontend/app/(marketing)/papers/`) contain known errors. Never take a fact about the
+  system from them, and read one only when asked.
+
+Before calling something missing, wrong or contradictory, search the repository for the subject and
+read every document and contract that covers it.
+
+## Commands
+
+Run from the repository root unless a line says otherwise. `docs/LOCAL_DEV.md` has the rest.
+
+```bash
+# Contracts (Foundry 1.5.1), built the way CI builds them
+forge build --via-ir
+forge test --via-ir --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
+forge fmt --check
+
+# SDK
+npm test --workspace sdk                        # about 2 minutes
+npm run lint --workspace sdk                    # type check
+npm run build --workspace sdk
+
+# Frontend, from frontend/
+npm run type-check
+npm run lint:source
+npx vitest run
+
+# Prover, from prover/
+cargo test --locked -p figaro-kernel            # needs no SP1 toolchain; the other crates do
+```
+
+Local chain: `./scripts/devup.sh` starts it, `./scripts/devdown.sh` stops it.
+
+## Traps
+
+- The swap coordinator's fork tests fail, not skip, without `MAINNET_RPC_URL` and `SEPOLIA_RPC_URL`.
+- `foundry.toml` sets `via_ir = false` for fast local builds. CI passes `--via-ir`.
+- The frontend runs the SDK's built output. Rebuild the SDK after changing `sdk/src`, or the
+  frontend uses the old code.
+- `frontend/` and `docs-site/` have their own lockfiles. `npm ci` at the root does not install them.
+- No commit hooks are installed. Run the checks for the area you changed before you push.
+- Documents cite code by file and line, and code cites `docs/DESIGN_DECISIONS.md` by section number.
+  When you move a cited line, search for the citation. Do not renumber sections.
+
+## Changes that reach other folders
+
+- **Contract interface:** run `./scripts/emit-abi-bundle.sh` to rewrite `abi/`, then update
+  `sdk/src/abis.ts`, which is written by hand. An SDK test compares the two.
+- **Hashes, EIP-712 types, commit, resolve or attestation rules:** implemented in Solidity, Rust and,
+  for hashes, TypeScript. Change every side together, then run `./scripts/test-cross-impl-fuzz.sh`.
+  The shared test vectors are in `test/fixtures/`.
+- **`prover/lib`, `prover/program`, or the Rust or SP1 version:** can change the verification key.
+  A deployed `FigaroBatchVerifier` accepts proofs for one key only, for good.
+- **Any contract's code:** the Sepolia deployment in `deployments/11155111.json` no longer matches it.
+
+## Workflow
+
+- Branch from `main` and merge through a pull request.
+- Never run a public deployment. The maintainer signs those on a hardware wallet, through the
+  `scripts/deploy-*.sh` wrappers.
+
+## Where to look
+
+- `docs/README.md`: which document answers which question. Read it before adding or editing one.
+- `docs/DESIGN_DECISIONS.md`: why unusual behavior is deliberate. Check it before reporting a defect.
+- `docs/VERIFICATION_MAP.md`: which test or proof covers each property.
+- `docs/OPEN_WORLD.md`: how a new capability is added without changing the core contracts.
+- `prover/sequencer/README.md`: the relay.

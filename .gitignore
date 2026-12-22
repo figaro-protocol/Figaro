@@ -31,13 +31,13 @@ frontend/tsconfig.tsbuildinfo
 frontend/.figaro/
 .vercel
 
-# The maintainers' build harness is PRIVATE and never ships (ruled 2026-08-28:
-# the seam is BUILD vs USE — the public prompts are ecosystem-agents/, nothing
-# else; the guards, hooks, and discipline files are internal tooling).
+# The maintainers' build harness is private and never ships: the guards, hooks
+# and discipline files are internal tooling. CLAUDE.md, the project's
+# instructions for a coding agent, is public, and so are the prompts in
+# ecosystem-agents/.
 .claude/
-# The memories, tracked in place by the private repository; .claude/ above already covers them.
+# The memories; .claude/ above already covers them.
 .claude/memory/
-/CLAUDE.md
 scripts/lint-*.sh
 # Nine guards hold a property of the protocol, so a stranger can run them: each
 # carries a self-test (`--self-test`), and guards-ci.yml runs them.
