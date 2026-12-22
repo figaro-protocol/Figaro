@@ -2624,11 +2624,13 @@ shipper withdraws its approval if it does not want them alone. A unit worth
 less than the gas of signing for it makes a bad route. A haulier that
 misstates its least load can gain in rare cases, from nobody's deposit. The
 best outcome is not searched for on the chain: the best one stated stands.
-Tokens that rebase or call the receiver are not handled.
+The token rule is the Core's (§ 9): every pull is `_pullExact`, so a token
+that delivers less than asked is refused at the deposit, and a balance the
+token changes outside a transfer is not seen. Every function that moves
+tokens is `nonReentrant`.
 
 **Not decided**: who pays the gas of `place`; whether false freight from a
-haulier's own wallet is bounded by more than a small `rise`; whether such
-tokens are refused when a route is created. The contract is not deployed and
+haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
 has had no outside review, no formal specification and no mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
