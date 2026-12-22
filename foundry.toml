@@ -22,6 +22,8 @@ fs_permissions = [
     { access = "read-write", path = "test/fixtures/attestation-vectors.json" },
     { access = "read-write", path = "test/fixtures/streams/kernel.jsonl" },
     { access = "read", path = "test/fixtures/streams/agreements.json" },
+    { access = "read", path = "test/fixtures/route-agreement-vectors.json" },
+    { access = "read-write", path = "test/fixtures/route-order-vectors.json" },
 ]
 build_info = false
 extra_output = []
