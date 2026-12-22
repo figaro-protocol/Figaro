@@ -115,6 +115,8 @@ function client() {
         // Each direct commit was sent to the Core itself, with no order fee,
         // unless a test names the transaction of one that paid.
         getTransaction: async ({ hash }: { hash: string }) => feeBundles[hash] ?? { from: BUYER, to: CORE, input: "0x" },
+        // No route sent these commits: their receipts hold no route log.
+        getTransactionReceipt: async () => ({ logs: [] }),
     };
 }
 

@@ -121,6 +121,7 @@ const EMPTY_TIMELINE: ProcessTimeline = {
     coreAddress: "0x0000000000000000000000000000000000000c0e",
     coordinatorAddress: null,
     batchVerifierAddress: null,
+    routes: [],
     scannedFromBlock: 0n,
     generatedAt: "2000-01-01T00:00:00.000Z",
     events: [],
