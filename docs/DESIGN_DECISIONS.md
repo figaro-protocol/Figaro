@@ -2642,8 +2642,10 @@ False freight, units a haulier orders from itself from another wallet, is
 not prevented. It touches none of the Nash equilibria: such an order is
 signed like any other, so everyone signing still stands, and in the Core it
 is bonded and resolved like any other. What is left is a haulier raising a
-leg's price against the shippers it shares the route with, which is between
-members who meet again. How far it can go is bounded: riding its own truck
+leg's price against the shippers it shares the route with. No rule tells a
+false unit from a real one (`docs/OPEN_WORLD.md`, pattern 9): what answers it
+is the route's public events and the members who read them. How far it can
+go is bounded: riding its own truck
 of `k` units among `n` it gains at most `rise * k / (4 * n)`, and carried by
 another's truck it costs the full price and never pays
 (`false_freight_capped`, `false_freight_on_another_truck_never_pays`,
@@ -2657,6 +2659,16 @@ has, and waiting is when another does (`calls_when_nobody_else`,
 `waits_when_another_calls`, the same file): nobody calling is not a Nash
 equilibrium, and which party calls is settled among the parties of the
 route.
+
+**Inside its conditions the route corrects itself; outside them the token
+holds the parties together.** The proofs carry conditions: deposits that
+cover the payments, a given number of trucks, one party at least that calls.
+Within them each party's best answer is the one the route needs. What they
+leave open, which party calls and what a member does to those it shares a
+leg with, no rule of the contract settles. A route names one token, and its
+shippers and hauliers hold and earn it: its worth rises or falls with the
+economy of those who use it (`docs/OPEN_WORLD.md`, pattern 8), so their
+interests meet in the routes of that token working.
 
 The contract is not deployed and
 has had no outside review, no Certora specification and no line-by-line mutation run
