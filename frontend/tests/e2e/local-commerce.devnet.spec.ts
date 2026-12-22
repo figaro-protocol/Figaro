@@ -895,8 +895,8 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         ).toHaveCount(2, { timeout: 30000 });
         await expect(
             spectatorPage.locator('[data-testid="document-lines-financial-statements-process"] tbody tr'),
-            'every FigaroCore transfer renders for a walletless reader',
-        ).toHaveCount(8, { timeout: 30000 });
+            'every FigaroCore transfer, and each order fee, renders for a walletless reader',
+        ).toHaveCount(10, { timeout: 30000 });
         await spectator.close();
 
         // ── PAYOUT ROUTING: the resolved merchant splits its receipts onward —
