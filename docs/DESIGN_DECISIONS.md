@@ -2640,7 +2640,7 @@ client needs to pledge, deposit a truck, state an outcome, place, sign, commit
 and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 80 tests: the whole route on the
+**Tests**: `test/composability/route/`, 81 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core

@@ -546,4 +546,16 @@ contract SidesTest is SidesBase {
     function create() external {
         rd.createRoute(route);
     }
+
+    /// An order reaches the Core from the two wallets, a stranger has the shipper's deposit for it paid back, and only
+    /// then the shipper hands in. Nothing is pulled for that order: no claim could give it back.
+    function test_hand_in_after_an_order_went_to_the_core_and_was_claimed() public {
+        _simple();
+        _commitInCore(0, 0);
+        _claim(0, 0, false);
+        _signShipper(0);
+        _signHaulier(0, 1);
+        assertTrue(_commit(0));
+        _end();
+    }
 }

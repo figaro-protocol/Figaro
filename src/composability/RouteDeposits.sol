@@ -551,6 +551,9 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint256 have = 0;
         for (uint256 o; o < count; ++o) {
             _checkSignature(id, p, o, cs[o], cs[o].buyer, sigs[o], domain);
+            // An order that went to the Core from the wallets, its deposit already paid back: nothing more stands
+            // behind it, and no claim could give back what was pulled for it.
+            if (f & (SHIPPER_CLAIMED << o) != 0) continue;
             bond += 2 * cs[o].payment;
             have += _units(id, f, o, cs[o]) * _top(legs[id][_legOf(f, o)]);
         }
