@@ -95,7 +95,7 @@ export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     NoApproval: "The party's allowance to the Core in the route's token is below the bond its orders need.",
     NotAllReady: "The process cannot be committed yet: a party has not handed in its signature and bond.",
     NotBetter: "The outcome stated is not better than the one that stands.",
-    NotPossible: "The outcome stated is not possible with the trucks deposited, or the call is one only the route itself makes.",
+    NotPossible: "The outcome stated is not possible with what was deposited on the route, or the call is one only the route itself makes.",
     NothingToClaim: "There is nothing to claim here: it is already claimed, or the order is funded.",
     Unready: "A side of the order cannot be bonded: its allowance to the Core is too low, or the process in the Core is not as the order expects.",
     WrongEntries: "The route, the pledges or the data given do not match what the route recorded.",
