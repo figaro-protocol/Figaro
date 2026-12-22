@@ -47,6 +47,14 @@ order's fee at the transaction's fee cap, then one allowlisted committing call, 
 A policy written before this grants no Multicall3 call, and is derived again from its record
 (`sdk/scripts/signer-policy-from-record.mjs`).
 
+### The order fee in the audit and evidence reports
+
+The reports show the order fee a direct-path commit paid, read from the commit's own transaction
+(`orderFeePaidIn`, new in the SDK's root): the amount in ETH, who paid it and each address paid, on
+the commit's line of the timeline, and in the financial statements a row for the account that paid
+(`StatementOrder.orderFee`, `FinancialStatements.native`, the `commit-order-fee` leg). A batched
+order's fee and a transaction that cannot be read are named unread.
+
 ### The order fee on the batch path
 
 The relay charges each commit the same order fee, and its share of the batch's gas, from the wallet of

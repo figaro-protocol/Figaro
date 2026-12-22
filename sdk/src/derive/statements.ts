@@ -19,6 +19,12 @@
  *   payments paid. The statements of a wallet over two processes are the sum
  *   of its statements over each.
  *
+ * The order fee is the one figure that is not the Core's: ETH the sender of
+ * a commit paid beside it (`docs/DESIGN_DECISIONS.md` § 62). It leaves no
+ * event, so the reader takes it from the commit's transaction
+ * (`orderFeePaidIn`) and hands it in with the order. It is counted to whoever
+ * paid it, in wei of ETH, apart from every token.
+ *
  * What a payment means in a party's own books is that party's accountant's
  * judgment; the labels name what the mechanism did, never revenue or expense.
  */
@@ -40,6 +46,8 @@ export const FINANCIAL_STATEMENT_LEGEND = {
     "Own bonds as buyer held by the Core (Σ2P)": "This wallet's bonds as buyer on its open orders: twice each payment, summed. At resolution P of each is paid to the order's seller and the other P is refunded.",
     "Payments received (ΣP resolved)": "The payments of this seller's resolved orders, received at resolution. The mechanism counts them as received; whether they are revenue is decided in the seller's own accounts.",
     "Payments paid (ΣP resolved)": "The payments of this wallet's resolved orders as buyer, paid at resolution out of its bond. Whether they are an expense is decided in the wallet's own accounts.",
+    "Order fees paid (Σ, wei of ETH)": "The order fees this account paid with the commits it sent: ETH from its own wallet to the designer, the DAO and the founder, beside the commit and outside the Core. Whether they are an expense is decided in the account's own books.",
+    "commit-order-fee": "Cash flow: the order fee the commit's sender paid beside the commit, in wei of ETH, not in the process's token. It never enters the Core.",
     "commit-buyer-deposit": "Cash flow: the buyer's bond moving into the Core at commit (2P).",
     "commit-seller-deposit": "Cash flow: the seller's bond moving into the Core at commit (2G).",
     "resolve-buyer-refund": "Cash flow: the buyer's bond refunded at resolution, less the payment (2P − P).",
@@ -63,6 +71,10 @@ export interface StatementOrder {
     /** True where the process is known resolved (`Order.processResolved`): the
      *  order then counts as resolved, whether or not its own event was read. */
     processResolved?: boolean;
+    /** The order fee paid with this order's commit and who paid it, as read
+     *  from the commit's transaction (`orderFeePaidIn`). Absent where the
+     *  reader did not read it, or the commit carried none. */
+    orderFee?: { payer: string; amount: bigint };
 }
 
 /** Whose statements: a process, one seller of it, or one wallet anywhere. */
@@ -100,7 +112,12 @@ export interface FinancialStatements {
     scope: StatementScope;
     /** Per token, in the order the tokens first appear. */
     byToken: TokenStatements[];
-    /** Every leg in scope, in the order of the orders given. */
+    /** The order fees the subject paid, in wei of ETH: one row in the seller
+     *  and wallet scopes when the subject paid any, and none in the process
+     *  scope, whose ledger is the Core's and holds no ETH. */
+    native: StatementRow[];
+    /** Every leg in scope, in the order of the orders given. An order fee's
+     *  leg is in wei of ETH; every other leg is in the order's token. */
     cashFlow: CashFlowEntry[];
     /** The meaning of exactly the labels emitted, in the legend's order. */
     legend: { key: FinancialStatementLabel; description: string }[];
@@ -124,7 +141,14 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     const subject = scope.kind === "seller" ? scope.seller.toLowerCase() : scope.kind === "wallet" ? scope.wallet.toLowerCase() : null;
     const sums = new Map<string, TokenSums>();
     const cashFlow: CashFlowEntry[] = [];
+    let feesPaid = 0n;
     for (const o of orders) {
+        // A fee is its payer's, whichever side of the order the payer holds:
+        // either party may send the commit.
+        if (o.orderFee && o.orderFee.amount > 0n && (scope.kind === "process" || o.orderFee.payer.toLowerCase() === subject)) {
+            if (scope.kind !== "process") feesPaid += o.orderFee.amount;
+            cashFlow.push({ kind: "commit-order-fee", orderHash: o.orderHash, party: o.orderFee.payer, amount: o.orderFee.amount });
+        }
         const asBuyer = scope.kind === "process" || (scope.kind === "wallet" && o.buyer.toLowerCase() === subject);
         const asSeller = scope.kind === "process" || o.seller.toLowerCase() === subject;
         if (!asBuyer && !asSeller) continue;
@@ -193,14 +217,16 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
         }
     }
 
+    const native: StatementRow[] = feesPaid > 0n ? [{ key: "Order fees paid (Σ, wei of ETH)", value: feesPaid }] : [];
     const emitted = new Set<string>([
+        ...native.map((r) => r.key),
         ...byToken.flatMap((t) => [...t.balanceSheet, ...t.incomeStatement].map((r) => r.key)),
         ...cashFlow.map((c) => c.kind),
     ]);
     const legend = (Object.keys(FINANCIAL_STATEMENT_LEGEND) as FinancialStatementLabel[])
         .filter((key) => emitted.has(key))
         .map((key) => ({ key, description: FINANCIAL_STATEMENT_LEGEND[key] }));
-    return { boundary: "protocol-enforced", scope, byToken, cashFlow, legend };
+    return { boundary: "protocol-enforced", scope, byToken, native, cashFlow, legend };
 }
 
 /** One process's statements: one per seller, in the order the sellers first

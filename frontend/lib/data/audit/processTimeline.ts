@@ -27,6 +27,7 @@ import { readProcessDecimals } from "./tokenDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
+import { batchedOrderFeeUnread, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 
 // ---------------------------------------------------------------------------
@@ -246,6 +247,14 @@ export async function buildProcessTimeline(
         const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         orderCount++;
         totalPayment += BigInt(a.payment ?? 0);
+        // The order fee the commit's sender paid beside it, read from the
+        // commit's own transaction; a batched order's is named unread.
+        let feeDetails: Record<string, string> = {};
+        if (log.universe === "batch") {
+            missing.push(batchedOrderFeeUnread(a.orderHash ?? ""));
+        } else if (log.transactionHash) {
+            feeDetails = orderFeeDetails(await readOrderFeePaid(client as unknown as TransactionReader, log.transactionHash, a.orderHash ?? "", missing));
+        }
         if (a.buyer) participantSet.add(a.buyer.toLowerCase());
 
         events.push({
@@ -263,6 +272,7 @@ export async function buildProcessTimeline(
                 currency: a.token ?? "",
                 payment: weiToDecimal(a.payment),
                 orderHash: a.orderHash ?? "",
+                ...feeDetails,
             },
         });
     }

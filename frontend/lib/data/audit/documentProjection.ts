@@ -268,6 +268,9 @@ export function statementsDocument(statements: FinancialStatements): RenderedDoc
             leafParts.push({ label: `Income statement · ${t.token}`, entries: t.incomeStatement.map((r) => ({ key: r.key, value: r.value.toString() })) });
         }
     }
+    if (statements.native.length > 0) {
+        leafParts.push({ label: "Income statement · ETH", entries: statements.native.map((r) => ({ key: r.key, value: r.value.toString() })) });
+    }
     const rows = statements.cashFlow.map((c) => [c.kind, c.orderHash, c.party, c.amount.toString()]);
     return {
         genre: `financial-statements-${kind}`,

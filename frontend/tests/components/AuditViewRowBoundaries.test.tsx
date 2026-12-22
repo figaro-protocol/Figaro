@@ -34,6 +34,10 @@ const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ordersRead.current }));
+vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/data/audit/orderFeesPaid")>()),
+    readOrderFeesPaid: async () => ({ byOrder: new Map(), missing: [] }),
+}));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
@@ -112,7 +116,7 @@ describe("/audit/view — every row names what backs it", () => {
         }
     });
 
-    it("the financial statements: every line and every entry is protocol-enforced, derived from the order events", () => {
+    it("the financial statements: every line and every entry is protocol-enforced, derived from the order events", async () => {
         // Two orders as the event fold builds them: the second is a sub-order, so its
         // running total differs from its payment.
         const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) => orderFromSdk({
@@ -124,7 +128,7 @@ describe("/audit/view — every row names what backs it", () => {
             order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),
         ]);
         render(<ProcessFinancialsView processId={PROCESS} />);
-        const lines = screen.getAllByTestId("document-line");
+        const lines = await screen.findAllByTestId("document-line");
         const entries = screen.getAllByTestId("document-entry");
         expect(lines.length).toBeGreaterThan(0);
         expect(entries.length).toBeGreaterThan(0);

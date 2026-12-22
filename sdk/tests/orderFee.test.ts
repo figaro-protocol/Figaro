@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { decodeFunctionData, type PublicClient, type WalletClient } from "viem";
+import { decodeFunctionData, encodeFunctionData, type PublicClient, type WalletClient } from "viem";
 import {
     FOUNDER_BY_CHAIN,
     MULTICALL3_ABI,
@@ -17,6 +17,7 @@ import {
     orderFee,
     orderFeeBundle,
     orderFeeCalls,
+    orderFeePaidIn,
     orderFeeShares,
     planOrderFee,
     readBaseFee,
@@ -359,5 +360,33 @@ describe("the founder's address", () => {
         expect(founderOf(31337)).toBe(FOUNDER_BY_CHAIN[31337]);
         expect(() => founderOf(1)).toThrow(/states no founder's address for chain 1/);
         expect(() => founderOf(424242)).toThrow(/chain 424242/);
+    });
+});
+
+describe("orderFeePaidIn: the fee read back from the commit's transaction", () => {
+    const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+    const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
+    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+
+    it("gives the sender, each transfer and their sum, and names no role", () => {
+        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(calls) })!;
+        expect(paid.payer).toBe(SENDER);
+        expect(paid.fee).toBe(1000n);
+        // The calldata carries no case: the addresses come back checksummed.
+        expect(paid.transfers.map((t) => [t.to.toLowerCase(), t.value])).toEqual([[DESIGNER, 600n], [DAO, 300n], [FOUNDER, 100n]]);
+    });
+
+    it("reads a bundle that paid nothing as a fee of zero", () => {
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS.toLowerCase() as Address, input: input(calls.slice(-1)) }))
+            .toEqual({ payer: SENDER, fee: 0n, transfers: [] });
+    });
+
+    it("is null for a commit sent to the Core itself, calldata that is no bundle, an empty bundle, and a bundle with a call before its last that is no transfer", () => {
+        const commit = calls.at(-1)!;
+        expect(orderFeePaidIn({ from: SENDER, to: CORE, input: commit.callData })).toBeNull();
+        expect(orderFeePaidIn({ from: SENDER, to: null, input: input(calls) })).toBeNull();
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: commit.callData })).toBeNull();
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([]) })).toBeNull();
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([commit, commit]) })).toBeNull();
     });
 });

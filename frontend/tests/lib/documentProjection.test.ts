@@ -411,9 +411,10 @@ describe("projectFinancialStatements — a seller's statement holds only that se
 describe("financial statements legend — derived from the projection's own labels", () => {
     // One open order and one resolved order, so every row key AND every
     // cash-flow kind (commit and resolve) is emitted; the wallet scope adds
-    // the buyer's rows of a wallet.
+    // the buyer's rows of a wallet, and the order fee its first seller paid
+    // with the commit it sent adds the fee's row and leg.
     const orders = [
-        withBonds({ orderHash: "0xA", seller: "0xS1", payment: 100n, runningTotal: 100n }),
+        { ...withBonds({ orderHash: "0xA", seller: "0xS1", payment: 100n, runningTotal: 100n }), orderFee: { payer: "0xS1", amount: 5n } },
         withBonds({ orderHash: "0xB", seller: "0xS2", payment: 40n, runningTotal: 140n, state: OrderState.Resolved }),
     ];
     const docs = [

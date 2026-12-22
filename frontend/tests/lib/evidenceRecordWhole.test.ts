@@ -20,7 +20,8 @@ import { attestationLog, orderCommittedLog, orderResolvedLog, word, type Fixture
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { activeChain } from "@/lib/shared/chains";
 import { OrderState, type Order } from "@/lib/core/store";
-import type { Agreement } from "@figaro-protocol/sdk";
+import { encodeFunctionData } from "viem";
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS, type Agreement } from "@figaro-protocol/sdk";
 
 const { logsMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
     logsMock: vi.fn(),
@@ -100,11 +101,17 @@ function serve(kind: string, _chainId: number, p: { address: string; eventName: 
     return (table[p.eventName] ?? []).filter((l) => l.address.toLowerCase() === p.address.toLowerCase());
 }
 
+/** Commit transaction → the Multicall3 bundle it was, where a test sets one. */
+let feeBundles: Record<string, { from: string; to: string; input: string }> = {};
+
 function client() {
     return {
         getChainId: async () => activeChain.id,
         getBlock: async () => ({ timestamp: 1_700_000_000n }),
         readContract: async () => { if (failures.decimals) throw new Error("no decimals"); return 6; },
+        // Each direct commit was sent to the Core itself, with no order fee,
+        // unless a test names the transaction of one that paid.
+        getTransaction: async ({ hash }: { hash: string }) => feeBundles[hash] ?? { from: BUYER, to: CORE, input: "0x" },
     };
 }
 
@@ -128,6 +135,7 @@ const build = (agreements = agreementsFor()) =>
 
 beforeEach(() => {
     failures = {};
+    feeBundles = {};
     attestations = [attest(COORD, 5n, ORDER_A, processLogClause, REF_A), attest(VERIFIER, 6n, ORDER_C, processLogClause, REF_C)];
     logsMock.mockReset();
     logsMock.mockImplementation(serve);
@@ -167,7 +175,7 @@ describe("the evidence file holds the process's events, once each", () => {
         expect(data.timeline!.summary).toMatchObject({ orderCount: 3, resolvedCount: 3, totalPayment: "10" });
     });
 
-    it("holds one bundle per order, each with its own attestations tagged by path, and says nothing is missing", async () => {
+    it("holds one bundle per order, each with its own attestations tagged by path, and names only the batched order's fee as unread", async () => {
         const data = await build();
         expect(data.perOrderBundles.map((b) => b.contract.orderHash)).toEqual([ORDER_A, ORDER_B, ORDER_C]);
         const entries = (orderHash: string) => data.perOrderBundles.find((b) => b.contract.orderHash === orderHash)!
@@ -176,7 +184,13 @@ describe("the evidence file holds the process's events, once each", () => {
         expect(entries(ORDER_B)).toEqual([]);
         expect(entries(ORDER_C)).toEqual([["batch", REF_C, attestations[1].transactionHash]]);
         expect(data.tokenDecimals).toBe(6);
-        expect(data.missing).toEqual([]);
+        // The batched order's fee is paid in the transaction that landed its
+        // batch, which the file does not read, and says so once.
+        expect(data.missing).toEqual([{
+            part: `Order fee of order ${ORDER_C}`,
+            orderHash: ORDER_C,
+            reason: "the order was committed in a batch, whose fee is paid in the transaction that landed the batch; this report does not read it",
+        }]);
     });
 
     it("says the live seller is registered and the buyer who withdrew is not", async () => {
@@ -190,6 +204,23 @@ describe("the evidence file holds the process's events, once each", () => {
 });
 
 describe("the evidence file names what it does not contain", () => {
+    it("shows, on the commit's line of the timeline, the order fee its sender paid, read from the commit's transaction", async () => {
+        const DESIGNER = "0x00000000000000000000000000000000000000d1" as const;
+        const input = encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [[
+            { target: DESIGNER, allowFailure: false, value: 10n ** 15n, callData: "0x" },
+            { target: CORE as `0x${string}`, allowFailure: false, value: 0n, callData: "0x12345678" },
+        ]] });
+        // The stand-in's commit of an order is in the transaction of the same hash.
+        feeBundles = { [ORDER_A]: { from: SELLER, to: MULTICALL3_ADDRESS, input } };
+        const data = await build();
+        const committed = (o: string) => data.timeline!.events.find((e) => e.orderHash === o && e.eventName === "OrderCommitted")!.details;
+        expect(committed(ORDER_A).orderFee).toBe("0.001 ETH");
+        expect(committed(ORDER_A).orderFeePaidBy).toBe(SELLER);
+        expect(committed(ORDER_A).orderFeePaidTo.toLowerCase()).toBe(`${DESIGNER} 0.001 eth`);
+        expect(committed(ORDER_B).orderFee).toBeUndefined();
+        expect(committed(ORDER_C).orderFee).toBeUndefined();
+    });
+
     const parts = (data: { missing: readonly { part: string; reason: string }[] }) => data.missing.map((m) => `${m.part} | ${m.reason}`);
 
     it("names an order whose agreement was not loaded, and still lists its events", async () => {

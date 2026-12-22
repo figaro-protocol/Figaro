@@ -16,10 +16,16 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, within } from "@testing-library/react";
+import { render, waitFor, within } from "@testing-library/react";
 import { calculateBonds, calculateResolution, OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
 
-const m = vi.hoisted(() => ({ orders: [] as unknown[] }));
+const m = vi.hoisted(() => ({ orders: [] as unknown[], fees: (async () => ({ byOrder: new Map(), missing: [] })) as () => Promise<unknown> }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
+// The order fees the commits paid, as the page's reader gives them.
+vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/data/audit/orderFeesPaid")>()),
+    readOrderFeesPaid: () => m.fees(),
+}));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: m.orders }) }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
@@ -74,10 +80,10 @@ function shownLine(statement: HTMLElement, kind: string, orderHash: string): str
 }
 
 describe("/audit/view — the financial statements show the SDK's bonds and payouts", () => {
-    it("open orders: each bond, summed, as the SDK computes them, and the balance held equal to the claims", () => {
+    it("open orders: each bond, summed, as the SDK computes them, and the balance held equal to the claims", async () => {
         m.orders = orders(OrderState.Active);
-        const { getByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
-        const consolidated = getByTestId("document-financial-statements-process");
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
         expect(shownEntry(consolidated, "Sellers' claims (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
         expect(shownEntry(consolidated, "Buyer's claim (Σ2P)")).toBe((ROOT.buyerBond + SUB.buyerBond).toString());
         expect(shownEntry(consolidated, "Balance held (Σ2P + Σ2G)"))
@@ -88,13 +94,46 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
         expect(shownLine(consolidated, "commit-buyer-deposit", subOrder.orderHash)).toBe(SUB.buyerBond.toString());
     });
 
-    it("resolved orders: the sub-order's seller payout and buyer refund, as the SDK computes them", () => {
+    it("resolved orders: the sub-order's seller payout and buyer refund, as the SDK computes them", async () => {
         m.orders = orders(OrderState.Resolved);
-        const { getByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
-        const consolidated = getByTestId("document-financial-statements-process");
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
         const subOrder = m.orders[1] as Order;
         expect(shownLine(consolidated, "resolve-seller-payout", subOrder.orderHash)).toBe(SUB_RESOLUTION.sellerPayout.toString());
         expect(shownLine(consolidated, "resolve-buyer-refund", subOrder.orderHash)).toBe(SUB_RESOLUTION.buyerPayout.toString());
+    });
+
+    it("the order fee a seller paid with its commit: an ETH row on that seller's statement, a leg on the process's, and no row for the process", async () => {
+        m.orders = orders(OrderState.Active);
+        const sub = m.orders[1] as Order;
+        const FEE = 137_666_666_666_666n;
+        m.fees = async () => ({ byOrder: new Map([[sub.orderHash.toLowerCase(), { payer: sub.seller, fee: FEE, transfers: [] }]]), missing: [] });
+        const { findByTestId, getAllByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
+        expect(shownLine(consolidated, "commit-order-fee", sub.orderHash)).toBe(FEE.toString());
+        expect(within(consolidated).queryByText("Order fees paid (Σ, wei of ETH)", { exact: true })).toBeNull();
+        const sellers = getAllByTestId("document-financial-statements-seller");
+        const paying = sellers.filter((s) => within(s).queryAllByText("Order fees paid (Σ, wei of ETH)", { exact: true }).length > 0);
+        expect(paying).toHaveLength(1);
+        expect(shownEntry(paying[0], "Order fees paid (Σ, wei of ETH)")).toBe(FEE.toString());
+        m.fees = async () => ({ byOrder: new Map(), missing: [] });
+    });
+
+    it("a failed read of the fees says so, and the statements still show the bonds", async () => {
+        m.orders = orders(OrderState.Active);
+        m.fees = async () => { throw new Error("rpc down"); };
+        const { findByTestId, getByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        expect((await findByTestId("financials-fees-read-failed")).textContent).toContain("the order fees the commits paid");
+        await waitFor(() => expect(shownEntry(getByTestId("document-financial-statements-process"), "Payment payable to sellers")).toBe("0"));
+        m.fees = async () => ({ byOrder: new Map(), missing: [] });
+    });
+
+    it("a batched order's fee is named unread", async () => {
+        m.orders = orders(OrderState.Active);
+        m.fees = async () => ({ byOrder: new Map(), missing: [{ part: "Order fee of order 0xb", reason: "the order was committed in a batch" }] });
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        expect((await findByTestId("financials-fees-unread")).textContent).toBe("Order fee of order 0xb: the order was committed in a batch.");
+        m.fees = async () => ({ byOrder: new Map(), missing: [] });
     });
 });
 
