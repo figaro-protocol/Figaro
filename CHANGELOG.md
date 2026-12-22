@@ -25,6 +25,15 @@ no Core bond, and whoever was ready at signing is made whole from the deposit of
 Core is unchanged. The contract is not deployed, and nothing in the SDK or the site uses it yet
 (`docs/DESIGN_DECISIONS.md` § 63).
 
+Its formal work: `formal/lean/FigaroRoute.lean` (25 theorems over models of its rules, among them that
+everyone signing is the only Nash equilibrium of the signing step); `HalmosRouteDeposits`, 10 symbolic
+properties of what the deposits pull and give back, the fifth pass of `scripts/test-halmos.sh`; and
+`formal/RouteDeposits.tla`, 9 invariants over the signing, the commit and the claims of one process,
+the ninth pass of `scripts/test-tla.sh`. `scripts/test-formal-mutants.py` holds a mutant for each
+Halmos property and each invariant. The model found that a hand-in pulled the rest of the bond of an
+order that had reached the Core from the wallets and whose deposit had been paid back; `handInShipper`
+leaves such an order out.
+
 ### The two Nash equilibria
 
 The documents, the manual, the site and the agent prompts name both of the protocol's mechanisms, each

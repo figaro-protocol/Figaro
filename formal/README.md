@@ -1,6 +1,6 @@
 # Formal Verification — TLA+ models
 
-Four TLC-checked models, eight configurations, all run by `../scripts/test-tla.sh`, one pass per
+Five TLC-checked models, nine configurations, all run by `../scripts/test-tla.sh`, one pass per
 configuration in the order of the table below, with its measured run time; what each model holds, its
 mutation checks and its witnesses in `docs/VERIFICATION_MAP.md` § "7) TLA+ formal models — current
 posture"; the last recorded state counts in its § "14) Component status matrix".
@@ -20,6 +20,7 @@ guards is counted: it catches the guard dropped.
 | 6 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 | under 1 min |
 | 7 | `RelayState.tla` + `RelayStateAttest.cfg` (`AttestSpec`) | Off chain: a party's attestation on the batch path, both forms | 2 | not measured |
 | 8 | `RelayState.tla` + `RelayStateIsolate.cfg` (`IsolateSpec`) | Off chain: splitting a batch the chain refuses when nobody is named; `RelayStateIsolateCap.cfg` is its reachability witness | 3 | seconds |
+| 9 | `RouteDeposits.tla` + `RouteDepositsMC.tla`/`RouteDeposits.cfg` | One process of a route: the signing, the commit and the claims of `RouteDeposits` | 9 | seconds |
 
 The remainder of this file documents the `FigaroCore` model in depth.
 Exhaustively verifies the economic mechanism (bond math, token conservation,
@@ -104,7 +105,8 @@ given number of trucks). Deposits: `deposit_fits_in_the_bond`, `deposit_covers`.
 `made_whole` (a ready haulier never loses by another's absence); `breaking_costs` (one owner of
 several parties pays every other haulier's payment to break a process); `no_deposit_no_trust`
 (without deposits, nobody signing is a Nash equilibrium too). These are models, not the Solidity:
-the Foundry tests in `test/composability/route/` hold the contract to the same rules. The Core's two
+the Foundry tests in `test/composability/route/` hold the contract to the same rules, and
+`RouteDeposits.tla` (pass 9 above) checks the signing, the commit and the claims call by call. The Core's two
 Nash equilibria are not this file's subject. The same `lake build` checks it, with core Lean 4 and
 `omega`.
 

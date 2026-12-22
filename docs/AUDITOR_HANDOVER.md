@@ -165,7 +165,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | `./scripts/test-halmos.sh` | `✅ All 36 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry + 10 RouteDeposits).` |
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 7 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property of `EchidnaFuzzer`, the Core's harness, holds |
-| `./scripts/test-tla.sh` | all four models verify every invariant in their eight configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s named assumption set FALSE is an experiment expected to fail) |
+| `./scripts/test-tla.sh` | all five models verify every invariant in their nine configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s named assumption set FALSE is an experiment expected to fail) |
 | `(cd formal/lean && lake build)` | the payoff comparisons behind the two Nash equilibria build with no error |
 | `cd prover && cargo test --locked` | 0 failed, none ignored. The differential fuzz's Rust half (`prover/lib/tests/fuzz_stream.rs`) needs the `cross-impl-fuzz` feature and runs in the next row. Without SP1, `cargo test --locked -p figaro-kernel` runs the guest's crate |
 | `./scripts/test-cross-impl-fuzz.sh [seed]` | `✅ The implementations agree on every operation and agreement`, with the rounds and the seed; the same seed reproduces a run |
@@ -343,7 +343,7 @@ the per-component matrix these rows summarize, with every run's id and job.
 | Certora | the seven specs: `FigaroCore`, `FigaroCoreSums`, `TokenOpsVerification`, `AttestationCoordinator`, `SwapCoordinatorTokenOps`, and `BatchVerifierTokenOps` and `BatchVerifierStateRoot`, each narrowed to the step it is about | every rule verified with its vacuity check; `FigaroCoreSums` also at six unrollings | `78b87a85d` |
 | Certora, mutation checks | `BatchVerifierTokenOps`, `BatchVerifierStateRoot` | each rule fails on a mutant; a mutant inside the summarized steps is caught by Foundry (`VERIFICATION_MAP.md` § 10) | `78b87a85d` |
 | Echidna | `FigaroCore` (`EchidnaFuzzer`) | 8 of 8 properties hold | `78b87a85d` |
-| TLA+ | four models in eight configurations (the Core, the swap coordinator, the two paths composed, the relay) | the Core's, the swap coordinator's and the relay's configurations: no error, and the relay's reachability witness violated as required; the composed model as it stands: no run recorded | `78b87a85d` |
+| TLA+ | five models in nine configurations (the Core, the swap coordinator, the two paths composed, the relay, a route's deposits) | the Core's, the swap coordinator's and the relay's configurations: no error, and the relay's reachability witness violated as required; the composed model as it stands: no run recorded | `78b87a85d` |
 | Lean 4 | the best responses over the A-8/A-9 payoff table, the merkle binding, the state tree | builds, no `sorry` | `78b87a85d` |
 | Rust, `cargo test` | the guest against the Core, the state tree, the guest in the executor | 0 failed, none ignored | `78b87a85d` |
 | Rust, `cargo test -p figaro-sequencer` | the relay | 76 unit, 130 integration, 0 failed | `78b87a85d` |

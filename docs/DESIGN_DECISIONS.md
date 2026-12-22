@@ -2640,7 +2640,7 @@ tokens is `nonReentrant`.
 
 **Not decided**: who pays the gas of `place`; whether false freight from a
 haulier's own wallet is bounded by more than a small `rise`. The contract is not deployed and
-has had no outside review, no formal specification of its code and no mutation run
+has had no outside review, no Certora specification and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
@@ -2662,6 +2662,11 @@ routes and walks (`Fuzz`, `Invariant`), gas (`Gas`). Each order's
 `test/fixtures/`. `formal/lean/FigaroRoute.lean` proves the rules these tests
 hold the contract to, over models: the places, the last load, the deposits,
 and that everyone signing is the only Nash equilibrium of the signing step.
+`HalmosRouteDeposits` proves, on the bytecode, what the deposits pull and give
+back until an outcome stands, and `formal/RouteDeposits.tla` checks the
+signing, the commit and the claims of one process, call by call in any order:
+no token made or lost, nothing left in the route, whoever was ready made
+whole, nobody gaining by not being ready.
 
 ---
 

@@ -24,7 +24,7 @@ a test file). Where each check runs, and what shows it is load-bearing:
 | Halmos | `foundry-ci` | every property of the four harnesses, each by a mutant of the code it covers, made for it (`scripts/test-formal-mutants.py`); each mutant and the properties it fails are in § 14 |
 | Certora | the maintainer's gate — needs `CERTORAKEY`, never CI | every `BatchVerifierStateRoot` and `BatchVerifierTokenOps` rule, by `scripts/test-certora-mutants.sh` (§ 10); the other five specs are not mutation-checked |
 | Echidna | the gate | every property of `EchidnaFuzzer`, each by a mutant made for it (`scripts/test-formal-mutants.py`, § 14) |
-| TLA+ | the gate | `WitnessSwapAndCommitCoordinator` and `RelayState.tla`: each mutation and the property it fails are in § 7. `ResolutionUniverses.tla`: no mutation of the model is recorded (§ 7). `FigaroCore.tla`: each of its 7 counted invariants fails on a mutant of the model made for it (`scripts/test-formal-mutants.py`, § 14) |
+| TLA+ | the gate | `WitnessSwapAndCommitCoordinator` and `RelayState.tla`: each mutation and the property it fails are in § 7. `ResolutionUniverses.tla`: no mutation of the model is recorded (§ 7). `FigaroCore.tla`: each of its 7 counted invariants fails on a mutant of the model made for it (`scripts/test-formal-mutants.py`, § 14). `RouteDeposits.tla`: each of its 9 invariants fails on a mutant of the model made for it (the same script, § 16.6) |
 | Lean 4 | the gate; no CI workflow runs it | proof-checked; a mutation is a build failure. Each data lemma concludes its property or a keccak collision among a finite list of inputs its own computation hashes. Each once assumed keccak injective on all byte strings, which no function into 32-byte words is, so the earlier statements were vacuous and their earlier mutation checks showed only that a proof script broke. The mutations run against the restated lemmas are in § 14 |
 | Rust | `prover-ci`, on a push to `main` or a pull request that touches its paths (the prover, the Core, the attestation contracts and the rest its trigger lists): `figaro-kernel` in one job, the relay and the batch end to end in another | `cargo-mutants` over `figaro-kernel` (`mutation-dispatch.yml`), each mutant run against that crate's own tests alone. A mutant that only a dependent crate's test would catch is therefore counted as missed, which errs on the strict side: it marks a rule the crate's own suite does not hold, and each missed mutant is read by hand. Running the dependent crates' tests for every mutant would rebuild the proof program for each one. The counts and each missed mutant's reading are § 14. The relay, `figaro-sequencer`, by the same workflow's `crate` input and `scripts/cargo-mutants-run.sh`: 58 of its 878 mutants have run, the rest are owed (§ 14) |
 | SDK Vitest | `sdk-ci` | mutation-checked in part, with the uncaught mutants not read (§ 14); the encoders are held by the cross-language vectors and the differential fuzz (`prover-ci`) |
@@ -242,9 +242,9 @@ This section tracks features that are not protocol invariants but are significan
 
 ## 7) TLA+ formal models — current posture
 
-Four models, each detailed below: `FigaroCore.tla`,
-`WitnessSwapAndCommitCoordinator.tla`, `ResolutionUniverses.tla` and
-`RelayState.tla`. This section owns what each model holds, its mutation
+Five models, each detailed below: `FigaroCore.tla`,
+`WitnessSwapAndCommitCoordinator.tla`, `ResolutionUniverses.tla`,
+`RelayState.tla` and `RouteDeposits.tla`. This section owns what each model holds, its mutation
 checks and its witnesses; each model's actions, variables and configuration are its own
 file and `.cfg`. The passes of `scripts/test-tla.sh` and their run
 times are in `formal/README.md`; the result of every pass, and the commit it ran at, are in § 14.
@@ -298,6 +298,34 @@ assumed away — it is the modeled attack (`Inv_WitnessRouteBinding`).
 
 Mutation-checked: each deliberate bug of the Next relation is caught by exactly its
 target invariant.
+
+### Model file: `formal/RouteDeposits.tla`
+
+One process of a route (`docs/DESIGN_DECISIONS.md` § 63), from its orders being made to the last
+claim: one shipper, three orders, each with its own haulier; the signing, the commit and the claims
+of `RouteDeposits`. Left open, so that TLC tries every case: each party gives and withdraws its
+approval to the Core at any moment; any order whose earlier orders are in the Core reaches it from
+the two wallets; every call comes in any order, in each of the three spans of time. Not in the
+model: the pledges, the trucks and the outcome; a shipper that resolves the process in the Core or
+adds an order of its own to it before the commit; one account behind several parties (the
+`Owners` tests); the token; the Core beyond its two bonds. It is a model of the rules, not the
+Solidity.
+
+| TLA+ invariant | Maps to |
+|---|---|
+| `Conservation`, `Solvent`, `TypeOK` | No token is made or lost; the route never pays out more than it holds, and no wallet is asked for more than it has |
+| `NothingLeft` | Tokens in, tokens out: once every claim is made the route holds nothing of the process |
+| `AllOrNothing` | What the route sends to the Core is the whole of the process or none of it |
+| `ReadyIsWhole` | A side that was ready ends with at least what it began with |
+| `ReadyHaulierIsPaid`, `ReadyShipperIsPaid` | A ready haulier whose order did not reach the Core, in a process where a side was missing, has its payment; a ready shipper has the payment of each order whose haulier was missing |
+| `AbsenceNeverPays` | Nobody gains by not being ready |
+
+`NothingLeft` found a defect while the model was written: a hand-in pulled the rest of the bond of an
+order that had reached the Core from the wallets and whose deposit had been paid back, and no claim
+could return it. `handInShipper` leaves such an order out, and
+`test_hand_in_after_an_order_went_to_the_core_and_was_claimed` (`Sides.t.sol`) holds the contract to
+it. Mutation-checked: each invariant fails, alone in the configuration, on one change of the model
+(`scripts/test-formal-mutants.py`); the changes and their runs are in § 16.6.
 
 ### Model file: `formal/ResolutionUniverses.tla`
 
@@ -970,7 +998,9 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, and the signing step's Nash equilibrium | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
 | Halmos, `RouteDeposits` | `HalmosRouteDeposits`, 10 properties of the deposits and their refunds with no outcome (§ 9) | Halmos 0.3.3 with z3 4.15.2, run locally: 10 passed, no path cut at the loop bound |
 | Halmos mutants, `RouteDeposits` | each of the harness's 10 properties fails on a change of the contract made for it | `scripts/test-formal-mutants.py`, 12 mutants, run locally: 12 of 12 caught. Every pledge refused fails `check_reach_aPledgeAndATruckSucceed`; a pledge that deposits the start price, `check_aPledgePullsItsLegsTops`; no check against a truck's units, `check_aPledgeIsWithinItsLegs`; a truck that deposits one leg's top, `check_aTruckPullsEveryLegsTop`; no close for a pledge, `check_nothingEntersFromTheClose`; a truck claimed early, `check_nothingLeavesBeforeTheOutcomeEnds`; a pledge refunded short, and one claimed twice, `check_aPledgeWithNoPlaceComesBackWhole`; a pledge not checked against its hash, `check_aPledgePassedWrongIsRefused`; a truck refunded short, and one claimed twice, `check_aTruckThatDoesNotRunComesBackWhole`; no check that a truck was deposited, `check_noTruckNoClaim` (this run took 2,069 s, the others under 100 s each) |
-| Certora, TLA+, Echidna, line-by-line mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
+| TLA+, `RouteDeposits` (its rules, modeled) | `formal/RouteDeposits.tla`, 9 invariants over one process of three orders (§ 7) | TLC 2.19, run locally: no error, 1,791,994 states generated, 219,408 distinct |
+| TLA+ mutants, `RouteDeposits.tla` | each of the 9 invariants fails on a change of the model made for it | `scripts/test-formal-mutants.py`, run locally: 9 of 9 caught. A fourth span of time fails `TypeOK`; a commit that keeps the tokens it sends, `Conservation`; a shipper's claim of a bond it never handed in, `Solvent`; a hand-in that pulls for an order already claimed, `NothingLeft`; a commit that sends only the orders whose haulier is ready, `AllOrNothing`; a ready shipper that pays where it is owed, `ReadyIsWhole` and `ReadyShipperIsPaid`; a ready haulier left unpaid, `ReadyHaulierIsPaid`; a missing haulier paid beside a missing shipper, `AbsenceNeverPays` |
+| Certora, Echidna, line-by-line mutation, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
 | Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 
 ### 16.7 The proof program (`prover/program`, `prover/lib`)

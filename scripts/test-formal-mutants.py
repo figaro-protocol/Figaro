@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """test-formal-mutants.py: the mutation check of the Halmos properties, the
-Echidna properties and the invariants of the Core's TLA+ model.
+Echidna properties and the invariants of two TLA+ models, the Core's and a route's.
 
 A property that passes proves something only if it can fail. Each mutant below
-changes one contract under src/, or formal/FigaroCore.tla, in a copy of the
+changes one contract under src/, or one of the two models under formal/, in a copy of the
 sources, and names the properties that must notice. The script runs each named
 property on the mutated copy, alone, and records it as caught or survived. Between
 them the mutants name every property of the four Halmos harnesses
 (scripts/test-halmos.sh), of the Echidna harness (scripts/test-echidna.sh)
-and every counted invariant of formal/MC.cfg (scripts/test-tla.sh, pass 1).
+and every counted invariant of formal/MC.cfg and formal/RouteDeposits.cfg (scripts/test-tla.sh).
 
 The working tree is never changed. Each run builds its own copy: the harness, the
 files it imports under src/ and test/ (found by reading the imports), foundry.toml,
@@ -65,6 +65,7 @@ KEYS = "src/registries/KeyRegistry.sol"
 MEMBERS = "src/registries/MembersRegistry.sol"
 ROUTE = "src/composability/RouteDeposits.sol"
 TLA = "formal/FigaroCore.tla"
+ROUTE_TLA = "formal/RouteDeposits.tla"
 
 # Each harness: the tool, the file that holds it, and the contract to run.
 HARNESSES = {
@@ -74,7 +75,11 @@ HARNESSES = {
     "HalmosRouteDeposits": ("halmos", "test/composability/route/HalmosRouteDeposits.t.sol"),
     "EchidnaFuzzer": ("echidna", "src/echidna/EchidnaFuzzer.sol"),
     "MC": ("tla", "formal/MC.tla"),
+    "RouteDepositsMC": ("tla", "formal/RouteDepositsMC.tla"),
 }
+
+# Each TLA+ harness: its configuration and the module TLC runs.
+TLA_RUNS = {"MC": ("MC.cfg", "MC.tla"), "RouteDepositsMC": ("RouteDeposits.cfg", "RouteDepositsMC.tla")}
 
 
 def drop(text):
@@ -236,6 +241,42 @@ MUTANTS = {
         "delta[p] + ( IF p = o.seller THEN sellerAmt ELSE 0 ) +",
         "delta[p] + ( IF p = o.buyer THEN sellerAmt ELSE 0 ) +")], {
         "MC": ["SettledNetPositions"]}),
+
+    # ── A route's TLA+ model (formal/RouteDeposits.tla, run through RouteDepositsMC.tla) ──
+    "route-tla-a-fourth-span-of-time": (ROUTE_TLA, [(
+        "    /\ phase' = IF phase = \"sign\" THEN \"commit\" ELSE \"after\"",
+        "    /\ phase' = IF phase = \"sign\" THEN \"commit\" ELSE \"late\"")], {
+        "RouteDepositsMC": ["TypeOK"]}),
+    "route-tla-commit-keeps-the-tokens": (ROUTE_TLA, [drop(
+        "    /\ held' = held - Sum([o \in Orders |-> IF o \in ToSend THEN 2 * Payment[o] + Holds[o] ELSE 0])\n"),
+        ("    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS>>",
+         "    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, held>>")], {
+        "RouteDepositsMC": ["Conservation"]}),
+    "route-tla-shipper-claims-a-bond-it-never-handed-in": (ROUTE_TLA, [(
+        "    /\ LET base == IF sIn THEN 2 * Payment[o] ELSE ShipperDeposit[o]\n",
+        "    /\ LET base == 2 * Payment[o] + ShipperDeposit[o]\n")], {
+        "RouteDepositsMC": ["Solvent"]}),
+    "route-tla-hand-in-pulls-for-a-claimed-order": (ROUTE_TLA, [(
+        "                  ELSE Sum([o \in Orders |-> IF sClaimed[o] THEN 0 ELSE 2 * Payment[o] - ShipperDeposit[o]]) IN",
+        "                  ELSE Sum([o \in Orders |-> 2 * Payment[o] - ShipperDeposit[o]]) IN")], {
+        "RouteDepositsMC": ["NothingLeft"]}),
+    "route-tla-commit-sends-what-is-ready": (ROUTE_TLA, [(
+        "    /\ \A o \in Orders : HReady(o) \/ InCore(o)\n    /\ \A o \in Orders : ~funded[o]\n",
+        "    /\ \A o \in Orders : ~funded[o]\n"),
+        ("ToSend == {o \in Orders : ~InCore(o)}", "ToSend == {o \in Orders : ~InCore(o) /\ HReady(o)}")], {
+        "RouteDepositsMC": ["AllOrNothing"]}),
+    "route-tla-ready-shipper-pays": (ROUTE_TLA, [(
+        "ELSE IF SReady THEN base + Payment[o] ELSE base - Payment[o] IN",
+        "ELSE base - Payment[o] IN")], {
+        "RouteDepositsMC": ["ReadyIsWhole", "ReadyShipperIsPaid"]}),
+    "route-tla-ready-haulier-not-paid": (ROUTE_TLA, [(
+        "ELSE IF HReady(o) THEN (IF ~SReady \/ m # 0 THEN base + Payment[o] ELSE base)",
+        "ELSE IF HReady(o) THEN base")], {
+        "RouteDepositsMC": ["ReadyHaulierIsPaid"]}),
+    "route-tla-missing-haulier-is-paid": (ROUTE_TLA, [(
+        "               ELSE base IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]",
+        "               ELSE base + Payment[o] IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]")], {
+        "RouteDepositsMC": ["AbsenceNeverPays"]}),
 }
 
 LIB_PREFIXES = {
@@ -331,13 +372,14 @@ def run_echidna(tree, harness, prop, log, cache):
     return ("caught" if m.group(1).startswith("failed") else "survived"), secs
 
 
-def run_tla(tree, prop, log):
+def run_tla(tree, harness, prop, log):
     formal = os.path.join(tree, "formal")
-    cfg = [l for l in open(os.path.join(formal, "MC.cfg")).read().splitlines() if not l.startswith("INVARIANT")]
+    config, module = TLA_RUNS[harness]
+    cfg = [l for l in open(os.path.join(formal, config)).read().splitlines() if not l.startswith("INVARIANT")]
     open(os.path.join(formal, "MCmutant.cfg"), "w").write("\n".join(cfg + [f"INVARIANT {prop}", ""]))
     jar = os.path.abspath(os.environ.get("TLA2TOOLS", os.path.join(ROOT, "formal/tla2tools.jar")))
     code, text, secs = run(["java", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-config", "MCmutant.cfg",
-                            "-workers", os.environ.get("TLC_WORKERS", "2"), "-cleanup", "MC.tla"], formal, log)
+                            "-workers", os.environ.get("TLC_WORKERS", "2"), "-cleanup", module], formal, log)
     if code is None:
         return "timeout", secs
     if f"Invariant {prop} is violated" in text:
@@ -407,7 +449,7 @@ def main(argv):
         elif tool == "echidna":
             verdict, secs = run_echidna(tree, h, p, log, cache)
         else:
-            verdict, secs = run_tla(tree, p, log)
+            verdict, secs = run_tla(tree, h, p, log)
         results.append((m, h, p, verdict, secs))
         print(f"{verdict:30} {m:36} {h:22} {p}  ({secs}s, {os.path.basename(log)})", flush=True)
 
