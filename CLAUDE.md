@@ -40,6 +40,10 @@ that owns it; read that document before working on the subject.
   operating a wallet. Never write "the equilibrium", and never drop the second. A buyer who resolves
   regardless, or sellers who all hold out, are failed outcomes, not the second. `docs/THEORY.md`
 - **Tokens are assets**, valued in fiat currency. They are not money. Tokens can form economies/communities. `docs/OPEN_WORLD.md` section 1
+- **No token is lost.** A contract that holds a party's tokens exists to secure them, and a product
+  beside the Core is held to the Core's standard for the tokens it holds. Any path that loses a
+  party's tokens is a defect, whatever a checklist's classes call it. Say in the first sentence
+  whether a loss is real and whether it is fixed. `docs/DESIGN_DECISIONS.md` sections 9 and 63
 - **Nothing is a fixed list.** Clauses, agreements, process designs and members are whatever the chain
   holds when it is read. Code follows a clause's spec, never its name. `docs/OPEN_WORLD.md`
 - **Who can trade:** any account with its own private key, a person's or an agent's. A contract's
