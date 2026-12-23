@@ -179,6 +179,11 @@ Left to do:
   why. Each risk it names gets a task or a stated acceptance.
 - **Tools not run yet:** Gambit over the Certora rules, `cargo-vet` over the Rust
   dependencies, and OpenZeppelin Monitor beside the daily scan.
+- **The route contract** (`RouteDeposits`, `docs/DESIGN_DECISIONS.md` § 63) has its
+  tests, its Lean theorems, its Halmos properties, its TLA+ model and its Certora
+  rules. Not run on it: Echidna, a line-by-line mutation run, mutation of its
+  Certora rules, and a second reader. `docs/VERIFICATION_MAP.md` § 16.6 holds what
+  ran.
 - **SP1:** `prover/Cargo.lock` pins 6.8.1, which is past the fix of every advisory
   SP1 has published. Later releases exist, and moving to one is a re-key.
 
@@ -309,6 +314,13 @@ Before anything is registered on a public chain:
   every reader reads both.
 - **The credential clause** (`clauses/figaro-credential-proof.json`): finish the
   steps left, or record the decision not to.
+- **A route's client.** `RouteDeposits` has no caller: nothing in the SDK or the
+  site pledges, deposits a truck, states an outcome, places, hands in, commits or
+  claims. Its events are read, by the audit and evidence reports and the order
+  page (`docs/DESIGN_DECISIONS.md` § 63). Left with the client: the sign gate's
+  check that a route's token is the token its process design pins, and a process
+  design for routes. A finished route's entries stay in the contract's storage;
+  whether and how they are cleared is not decided.
 
 ### Task 16: Finish the papers
 
@@ -366,6 +378,9 @@ Each passage was found wrong, and is still there unless its line says otherwise.
   accept only Sepolia's USDC, and the plan's token is empty. Check:
   `node scripts/seed/plan.mjs` finds nothing undecided on chain 1, and no Sepolia
   address.
+- **The route contract** has no deploy script, and no deployment record names
+  it: a reader finds it from a process's own commit. Whoever offers routes deploys
+  one; the script and its check are written before the first.
 - **Two runbooks,** one for the last tests and one for the key and the deployment,
   each run as written against a copy of the chain.
 - **At the Sepolia deployment:** rewrite the published signer policy, which still

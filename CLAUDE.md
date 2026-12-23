@@ -97,11 +97,18 @@ Local chain: `./scripts/devup.sh` starts it, `./scripts/devdown.sh` stops it.
 - No commit hooks are installed. Run the checks for the area you changed before you push.
 - Documents cite code by file and line, and code cites `docs/DESIGN_DECISIONS.md` by section number.
   When you move a cited line, search for the citation. Do not renumber sections.
+- A coverage figure more than 0.5 above its floor in `coverage-floors.json` fails CI until the floor
+  is raised to the figure the check states. Never lower a floor without the maintainer.
+- The macOS sandbox job in CI is often cancelled with no runner assigned. Re-run the failed jobs,
+  then the "tests gate", which fails until that job passes.
+- The site's whole test suite holds guards a single test file does not. Run it all before the first
+  push of a change to `frontend/` or `abi/`.
 
 ## Changes that reach other folders
 
 - **Contract interface:** run `./scripts/emit-abi-bundle.sh` to rewrite `abi/`, then update
-  `sdk/src/abis.ts`, which is written by hand. An SDK test compares the two.
+  `sdk/src/abis.ts`, which is written by hand. An SDK test compares the two. Each new error also
+  needs its text in `frontend/lib/shared/errors.ts`; a frontend test compares that.
 - **Hashes, EIP-712 types, commit, resolve or attestation rules:** implemented in Solidity, Rust and,
   for hashes, TypeScript. Change every side together, then run `./scripts/test-cross-impl-fuzz.sh`.
   The shared test vectors are in `test/fixtures/`.
