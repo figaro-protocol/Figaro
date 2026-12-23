@@ -88,15 +88,18 @@ abstract contract Base is Test {
 
     /// A leg with made-up leaves of the same number, for the tests that do not compare with the SDK.
     function _plainLeg(uint32 k, uint112 start, uint112 rise) internal {
-        bytes32[] memory leaves = new bytes32[](8);
-        for (uint256 x; x < 8; ++x) {
+        bytes32[] memory leaves = new bytes32[](6);
+        for (uint256 x; x < 6; ++x) {
             leaves[x] = keccak256(abi.encode("leaf", x));
         }
-        bytes32[] memory keys = new bytes32[](2);
-        (keys[0], keys[1]) = (keccak256("cold"), keccak256("geo"));
+        bytes32[] memory keys = new bytes32[](4);
+        (keys[0], keys[1], keys[2], keys[3]) =
+        (keccak256("cold"), keccak256("geo"), keccak256("law"), keccak256("forum"));
         delete legData;
         legData.push(keccak256("cold data"));
         legData.push(keccak256("geo data"));
+        legData.push(keccak256("law data"));
+        legData.push(keccak256("forum data"));
         route.commerceKey = keccak256("commerce");
         string memory n = vm.toString(route.legs.length);
         route.legs

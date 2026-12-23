@@ -342,7 +342,9 @@ it signs.** The check sits with the party that reads the chain, never in the
 pure sign gate (`followedOrderIssues`, `sdk/src/projection.ts`): the agreement of a
 followed order is content the counter-signer verifies against the `checkoutHash`
 the chain holds, never a claim it trusts, and a followed order whose agreement it
-cannot read is refused. A reader names an edge only from an agreement it holds
+cannot read is refused. A clause the design composes for the whole process,
+the law and the forum among them, carries in the order the content it carries
+in the order followed, or the order is refused. A reader names an edge only from an agreement it holds
 (`docs/DESIGN_DECISIONS.md` § 32). The check knows a design entry only by the
 registered agreement it binds, so two parentless entries that bind the same
 agreement are one entry to it; a designer who wants them told apart gives each

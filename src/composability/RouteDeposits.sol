@@ -63,8 +63,8 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint112 rise; // what a full leg adds to it
         string itemId; // the line item's id
         string name; // the line item's name: the leg and its unit
-        bytes32[] fixedLeaves; // the route's own clauses, forum and law, and the provenance leaf
-        bytes32[] keys; // the clauses the shipper fills
+        bytes32[] fixedLeaves; // the route's own clauses and the provenance leaf
+        bytes32[] keys; // the clauses the shipper fills, the law and the forum among them
     }
 
     struct Route {
