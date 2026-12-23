@@ -2626,6 +2626,14 @@ remove, and like an exit added to the mechanism.
 6. **A party's duties are its own.** Its approval to the Core covers all it
    signed and stands until commits end; an approval found short marks the
    side not ready.
+7. **A side is marked only by its own doing.** When a commit fails, the
+   contract reads the chain for who is short: each side's approval to the
+   Core against what the orders still to send pull from it, and for the
+   shipper the process's state in the Core. It marks nobody on the word of
+   the failure itself, since the call passed through the token, and a
+   token that calls its holder lets a party write that word and name
+   another. Whoever kept its approval is never marked, so being ready
+   still makes a side whole, which is what signing rests on.
 
 **Accepted residuals**: when a haulier is missing, the first legs can still
 be committed in the Core directly, since signatures handed in are public; the
@@ -2637,6 +2645,13 @@ The token rule is the Core's (§ 9): every pull is `_pullExact`, so a token
 that delivers less than asked is refused at the deposit, and a balance the
 token changes outside a transfer is not seen. Every function that moves
 tokens is `nonReentrant`.
+
+**A token that calls its holder**: § 9 does not refuse a token that calls
+its holder during a transfer. On a route in such a token a party's own code
+can make a commit fail: nobody is marked, the process is not committed, and
+every side takes its own back, so a side that was ready is not paid. No
+token is lost, but such a route does not keep the signing step's Nash
+equilibrium, and nothing in the contract or the sign gate refuses it.
 
 False freight, units a haulier orders from itself from another wallet, is
 not prevented. It touches none of the Nash equilibria: such an order is
@@ -2702,12 +2717,13 @@ functions are the whole of what a client needs to pledge, deposit a truck,
 state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 96 tests: the whole route on the
+**Tests**: `test/composability/route/`, 101 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
-untouched (`Nash`), the closed attacks (`Holes`), tokens (`Tokens`), random
-routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
+untouched (`Nash`), the closed attacks (`Holes`), a mark that follows the
+chain and never a failed commit's word, under a token that calls its holder
+(`Marks`), tokens (`Tokens`), random routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
 harness's ten properties run on random inputs (`Properties`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in
@@ -2718,7 +2734,8 @@ and that everyone signing is the only Nash equilibrium of the signing step.
 back until an outcome stands, and `formal/RouteDeposits.tla` checks the
 signing, the commit and the claims of one process, call by call in any order:
 no token made or lost, nothing left in the route, whoever was ready made
-whole, nobody gaining by not being ready.
+whole, nobody gaining by not being ready, nobody marked whose approval
+stood.
 
 ---
 

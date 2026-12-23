@@ -93,10 +93,12 @@
 #      three orders, one unit, prices 2, 3, 2). The signing, the commit and
 #      the claims of RouteDeposits, every call in any order, each party
 #      giving and withdrawing its approval at any moment, any order reaching
-#      the Core from the two wallets. Verifies 9 safety invariants:
+#      the Core from the two wallets, a failed commit naming any side.
+#      Verifies 10 safety invariants:
 #        TypeOK            Conservation        Solvent
 #        NothingLeft       AllOrNothing        ReadyIsWhole
 #        ReadyHaulierIsPaid ReadyShipperIsPaid AbsenceNeverPays
+#        MarkedByItsOwnDoing
 #
 # The measured run time of each pass is in the table of formal/README.md.
 #
@@ -234,7 +236,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 9/9 — A route's deposits: signing, commit and claims (9 invariants)"
+echo "▶ Pass 9/9 — A route's deposits: signing, commit and claims (10 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RouteDeposits.cfg \

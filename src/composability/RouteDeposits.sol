@@ -677,35 +677,64 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         if (block.timestamp > routes[id].commitEnd) revert WrongTime();
     }
 
-    /// The commit failed. If a side could not be bonded by its own doing, that side is marked, and so is every other
-    /// side in the same state; any other failure is passed on.
+    /// The commit failed. A side is marked only by what the chain says of it. The failure's own bytes name nobody:
+    /// the call passed through the token, and a token that calls its holder lets a party write them. So they are read
+    /// only as a sign that a side may be short, and when the chain shows none short the failure is passed on.
     function _markUnready(bytes32 id, uint256 p, uint256 f, CommitmentTypes.Commitment[] calldata cs, bytes memory why)
         private
     {
-        if (why.length != 68 || bytes4(why) != Unready.selector) {
+        uint256 marked = why.length == 68 && bytes4(why) == Unready.selector ? _short(id, p, f, cs) : f;
+        if (marked == f) {
             assembly ("memory-safe") {
                 revert(add(why, 32), mload(why))
             }
         }
-        uint256 o;
-        uint256 haulier;
-        assembly ("memory-safe") {
-            o := mload(add(why, 36))
-            haulier := mload(add(why, 68))
-        }
-        f = _mark(id, p, f, o, haulier == 1);
-        // The others are asked the same question, so that the first one found does not hide the rest.
-        address token = routes[id].token;
-        uint256 shipperNeeds = 0;
-        for (o = 0; o < cs.length; ++o) {
-            if (_committed(cs[o])) continue;
-            shipperNeeds += 2 * cs[o].payment;
-            if (IERC20(token).allowance(cs[o].seller, address(core)) < 2 * cs[o].runningTotal) {
-                f = _mark(id, p, f, o, true);
+        flags[id][p] = marked;
+    }
+
+    /// The sides the chain shows short for the orders still to send, taken in their order as `commitAll` takes them:
+    /// the shipper when the process in the Core no longer takes the next order, and each side whose approval to the
+    /// Core is less than what these orders pull from it up to and including this one.
+    function _short(bytes32 id, uint256 p, uint256 f, CommitmentTypes.Commitment[] calldata cs)
+        private
+        returns (uint256)
+    {
+        IERC20 token = IERC20(routes[id].token);
+        address buyer = cs[0].buyer;
+        uint256 sent = 0; // bit o: order o is still to send
+        uint256 pulled = 0; // from the shipper, by the orders before
+        uint256 total = 0; // the process in the Core as the orders before leave it
+        uint256 open = 0;
+        for (uint256 o; o < cs.length; ++o) {
+            CommitmentTypes.Commitment calldata c = cs[o];
+            if (_committed(c)) continue;
+            if (o > 0) {
+                if (sent == 0) (,, total, open) = core.processes(c.processId);
+                if (open == 0 || total != c.runningTotal - c.payment) f = _mark(id, p, f, o, false);
             }
+            (total, open) = (c.runningTotal, 1);
+            pulled += 2 * c.payment;
+            if (c.seller == buyer) pulled += 2 * c.runningTotal;
+            else if (_haulierShort(token, cs, sent, o)) f = _mark(id, p, f, o, true);
+            if (token.allowance(buyer, address(core)) < pulled) f = _mark(id, p, f, o, false);
+            sent |= 1 << o;
         }
-        if (IERC20(token).allowance(cs[0].buyer, address(core)) < shipperNeeds) f = _mark(id, p, f, 0, false);
-        flags[id][p] = f;
+        return f;
+    }
+
+    /// The haulier of order `o` has approved the Core for less than the orders still to send (`sent`) pull from it up
+    /// to and including this one.
+    function _haulierShort(IERC20 token, CommitmentTypes.Commitment[] calldata cs, uint256 sent, uint256 o)
+        private
+        view
+        returns (bool)
+    {
+        address haulier = cs[o].seller;
+        uint256 needs = 2 * cs[o].runningTotal;
+        for (uint256 x; x < o; ++x) {
+            if (sent >> x & 1 == 1 && cs[x].seller == haulier) needs += 2 * cs[x].runningTotal;
+        }
+        return token.allowance(haulier, address(core)) < needs;
     }
 
     function _mark(bytes32 id, uint256 p, uint256 f, uint256 o, bool haulier) private returns (uint256) {
