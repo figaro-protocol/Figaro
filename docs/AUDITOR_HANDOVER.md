@@ -373,7 +373,7 @@ and the statement text, never a line number), in either direction:
 | Medium | incorrect-equality (3) | `MembersRegistry.withdraw` (`unlockAt == 0`); `requestWithdrawal` and `updateProfile` (`liveSince[msg.sender] == 0`) | Each compares a sentinel: zero is "nothing pending" (`DESIGN_DECISIONS.md` #14), and zero is "no live stake", since `register` writes the block's time, never zero, and `requestWithdrawal` deletes it |
 
 | Medium | reentrancy-no-eth (1) | `RouteDeposits.commitProcess`, which writes a side's not-ready mark after its call to `commitAll` fails | Designed: the call is the contract's call to itself, made so that a failed commit undoes every order before it and still leaves the mark; `commitProcess` is `nonReentrant` and `commitAll` refuses every other caller |
-| Medium | unused-return (2) | `RouteDeposits.commitAll` (`core.commit`); `RouteDeposits._bond` (`core.processes`) | `commit` returns the process id and the order hash, which the contract computed before either party signed; of `processes` it reads the running total and the open order count, the two values its check needs |
+| Medium | unused-return (3) | `RouteDeposits.commitAll` (`core.commit`); `RouteDeposits._bond` and `RouteDeposits._short` (`core.processes`) | `commit` returns the process id and the order hash, which the contract computed before either party signed; of `processes` each reads the running total and the open order count, the two values its check needs |
 
 `cargo audit` sets three advisories aside in `prover/.cargo/audit.toml`, each
 because no release of the crate's dependents takes the fixed version; the file

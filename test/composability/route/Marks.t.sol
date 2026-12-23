@@ -49,6 +49,19 @@ contract Refuses {
     }
 }
 
+/// The same account code, lowering its own approval to the Core while the commit runs: to `left`, kept with the
+/// Core's address in the account's own storage.
+contract LowersItsApproval {
+    address core;
+    uint256 left;
+
+    function received(address) external {
+        if (block.timestamp >= 1_800_000_000 + 3 days && block.timestamp <= 1_800_000_000 + 4 days) {
+            ERC20(msg.sender).approve(core, left);
+        }
+    }
+}
+
 /// A side is marked not ready only by what the chain says of it, whatever a failed commit says.
 contract MarksTest is SidesBase {
     function _token() internal override returns (address) {
@@ -127,5 +140,24 @@ contract MarksTest is SidesBase {
         _end();
         assertEq(_change(h1), -int256(10 * p1));
         assertEq(_change(s1), int256(10 * p1));
+    }
+
+    /// Left open (`docs/DESIGN_DECISIONS.md` section 63, "A token that calls its holder"). The shipper's code lowers
+    /// its approval inside the commit, to what the first order pulls: the second order then finds it short, the failed
+    /// call undoes the lowering with everything else, and the chain shows nobody short. Nobody is marked and every
+    /// side takes its own back, so the hauliers, who were ready, are not paid.
+    function test_KNOWN_a_party_whose_code_undoes_its_own_approval_inside_the_commit_leaves_unmarked() public {
+        _simple();
+        _signAll(0);
+        vm.etch(s1, address(new LowersItsApproval()).code);
+        vm.store(s1, bytes32(uint256(0)), bytes32(uint256(uint160(address(core)))));
+        vm.store(s1, bytes32(uint256(1)), bytes32(2 * 10 * p0));
+        vm.warp(SIGN);
+        _commitFails(abi.encodeWithSelector(RouteDeposits.Unready.selector, 1, false));
+        assertEq(token.allowance(s1, address(core)), type(uint256).max, "the lowering is undone");
+        _end();
+        assertEq(_change(s1), 0);
+        assertEq(_change(h1), 0);
+        assertEq(_change(h2), 0);
     }
 }

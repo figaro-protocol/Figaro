@@ -2651,7 +2651,9 @@ its holder during a transfer. On a route in such a token a party's own code
 can make a commit fail: nobody is marked, the process is not committed, and
 every side takes its own back, so a side that was ready is not paid. No
 token is lost, but such a route does not keep the signing step's Nash
-equilibrium, and nothing in the contract or the sign gate refuses it.
+equilibrium, and nothing in the contract or the sign gate refuses it
+(`test_KNOWN_a_party_whose_code_undoes_its_own_approval_inside_the_commit_leaves_unmarked`,
+`Marks.t.sol`).
 
 False freight, units a haulier orders from itself from another wallet, is
 not prevented. It touches none of the Nash equilibria: such an order is
@@ -2717,7 +2719,7 @@ functions are the whole of what a client needs to pledge, deposit a truck,
 state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 101 tests: the whole route on the
+**Tests**: `test/composability/route/`, 102 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
