@@ -20,7 +20,7 @@ guards is counted: it catches the guard dropped.
 | 6 | `RelayState.tla` + `RelayStateResolve.cfg` (`ResolveSpec`) | Off chain: the buyer's resolve authorization on the batch path, both forms | 3 | under 1 min |
 | 7 | `RelayState.tla` + `RelayStateAttest.cfg` (`AttestSpec`) | Off chain: a party's attestation on the batch path, both forms | 2 | not measured |
 | 8 | `RelayState.tla` + `RelayStateIsolate.cfg` (`IsolateSpec`) | Off chain: splitting a batch the chain refuses when nobody is named; `RelayStateIsolateCap.cfg` is its reachability witness | 3 | seconds |
-| 9 | `RouteDeposits.tla` + `RouteDepositsMC.tla`/`RouteDeposits.cfg` | One process of a route: the signing, the commit and the claims of `RouteDeposits` | 9 | seconds |
+| 9 | `RouteDeposits.tla` + `RouteDepositsMC.tla`/`RouteDeposits.cfg` | One process of a route: the signing, the commit and the claims of `RouteDeposits` | 10 | seconds |
 
 The remainder of this file documents the `FigaroCore` model in depth.
 Exhaustively verifies the economic mechanism (bond math, token conservation,

@@ -16,8 +16,10 @@
 (* What the model leaves open, so that TLC tries every case: each party    *)
 (* gives and withdraws its approval at any moment; any order whose earlier *)
 (* orders are in the Core is committed there directly, from the two        *)
-(* wallets, by whoever has the signatures; every call comes in any order,  *)
-(* in each of the three spans of time.                                     *)
+(* wallets, by whoever has the signatures; a commit that fails names any   *)
+(* side as not ready, as a party could make it under a token that calls    *)
+(* its holder; every call comes in any order, in each of the three spans   *)
+(* of time.                                                                *)
 (*                                                                         *)
 (* What the model does not hold: the pledges, the trucks and the outcome   *)
 (* before the orders exist; a shipper that resolves the process in the     *)
@@ -63,12 +65,13 @@ VARIABLES
     direct,     \* direct[o]: order o reached the Core from the two wallets
     sClaimed, hClaimed,
     sApproves, hApproves,
+    sKept, hKept, \* the party's approval has stood without a break since the orders were made
     held,       \* the route's tokens for this process
     wS, wH,     \* the wallets
     bondS, bondH \* the bonds in the Core
 
 vars == <<phase, sIn, sFault, hIn, hFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves,
-          held, wS, wH, bondS, bondH>>
+          sKept, hKept, held, wS, wH, bondS, bondH>>
 
 InCore(o) == funded[o] \/ direct[o]
 SReady == sIn /\ ~sFault
@@ -85,6 +88,7 @@ Init ==
     /\ funded = [o \in Orders |-> FALSE] /\ direct = [o \in Orders |-> FALSE]
     /\ sClaimed = [o \in Orders |-> FALSE] /\ hClaimed = [o \in Orders |-> FALSE]
     /\ sApproves \in BOOLEAN /\ hApproves \in [Orders -> BOOLEAN]
+    /\ sKept = sApproves /\ hKept = hApproves
     /\ held = Sum(ShipperDeposit) + N * HaulierDeposit
     /\ wS = Wallet0 - Sum(ShipperDeposit)
     /\ wH = [o \in Orders |-> Wallet0 - HaulierDeposit]
@@ -95,17 +99,19 @@ Tick ==
     /\ phase # "after"
     /\ phase' = IF phase = "sign" THEN "commit" ELSE "after"
     /\ UNCHANGED <<sIn, sFault, hIn, hFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves,
-                   held, wS, wH, bondS, bondH>>
+                   held, wS, wH, bondS, bondH, sKept, hKept>>
 
 ShipperApproval ==
     /\ sApproves' = ~sApproves
+    /\ sKept' = FALSE
     /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, sClaimed, hClaimed, hApproves,
-                   held, wS, wH, bondS, bondH>>
+                   held, wS, wH, bondS, bondH, hKept>>
 
 HaulierApproval(o) ==
     /\ hApproves' = [hApproves EXCEPT ![o] = ~@]
+    /\ hKept' = [hKept EXCEPT ![o] = FALSE]
     /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, sClaimed, hClaimed, sApproves,
-                   held, wS, wH, bondS, bondH>>
+                   held, wS, wH, bondS, bondH, sKept>>
 
 \* `handInShipper`: every order at once; twice each payment, less the deposits, the first time only. An order
 \* whose deposit was already paid back is left out: it is in the Core, and no claim could return what was pulled.
@@ -119,7 +125,7 @@ HandInShipper ==
         /\ wS' = wS - due
         /\ held' = held + due
     /\ sIn' = TRUE /\ sFault' = FALSE
-    /\ UNCHANGED <<phase, hIn, hFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves, wH, bondS, bondH>>
+    /\ UNCHANGED <<phase, hIn, hFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves, wH, bondS, bondH, sKept, hKept>>
 
 \* `handInHaulier`, one order.
 HandInHaulier(o) ==
@@ -131,7 +137,7 @@ HandInHaulier(o) ==
         /\ wH' = [wH EXCEPT ![o] = @ - due]
         /\ held' = held + due
     /\ hIn' = [hIn EXCEPT ![o] = TRUE] /\ hFault' = [hFault EXCEPT ![o] = FALSE]
-    /\ UNCHANGED <<phase, sIn, sFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves, wS, bondS, bondH>>
+    /\ UNCHANGED <<phase, sIn, sFault, funded, direct, sClaimed, hClaimed, sApproves, hApproves, wS, bondS, bondH, sKept, hKept>>
 
 \* The orders `commitAll` would send.
 ToSend == {o \in Orders : ~InCore(o)}
@@ -153,16 +159,17 @@ CommitDone ==
     /\ wH' = [o \in Orders |-> IF o \in ToSend THEN wH[o] + Holds[o] - 2 * Running[o] ELSE wH[o]]
     /\ bondS' = bondS + Sum([o \in Orders |-> IF o \in ToSend THEN 2 * Payment[o] ELSE 0])
     /\ bondH' = [o \in Orders |-> IF o \in ToSend THEN 2 * Running[o] ELSE bondH[o]]
-    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS>>
+    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, sKept, hKept>>
 
-\* `commitProcess` when a side cannot be bonded: nothing is sent, and every such side is marked (`_markUnready`).
-CommitMarks ==
+\* `commitProcess` when the commit fails (`_markUnready`). The failure may name any side, `namedS` and `namedH`: the
+\* call passes through the token, and a token that calls its holder lets a party write the failure. The route marks by
+\* the approvals alone, so a failure with every approval standing marks nobody.
+CommitFails(namedS, namedH) ==
     /\ AllIn
-    /\ ~sApproves \/ \E o \in ToSend : ~hApproves[o]
     /\ sFault' = (sFault \/ ~sApproves)
     /\ hFault' = [o \in Orders |-> hFault[o] \/ (o \in ToSend /\ ~hApproves[o])]
     /\ UNCHANGED <<phase, sIn, hIn, funded, direct, sClaimed, hClaimed, sApproves, hApproves,
-                   held, wS, wH, bondS, bondH>>
+                   held, wS, wH, bondS, bondH, sKept, hKept>>
 
 \* An order committed in the Core from the two wallets, the route taking no part. The Core takes an order only
 \* in its place in the process, with both approvals, until the order's own commit deadline.
@@ -177,7 +184,7 @@ DirectCommit(o) ==
     /\ wH' = [wH EXCEPT ![o] = @ - 2 * Running[o]]
     /\ bondS' = bondS + 2 * Payment[o]
     /\ bondH' = [bondH EXCEPT ![o] = 2 * Running[o]]
-    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, sClaimed, hClaimed, sApproves, hApproves, held>>
+    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, sClaimed, hClaimed, sApproves, hApproves, held, sKept, hKept>>
 
 \* `claimOrder`, the shipper's side (`_held`, `_shipperSettled`).
 ClaimShipper(o) ==
@@ -189,7 +196,7 @@ ClaimShipper(o) ==
         /\ held' = held - amount
         /\ wS' = wS + amount
     /\ sClaimed' = [sClaimed EXCEPT ![o] = TRUE]
-    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, hClaimed, sApproves, hApproves, wH, bondS, bondH>>
+    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, hClaimed, sApproves, hApproves, wH, bondS, bondH, sKept, hKept>>
 
 \* `claimOrder`, a haulier's side (`_held`, `_haulierSettled`).
 ClaimHaulier(o) ==
@@ -206,14 +213,14 @@ ClaimHaulier(o) ==
         /\ held' = held - amount
         /\ wH' = [wH EXCEPT ![o] = @ + amount]
     /\ hClaimed' = [hClaimed EXCEPT ![o] = TRUE]
-    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, sClaimed, sApproves, hApproves, wS, bondS, bondH>>
+    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, funded, direct, sClaimed, sApproves, hApproves, wS, bondS, bondH, sKept, hKept>>
 
 Next ==
     \/ Tick
     \/ ShipperApproval
     \/ HandInShipper
     \/ CommitDone
-    \/ CommitMarks
+    \/ \E namedS \in BOOLEAN, namedH \in [Orders -> BOOLEAN] : CommitFails(namedS, namedH)
     \/ \E o \in Orders : HaulierApproval(o) \/ HandInHaulier(o) \/ DirectCommit(o) \/ ClaimShipper(o) \/ ClaimHaulier(o)
 
 Spec == Init /\ [][Next]_vars
@@ -229,6 +236,7 @@ Settled == phase = "after" /\ \A o \in Orders : funded[o] \/ (sClaimed[o] /\ hCl
 TypeOK ==
     /\ phase \in {"sign", "commit", "after"}
     /\ sIn \in BOOLEAN /\ sFault \in BOOLEAN /\ sApproves \in BOOLEAN
+    /\ sKept \in BOOLEAN /\ hKept \in [Orders -> BOOLEAN]
     /\ hIn \in [Orders -> BOOLEAN] /\ hFault \in [Orders -> BOOLEAN] /\ hApproves \in [Orders -> BOOLEAN]
     /\ funded \in [Orders -> BOOLEAN] /\ direct \in [Orders -> BOOLEAN]
     /\ sClaimed \in [Orders -> BOOLEAN] /\ hClaimed \in [Orders -> BOOLEAN]
@@ -261,6 +269,11 @@ ReadyHaulierIsPaid ==
 ReadyShipperIsPaid ==
     Settled /\ SReady =>
         WorthS >= Wallet0 + Sum([o \in Orders |-> IF ~HReady(o) /\ ~InCore(o) THEN Payment[o] ELSE 0])
+
+\* A side is marked only by its own doing: a party whose approval stood without a break is never marked, whatever
+\* a failed commit names.
+MarkedByItsOwnDoing == /\ sKept => ~sFault
+                       /\ \A o \in Orders : hKept[o] => ~hFault[o]
 
 \* Nobody gains by not being ready.
 AbsenceNeverPays ==

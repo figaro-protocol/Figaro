@@ -249,8 +249,8 @@ MUTANTS = {
         "RouteDepositsMC": ["TypeOK"]}),
     "route-tla-commit-keeps-the-tokens": (ROUTE_TLA, [drop(
         "    /\ held' = held - Sum([o \in Orders |-> IF o \in ToSend THEN 2 * Payment[o] + Holds[o] ELSE 0])\n"),
-        ("    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS>>",
-         "    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, held>>")], {
+        ("    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, sKept, hKept>>",
+         "    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, sKept, hKept, held>>")], {
         "RouteDepositsMC": ["Conservation"]}),
     "route-tla-shipper-claims-a-bond-it-never-handed-in": (ROUTE_TLA, [(
         "    /\ LET base == IF sIn THEN 2 * Payment[o] ELSE ShipperDeposit[o]\n",
@@ -277,6 +277,10 @@ MUTANTS = {
         "               ELSE base IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]",
         "               ELSE base + Payment[o] IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]")], {
         "RouteDepositsMC": ["AbsenceNeverPays"]}),
+    "route-tla-a-failed-commit-marks-whom-it-names": (ROUTE_TLA, [(
+        "    /\\ hFault' = [o \\in Orders |-> hFault[o] \\/ (o \\in ToSend /\\ ~hApproves[o])]\n    /\\ UNCHANGED <<phase, sIn, hIn,",
+        "    /\\ hFault' = [o \\in Orders |-> hFault[o] \\/ (o \\in ToSend /\\ (~hApproves[o] \\/ namedH[o]))]\n    /\\ UNCHANGED <<phase, sIn, hIn,")], {
+        "RouteDepositsMC": ["MarkedByItsOwnDoing"]}),
 }
 
 LIB_PREFIXES = {

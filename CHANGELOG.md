@@ -15,6 +15,17 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A route marks a side not ready only by what the chain says
+
+When a commit failed, `RouteDeposits` took the side to mark from the failure's own bytes. Under a token
+that calls its holder during a transfer, a party's account code could write those bytes and have a ready
+side marked, which then paid as a side that was not ready. `_markUnready` now reads the chain: each
+side's approval to the Core against what the orders still to send pull from it, and the process's state
+in the Core for the shipper. When the chain shows no side short, the failure is passed on and nobody is
+marked. The contract's interface is unchanged. Tests: `test/composability/route/Marks.t.sol`.
+`formal/RouteDeposits.tla` gains a tenth invariant, `MarkedByItsOwnDoing`, with its mutant
+(`docs/DESIGN_DECISIONS.md` § 63).
+
 ### A route's events in the audit and evidence reports
 
 The process timeline, which the audit report and the evidence page both read, adds the events of the
