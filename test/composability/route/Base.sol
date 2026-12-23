@@ -239,7 +239,7 @@ abstract contract Base is Test {
     function _signHaulier(uint256 i, uint256 o) internal {
         RouteDeposits.Signed[] memory xs = new RouteDeposits.Signed[](1);
         CommitmentTypes.Commitment memory c = ord[i][o];
-        xs[0] = RouteDeposits.Signed(i, o, c, _sig(c.seller, c));
+        xs[0] = RouteDeposits.Signed(i, o, c, _sig(c.seller, c), _hashes(i));
         vm.prank(c.seller);
         rd.handInHaulier(id, xs);
     }
@@ -290,6 +290,14 @@ abstract contract Base is Test {
         cs = new CommitmentTypes.Commitment[](count[p]);
         for (uint256 o; o < cs.length; ++o) {
             cs[o] = ord[p][o];
+        }
+    }
+
+    /// The struct hashes of the orders of process `p`, which a haulier passes with its own order.
+    function _hashes(uint256 p) internal view returns (bytes32[] memory hs) {
+        hs = new bytes32[](count[p]);
+        for (uint256 o; o < hs.length; ++o) {
+            hs[o] = ord[p][o].hashStruct();
         }
     }
 

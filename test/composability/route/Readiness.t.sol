@@ -178,7 +178,9 @@ contract ReadinessTest is Base {
         RouteDeposits.Signed[] memory all = new RouteDeposits.Signed[](3);
         RouteDeposits.Signed[] memory one = new RouteDeposits.Signed[](1);
         for (uint256 x; x < 3; ++x) {
-            all[x] = RouteDeposits.Signed(16 * x, 0, ord[16 * x][0], _sig(h1, ord[16 * x][0]));
+            bytes32[] memory hs = new bytes32[](1); // one leg here, so one order a process
+            hs[0] = CommitmentTypes.hashStruct(ord[16 * x][0]);
+            all[x] = RouteDeposits.Signed(16 * x, 0, ord[16 * x][0], _sig(h1, ord[16 * x][0]), hs);
         }
         one[0] = all[1];
         rd.handInHaulier(id, one); // the deposit is more than the bond here, so it costs the stranger only gas

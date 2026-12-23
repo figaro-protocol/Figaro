@@ -2703,6 +2703,27 @@ The contract is not deployed and
 has had no outside review and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
 
+**What it stores**: only what a later call checks; what a reader needs is in
+its events (§ 50). A route takes at most eight words for its token, times,
+counts and standing outcome, the sum of the legs' tops among them, and one
+word a leg. A pledge takes one word, a running hash. A truck takes one word.
+A process takes two: one for its sides' marks, and one for its orders, the
+hash of their EIP-712 struct hashes in their order. Every call that takes a
+process's orders takes the whole list and is held to that hash; a haulier
+handing in one order passes the struct hashes of the process's orders with
+it, and its own order must be the one at its place. A pledge without a place,
+once claimed, is one bit in a word that 256 pledges share. An outcome walked
+over several calls holds two words until it stands, and none after. A truck's
+word is deleted at its claim when the truck does not run, or when `place` has
+gone through every pledge; a truck that runs and is claimed before that
+keeps its word, marked claimed, because `place` reads its haulier for the
+orders it makes. The deleted word is its own mark: a second claim finds no
+haulier, and no truck is deposited after the close. The other words stay
+after the route's last claim. They are a cost to every node and to no party:
+no token rides on them. On a route of 3 legs, 3 trucks and 10 pledges of
+which 4 are placed over all three legs, 32 words are written and 29 are left
+after the last claim (`StorageWorked.t.sol`).
+
 **Size**: it is within EIP-170 only in the via-IR build, the one CI makes.
 
 **Its events have one reader, its functions no caller yet.** The process
@@ -2719,13 +2740,14 @@ functions are the whole of what a client needs to pledge, deposit a truck,
 state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 102 tests: the whole route on the
+**Tests**: `test/composability/route/`, 115 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
 untouched (`Nash`), the closed attacks (`Holes`), a mark that follows the
 chain and never a failed commit's word, under a token that calls its holder
-(`Marks`), tokens (`Tokens`), random routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
+(`Marks`), tokens (`Tokens`), the words it stores and the check each one
+serves (`Storage`, `StorageWorked`), random routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
 harness's ten properties run on random inputs (`Properties`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in

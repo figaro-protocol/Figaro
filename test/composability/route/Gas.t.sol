@@ -121,7 +121,9 @@ contract GasTest is Base {
         _place();
         RouteDeposits.Signed[] memory xs = new RouteDeposits.Signed[](6);
         for (uint256 i; i < 6; ++i) {
-            xs[i] = RouteDeposits.Signed(16 * i, 0, ord[16 * i][0], _sig(ord[16 * i][0].seller, ord[16 * i][0]));
+            xs[i] = RouteDeposits.Signed(
+                16 * i, 0, ord[16 * i][0], _sig(ord[16 * i][0].seller, ord[16 * i][0]), _hashes(16 * i)
+            );
         }
         vm.prank(ord[0][0].seller);
         rd.handInHaulier(id, xs);

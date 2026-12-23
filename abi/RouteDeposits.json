@@ -568,6 +568,11 @@
             "name": "signature",
             "type": "bytes",
             "internalType": "bytes"
+          },
+          {
+            "name": "hashes",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
           }
         ]
       }
@@ -695,11 +700,6 @@
       },
       {
         "name": "p",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "o",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -981,11 +981,6 @@
             "internalType": "uint64"
           },
           {
-            "name": "tops",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
             "name": "trucks",
             "type": "uint256",
             "internalType": "uint256"
@@ -1024,6 +1019,11 @@
             "name": "placed",
             "type": "uint32",
             "internalType": "uint32"
+          },
+          {
+            "name": "tops",
+            "type": "uint128",
+            "internalType": "uint128"
           }
         ]
       }

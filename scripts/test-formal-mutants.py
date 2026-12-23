@@ -164,7 +164,7 @@ MUTANTS = {
     "route-pledge-beyond-a-truck": (ROUTE, [drop("            if (q > g.k) revert BadEntry();\n")], {
         "HalmosRouteDeposits": ["check_aPledgeIsWithinItsLegs"]}),
     "route-truck-deposits-one-leg": (ROUTE, [(
-        "_pullExact(IERC20(s.token), msg.sender, g.k * s.tops);",
+        "_pullExact(IERC20(s.token), msg.sender, uint256(g.k) * s.tops);",
         "_pullExact(IERC20(s.token), msg.sender, g.k * _top(g));")], {
         "HalmosRouteDeposits": ["check_aTruckPullsEveryLegsTop"]}),
     "route-pledge-after-the-close": (ROUTE, [(
@@ -179,16 +179,16 @@ MUTANTS = {
     "route-pledge-refund-short": (ROUTE, [(
         "amount += uint256(p.q) * _top(legs[id][l]);", "amount += uint256(p.q) * legs[id][l].start;")], {
         "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
-    "route-pledge-claimed-twice": (ROUTE, [drop("        flags[id][16 * i] = PLEDGE_CLAIMED;\n")], {
+    "route-pledge-claimed-twice": (ROUTE, [drop("        pledgeClaimed[id][i >> 8] = word | bit;\n")], {
         "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
     "route-pledge-not-checked": (ROUTE, [(
         "if (i >= s.pledges || keccak256(abi.encode(i == 0 ? id : pledgeHash[id][i - 1], p)) != pledgeHash[id][i]) {",
         "if (i >= s.pledges) {")], {
         "HalmosRouteDeposits": ["check_aPledgePassedWrongIsRefused"]}),
     "route-truck-refund-short": (ROUTE, [(
-        "_pay(id, s, t.haulier, (g.k - used) * s.tops);", "_pay(id, s, t.haulier, (g.k - used) * s.tops / 2);")], {
+        "_pay(id, s, haulier, (g.k - used) * s.tops);", "_pay(id, s, haulier, (g.k - used) * s.tops / 2);")], {
         "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
-    "route-truck-claimed-twice": (ROUTE, [drop("        t.claimed = true;\n")], {
+    "route-truck-claimed-twice": (ROUTE, [drop("            delete trucks[id][l][j];\n")], {
         "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
     "route-truck-nobody-deposited": (ROUTE, [(
         "if (t.haulier == address(0) || t.claimed) revert NothingToClaim();",
