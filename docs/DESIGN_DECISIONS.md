@@ -2653,7 +2653,13 @@ every side takes its own back, so a side that was ready is not paid. No
 token is lost, but such a route does not keep the signing step's Nash
 equilibrium, and nothing in the contract or the sign gate refuses it
 (`test_KNOWN_a_party_whose_code_undoes_its_own_approval_inside_the_commit_leaves_unmarked`,
-`Marks.t.sol`).
+`Marks.t.sol`). `place` and `stateOutcome` move no token and carry no
+reentrancy guard, so under such a token a party's code can call them from
+inside a payment made to it. `place` then makes the orders it would have made
+in a call of its own; every record a payment depends on is written before the
+payment, so nothing is paid twice
+(`test_a_haulier_called_inside_its_trucks_payment_is_paid_once`,
+`StorageEdges.t.sol`).
 
 False freight, units a haulier orders from itself from another wallet, is
 not prevented. It touches none of the Nash equilibria: such an order is
@@ -2775,14 +2781,15 @@ functions are the whole of what a client needs to pledge, deposit a truck,
 state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).
 
-**Tests**: `test/composability/route/`, 115 tests: the whole route on the
+**Tests**: `test/composability/route/`, 128 tests: the whole route on the
 agreement `reefer-carriage` (`Flow`), who pays whom (`Sides`, `Readiness`),
 every ending for every set of parties one owner can hold on one, two and
 three legs (`Owners`), signing as each side's best answer and the Core
 untouched (`Nash`), the closed attacks (`Holes`), a mark that follows the
 chain and never a failed commit's word, under a token that calls its holder
 (`Marks`), tokens (`Tokens`), the words it stores and the check each one
-serves (`Storage`, `StorageWorked`), random routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
+serves, with the cases a review of them named (`Storage`, `StorageWorked`,
+`StorageEdges`), random routes and walks (`Fuzz`, `Invariant`), gas (`Gas`), and the Halmos
 harness's ten properties run on random inputs (`Properties`). Each order's
 `checkoutHash` is held to the SDK's, and to its sign gate, by
 `sdk/tests/routeDepositsParity.test.ts` over two fixtures in
