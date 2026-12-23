@@ -88,11 +88,11 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         bytes32 data;
     }
 
-    /// One slot, so kept whole: a running hash would take the same slot.
+    /// One slot, so kept whole: a running hash would take the same slot. Deleted at its claim once nothing reads it.
     struct Truck {
         address haulier;
         uint32 least;
-        bool claimed;
+        bool claimed; // claimed while `place` still reads the haulier
     }
 
     struct LegState {
@@ -109,7 +109,6 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint64 outcomeEnd;
         uint64 signEnd;
         uint64 commitEnd;
-        uint256 tops; // the sum of all legs' highest prices: what a truck deposits for each of its units
         uint256 trucks; // trucks deposited, by leg
         uint256 n; // the standing outcome, by leg
         uint256 takers; // the truck that takes the last load, by leg
@@ -118,9 +117,10 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint64 carried; // its units, summed
         uint32 pledges; // pledges made
         uint32 placed; // pledges gone through by `place`
+        uint128 tops; // the sum of all legs' highest prices: what a truck deposits for each of its units
     }
 
-    /// An outcome being checked over several transactions.
+    /// An outcome being checked over several transactions; gone once the outcome stands.
     struct Walk {
         uint256 loads;
         uint32 next;
@@ -134,15 +134,16 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
     /// The running hash after each pledge: hash(i) = keccak(hash(i-1), pledge i), and the route's id before the first.
     mapping(bytes32 id => mapping(uint256 i => bytes32)) public pledgeHash;
     mapping(bytes32 id => mapping(uint256 n => Walk)) public walks;
-    /// The EIP-712 struct hash of order `o` of process `p`.
-    mapping(bytes32 id => mapping(uint256 p => mapping(uint256 o => bytes32))) public orders;
+    /// The hash of the EIP-712 struct hashes of process `p`'s orders, in their order.
+    mapping(bytes32 id => mapping(uint256 p => bytes32)) public orders;
     /// Process `p`, packed as below.
     mapping(bytes32 id => mapping(uint256 p => uint256)) public flags;
+    /// Bit `i % 256` of word `i / 256`: the deposit of pledge `i`, which had no place, is paid back.
+    mapping(bytes32 id => mapping(uint256 word => uint256)) internal pledgeClaimed;
 
     // bits 0-7: number of orders; 8-55: the leg of each, 3 bits; then one bit, or one for each order (at most 8)
     uint256 internal constant SHIPPER_IN = 1 << 56;
     uint256 internal constant SHIPPER_FAULT = 1 << 57;
-    uint256 internal constant PLEDGE_CLAIMED = 1 << 58;
     uint256 internal constant HAULIER_IN = 1 << 64;
     uint256 internal constant HAULIER_FAULT = 1 << 80;
     uint256 internal constant FUNDED = 1 << 96;
@@ -195,6 +196,7 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
                 || r.signEnd <= r.outcomeEnd || r.commitEnd <= r.signEnd
         ) revert BadRoute();
         uint64 keyCounts = 0;
+        uint256 tops = 0;
         for (uint256 l; l < count; ++l) {
             Leg calldata g = r.legs[l];
             if (g.k == 0 || g.start == 0 || g.rise > g.start) revert BadRoute();
@@ -203,11 +205,12 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
             _plain(g.itemId);
             _plain(g.name);
             legs[id][l] = LegState(g.k, g.start, g.rise);
-            s.tops += uint256(g.start) + g.rise;
+            tops += uint256(g.start) + g.rise;
             keyCounts |= uint64(g.keys.length << (8 * l));
         }
         (s.token, s.legs, s.keyCounts) = (r.token, uint8(count), keyCounts);
         (s.closeAt, s.outcomeEnd, s.signEnd, s.commitEnd) = (r.closeAt, r.outcomeEnd, r.signEnd, r.commitEnd);
+        s.tops = uint128(tops); // at most 8 legs of two 112-bit prices each
         emit RouteCreated(id, r);
     }
 
@@ -261,7 +264,7 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         s.trucks += 1 << (32 * l);
         trucks[id][l][j] = Truck(msg.sender, least, false);
         emit TruckDeposited(id, l, j, msg.sender, least);
-        _pullExact(IERC20(s.token), msg.sender, g.k * s.tops);
+        _pullExact(IERC20(s.token), msg.sender, uint256(g.k) * s.tops);
     }
 
     // ── 2. The outcome ────────────────────────────────────────────
@@ -296,6 +299,9 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
                 (w.loads, w.next) = (loads, uint32(next));
                 return;
             }
+            // The walk is over. If the outcome does not stand the call fails and the walk is kept; if it stands,
+            // nothing reads the walk again: stated once more, this `n` is walked from the start.
+            delete walks[id][n];
             uint256 sum = 0;
             for (uint256 l; l < count; ++l) {
                 sum += _lane(loads, l);
@@ -478,25 +484,31 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         }
     }
 
-    /// One order a leg, each after the order of the leg before.
+    /// One order a leg, each after the order of the leg before. Of the orders the contract keeps one hash.
     function _makeProcess(Making memory m, Route calldata r) private {
         (m.c.processId, m.c.runningTotal) = (bytes32(0), 0);
         bytes32[] memory follows = new bytes32[](0);
+        bytes32[] memory hashes = new bytes32[](r.legs.length);
         uint256 f = 0;
         uint256 o = 0;
         for (uint256 l; l < r.legs.length; ++l) {
             if (m.mask >> l & 1 == 0) continue;
-            bytes32 h = _makeOrder(m, r.legs[l], l, o, follows);
+            bytes32 h;
+            (hashes[o], h) = _makeOrder(m, r.legs[l], l, o, follows);
             follows = new bytes32[](1);
             follows[0] = h;
             f |= l << (8 + 3 * o++);
         }
+        assembly ("memory-safe") {
+            mstore(hashes, o) // the orders made: one for each leg the pledge uses
+        }
+        orders[m.id][m.p] = keccak256(abi.encodePacked(hashes));
         flags[m.id][m.p] = f | o;
     }
 
     function _makeOrder(Making memory m, Leg calldata g, uint256 l, uint256 o, bytes32[] memory follows)
         private
-        returns (bytes32)
+        returns (bytes32 structHash, bytes32 orderHash)
     {
         uint256 truck = (_lane(m.loads, l) + m.done) / g.k;
         if (truck + 1 == _lane(m.n, l)) truck = _lane(m.takers, l);
@@ -517,11 +529,10 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         c.runningTotal += c.payment;
         c.checkoutHash = Fingerprint.root(leaves);
         c.salt = uint256(keccak256(abi.encode(m.id, m.p, o)));
-        bytes32 structHash = c.hashStruct();
+        structHash = c.hashStruct();
         emit OrderMade(m.id, m.p, o, c);
         if (o == 0) c.processId = CommitmentTypes.rootProcessId(m.domain, structHash);
-        orders[m.id][m.p][o] = structHash;
-        return CommitmentTypes.orderHashOf(c.processId, structHash);
+        orderHash = CommitmentTypes.orderHashOf(c.processId, structHash);
     }
 
     /// The one price of a unit on leg `l` with the standing outcome; 0 on a leg that does not run.
@@ -544,13 +555,13 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         if (block.timestamp >= s.signEnd) revert WrongTime();
         uint256 f = flags[id][p];
         if (f & SHIPPER_IN != 0 && f & SHIPPER_FAULT == 0) revert AlreadyDone();
-        uint256 count = uint8(f);
-        if (count == 0 || cs.length != count || sigs.length != count) revert WrongOrder();
+        if (uint8(f) == 0 || cs.length != uint8(f) || sigs.length != uint8(f)) revert WrongOrder();
+        bytes32[] memory hashes = _checkOrders(id, p, cs);
         bytes32 domain = core.DOMAIN_SEPARATOR();
         uint256 bond = 0;
         uint256 have = 0;
-        for (uint256 o; o < count; ++o) {
-            _checkSignature(id, p, o, cs[o], cs[o].buyer, sigs[o], domain);
+        for (uint256 o; o < cs.length; ++o) {
+            _checkSignature(id, p, o, hashes[o], cs[o].buyer, sigs[o], domain);
             // An order that went to the Core from the wallets, its deposit already paid back: nothing more stands
             // behind it, and no claim could give back what was pulled for it.
             if (f & (SHIPPER_CLAIMED << o) != 0) continue;
@@ -567,6 +578,7 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint256 o;
         CommitmentTypes.Commitment c;
         bytes signature;
+        bytes32[] hashes; // the EIP-712 struct hashes of all the orders of process `p`, in their order
     }
 
     /// A haulier's side of any number of orders. The tokens come from the caller: twice each running total, less the
@@ -584,7 +596,12 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
             // Passed over, not refused: signatures can be read before they arrive, and a stranger that hands in one of a list
             // first must not make the rest of it fail.
             if (was && f & (HAULIER_FAULT << g.o) == 0) continue;
-            _checkSignature(id, g.p, g.o, g.c, g.c.seller, g.signature, domain);
+            bytes32 structHash = g.c.hashStruct();
+            if (
+                g.hashes.length != uint8(f) || g.hashes[g.o] != structHash
+                    || keccak256(abi.encodePacked(g.hashes)) != orders[id][g.p]
+            ) revert WrongOrder();
+            _checkSignature(id, g.p, g.o, structHash, g.c.seller, g.signature, domain);
             uint256 bond = 2 * g.c.runningTotal;
             if (IERC20(s.token).allowance(g.c.seller, address(core)) < bond) revert NoApproval();
             if (!was) due += _haulierHolds(id, f, g.o, g.c) - _units(id, f, g.o, g.c) * s.tops;
@@ -597,12 +614,11 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         bytes32 id,
         uint256 p,
         uint256 o,
-        CommitmentTypes.Commitment calldata c,
+        bytes32 structHash,
         address party,
         bytes calldata signature,
         bytes32 domain
     ) private {
-        bytes32 structHash = _checkOrder(id, p, o, c);
         // The Core's own library and its own digest, so a signature taken here is one the Core takes.
         if (ECDSA.recover(CommitmentTypes.rootProcessId(domain, structHash), signature) != party) {
             revert WrongSignature();
@@ -610,13 +626,17 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         emit HandedIn(id, p, o, party, signature);
     }
 
-    function _checkOrder(bytes32 id, uint256 p, uint256 o, CommitmentTypes.Commitment calldata c)
+    /// `cs` are the orders made for process `p`, all of them in their order. Returns their struct hashes.
+    function _checkOrders(bytes32 id, uint256 p, CommitmentTypes.Commitment[] calldata cs)
         private
         view
-        returns (bytes32 structHash)
+        returns (bytes32[] memory hashes)
     {
-        structHash = c.hashStruct();
-        if (structHash != orders[id][p][o]) revert WrongOrder();
+        hashes = new bytes32[](cs.length);
+        for (uint256 o; o < cs.length; ++o) {
+            hashes[o] = cs[o].hashStruct();
+        }
+        if (keccak256(abi.encodePacked(hashes)) != orders[id][p]) revert WrongOrder();
     }
 
     function _legOf(uint256 f, uint256 o) private pure returns (uint256) {
@@ -668,9 +688,9 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint256 count = uint8(f);
         if (count == 0 || cs.length != count) revert WrongOrder();
         if (!_shipperReady(f)) revert NotAllReady();
+        _checkOrders(id, p, cs);
         for (uint256 o; o < count; ++o) {
             // An order that is in the Core already needs nothing more from its haulier.
-            _checkOrder(id, p, o, cs[o]);
             if (!_haulierReady(f, o) && !_committed(cs[o])) revert NotAllReady();
         }
         if (f / FUNDED & ((1 << count) - 1) != 0) revert AlreadyDone();
@@ -817,9 +837,7 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         uint256 claimed = (haulier ? HAULIER_CLAIMED : SHIPPER_CLAIMED) << o;
         if (o >= count || cs.length != count) revert WrongOrder();
         if (f & (FUNDED << o) != 0 || f & claimed != 0) revert NothingToClaim();
-        for (uint256 x; x < count; ++x) {
-            _checkOrder(id, p, x, cs[x]);
-        }
+        _checkOrders(id, p, cs);
         flags[id][p] = f | claimed;
     }
 
@@ -898,8 +916,10 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
             revert WrongEntries();
         }
         if (s.carried != 0 && i >= s.placed) revert WrongTime();
-        if (flags[id][16 * i] != 0) revert NothingToClaim();
-        flags[id][16 * i] = PLEDGE_CLAIMED;
+        uint256 word = pledgeClaimed[id][i >> 8];
+        uint256 bit = 1 << (i & 255);
+        if (flags[id][16 * i] != 0 || word & bit != 0) revert NothingToClaim();
+        pledgeClaimed[id][i >> 8] = word | bit;
         uint256 amount = 0;
         for (uint256 l; l < s.legs; ++l) {
             if (p.mask >> l & 1 == 1) amount += uint256(p.q) * _top(legs[id][l]);
@@ -913,12 +933,19 @@ contract RouteDeposits is ReentrancyGuard, ExactPull {
         Truck storage t = trucks[id][l][j];
         if (block.timestamp < s.outcomeEnd) revert WrongTime();
         if (t.haulier == address(0) || t.claimed) revert NothingToClaim();
-        t.claimed = true;
+        address haulier = t.haulier;
         LegState memory g = legs[id][l];
         uint256 n = _lane(s.n, l);
         uint256 used = j + 1 < n ? g.k : 0;
         if (n != 0 && j == _lane(s.takers, l)) used = _lane(s.loads, l) - (n - 1) * g.k;
-        _pay(id, s, t.haulier, (g.k - used) * s.tops);
+        // `place` reads the haulier of a truck that runs, for the orders it makes. So the record goes when the
+        // truck does not run or every pledge has been gone through, and until then it stays, marked.
+        if (used == 0 || s.placed == s.pledges) {
+            delete trucks[id][l][j];
+        } else {
+            t.claimed = true;
+        }
+        _pay(id, s, haulier, (g.k - used) * s.tops);
     }
 
     function _pay(bytes32 id, State storage s, address to, uint256 amount) private {

@@ -328,8 +328,11 @@ Before anything is registered on a public chain:
   claims. Its events are read, by the audit and evidence reports and the order
   page (`docs/DESIGN_DECISIONS.md` § 63). Left with the client: the sign gate's
   check that a route's token is the token its process design pins, and a process
-  design for routes. A finished route's entries stay in the contract's storage;
-  whether and how they are cleared is not decided.
+  design for routes. Of the words a finished route leaves in the contract's
+  storage, an outcome's walk and a truck's record are deleted (§ 63, "What it
+  stores"). A pledge's hash and a finished process's hash are not: deleting
+  them needs the TLA+ model to hold pledges first, so that no deletion reopens
+  a claim.
 
 ### Task 16: Finish the papers
 

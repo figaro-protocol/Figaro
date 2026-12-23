@@ -15,6 +15,22 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A route stores fewer words
+
+`RouteDeposits` keeps one word for the orders of a process, the hash of their EIP-712 struct hashes in
+their order, where it kept one word an order. `handInShipper`, `commitProcess` and `claimOrder` hold the
+list they are passed to that hash. `handInHaulier` takes one more field in each `Signed`, `hashes`, the
+struct hashes of the process's orders, and holds the haulier's own order to its place in them. An outcome
+walked over several calls is deleted once it stands. A pledge without a place, once claimed, is one bit
+in a word 256 pledges share. The sum of the legs' tops shares a word of the route (`State.tops` is a
+`uint128`, last in the struct `route()` returns). A truck's word is deleted at its claim when the truck
+does not run or `place` has gone through every pledge. Who is paid, when and how much are unchanged, and
+so are the events and the errors. The public getter `orders` takes a route and a process. On a route of
+3 legs, 3 trucks, 10 pledges and 4 processes of 3 orders, 32 words are written and 29 left after the
+last claim, where 46 were written and left (`test/composability/route/StorageWorked.t.sol`,
+`Storage.t.sol`; `docs/DESIGN_DECISIONS.md` § 63). The Certora run and the Halmos mutant run recorded in
+`docs/VERIFICATION_MAP.md` § 16.6 are on the contract before this change.
+
 ### A route marks a side not ready only by what the chain says
 
 When a commit failed, `RouteDeposits` took the side to mark from the failure's own bytes. Under a token
