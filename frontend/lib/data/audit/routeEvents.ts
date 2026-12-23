@@ -25,7 +25,12 @@ import { parseEventLogs, type Abi, type Log } from "viem";
 import { ROUTE_DEPOSITS_ABI, computeOrderHash, type Commitment } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { hexEqual } from "@/lib/shared/evm";
+import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
+import { cachedGetContractEvents, openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import type { TimelineEvent } from "./processTimeline";
+import { readProcessDecimals } from "./tokenDecimals";
+import { amountIn, getBlockTimestamp, type BlockReader } from "./timelineReads";
 
 type Hex = `0x${string}`;
 
@@ -229,4 +234,48 @@ export async function readRouteEvents(input: RouteEventsInput): Promise<{ events
         }
     }
     return { events, routes };
+}
+
+/**
+ * The rows of the route that made `processId`, on the page's own deployment:
+ * the read a page makes that shows the route's rows without the whole
+ * timeline (the order page). Its commits come from the scan every order page
+ * shares; the rows are `readRouteEvents`'s, in block order.
+ */
+export async function readProcessRouteEvents(
+    chainId: number,
+    processId: string,
+    options: { view?: HistoryView } = {},
+): Promise<{ events: TimelineEvent[]; routes: RouteOfProcess[]; missing: Unread[] }> {
+    const view = options.view ?? (await openHistoryView());
+    const verifier = getBatchVerifier();
+    const commits = (await getAllOrderCommitted(chainId, { view }))
+        .filter((l) => hexEqual(getStringArg(l, "processId"), processId) && !(verifier && hexEqual(l.address as string, verifier)));
+    const missing: Unread[] = [];
+    if (commits.length === 0) return { events: [], routes: [], missing };
+    const direct = commits.map((l) => ({ transactionHash: l.transactionHash as Hex | undefined, orderHash: getStringArg(l, "orderHash") ?? "" }));
+    const client = view.client as unknown as ReceiptReader & BlockReader & Parameters<typeof readProcessDecimals>[0];
+    const blocks = new Map<string, number>();
+    const found = await readRouteEvents({
+        client,
+        chainId,
+        coreAddress: CONTRACTS.core,
+        commits: direct,
+        scanEvents: (params) => cachedGetContractEvents(chainId, params, { view }),
+        timestampOf: (blockNumber) => getBlockTimestamp(client, blockNumber, blocks),
+        // Kept raw here: the token's decimals are read below, and only when a route made the process.
+        amount: (v) => String(v ?? ""),
+        missing,
+    });
+    if (found.events.length > 0) {
+        const token = getStringArg(commits[0], "token") as Hex;
+        const amount = amountIn(await readProcessDecimals(client, token, missing, "Amounts in the route's rows, in the token's units", "so no amount is shown"));
+        for (const e of found.events) {
+            for (const key of ["payment", "amount"] as const) {
+                if (e.details[key]) e.details[key] = amount(e.details[key]);
+            }
+        }
+    }
+    found.events.sort((a, b) => Number(a.blockNumber - b.blockNumber));
+    return { ...found, missing };
 }

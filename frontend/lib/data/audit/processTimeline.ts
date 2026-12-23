@@ -18,12 +18,12 @@
  */
 
 import { type Abi, type PublicClient } from "viem";
-import { tokenFigure } from "@/lib/shared/utils";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, openHistoryView, type HistoryView, type LogScanClient } from "@/lib/core/eventCache";
 import { readProcessDecimals } from "./tokenDecimals";
+import { amountIn, getBlockTimestamp, type BlockReader } from "./timelineReads";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
@@ -106,28 +106,6 @@ function bigintStr(v: unknown): string {
     if (v === undefined || v === null) return "";
     if (typeof v === "bigint") return v.toString();
     return String(v);
-}
-
-/** An amount in the process token's own units, its `decimals()` read from the chain; nothing when
- *  the read failed — an amount not derived from the network is not surfaced. */
-function amountIn(decimals: number | undefined) {
-    return (v: unknown): string => {
-        if (v === undefined || v === null) return "";
-        return tokenFigure(typeof v === "bigint" ? v : BigInt(String(v)), decimals);
-    };
-}
-
-async function getBlockTimestamp(
-    client: PublicClient,
-    blockNumber: bigint,
-    cache: Map<string, number>,
-): Promise<number> {
-    const key = blockNumber.toString();
-    if (cache.has(key)) return cache.get(key)!;
-    const block = await client.getBlock({ blockNumber });
-    const ts = Number(block.timestamp);
-    cache.set(key, ts);
-    return ts;
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +229,7 @@ export async function buildProcessTimeline(
             payment: bigint;
             orderHash: string;
         }>;
-        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
         orderCount++;
         totalPayment += BigInt(a.payment ?? 0);
         // The order fee the commit's sender paid beside it, read from the
@@ -297,7 +275,7 @@ export async function buildProcessTimeline(
             buyerPayout: bigint;
             orderHash: string;
         }>;
-        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
         resolvedCount++;
         totalSellerPayout += BigInt(a.sellerPayout ?? 0);
         totalBuyerPayout += BigInt(a.buyerPayout ?? 0);
@@ -330,7 +308,7 @@ export async function buildProcessTimeline(
             .filter((l) => l.universe === "direct")
             .map((l) => ({ transactionHash: l.transactionHash, orderHash: String(l.args?.orderHash ?? "") })),
         scanEvents,
-        timestampOf: (blockNumber) => getBlockTimestamp(client, blockNumber, blockCache),
+        timestampOf: (blockNumber) => getBlockTimestamp(client as unknown as BlockReader, blockNumber, blockCache),
         amount: weiToDecimal,
         missing,
     });
@@ -362,7 +340,7 @@ export async function buildProcessTimeline(
             continue;
         }
         const stage = Number(a.stage ?? 0);
-        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
         const { clauseTitle, eventLabel } = describeAttestation(a.clauseId, stage);
         events.push({
             label: `${clauseTitle} — ${eventLabel}`,

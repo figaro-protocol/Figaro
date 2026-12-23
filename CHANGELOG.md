@@ -25,6 +25,9 @@ process's commit and held to the process by its orders' hashes; no deployment re
 process's attestations already appeared, as every clause's do. The SDK exports the contract's events and
 errors (`ROUTE_DEPOSITS_ABI`) and `abi/RouteDeposits.json` is in the ABI bundle.
 
+The order page (`/orders/view`) shows the same rows, read by the same reader: the route's rows up to the
+commit before "order placed", the commit and the route's payments after it.
+
 ### A route's deposits, beside the Core
 
 `RouteDeposits` (`src/composability/RouteDeposits.sol`) holds the deposits of a freight route until its

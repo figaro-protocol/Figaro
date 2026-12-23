@@ -2691,7 +2691,8 @@ has had no outside review and no line-by-line mutation run
 **Its events have one reader, its functions no caller yet.** The process
 timeline (`frontend/lib/data/audit/routeEvents.ts`) adds a route's events to
 the rows of a process the route made, so the audit report and the evidence
-page show them beside the Core's events and the attestations. No deployment
+page show them beside the Core's events and the attestations, and the order
+page (`/orders/view`) shows the same rows through the same reader. No deployment
 record names a route contract: the reader finds it in the receipt of the
 process's own commit, where the route's `ProcessCommitted` sits beside the
 Core's `OrderCommitted`, and holds it to the process by the hash of each order
