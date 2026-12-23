@@ -38,6 +38,7 @@
 import {
     canonicalize,
     computeCheckoutHash,
+    hashClauseData,
     topologyLeafBytes,
     withholdClauseContent,
     type Agreement,
@@ -1109,7 +1110,10 @@ export interface FollowedOrderRead {
  * recorded on the chain (a read in `followed`), in the process the
  * commitment joins (`processId`), and its agreement, read and checked, names
  * the same assembly and the registered agreement of the entry the design
- * entry follows at that place. The first entry every edge matches passes;
+ * entry follows at that place, and carries each clause the design composes
+ * for the whole process with the content this order carries
+ * (`processClauseIssues`): one law and one forum for a process. The first
+ * entry every edge matches passes;
  * when none does, the first entry's issues are returned. An agreement with
  * no provenance or no topology leaf, a design not in hand, and an agreement
  * no entry matches by count are the sign gate's to refuse, and return no
@@ -1151,11 +1155,51 @@ export function followedOrderIssues(
             if (!parentEntry || parentEntry.agreementHash.toLowerCase() !== parentAgreement.provenance.agreementHash.toLowerCase()) {
                 return issue(`the order follows ${edge}, which instantiates registered agreement ${parentAgreement.provenance.agreementHash}; the design's entry follows ${parentId} at this place, which binds ${parentEntry?.agreementHash ?? "no registered agreement"}`);
             }
+            found.push(...processClauseIssues(agreement, parentAgreement, edge, design));
         });
         if (found.length === 0) return [];
         first ??= found;
     }
     return first ?? [];
+}
+
+/** One issue for each clause the design composes for the whole process
+ *  (`processClauses`) whose content in an order is not its content in an
+ *  order it follows: a term of the process, the law and the forum among
+ *  them, is one term in every order. The two are compared by the hash each
+ *  enters its `checkoutHash` with (`hashClauseData`), so a withheld entry
+ *  compares by its fingerprint. A clause the order itself does not carry is
+ *  the sign gate's to refuse (`designIssues`). */
+function processClauseIssues(
+    agreement: Agreement,
+    followed: Agreement,
+    edge: Hex,
+    design: HydratedProcessDesign,
+): CommitmentAgreementIssue[] {
+    const entryOf = (of: Agreement, key: string) => of.clauses.find((c) => c.clause.toLowerCase() === key);
+    const hashOf = (entry: AgreementClause): Hex | null => {
+        try {
+            return hashClauseData(entry);
+        } catch {
+            return null;
+        }
+    };
+    const issues: CommitmentAgreementIssue[] = [];
+    for (const key of Object.keys(design.assembly.processClauses ?? {}).map((k) => k.toLowerCase())) {
+        const own = entryOf(agreement, key);
+        if (!own) continue;
+        const theirs = entryOf(followed, key);
+        const ownHash = hashOf(own);
+        if (theirs && ownHash !== null && ownHash === hashOf(theirs)) continue;
+        issues.push({
+            clause: own.clause,
+            path: "clause",
+            message: theirs
+                ? `the order follows ${edge}, which carries other content for this clause; the design composes it once for the whole process, so every order of the process carries the same`
+                : `the order follows ${edge}, which does not carry this clause; the design composes it once for the whole process, so every order of the process carries it`,
+        });
+    }
+    return issues;
 }
 
 /** The private set's rules (`fieldSetRuleErrors`, the parser's own),

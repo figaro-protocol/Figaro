@@ -2702,9 +2702,15 @@ hash for each key of each of its legs (`_pledgeLeaves`), so their content is
 the shipper's own and enters each order's `checkoutHash`. The law and the
 forum are the shipper's, as for every buyer: `figaro-applicable-law` and
 `figaro-arbitration-kleros` are among a leg's keys, never its fixed leaves.
-The contract reads no clause and compares no data hash of one leg with
-another's, so a pledge that carries the same law and forum on every leg is
-the shipper's client's to build. A haulier deposits its truck before it
+A process has one law and one forum, the shipper's, on every leg. The
+contract reads no clause and compares no data hash of one leg with
+another's: the check is the counter-signer's, beside the sign gate
+(`followedOrderIssues`, `sdk/src/projection.ts`), which refuses an order
+whose content for a clause the design composes for the whole process is not
+that of the order it follows. Each leg after the first follows the leg
+before it, so a haulier that makes the check signs no leg under another law
+or forum than the first leg's (`sdk/tests/routeDepositsParity.test.ts`).
+A haulier deposits its truck before it
 sees the law and the forum of the pledges it carries: trucks and pledges
 both come in until the close (`depositTruck`, `pledge`), a pledge puts only
 the hashes of its data on the chain, and which pledges a truck carries is
