@@ -21,36 +21,34 @@ history. A test's or a proof's last result is in `docs/VERIFICATION_MAP.md`
 
 ## The order of the work
 
-1. **Wait for Ethereum's quantum-safe accounts.** Figaro ships only after they
-   are available on Ethereum mainnet. The Ethereum Foundation favors the first
-   quarter of 2027
-   (https://blog.ethereum.org/en/2026/12/08/pqai-2). When the upgrade's rules are
-   final, read them against every part that asks a wallet's code (EIP-7702,
-   ERC-1271).
-2. **Settle the open decisions** below. Each can change a contract.
-3. **Finish the code** (Tasks 15 and 19): no duplicates, one name for each thing,
+These steps are the project's own to carry out, and they are done in this
+order. What depends on others is under "What waits on others" below, and no
+step here waits for it.
+
+1. **Settle the open decision** below. It can change a contract.
+2. **Finish the code** (Tasks 15 and 19): no duplicates, one name for each thing,
    the test gaps closed, the order fee on the batch path checked, and the proof program
    built on the SP1 release that is current then, which is the re-key.
-4. **Finish the papers, the site and the app** (Tasks 16 and 17). This can run
-   beside steps 1 to 3, except for a text that describes a decision still open.
-5. **Name a release candidate.** Rent the prover box, build the key on it, and
+3. **Finish the papers, the site and the app** (Tasks 16 and 17). This can run
+   beside steps 1 and 2, except for a text that describes a decision still open.
+4. **Name a release candidate.** Rent the prover box, build the key on it, and
    run every test and proof at that commit. A second reader reads each layer.
    Score the appendix again. A fault found here starts the step over. There is no
    candidate now: the contracts have changed since `78b87a85d`, the last commit
    the full set of tests and proofs ran on.
-6. **Prepare the deployment** (Task 18): the wallets, the accounts, the images,
+5. **Prepare the deployment** (Task 18): the wallets, the accounts, the images,
    the registration plan read by the maintainer, and a rehearsal on a copy of the
    chain.
-7. **Deploy to Sepolia**, then check it: the deployment check, a run of every
+6. **Deploy to Sepolia**, then check it: the deployment check, a run of every
    process design, a real batch with a real proof, the gas measured again, one
    trade in a real wallet. Then publish the SDK and upload the site, which cannot
    read the old deployment.
-8. **Go public**, once the seven conditions below hold.
-9. **Ship**: deploy to mainnet. It is the same deployment, with the same
+7. **Go public**, once the seven conditions below hold.
+8. **Ship**: deploy to mainnet. It is the same deployment, with the same
    registrations and the same checks, on a chain whose tokens have value.
-10. **After shipping:** the next network (Task 7).
+9. **After shipping:** the next network (Task 7).
 
-Every task below but Task 7 is done before step 8, and none waits for mainnet. The same
+Every task below but Task 7 is done before step 7, and none waits for mainnet. The same
 code runs on every chain, and a fault found after a deployment cannot be fixed
 there. Only what exists at the deployment itself is left to it: a wallet's
 address, the key, and the gas prices on that chain. Test members and test data
@@ -59,19 +57,30 @@ go on a local chain or a test network, never on mainnet.
 **Where it deploys.** Ethereum mainnet first. The network after it is not chosen
 (Task 7). A rewrite in Cairo for Starknet is later work.
 
-## Open decisions
+## Open decision
 
-Both change a contract that cannot be changed once deployed.
+It changes a contract that cannot be changed once deployed.
 
-1. **How does the Core accept Ethereum's new signatures?** `FigaroCore.commit`
-   accepts ECDSA signatures only (`docs/DESIGN_DECISIONS.md` § 4). A wallet that
-   signs only the new way could not sign an order. The answer depends on the
-   form Ethereum ships.
-2. **What protects the tokens in a batch verifier if its cryptography breaks?**
-   Today a forged proof alone could move them (`docs/DESIGN_DECISIONS.md` § 51).
-   One possibility to work out: the contract also checks the parties' own
-   signatures. Its cost in gas, and what a forger could still take, are not
-   known yet.
+**What protects the tokens in a batch verifier if its cryptography breaks?**
+Today a forged proof alone could move them (`docs/DESIGN_DECISIONS.md` § 51).
+One possibility to work out: the contract also checks the parties' own
+signatures. Its cost in gas, and what a forger could still take, are not
+known yet.
+
+## What waits on others
+
+**Ethereum's quantum-safe accounts.** Step 8, the deployment to mainnet, comes
+after they are available there. The Ethereum Foundation favors the first
+quarter of 2027 (https://blog.ethereum.org/en/2026/12/08/pqai-2). Steps 1 to 7
+do not wait for them.
+
+When the upgrade's rules are final, two things are done. They are read against
+every part that asks a wallet's code (EIP-7702, ERC-1271). And it is decided how
+the Core accepts the new signatures: `FigaroCore.commit` accepts ECDSA
+signatures only (`docs/DESIGN_DECISIONS.md` § 4), so a wallet that signs only
+the new way could not sign an order. The answer depends on the form Ethereum
+ships. If it changes a contract, the change makes a new release candidate, as
+any change to a contract does.
 
 ## Conditions for going public
 
