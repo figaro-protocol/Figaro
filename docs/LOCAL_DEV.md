@@ -220,6 +220,11 @@ NEXT_PUBLIC_MEMBERS_REGISTRY=0x...
 # (lib/composability/payoutRoutingSetting.ts).
 NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=0x...
 
+# The route contract (RouteDeposits), the one contract whose logs the reports
+# read as a route's (lib/data/audit/routeEvents.ts). No deploy script writes
+# it yet; unset, the reports show no route's rows.
+NEXT_PUBLIC_ROUTE_DEPOSITS=0x...
+
 # The DAO's treasury, a Safe, which the order fee reads (lib/fee/orderFee.ts).
 # The founder's address is read from
 # deployments/<chainId>.expected.json, never from the environment.

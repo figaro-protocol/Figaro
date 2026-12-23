@@ -2771,12 +2771,17 @@ after the last claim (`StorageWorked.t.sol`).
 timeline (`frontend/lib/data/audit/routeEvents.ts`) adds a route's events to
 the rows of a process the route made, so the audit report and the evidence
 page show them beside the Core's events and the attestations, and the order
-page (`/orders/view`) shows the same rows through the same reader. No deployment
-record names a route contract: the reader finds it in the receipt of the
-process's own commit, where the route's `ProcessCommitted` sits beside the
-Core's `OrderCommitted`, and holds it to the process by the hash of each order
-`OrderMade` carries. A route whose process has not reached the Core is
-therefore in no report. No code of the SDK or the site calls the contract. Its
+page (`/orders/view`) shows the same rows through the same reader. The reader
+reads one contract's logs as a route's: the one the page's deployment record
+names (`routeDeposits`; `NEXT_PUBLIC_ROUTE_DEPOSITS` in a build's own record).
+Any contract can emit logs of the route's shape and copy a process's public
+orders into them, so only the address tells a route from another contract, and
+where the record names none the reports show no route's rows. No deploy script
+writes that field yet. Whether the route made a process the reader finds in
+the receipt of the process's own commit, where the route's `ProcessCommitted`
+sits beside the Core's `OrderCommitted`, and it holds the route to the process
+by the hash of each order `OrderMade` carries. A route whose process has not
+reached the Core is therefore in no report. No code of the SDK or the site calls the contract. Its
 functions are the whole of what a client needs to pledge, deposit a truck,
 state an outcome, place, sign, commit and claim, and they stay for that client
 (`scripts/contract-surface-read.allowlist`).

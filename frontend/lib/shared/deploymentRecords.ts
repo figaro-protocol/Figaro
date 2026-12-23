@@ -44,6 +44,7 @@ export function buildRecord(chainId: number): DeploymentRecord {
         membersRegistry: address(process.env.NEXT_PUBLIC_MEMBERS_REGISTRY),
         batchVerifier: address(process.env.NEXT_PUBLIC_BATCH_VERIFIER),
         witnessSwapAndCommitCoordinator: address(process.env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR),
+        routeDeposits: address(process.env.NEXT_PUBLIC_ROUTE_DEPOSITS),
         daoTreasury: address(process.env.NEXT_PUBLIC_DAO_TREASURY),
         deploymentBlock: block ? Number(block) : undefined,
     };

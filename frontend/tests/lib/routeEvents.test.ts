@@ -1,10 +1,13 @@
 /**
  * A route's events reach the process timeline's rows.
  *
- * Proves: the route contract is found from the commit's own receipt; it is
- * held to the process by the order hash computed from `OrderMade`; the rows
- * kept are the route's, this process's and this process's parties'; a commit
- * no route sent gains no row; a failed receipt read is named as missing.
+ * Proves: the route contract is the one the deployment record names, found in
+ * the commit's own receipt; it is held to the process by the order hash
+ * computed from `OrderMade`; the rows kept are the route's, this process's and
+ * this process's parties'; a commit no route sent gains no row; a failed
+ * receipt read is named as missing; another contract that emits the route's
+ * logs, with a copy of the process's order, gains no row; where the record
+ * names no route, no receipt is read.
  */
 import { describe, expect, it } from "vitest";
 import { encodeAbiParameters, encodeEventTopics, type Hex, type Log } from "viem";
@@ -92,6 +95,7 @@ function input(over: Partial<RouteEventsInput> = {}): RouteEventsInput & { missi
         client: { getTransactionReceipt: async () => ({ logs: [committedLog(ROUTE)] }) },
         chainId: CHAIN,
         coreAddress: CORE,
+        routeContract: ROUTE,
         commits: [{ transactionHash: TX, orderHash: ORDER_HASH }],
         scanEvents: async ({ address, eventName }) => {
             scanned.push(`${address} ${eventName}`);
@@ -136,10 +140,50 @@ describe("readRouteEvents", () => {
         expect(given.scanned).toEqual([]);
     });
 
-    it("adds nothing from a contract whose orders are not this process's", async () => {
-        const given = input({ client: { getTransactionReceipt: async () => ({ logs: [committedLog(OTHER)] }) } });
+    it("adds nothing from the route when its orders are not this process's", async () => {
+        const given = input({ commits: [{ transactionHash: TX, orderHash: word(0xee) }] });
         expect(await readRouteEvents(given)).toEqual({ events: [], routes: [] });
-        expect(given.scanned).toEqual([`${OTHER} OrderMade`]);
+        expect(given.scanned).toEqual([`${ROUTE} OrderMade`]);
+    });
+
+    // Any contract can emit logs of the route's shape. This one emits
+    // `ProcessCommitted` in the commit's transaction, copies the process's
+    // public order into `OrderMade`, and invents a haulier named not ready and
+    // a payment. Only its address tells it from the route.
+    const FORGED: Record<string, RouteScanLog[]> = {
+        OrderMade: [log(5n, { id: ID, p: 3n, o: 0n, c: order })],
+        NotReady: [log(7n, { id: ID, p: 3n, o: 0n, haulier: true })],
+        Paid: [log(10n, { id: ID, party: SHIPPER, amount: 999_999n })],
+    };
+    const forgedScan = (scanned: string[]): RouteEventsInput["scanEvents"] => async ({ address, eventName }) => {
+        scanned.push(`${address} ${eventName}`);
+        return address === OTHER ? (FORGED[eventName] ?? []) : address === ROUTE ? (LOGS[eventName] ?? []) : [];
+    };
+
+    it("shows no row of another contract that emits the route's logs with a copy of the process's order", async () => {
+        const scanned: string[] = [];
+        const given = input({ client: { getTransactionReceipt: async () => ({ logs: [committedLog(OTHER)] }) }, scanEvents: forgedScan(scanned) });
+        expect(await readRouteEvents(given)).toEqual({ events: [], routes: [] });
+        expect(scanned).toEqual([]);
+    });
+
+    it("shows the route's rows alone when another contract emits the same logs in the same transaction", async () => {
+        const scanned: string[] = [];
+        const given = input({ client: { getTransactionReceipt: async () => ({ logs: [committedLog(OTHER), committedLog(ROUTE)] }) }, scanEvents: forgedScan(scanned) });
+        const { events, routes } = await readRouteEvents(given);
+        expect(routes).toEqual([{ address: ROUTE, id: ID, p: "3" }]);
+        expect(events.every((e) => e.emitter?.address === ROUTE)).toBe(true);
+        expect(JSON.stringify(events.map((e) => e.details))).not.toContain("999999");
+        expect(scanned.some((s) => s.startsWith(OTHER))).toBe(false);
+    });
+
+    it("reads no receipt and shows no row where the deployment record names no route", async () => {
+        let reads = 0;
+        const given = input({ routeContract: null, client: { getTransactionReceipt: async () => { reads++; return { logs: [committedLog(ROUTE)] }; } } });
+        expect(await readRouteEvents(given)).toEqual({ events: [], routes: [] });
+        expect(reads).toBe(0);
+        expect(given.scanned).toEqual([]);
+        expect(given.missing).toEqual([]);
     });
 
     it("names a failed receipt read as missing", async () => {

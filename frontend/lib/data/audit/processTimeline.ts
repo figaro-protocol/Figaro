@@ -29,6 +29,7 @@ import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { batchedOrderFeeUnread, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
+import { getRouteDeposits } from "@/lib/composability/contracts";
 import { readRouteEvents, type ReceiptReader, type RouteOfProcess } from "./routeEvents";
 
 // ---------------------------------------------------------------------------
@@ -298,12 +299,15 @@ export async function buildProcessTimeline(
     }
 
     // ── The route that made the process, if one did ────────────────
-    // Found from the direct commits' own transactions; its rows name their
-    // emitter (`routeEvents.ts`).
+    // The route contract is the page's deployment record's, and means nothing
+    // on another deployment, as the coordinator's address does not. Whether it
+    // made this process is read from the direct commits' own transactions; its
+    // rows name their emitter (`routeEvents.ts`).
     const route = await readRouteEvents({
         client: client as unknown as ReceiptReader,
         chainId,
         coreAddress,
+        routeContract: ownDeployment ? getRouteDeposits() : null,
         commits: committedLogs
             .filter((l) => l.universe === "direct")
             .map((l) => ({ transactionHash: l.transactionHash, orderHash: String(l.args?.orderHash ?? "") })),
