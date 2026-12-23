@@ -7,7 +7,8 @@
  * - `test/fixtures/route-agreement-vectors.json`, from the SDK to Solidity:
  *   what a route of `agreements/reefer-carriage.json` fixes (the leaves of
  *   the clauses the route states and the provenance leaf, the keys of the
- *   clauses a shipper fills, the hashes of one shipper's data). This test
+ *   clauses a shipper fills, the law and the forum among them, the hashes of
+ *   one shipper's data). This test
  *   recomputes it from the repository's clauses and agreement, so a change
  *   to either fails here until the fixture is harvested again
  *   (`HARVEST_ROUTE_VECTORS=true`). `test/composability/route/Flow.t.sol`
@@ -56,19 +57,20 @@ const design = {
 };
 const provenance = { agreementHash, processDesignHash: processDesignHashOf(design as never) };
 
-// What the route fixes, and what the shipper fills: facts only, never terms.
+// What the route fixes, and what the shipper fills. The law and the forum are
+// the shipper's: it is the buyer of every order, and they are the buyer's choice.
 const fixed: Record<string, Record<string, unknown>> = {
     "figaro-chain-of-custody": { custodyScheme: "sealed container" },
     "figaro-courier-process": {},
     "figaro-emissions": { standard: "ISO 14083" },
     "figaro-handoff": { handoff: ["face-to-face"] },
     "figaro-proximity-policy": { bands: ["contact-nfc"] },
-    "figaro-applicable-law": { applicableLaw: "NL", forum: "Kleros" },
-    "figaro-arbitration-kleros": { klerosCourt: "general" },
 };
 const filled: Record<string, Record<string, unknown>> = {
     "figaro-cold-chain": { tempClass: "refrigerated", tempMinC: 2, tempMaxC: 8, recordingIntervalSeconds: 600 },
     "figaro-geolocation": { geocodeStandard: "geohash", origin: "u15pmu", destination: "u0m71j" },
+    "figaro-applicable-law": { applicableLaw: "NL", forum: "Kleros" },
+    "figaro-arbitration-kleros": { klerosCourt: "general" },
 };
 const entries = (o: Record<string, Record<string, unknown>>) => Object.entries(o).map(([k, data]) => ({ clause: key[k], data }));
 
