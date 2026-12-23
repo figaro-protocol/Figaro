@@ -1091,6 +1091,40 @@ describe("the sign gate's design check — the designer's values against the des
                 .toMatch(/instantiates assembly 0xcdcd/);
         });
 
+        it("holds a clause composed for the whole process to one content in an order and the order it follows", () => {
+            const LAW = keyOf("figaro-applicable-law");
+            const two = buildProcessDesign({
+                orders: [{ orderHash: "root", follows: [] }, { orderHash: "child", follows: ["root"] }],
+                clausesByOrderId: { root: COMMERCE, child: { ...COMMERCE, [LOG]: {} } },
+                processClauses: { [LAW]: {} },
+                specs: SPECS,
+            });
+            const [first, second] = two.assembly.agreements;
+            const lawDesign: HydratedProcessDesign = { assembly: two.assembly, agreements: two.agreements };
+            const hash = processDesignHashOf(two.assembly);
+            const under = (agreementHash: `0x${string}`, follows: `0x${string}`[], law?: Record<string, unknown>): Agreement => ({
+                ...instantiating(agreementHash, follows, hash),
+                clauses: law ? [{ clause: LAW, data: law }] : [],
+            });
+            const NL = { applicableLaw: "NL", forum: "Kleros" };
+            const read = (law?: Record<string, unknown>) => [{ orderHash: ROOT_ORDER, processId: PROCESS, agreement: under(first.agreementHash, [], law) }];
+            const child = (law: Record<string, unknown>) => under(second.agreementHash, [ROOT_ORDER], law);
+
+            expect(sdk.followedOrderIssues(child(NL), JOINING_COMMITMENT, lawDesign, read({ forum: "Kleros", applicableLaw: "NL" }))).toEqual([]);
+            // Withheld in the order followed: the fingerprint is compared.
+            const withheld = [{ ...read()[0]!, agreement: { ...under(first.agreementHash, []), clauses: [{ clause: LAW, dataHash: sdk.hashClauseData({ clause: LAW, data: NL }) }] } }];
+            expect(sdk.followedOrderIssues(child(NL), JOINING_COMMITMENT, lawDesign, withheld)).toEqual([]);
+
+            const otherLaw = sdk.followedOrderIssues(child({ ...NL, applicableLaw: "FR" }), JOINING_COMMITMENT, lawDesign, read(NL));
+            expect(otherLaw).toHaveLength(1);
+            expect(otherLaw[0]!.clause).toBe(LAW);
+            expect(otherLaw[0]!.message).toMatch(/carries other content for this clause/);
+            expect(sdk.followedOrderIssues(child({ ...NL, forum: "ICC-arbitration" }), JOINING_COMMITMENT, lawDesign, read(NL)).map((i) => i.message).join(" "))
+                .toMatch(/carries other content for this clause/);
+            expect(sdk.followedOrderIssues(child(NL), JOINING_COMMITMENT, lawDesign, read()).map((i) => i.message).join(" "))
+                .toMatch(/does not carry this clause/);
+        });
+
         it("leaves to the sign gate what it holds: no design, no provenance, a count no entry has", () => {
             expect(sdk.followedOrderIssues(grandchild([STRAY_ORDER, STRAY_ORDER]), JOINING_COMMITMENT, null, [])).toEqual([]);
             expect(sdk.followedOrderIssues({ ...grandchild([STRAY_ORDER]), provenance: undefined }, JOINING_COMMITMENT, design, [])).toEqual([]);

@@ -7,7 +7,8 @@
  * - `test/fixtures/route-agreement-vectors.json`, from the SDK to Solidity:
  *   what a route of `agreements/reefer-carriage.json` fixes (the leaves of
  *   the clauses the route states and the provenance leaf, the keys of the
- *   clauses a shipper fills, the hashes of one shipper's data). This test
+ *   clauses a shipper fills, the law and the forum among them, the hashes of
+ *   one shipper's data). This test
  *   recomputes it from the repository's clauses and agreement, so a change
  *   to either fails here until the fixture is harvested again
  *   (`HARVEST_ROUTE_VECTORS=true`). `test/composability/route/Flow.t.sol`
@@ -17,7 +18,8 @@
  *   events. For each, the SDK's `computeCheckoutHash` over the same
  *   agreement gives the contract's `checkoutHash`, and the sign gate
  *   (`validateCommitmentAgreement`) accepts the order against the two-leg
- *   process design it names.
+ *   process design it names. A second leg is held to the law and the forum
+ *   of the leg it follows (`followedOrderIssues`).
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -32,7 +34,7 @@ import {
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
 import { agreementHashOf, processDesignHashOf, resolveAuthoredClauseKeys } from "../src/process.js";
-import { parseProjectionHints, validateCommitmentAgreement } from "../src/projection.js";
+import { followedOrderIssues, parseProjectionHints, validateCommitmentAgreement } from "../src/projection.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const AGREEMENT_FIXTURE = path.join(ROOT, "test", "fixtures", "route-agreement-vectors.json");
@@ -56,19 +58,20 @@ const design = {
 };
 const provenance = { agreementHash, processDesignHash: processDesignHashOf(design as never) };
 
-// What the route fixes, and what the shipper fills: facts only, never terms.
+// What the route fixes, and what the shipper fills. The law and the forum are
+// the shipper's: it is the buyer of every order, and they are the buyer's choice.
 const fixed: Record<string, Record<string, unknown>> = {
     "figaro-chain-of-custody": { custodyScheme: "sealed container" },
     "figaro-courier-process": {},
     "figaro-emissions": { standard: "ISO 14083" },
     "figaro-handoff": { handoff: ["face-to-face"] },
     "figaro-proximity-policy": { bands: ["contact-nfc"] },
-    "figaro-applicable-law": { applicableLaw: "NL", forum: "Kleros" },
-    "figaro-arbitration-kleros": { klerosCourt: "general" },
 };
 const filled: Record<string, Record<string, unknown>> = {
     "figaro-cold-chain": { tempClass: "refrigerated", tempMinC: 2, tempMaxC: 8, recordingIntervalSeconds: 600 },
     "figaro-geolocation": { geocodeStandard: "geohash", origin: "u15pmu", destination: "u0m71j" },
+    "figaro-applicable-law": { applicableLaw: "NL", forum: "Kleros" },
+    "figaro-arbitration-kleros": { klerosCourt: "general" },
 };
 const entries = (o: Record<string, Record<string, unknown>>) => Object.entries(o).map(([k, data]) => ({ clause: key[k], data }));
 
@@ -109,14 +112,52 @@ describe("RouteDeposits and the SDK build the same agreement", () => {
         expect(orders.some((o) => o.follows.length === 1)).toBe(true);
     });
 
+    const hydrated = { assembly: design, agreements: { [agreementHash.toLowerCase()]: reefer } };
+    const agreementOf = (o: OrderVector, shipper = filled) => ({
+        version: "a1", buyer: o.buyer, seller: o.seller, provenance, follows: o.follows,
+        clauses: [
+            ...entries(fixed), ...entries(shipper),
+            { clause: key["figaro-commerce"], data: { lineItems: [{ itemId: o.itemId, name: o.name, quantity: Number(o.units), unitPrice: o.price }] } },
+        ],
+    } as unknown as Agreement);
+
+    // One law and one forum for a process: a second leg is held to the leg it
+    // follows (`followedOrderIssues`). The fixture lists a process's orders
+    // leg after leg, so the order a leg follows is the one before it.
+    describe("a leg carries the law and the forum of the leg it follows", () => {
+        const second = orders.findIndex((o) => o.follows.length === 1);
+        const [parent, leg] = [orders[second - 1]!, orders[second]!];
+        const commitment = { processId: leg.processId } as never;
+        const followed = [{ orderHash: leg.follows[0]!, processId: leg.processId, agreement: agreementOf(parent) }];
+        const issues = (shipper: typeof filled) =>
+            followedOrderIssues(agreementOf(leg, shipper), commitment, hydrated as never, followed).map((x) => `${x.clause}: ${x.message}`);
+
+        it("passes with the shipper's one fill on both legs", () => {
+            expect(parent.buyer).toBe(leg.buyer);
+            expect(issues(filled)).toEqual([]);
+        });
+
+        it("refuses a second leg under another law", () => {
+            const found = issues({ ...filled, "figaro-applicable-law": { applicableLaw: "FR", forum: "Kleros" } });
+            expect(found).toHaveLength(1);
+            expect(found[0]).toContain(key["figaro-applicable-law"]);
+            expect(found[0]).toMatch(/carries other content for this clause/);
+        });
+
+        it("refuses a second leg before another forum or another court", () => {
+            expect(issues({ ...filled, "figaro-applicable-law": { applicableLaw: "NL", forum: "ICC-arbitration" } })[0])
+                .toContain(key["figaro-applicable-law"]);
+            expect(issues({ ...filled, "figaro-arbitration-kleros": { klerosCourt: "blockchain-technical" } })[0])
+                .toContain(key["figaro-arbitration-kleros"]);
+        });
+
+        it("leaves a clause of the leg's own agreement to each leg", () => {
+            expect(issues({ ...filled, "figaro-geolocation": { geocodeStandard: "geohash", origin: "u0m71j", destination: "u0nd9h" } })).toEqual([]);
+        });
+    });
+
     for (const [i, o] of orders.entries()) {
-        const agreement = {
-            version: "a1", buyer: o.buyer, seller: o.seller, provenance, follows: o.follows,
-            clauses: [
-                ...entries(fixed), ...entries(filled),
-                { clause: key["figaro-commerce"], data: { lineItems: [{ itemId: o.itemId, name: o.name, quantity: Number(o.units), unitPrice: o.price }] } },
-            ],
-        } as unknown as Agreement;
+        const agreement = agreementOf(o);
 
         it(`order ${i}: the contract's checkoutHash is the SDK's`, () => {
             expect(computeCheckoutHash(agreement)).toBe(o.checkoutHash);
@@ -130,7 +171,7 @@ describe("RouteDeposits and the SDK build the same agreement", () => {
             };
             const result = validateCommitmentAgreement(
                 agreement, o.checkoutHash, source as never, commitment as never,
-                { assembly: design, agreements: { [agreementHash.toLowerCase()]: reefer } } as never,
+                hydrated as never,
             );
             expect(result.ok ? [] : result.issues.map((x) => `${x.path}: ${x.message}`)).toEqual([]);
         });

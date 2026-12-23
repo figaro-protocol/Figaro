@@ -2711,6 +2711,29 @@ rises or falls with all the trade done through it (`docs/OPEN_WORLD.md`,
 pattern 8). The interests of its holders, in whatever market they are, meet
 in the routes of that token working.
 
+**What a route fixes and what the shipper fills.** A leg carries two lists
+(`Leg.fixedLeaves`, `Leg.keys`). The fixed leaves are the leaves of the
+clauses the route states for every order of the leg, and the provenance
+leaf. The keys are the clauses the shipper fills: a pledge carries one data
+hash for each key of each of its legs (`_pledgeLeaves`), so their content is
+the shipper's own and enters each order's `checkoutHash`. The law and the
+forum are the shipper's, as for every buyer: `figaro-applicable-law` and
+`figaro-arbitration-kleros` are among a leg's keys, never its fixed leaves.
+A process has one law and one forum, the shipper's, on every leg. The
+contract reads no clause and compares no data hash of one leg with
+another's: the check is the counter-signer's, beside the sign gate
+(`followedOrderIssues`, `sdk/src/projection.ts`), which refuses an order
+whose content for a clause the design composes for the whole process is not
+that of the order it follows. Each leg after the first follows the leg
+before it, so a haulier that makes the check signs no leg under another law
+or forum than the first leg's (`sdk/tests/routeDepositsParity.test.ts`).
+A haulier deposits its truck before it
+sees the law and the forum of the pledges it carries: trucks and pledges
+both come in until the close (`depositTruck`, `pledge`), a pledge puts only
+the hashes of its data on the chain, and which pledges a truck carries is
+settled after the close. It reads them in the order it is asked to sign, and
+a haulier that does not sign pays from its deposit (4).
+
 The contract is not deployed and
 has had no outside review and no line-by-line mutation run
 (`docs/VERIFICATION_MAP.md` § 16.6).
