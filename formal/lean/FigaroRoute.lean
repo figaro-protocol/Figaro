@@ -441,5 +441,39 @@ theorem waits_when_another_calls (d g : Int) (h : 0 < g) : placing d g true true
 
 /-- A first truck asks 24 units, the second 1, and 20 are left: the second takes them. -/
 theorem example_taker : taker (fun j => if j = 0 then 24 else 1) 20 0 2 = some 1 := by decide
+/-! ## 7. Committing a process: who calls `commitProcess`, and who pays the order fee
+
+Once every side of a process is ready, anyone may call `commitProcess`, and one call serves all its sides. Until
+it is called nothing is committed, and after the end of commits each side only takes its own back. `v` is what the
+committed process is worth to a party above taking its own back, `g` the gas of the call, `f` the order fee the
+site and the SDK send with a commit (`docs/DESIGN_DECISIONS.md` § 62). The caller pays both. -/
+
+/-- What a party has, by whether another party calls and whether it calls itself. -/
+def committing (v g f : Int) (another me : Bool) : Int :=
+  if me then v - (g + f) else if another then v else 0
+
+/-- **When nobody else calls, calling is the best answer**, as long as the gas and the fee together are less than
+what the committed process is worth to the party. So a ready process that nobody commits is not a Nash
+equilibrium. -/
+theorem commits_when_nobody_else (v g f : Int) (h : g + f < v) :
+    committing v g f false false < committing v g f false true := by
+  simp [committing]; omega
+
+/-- **When another calls, waiting is the best answer.** So the Nash equilibria are the outcomes in which exactly
+one party calls, and that party pays the fee with its gas. No rule names it. -/
+theorem waits_when_another_commits (v g f : Int) (hg : 0 < g) (hf : 0 ≤ f) :
+    committing v g f true true < committing v g f true false := by
+  simp [committing]; omega
+
+/-- **With the fee a third of the gas**, calling is the best answer when nobody else calls as long as four thirds
+of the gas is less than what the process is worth to the party. -/
+theorem commits_with_the_fee_a_third_of_the_gas (v g f : Int) (hf : 3 * f = g) (h : 4 * g < 3 * v) :
+    committing v g f false false < committing v g f false true :=
+  commits_when_nobody_else v g f (by omega)
+
+/-- **The fee moves the threshold and nothing else.** A party for which the call is worth making with the fee
+would make it without. -/
+theorem the_fee_only_raises_the_threshold (v g f : Int) (hf : 0 ≤ f) (h : g + f < v) : g < v := by omega
+
 
 end FigaroRoute

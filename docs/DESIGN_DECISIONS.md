@@ -2660,6 +2660,18 @@ has, and waiting is when another does (`calls_when_nobody_else`,
 equilibrium, and which party calls is settled among the parties of the
 route.
 
+**Nobody is named to commit a ready process, and its caller pays the order
+fee.** Anyone may call `commitProcess`, and one call serves every side. The
+contract takes no fee; the order fee is sent with a commit by the site and
+the SDK (§ 62), so on a route it is the caller's, with the gas. Calling is
+each ready party's best answer when nobody else has, as long as the gas and
+the fee together are less than what the committed process is worth to it,
+and waiting is when another does (`commits_when_nobody_else`,
+`waits_when_another_commits`, the same file). With the fee a third of the
+gas the condition is four thirds of the gas
+(`commits_with_the_fee_a_third_of_the_gas`). No code of the SDK or the site
+sends a route's commit yet.
+
 **Inside its conditions the route corrects itself; outside them the token
 holds the parties together.** The proofs carry conditions: deposits that
 cover the payments, a given number of trucks, one party at least that calls.
