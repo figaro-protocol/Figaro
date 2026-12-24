@@ -4,6 +4,7 @@
 //   node scripts/check-no-new-copies.mjs [--base <git ref>]     default base: origin/main
 //   node scripts/check-no-new-copies.mjs --count                 print what the tree holds now
 //   node scripts/check-no-new-copies.mjs --list [folder]         print each copy the tree holds, by its places
+//   node scripts/check-no-new-copies.mjs --list-values [folder]  print each named value declared in two files
 //
 // The rule: a run of WINDOW consecutive lines of code that stands in two places
 // is a copy. The check reads the tree at the base and the tree as it is now,
@@ -21,7 +22,14 @@
 // when it holds WEIGHT characters or more, so a run of short lines, a list of
 // names or eight closing tags is no copy.
 //
-//   node --test scripts/test-check-no-new-copies.mjs   proves the rule, with a
+// A second rule, for what a window of lines cannot see: a named value. A
+// declaration `NAME = <value>` whose value holds a long literal (an address, a
+// key, a hash, a phrase) and which stands under the same name with the same
+// value in two files is a copy of one line. `--list-values [folder]` prints
+// each. The check fails when the tree holds such a declaration in a file where
+// the base did not, while another file already declares it.
+//
+//   node --test scripts/test-check-no-new-copies.mjs   proves both rules, with a
 //   copy planted in Rust, in a script, in a workflow and in a test.
 
 import { execFileSync } from "node:child_process";
@@ -131,6 +139,52 @@ export function copiedLines(files) {
     return seen.size;
 }
 
+const DECLARATION = /^(?:export\s+)?(?:pub(?:\([a-z]+\))?\s+)?(?:const|let|static|(?:[A-Za-z0-9_]+(?:\s+(?:internal|private|public))*\s+constant))\s+([A-Za-z_][A-Za-z0-9_]*)\b[^=]*=\s*(.+?);?$/;
+const LONG_LITERAL = /0x[0-9a-fA-F]{16,}|"[^"]{24,}"|'[^']{24,}'/;
+
+/** The named values `text` declares: each declaration of one line whose value
+ *  holds a long literal, as its key (the name and the value, without a cast
+ *  and in lower-case hex) and its line. */
+export function namedValues(text) {
+    const out = [];
+    for (const { number, line } of significant(text)) {
+        const found = DECLARATION.exec(line);
+        if (!found || !LONG_LITERAL.test(found[2])) continue;
+        const value = found[2].replace(/\s+as\s+[A-Za-z`][^;]*$/, "").replace(/0x[0-9a-fA-F]+/g, (hex) => hex.toLowerCase());
+        out.push({ key: `${found[1]} = ${value}`, number });
+    }
+    return out;
+}
+
+/** The named values that stand in two files or more of `files`, each with its places. */
+export function repeatedValues(files) {
+    const places = new Map();
+    for (const [file, text] of files) {
+        for (const v of namedValues(text)) {
+            const at = places.get(v.key) ?? [];
+            if (!at.some((p) => p.file === file)) at.push({ file, number: v.number });
+            places.set(v.key, at);
+        }
+    }
+    return new Map([...places].filter(([, at]) => at.length > 1));
+}
+
+/** The declarations of `head` that repeat a named value in a file where
+ *  `base` did not declare it: each with one other file that declares it. */
+export function addedValues(base, head) {
+    const before = new Map();
+    for (const [file, text] of base) for (const v of namedValues(text)) before.set(`${file}\0${v.key}`, true);
+    const out = [];
+    for (const [key, at] of repeatedValues(head)) {
+        for (const place of at) {
+            if (before.has(`${place.file}\0${key}`)) continue;
+            const other = at.find((p) => p !== place);
+            out.push({ file: place.file, number: place.number, key, other: other.file, otherNumber: other.number });
+        }
+    }
+    return out.sort((a, b) => a.file.localeCompare(b.file) || a.number - b.number);
+}
+
 const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 30 });
 
 /** The files the check reads at `ref`, or in the working tree when `ref` is null. */
@@ -167,6 +221,16 @@ if (isProgram(import.meta.url)) {
     if (args.includes("--count")) {
         const tree = treeAt(null);
         console.log(`${copiedLines(tree)} lines of ${tree.size} files stand in a copy.`);
+        const repeated = [...repeatedValues(tree).values()];
+        console.log(`${repeated.length} named values are declared in two files or more, ${repeated.reduce((n, at) => n + at.length, 0)} declarations in all.`);
+        process.exit(0);
+    }
+    if (args.includes("--list-values")) {
+        const under = args[args.indexOf("--list-values") + 1] ?? "";
+        const rows = [...repeatedValues(treeAt(null))].filter(([, at]) => at.some((p) => p.file.startsWith(under)));
+        for (const [key, at] of rows.sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
+            console.log(`${at.length}  ${key}\n      ${at.map((p) => `${p.file}:${p.number}`).join("\n      ")}`);
+        }
         process.exit(0);
     }
     if (args.includes("--list")) {
@@ -200,13 +264,24 @@ if (isProgram(import.meta.url)) {
         process.exit(2);
     }
     const from = git(["merge-base", base, "HEAD"]).trim();
-    const runs = added(treeAt(from), treeAt(null));
-    if (runs.length === 0) {
+    const before = treeAt(from);
+    const now = treeAt(null);
+    const runs = added(before, now);
+    const values = addedValues(before, now);
+    if (runs.length === 0 && values.length === 0) {
         console.log(`No copy added since ${base} (${from.slice(0, 9)}).`);
         process.exit(0);
     }
-    console.error(`This change adds ${runs.length} cop${runs.length === 1 ? "y" : "ies"} of code the repository already holds:\n`);
-    for (const r of runs) console.error(`  ${r.file}:${r.from}-${r.to}\n      the same lines stand at ${r.other}:${r.otherFrom}`);
-    console.error("\nUse the one that exists, or move the lines to one place both read. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
+    if (runs.length > 0) {
+        console.error(`This change adds ${runs.length} cop${runs.length === 1 ? "y" : "ies"} of code the repository already holds:\n`);
+        for (const r of runs) console.error(`  ${r.file}:${r.from}-${r.to}\n      the same lines stand at ${r.other}:${r.otherFrom}`);
+        console.error("");
+    }
+    if (values.length > 0) {
+        console.error(`This change declares ${values.length} named value${values.length === 1 ? "" : "s"} another file already declares:\n`);
+        for (const v of values) console.error(`  ${v.file}:${v.number}  ${v.key}\n      the same declaration stands at ${v.other}:${v.otherNumber}`);
+        console.error("");
+    }
+    console.error("Use the one that exists, or move it to one place both read. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
     process.exit(1);
 }

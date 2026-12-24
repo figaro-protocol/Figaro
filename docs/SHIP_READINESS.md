@@ -306,7 +306,9 @@ Before anything is registered on a public chain:
 
 - **Duplicates.** A pull request that adds a copy of code the repository already
   holds fails CI, in any language (`scripts/check-no-new-copies.mjs`, whose own
-  tests plant a copy in Rust, a script, a workflow and a test). Left: the copies
+  tests plant a copy in Rust, a script, a workflow and a test). The same check
+  refuses a named value, such as a test's buyer address, declared in a second
+  file (`--list-values` prints those the tree holds). Left: the copies
   that were there before the check, which
   `node scripts/check-no-new-copies.mjs --count` counts, and logic written twice
   in different words, which no tool sees and a reader has to find.
