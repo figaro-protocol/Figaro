@@ -2,7 +2,7 @@
 pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
-import {BatchHashes} from "test/helpers/BatchHashes.sol";
+import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 import {VmSafe} from "forge-std/Vm.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
@@ -32,7 +32,6 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// @dev The block time the suite starts at.
     uint64 constant START = 180 days;
 
-    bytes32 constant VKEY = bytes32(uint256(0xF16A20));
     /// @dev The verifier's own genesis root, read after construction: the
     ///      empty state's, never a value handed in.
     bytes32 GENESIS;
@@ -60,14 +59,6 @@ abstract contract FigaroBatchVerifierFixture is Test {
     }
 
     // ── Batch construction ──────────────────────────────────────────
-
-    function _noPositions() internal pure returns (FigaroBatchVerifier.NetPosition[] memory) {
-        return new FigaroBatchVerifier.NetPosition[](0);
-    }
-
-    function _noEvents() internal pure returns (FigaroBatchVerifier.BatchEventData memory) {
-        return FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-    }
 
     function _canonicalBatch()
         internal
@@ -184,7 +175,7 @@ abstract contract FigaroBatchVerifierFixture is Test {
 
     function _settleWalletResolveProvenAt(bytes memory authorization, uint64 clock) internal {
         FigaroBatchVerifier.NetPosition[] memory positions = _walletPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory operations = _walletEntry(authorization);
         bytes memory pv = _pvProvenAt(positions, events, keccak256("wallet-root"), operations, clock);
         verifier.settleBatch(hex"", pv, positions, events, operations);
@@ -241,8 +232,8 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// Land a batch whose stream is `operations` and which moves nothing;
     /// return the `Attestation` logs it emitted.
     function _settleAttestEntry(bytes memory operations) internal returns (Vm.Log[] memory attestations) {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
         vm.recordLogs();
         verifier.settleBatch(hex"", pv, positions, events, operations);
@@ -253,8 +244,8 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// Send a batch whose stream is `operations` and which moves nothing, and
     /// require that the verifier refuses it with `revertData`.
     function _refusesAttestEntry(bytes memory operations, bytes memory revertData) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
         bytes32 before = verifier.stateRoot();
         vm.expectRevert(revertData);
@@ -280,8 +271,8 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// carries the `Attestation`, and the walk reaches both a landing and a
     /// refusal by name.
     function _walkAttestationLimits(bytes memory operations) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
         bytes memory callData =
             abi.encodeWithSelector(this.landAttestWith.selector, uint256(0), pv, positions, events, operations);
@@ -346,8 +337,8 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// time `clock`: the verifier holds that time only to be no later than
     /// this block, so the deadline alone decides.
     function _landCommitProvenAt(CommitmentTypes.Commitment memory c, uint64 clock) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory operations = _commitEntry(c);
         bytes memory pv = _pvProvenAt(positions, events, keccak256("deadline-root"), operations, clock);
         verifier.settleBatch(hex"", pv, positions, events, operations);
@@ -693,8 +684,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── Empty batch: keccak("") channels + BatchSettled emission ────
 
     function test_settleBatch_emptyBatch_emitsBatchSettled() public {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes32 newRoot = keccak256("empty-batch-root");
         // Empty arrays must hash to keccak256("") on both channels.
         bytes memory pv = _pvWithOperations(positions, events, newRoot, hex"");
@@ -712,7 +703,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     function test_settleBatch_netZeroPosition_movesNoTokens() public {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](1);
         positions[0] = FigaroBatchVerifier.NetPosition(address(token), buyer, 700 ether, 700 ether);
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("net-zero-root"), hex"");
 
         uint256 buyerBefore = token.balanceOf(buyer);
@@ -759,8 +750,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         ) = _canonicalBatch();
         verifier.settleBatch(PROOF, pv1, positions, events, hex"");
 
-        FigaroBatchVerifier.NetPosition[] memory none = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory noEvents = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory none = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory noEvents = BatchHashes.noEvents();
         bytes memory pv2 = BatchHashes.publicValues(
             address(verifier),
             root1,
@@ -1040,8 +1031,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(seller).setAnswerShape(3);
         bytes memory operations = _attestEntry(0, c, bytes("session-key-approval"));
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
         vm.expectRevert(_attestationRefused(c, seller));
         verifier.settleBatch{gas: 5_000_000}(hex"", pv, positions, events, operations);
@@ -1143,7 +1134,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         // Batch 2 chains root2 → root3 and carries a stage-255 attestation:
         // the contract's assembly packing (mstore8 for the uint8) must match
         // this mirror's abi.encodePacked at the boundary or the hash check reverts.
-        FigaroBatchVerifier.NetPosition[] memory none = _noPositions();
+        FigaroBatchVerifier.NetPosition[] memory none = BatchHashes.noPositions();
         FigaroBatchVerifier.AttestationData[] memory atts = new FigaroBatchVerifier.AttestationData[](1);
         atts[0] = FigaroBatchVerifier.AttestationData(
             keccak256("order-2"), keccak256("process-2"), buyer, clauseKey, 255, keccak256("content-2")
@@ -1192,7 +1183,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](1);
         positions[0] = FigaroBatchVerifier.NetPosition(address(feeToken), buyer, 100 ether, 0);
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("fee-root"), hex"");
 
         vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
@@ -1236,7 +1227,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](1);
         positions[0] = FigaroBatchVerifier.NetPosition(address(token), pauper, 50 ether, 0);
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("pauper-root"), hex"");
 
         // The 50-ether deposit pull fails on the token's balance check.
@@ -1256,7 +1247,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         for (uint256 i = 0; i < n; i++) {
             positions[i] = FigaroBatchVerifier.NetPosition(address(token), address(uint160(0x1000 + i)), 0, 1 ether);
         }
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("wide-root"), hex"");
 
         uint256 gasBefore = gasleft();
@@ -1296,8 +1287,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// moves. The verifier re-emits its stream and `BatchSettled` under a new
     /// batch id, and moves no token.
     function test_settleBatch_aStateNeutralBatchLandsTwiceAndMovesNoToken() public {
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, GENESIS, hex"");
         uint256 held = token.balanceOf(address(verifier));
 
@@ -1401,7 +1392,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](2);
         positions[0] = FigaroBatchVerifier.NetPosition(address(nrt), buyer, 100 ether, 0);
         positions[1] = FigaroBatchVerifier.NetPosition(address(nrt), seller, 0, 50 ether);
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes32 newRoot = keccak256("no-return-root");
         bytes memory pv = _pvWithOperations(positions, events, newRoot, hex"");
         verifier.settleBatch(hex"", pv, positions, events, hex"");
@@ -1419,7 +1410,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](1);
         positions[0] = FigaroBatchVerifier.NetPosition(address(blk), seller, 0, 50 ether);
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes32 newRoot = keccak256("blocklist-root");
         bytes memory pv = _pvWithOperations(positions, events, newRoot, hex"");
 

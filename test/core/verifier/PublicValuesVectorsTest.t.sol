@@ -5,6 +5,7 @@ import "forge-std/Test.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
+import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 
 /// @title The public values' cross-language lock, chain side
 /// @notice `test/fixtures/public-values-vectors.json` is written by the
@@ -22,7 +23,6 @@ import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 ///         either reader fail here or in the Rust test.
 contract PublicValuesVectorsTest is Test {
     string constant FIXTURE = "test/fixtures/public-values-vectors.json";
-    bytes32 constant VKEY = bytes32(uint256(0xF16A20));
 
     string json;
     MockSP1Verifier sp1;
@@ -86,10 +86,7 @@ contract PublicValuesVectorsTest is Test {
     /// The batch the settlement vectors describe: no position, no
     /// attestation, no operation.
     function _settle(FigaroBatchVerifier verifier, bytes memory pv) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", pv, BatchHashes.noPositions(), BatchHashes.noEvents(), hex"");
     }
 
     /// Feed vector `name` to a fresh verifier at the fixture's address and

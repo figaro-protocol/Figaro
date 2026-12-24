@@ -3,6 +3,9 @@ pragma solidity 0.8.39;
 
 import "src/core/verifier/FigaroBatchVerifier.sol";
 
+/// @dev The program key the suites that verify under `MockSP1Verifier` pin.
+bytes32 constant VKEY = bytes32(uint256(0xF16A20));
+
 /// @notice Two of the three calldata hashes `FigaroBatchVerifier.settleBatch`
 ///         checks, against public values 4 and 5 (the third, the operation
 ///         stream's, is a plain keccak256 of the stream's bytes), packed the way the guest's
@@ -13,6 +16,40 @@ import "src/core/verifier/FigaroBatchVerifier.sol";
 ///         mirrored. The byte-exact cross-language lock is
 ///         `FigaroBatchVerifierTest.test_packerHashes_matchTheRustVectors`.
 library BatchHashes {
+    /// @dev A batch that moves no token.
+    function noPositions() internal pure returns (FigaroBatchVerifier.NetPosition[] memory) {
+        return new FigaroBatchVerifier.NetPosition[](0);
+    }
+
+    /// @dev A batch that re-emits no attestation.
+    function noEvents() internal pure returns (FigaroBatchVerifier.BatchEventData memory) {
+        return FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+    }
+
+    /// @dev The public values of a batch that moves no token and re-emits no
+    ///      attestation, proven at this block's time, publishing `operations`.
+    function emptyBatchValues(address verifier, bytes32 prevRoot, bytes32 newRoot, bytes memory operations)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return publicValues(
+            verifier, prevRoot, newRoot, noPositions(), noEvents().attestations, uint64(block.timestamp), operations
+        );
+    }
+
+    /// @dev The `settleBatch` calldata of that batch, under an empty proof.
+    function emptyBatchCalldata(address verifier, bytes32 prevRoot, bytes32 newRoot, bytes memory operations)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return abi.encodeCall(
+            FigaroBatchVerifier.settleBatch,
+            (hex"", emptyBatchValues(verifier, prevRoot, newRoot, operations), noPositions(), noEvents(), operations)
+        );
+    }
+
     /// @dev token(20) ‖ user(20) ‖ deposit(32) ‖ payout(32) per position.
     function positions(FigaroBatchVerifier.NetPosition[] memory ps) internal pure returns (bytes32) {
         bytes memory packed;

@@ -184,8 +184,7 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
 
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](1);
         positions[0] = FigaroBatchVerifier.NetPosition(address(reentrant), seller1, 0, 10 ether);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
+        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
 
         bytes memory pv = BatchHashes.publicValues(
             address(verifier),

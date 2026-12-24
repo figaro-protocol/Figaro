@@ -8,7 +8,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-import {BatchHashes} from "test/helpers/BatchHashes.sol";
+import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
 
 /// @title The operation stream's cross-language lock, chain side
@@ -33,7 +33,6 @@ abstract contract OperationStreamVectorsFixture is Test {
     MockERC20 token;
 
     string constant FIXTURE = "test/fixtures/operation-stream-vectors.json";
-    bytes32 constant VKEY = bytes32(uint256(0xF16A20));
     /// @dev The block time the streams are read at, before every deadline the fixture carries.
     uint64 constant BLOCK_TIME = 365 days / 2 - 1000;
     bytes32 nextRoot = keccak256("stream-root-0");
@@ -58,13 +57,13 @@ abstract contract OperationStreamVectorsFixture is Test {
     function _settle(bytes memory stream) internal {
         bytes32 prev = verifier.stateRoot();
         nextRoot = keccak256(abi.encode(nextRoot));
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = BatchHashes.publicValues(
-            address(verifier), prev, nextRoot, positions, events.attestations, uint64(block.timestamp), stream
+        verifier.settleBatch(
+            hex"",
+            BatchHashes.emptyBatchValues(address(verifier), prev, nextRoot, stream),
+            BatchHashes.noPositions(),
+            BatchHashes.noEvents(),
+            stream
         );
-        verifier.settleBatch(hex"", pv, positions, events, stream);
     }
 
     function _expectCommitted(CommitmentTypes.Commitment memory c) internal {
@@ -163,16 +162,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         bytes32 digest = SigningTestHelper.resolveDigest(_domain(), processId, runningTotal);
         vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(buyer).approve(digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
-    }
-
-    function _settleCalldata(bytes32 prev, bytes32 next, bytes memory stream) internal view returns (bytes memory) {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = BatchHashes.publicValues(
-            address(verifier), prev, next, positions, events.attestations, uint64(block.timestamp), stream
-        );
-        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
     }
 
     // ── The stream walk over generated streams ─────────────────────────
@@ -322,14 +311,23 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     function _lands(bytes memory stream) internal returns (bool ok, bytes4 reason) {
         bytes memory ret;
-        (ok, ret) = address(verifier).call(_settleCalldata(verifier.stateRoot(), keccak256("one-entry-root"), stream));
+        (ok, ret) = address(verifier)
+            .call(
+                BatchHashes.emptyBatchCalldata(
+                    address(verifier), verifier.stateRoot(), keccak256("one-entry-root"), stream
+                )
+            );
         reason = bytes4(ret);
     }
 
     /// @dev Require `stream` refused with exactly `MalformedOperationStream()`.
     function _refused(bytes memory stream, string memory what) internal {
-        (bool ok, bytes memory reason) =
-            address(verifier).call(_settleCalldata(verifier.stateRoot(), keccak256("refused-root"), stream));
+        (bool ok, bytes memory reason) = address(verifier)
+            .call(
+                BatchHashes.emptyBatchCalldata(
+                    address(verifier), verifier.stateRoot(), keccak256("refused-root"), stream
+                )
+            );
         assertFalse(ok, string.concat(what, ": never lands"));
         assertEq(
             reason,
@@ -400,7 +398,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         MockForwarder fwd = new MockForwarder();
         bytes32 prev = verifier.stateRoot();
         bytes32 next = keccak256("via-forwarder");
-        bytes memory data = _settleCalldata(prev, next, stream);
+        bytes memory data = BatchHashes.emptyBatchCalldata(address(verifier), prev, next, stream);
         vm.recordLogs();
         fwd.forward(address(verifier), data);
         Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -446,8 +444,8 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         for (uint256 i = 0; i < cut; i++) {
             prefix[i] = stream[i];
         }
-        (bool ok, bytes memory reason) =
-            address(verifier).call(_settleCalldata(verifier.stateRoot(), keccak256("cut"), prefix));
+        (bool ok, bytes memory reason) = address(verifier)
+            .call(BatchHashes.emptyBatchCalldata(address(verifier), verifier.stateRoot(), keccak256("cut"), prefix));
         assertFalse(ok, "a cut stream never lands");
         assertEq(bytes4(reason), FigaroBatchVerifier.MalformedOperationStream.selector, "refused as malformed");
     }

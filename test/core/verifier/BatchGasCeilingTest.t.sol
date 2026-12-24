@@ -202,12 +202,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     /// @dev The settle call's calldata for an empty batch publishing `stream`.
     function _emptyBatchCalldata(bytes memory stream) internal returns (bytes memory) {
         (bytes32 prev, bytes32 next) = _advanceRoot();
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
-        bytes memory pv = BatchHashes.publicValues(
-            address(verifier), prev, next, positions, events.attestations, uint64(block.timestamp), stream
-        );
-        return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
+        return BatchHashes.emptyBatchCalldata(address(verifier), prev, next, stream);
     }
 
     /// @dev The stream's execution, measured around a low-level call with the
@@ -413,8 +408,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     ///      first is the dearer here, and on a chain that prices a storage
     ///      word set from zero apart (EIP-8037) it is dearer still.
     function test_Gas_settleFixedExecution() public {
-        uint256 first = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents());
-        uint256 later = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _noEvents());
+        uint256 first = _settleExecGas(BatchHashes.noPositions(), BatchHashes.noEvents());
+        uint256 later = _settleExecGas(BatchHashes.noPositions(), BatchHashes.noEvents());
         emit log_named_uint("settle_fixed_exec_gas", first);
         emit log_named_uint("settle_fixed_exec_gas_later_batch", later);
         assertLt(later, first, "a later batch writes no storage word from zero");
@@ -422,8 +417,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settlePayoutPositionMarginal() public {
-        uint256 g20 = _settleExecGas(_payouts(20, 0x10000), _noEvents());
-        uint256 g70 = _settleExecGas(_payouts(70, 0x20000), _noEvents());
+        uint256 g20 = _settleExecGas(_payouts(20, 0x10000), BatchHashes.noEvents());
+        uint256 g70 = _settleExecGas(_payouts(70, 0x20000), BatchHashes.noEvents());
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_payout_position_marginal", marginal);
         assertGe(marginal, 10_000, "a payout position dropped unexpectedly (verifier change?)");
@@ -431,8 +426,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settleDepositPositionMarginal() public {
-        uint256 g20 = _settleExecGas(_deposits(20, 0x30000), _noEvents());
-        uint256 g70 = _settleExecGas(_deposits(70, 0x40000), _noEvents());
+        uint256 g20 = _settleExecGas(_deposits(20, 0x30000), BatchHashes.noEvents());
+        uint256 g70 = _settleExecGas(_deposits(70, 0x40000), BatchHashes.noEvents());
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_deposit_position_marginal", marginal);
         assertGe(marginal, 5_000, "a deposit position dropped unexpectedly (verifier change?)");
@@ -440,8 +435,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     }
 
     function test_Gas_settleAttestationMarginal() public {
-        uint256 g20 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(20, 1));
-        uint256 g70 = _settleExecGas(new FigaroBatchVerifier.NetPosition[](0), _attestations(70, 2));
+        uint256 g20 = _settleExecGas(BatchHashes.noPositions(), _attestations(20, 1));
+        uint256 g70 = _settleExecGas(BatchHashes.noPositions(), _attestations(70, 2));
         uint256 marginal = (g70 - g20) / 50;
         emit log_named_uint("settle_attestation_marginal", marginal);
         assertGe(marginal, 1_000, "an attestation event dropped unexpectedly (verifier change?)");
