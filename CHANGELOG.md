@@ -66,6 +66,38 @@ entry may have undone it. What holds now is in the documents and the code.
   export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
   `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
   its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+### The site's pages and components: each repeated piece stands once
+
+- **Sending an order both parties signed.** `/sign`, the `/orders` act card and the signed-by-both row
+  each read the path, the relay, the bond approval and the deadline for themselves, with three sets of
+  checks. One `useCommitActReads` with `CommitActButton` (`frontend/components/runtime/CommitAct.tsx`)
+  serves the three. Past an order's deadline by the chain's latest block no send is offered; before,
+  the `/orders` act card sent the bond approval first and the commit's dry run then refused, so the
+  party paid gas for an approval it could not use, and `/sign`'s send had no approval step.
+- **Reads keyed to their inputs.** Seven hand-written state machines are `useNetworkRead`. The audit
+  page's clause evidence shows "Loading…" when the orders change, where it kept the earlier answer, and
+  `/evidence-display` shows each link its own state, where the first link's failure stayed.
+- **Reclaiming a registration's stake.** `ReclaimStake` (`frontend/components/registries/`) holds the
+  gate, the labels, the caveat and the failure line for `ReclaimStakeRow` and the design view, whose
+  title now says the design de-surfaces "for new compositions". A member's own stake claim is another
+  call with no gate and stays apart; its failure line no longer prints a thrown value.
+- **The sealing-key hold** is one `SealingKeyHoldNotice`, and each of its three surfaces names the
+  member profile's Agents page as the place a key is published again.
+- **Wrong copies set right.** `ContentImage` loads a changed source after an earlier one failed. The
+  leave receipt states the cooldown while its read is out, where it said "now". Payout routing says
+  the browser's storage refused a write, where it said "Not a valid address". A file picker empties
+  after every pick, so the same file can be chosen again after a failed send. The share panel shows the
+  commit deadline with its date. A figure whose decimals are unread shows nothing, where it showed a
+  bare symbol. The agreement drawer's failure line is `text-error-fg`; `text-danger-fg` named no token.
+  The default pricing token is offered only among the rows the save keeps. Catalog item clause fields
+  are not marked required. Designer pages on a phone show the "Your wallet" group in the drawer.
+- **One of each.** `Header` serves both wallet tiers under one `WalletTierShell` (`ToolsHeader` is
+  removed); `designerViewHref`, `sellerPageHref` and `processAuditHref` build their routes at every
+  site; `plural`, `presentValue`, `tokenFigureWithSymbol`, `useBusyAction`, `RegistryListState`,
+  `findListingByAddress` and `formatBlockTimestamp` replace their inline spellings; `Button` gains the
+  `quiet`, `quietLink` and `outlineSoft` variants and the `mini` size; `ClauseValuesEditor`,
+  `ConfirmInline`, `FilePick`, `ChoiceRow`, `PageUnread`, `StatusPill`, `IconFrame`, `TextLines`,
+  `HeroActionStrip` and `PROSE_LINK` each carry what several files wrote out.
 
 ### The registries explorer's count line names the set its sentence names
 
