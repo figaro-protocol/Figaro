@@ -19,17 +19,13 @@ import { composeAuthoredAgreements, composeAuthoredProcessDesign } from "../src/
 import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
 import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
-import type { Address, Hex, Order, OrderCommittedEvent } from "../src/types.js";
+import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, TOKEN, CORE } from "./parties.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const word = (n: number): Hex => `0x${n.toString(16).padStart(64, "0")}` as Hex;
 const PROCESS = word(0xf00);
-const BUYER = ANVIL_ACCOUNTS[0] as Address;
-const SELLER = ANVIL_ACCOUNTS[16] as Address;
-const TOKEN = "0x0000000000000000000000000000000000000001" as Address;
-const CORE = "0x00000000000000000000000000000000000000c0" as Address;
 
 // ── A fan-out with a chain below one branch, committed out of the design's order ──
 

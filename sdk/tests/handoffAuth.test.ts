@@ -8,7 +8,7 @@
  * each expected value is written out or computed outside the module.
  */
 import { describe, expect, it } from "vitest";
-import { keccak256, parseSignature, toHex, type Address, type Hex } from "viem";
+import { keccak256, parseSignature, toHex, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     handoffMessageTypedData,
@@ -16,20 +16,17 @@ import {
     signedSealingKey,
     verifyHandoffMessage,
     verifyPublishedSealingKey,
-    type HandoffDeployment,
     type HandoffMessageFields,
 } from "../src/handoff/auth.js";
 import { generateOrderKeypair } from "../src/handoff/ecdh.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "../src/handoff/messages.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, DEPLOYMENT, VERIFIER } from "./parties.js";
 
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
 const buyer = privateKeyToAccount(ANVIL_KEYS[2]);
 const third = privateKeyToAccount(ANVIL_KEYS[3]);
 
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3" as Address;
-const VERIFIER = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512" as Address;
-const DEPLOYMENT: HandoffDeployment = { chainId: 31337, contract: CORE };
 const ORDER = `0x${"ab".repeat(32)}`;
 const CEREMONY = `${ORDER}#content`;
 const PUBKEY = `02${"11".repeat(32)}`;
@@ -195,12 +192,11 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
 });
 
 describe("handoff auth — a published sealing key", () => {
-    const CHAIN = 31337;
     const key = generateOrderKeypair().publicKeyHex;
     const signed = () => signedSealingKey({
-        member: seller.address, chainId: CHAIN, publicKeyHex: key, sign: (td) => seller.signTypedData(td),
+        member: seller.address, chainId: CHAIN_ID, publicKeyHex: key, sign: (td) => seller.signTypedData(td),
     });
-    const expects = { member: seller.address, chainId: CHAIN };
+    const expects = { member: seller.address, chainId: CHAIN_ID };
     const unbound = { status: "unbound", reason: "bad-signature" };
 
     it("takes the key its member signed", async () => {
@@ -208,7 +204,7 @@ describe("handoff auth — a published sealing key", () => {
     });
 
     it("builds no typed data for a key that is not in the canonical spelling", () => {
-        expect(() => sealingKeyTypedData({ member: seller.address, chainId: CHAIN, publicKeyHex: key.toUpperCase() }))
+        expect(() => sealingKeyTypedData({ member: seller.address, chainId: CHAIN_ID, publicKeyHex: key.toUpperCase() }))
             .toThrow("The sealing key is not a public key in its one spelling.");
     });
 

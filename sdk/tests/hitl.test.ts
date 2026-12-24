@@ -1,22 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { ActionQueue } from "../src/agent/hitl.js";
 import type { ProposedAction, ResolveProcessAction } from "../src/agent/proposer.js";
-import type { Hex, Address } from "../src/types.js";
+import { BUYER, SELLER, PROCESS_ID, ORDER_HASH } from "./parties.js";
 
-const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
-const OH1 = "0x0000000000000000000000000000000000000000000000000000000000000010" as Hex;
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
 
 function mkAction(): ProposedAction {
     const action: ResolveProcessAction = {
         type: "resolve-process",
         description: "Resolve test process",
-        processId: PID,
+        processId: PROCESS_ID,
         caller: BUYER,
         commitments: [],
         settlements: [{
-            orderHash: OH1,
+            orderHash: ORDER_HASH,
             seller: SELLER,
             resolution: { sellerPayout: 300n, buyerPayout: 100n, netTransfer: 100n },
         }],

@@ -29,7 +29,8 @@ import {
 import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, BUYER, SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND } from "./offerHandshake.js";
+import { BUYER, SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND } from "./offerHandshake.js";
+import { CHAIN_ID, CORE } from "./parties.js";
 
 const STRANGER = privateKeyToAccount(ANVIL_KEYS[2]);
 

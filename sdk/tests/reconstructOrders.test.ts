@@ -19,14 +19,12 @@ import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProo
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, TOKEN, CORE } from "./parties.js";
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
-const BUYER = ANVIL_ACCOUNTS[0];
 const SELLER_A = ANVIL_ACCOUNTS[16];
 const SELLER_B = ANVIL_ACCOUNTS[6];
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
 
 /** Child listed FIRST to prove commit order comes from topology, not input. */
 const assembly = hydrateAuthored({
@@ -71,7 +69,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         const seen: string[] = [];
         const orders = await reconstructOrdersFromProcessDesign(assembly, {
             buyer: BUYER,
-            currency: CURRENCY,
+            currency: TOKEN,
             chainId: 31337,
             core: CORE,
             specs: SPECS,
@@ -104,7 +102,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         // The token and the payment live in the commitment only: no
         // realized order's clause carries either, root and sub alike.
         for (const order of orders) {
-            expect(order.commitment.token).toBe(CURRENCY);
+            expect(order.commitment.token).toBe(TOKEN);
             for (const clause of order.agreement.clauses) {
                 expect(clause.data).not.toHaveProperty("currency");
                 expect(clause.data).not.toHaveProperty("payment");
@@ -116,7 +114,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         for (const specs of [SPECS, undefined]) {
             const orders = await reconstructOrdersFromProcessDesign(assembly, {
                 buyer: BUYER,
-                currency: CURRENCY,
+                currency: TOKEN,
                 chainId: 31337,
                 core: CORE,
                 specs,
@@ -150,7 +148,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         await expect(
             reconstructOrdersFromProcessDesign(dangling, {
                 buyer: BUYER,
-                currency: CURRENCY,
+                currency: TOKEN,
                 chainId: 31337,
                 core: CORE,
                 deadline: 1_900_000_000n,
@@ -164,7 +162,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
 describe("reconstructOrdersFromProcessDesign — the edges of each check", () => {
     const COMMERCE = keyOf("figaro-commerce");
     const line = (itemId: string) => ({ itemId, name: `the ${itemId}`, quantity: 1, unitPrice: "100" });
-    const base = { buyer: BUYER, currency: CURRENCY, chainId: 31337, core: CORE, salt: () => 1n, deadline: 1770000000n };
+    const base = { buyer: BUYER, currency: TOKEN, chainId: 31337, core: CORE, salt: () => 1n, deadline: 1770000000n };
 
     it("with the specs, a node's override of a field replaces the value the design's clause carries", async () => {
         const designed = hydrateAuthored({

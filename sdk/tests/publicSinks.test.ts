@@ -28,13 +28,12 @@ import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
-import type { Address, Hex } from "../src/types.js";
+import type { Hex } from "../src/types.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CORE, TOKEN } from "./parties.js";
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as Hex;
 
 /** A clause no one has seen, whose committed set is private: the code that
@@ -60,7 +59,7 @@ async function signedOffer(): Promise<CommitmentPayload> {
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
     return buildBuyerOffer(createWalletClient({ account: BUYER, transport: http("http://localhost:0") }), {
-        assembly: design, seller: SELLER.address, currency: CURRENCY, payment: 500n, chainId: 31337, core: CORE,
+        assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: 31337, core: CORE,
         deadline: 1_900_000_000n, specs: SPECS,
         overrides: {
             [COMMERCE]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "500" }] },

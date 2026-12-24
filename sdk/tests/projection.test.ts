@@ -41,11 +41,10 @@ import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js"
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, TOKEN } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
+/** The golden vectors' seller: the frozen agreements carry this address. */
 const SELLER = ANVIL_ACCOUNTS[16];
-/** The commitment's token — the token the golden vectors' envelope signs. */
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 /** The commitment being signed: the gate reads its token, and the clauses
  *  carry no copy of its token or its payment. */
@@ -53,7 +52,7 @@ const COMMITMENT: Commitment = {
     processId: `0x${"00".repeat(32)}`,
     buyer: BUYER,
     seller: SELLER,
-    token: CURRENCY,
+    token: TOKEN,
     payment: 1n,
     runningTotal: 1n,
     checkoutHash: `0x${"00".repeat(32)}`,
@@ -185,7 +184,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     });
 
     it("refuses a commerce clause that restates the token — the spec declares no such field", () => {
-        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: CURRENCY } });
+        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: TOKEN } });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
             .toThrow(/figaro-commerce \$\.currency: unknown field "currency"/);
     });
@@ -216,7 +215,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     it("passes a pinned assembly whose pin equals the commitment's token", () => {
         const { agreement, checkoutHash } = build({
             [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-utility-token")]: { currency: CURRENCY },
+            [keyOf("figaro-utility-token")]: { currency: TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null)).not.toThrow();
     });

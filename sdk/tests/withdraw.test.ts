@@ -16,10 +16,8 @@ import type {
     ProcessResolvedEvent,
 } from "../src/types.js";
 import { keyOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0] as Address;
-const SELLER = ANVIL_ACCOUNTS[1] as Address;
 const CURRENCY = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
 const PROC_A = ("0x" + "a".repeat(64)) as Hex;

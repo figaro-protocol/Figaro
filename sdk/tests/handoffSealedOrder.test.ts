@@ -40,12 +40,12 @@ import {
 } from "../src/agent/coordination.js";
 import { computeOrderHash } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { DEPLOYMENT, VERIFIER } from "./parties.js";
 
 const buyer = privateKeyToAccount(ANVIL_KEYS[0]);
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
 const third = privateKeyToAccount(ANVIL_KEYS[3]);
 
-const DEPLOYMENT: HandoffDeployment = { chainId: 31337, contract: "0x5FbDB2315678afecb367f032d93F642f64180aa3" as Address };
 
 const vectors = JSON.parse(
     readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
@@ -200,7 +200,7 @@ describe("sealed order — the reply key the recipient answers to", () => {
         const otherOrder = `0x${"cd".repeat(32)}` as const;
         expect((await openWith(await signedReply(buyer, replyKey.publicKeyHex, { orderHash: otherOrder }))).replyRefusal).toBe("bad-signature");
         expect((await openWith(await signedReply(buyer, replyKey.publicKeyHex, { recipient: third.address }))).replyRefusal).toBe("bad-signature");
-        const otherContract = { ...DEPLOYMENT, contract: "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512" as Address };
+        const otherContract = { ...DEPLOYMENT, contract: VERIFIER };
         expect((await openWith(await signedReply(buyer, replyKey.publicKeyHex, { deployment: otherContract }))).replyRefusal).toBe("bad-signature");
         const otherChain = { ...DEPLOYMENT, chainId: 1 };
         expect((await openWith(await signedReply(buyer, replyKey.publicKeyHex, { deployment: otherChain }))).replyRefusal).toBe("bad-signature");

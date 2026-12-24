@@ -64,7 +64,8 @@ import { COMMITMENT_TYPES, buildDomain, computeOrderHash } from "../src/commitme
 import { evaluateTypedData, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
 import { profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, CURRENCY, BUYER, SELLER, DEPLOYMENT, sellerW, assembly, SPECS, buildOffer } from "./offerHandshake.js";
+import { BUYER, SELLER, sellerW, assembly, SPECS, buildOffer } from "./offerHandshake.js";
+import { CHAIN_ID, CORE, TOKEN, DEPLOYMENT } from "./parties.js";
 
 // ── Fixtures (no chain: signing is local, the carrier records) ───────────────
 
@@ -78,7 +79,7 @@ function countingHandler(): { handler: OfferHandler; runs: () => number } {
             runs += 1;
             return counterSignOffer(
                 sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-                { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
+                { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n },
                 assembly, profileBinding(assembly),
             );
         },
@@ -353,7 +354,7 @@ describe("a published sealing key, signed by its own wallet", () => {
 
     it("is refused by the policy signer's gate: a binding is the principal's to sign, outside the agent", async () => {
         const policy = validatePolicy({
-            chainId: CHAIN_ID, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: CURRENCY,
+            chainId: CHAIN_ID, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: TOKEN,
             ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
             egress: ["https://rpc.example"], rpcUrl: "https://rpc.example",
         });
@@ -471,7 +472,7 @@ describe("an agent whose signer refuses HandoffMessage typed data", () => {
             chainId: CHAIN_ID,
             verifyingContracts: [CORE],
             contracts: { [CORE]: ["0xaaaaaaaa"] },
-            token: CURRENCY,
+            token: TOKEN,
             ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
             egress: ["https://rpc.example"],
             rpcUrl: "https://rpc.example",

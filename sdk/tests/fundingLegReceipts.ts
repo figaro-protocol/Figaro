@@ -23,8 +23,8 @@ import { encodeAbiParameters, encodeEventTopics, erc20Abi, keccak256, toHex, typ
 import { CORE_ABI, ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
 
-const CHAIN_ID = 31337;
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
     venue: "0x6f9f21a19d3bf99862f0573998a667c4c22d2e5d",

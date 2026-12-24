@@ -13,12 +13,10 @@ import {
     type AgreementClause,
 } from "../src/agreement.js";
 import { ozVerify, clauseLeaf, rootOf } from "./independentMerkle.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
 
 const K = (label: string): `0x${string}` => keccak256(toHex(label));
 
-const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
-const SELLER = ANVIL_ACCOUNTS[1] as `0x${string}`;
 
 const COMMERCE: AgreementClause = {
     clause: K("figaro-commerce"),

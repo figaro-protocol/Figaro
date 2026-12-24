@@ -45,8 +45,8 @@ import { commitDirect } from "./commitDirect.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
 import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
-const CHAIN_ID = 31337;
 // Anvil's accounts 5 to 8: no other chain file sends from them.
 const deployer = privateKeyToAccount(ANVIL_KEYS[5]);
 const buyer = privateKeyToAccount(ANVIL_KEYS[6]);

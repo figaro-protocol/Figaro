@@ -12,13 +12,9 @@ import type {
     OrderResolvedEvent,
     ProcessResolvedEvent,
 } from "../src/types.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
 
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
 const OTHER_BUYER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const CHAIN_ID = 31337;
 
 function mkEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
     return {

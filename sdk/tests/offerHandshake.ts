@@ -13,13 +13,11 @@ import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import type { MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, DEPLOYMENT, TOKEN } from "./parties.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 
-export const CHAIN_ID = 31337;
-export const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-export const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 export const PAYMENT = 1000n;
 export const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 export const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -36,7 +34,6 @@ export const PUBLISHED: MemberProfileReader = async (member) => {
         : null;
     return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
 };
-export const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
 export const SEALED_SEND = {
     sealing: {
         readProfile: PUBLISHED,
@@ -64,7 +61,7 @@ export const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 export async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
         assembly, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
+        currency: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
         specs: SPECS,
     });
 }
@@ -74,7 +71,7 @@ export async function buildOffer(): Promise<CommitmentPayload> {
  *  test currency, a cap above the payment). */
 export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
     sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
+    { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n },
     assembly, profileBinding(assembly),
 );
 
