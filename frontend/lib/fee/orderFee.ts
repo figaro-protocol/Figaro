@@ -10,7 +10,7 @@
  *
  * Each recipient is read, and checked, where the page can check it:
  *   - the founder: the address the SDK this site is built with states for
- *     the chain (`FOUNDER_BY_CHAIN`), which is the one
+ *     the chain (`founderOf`), which is the one
  *     `deployments/<chainId>.expected.json` states under `wallets.founder`,
  *     so part of this site's release;
  *   - the DAO: the deployment record's `daoTreasury`, which must hold code on
@@ -25,9 +25,9 @@
  */
 import { encodeFunctionData, formatEther, type Abi } from "viem";
 import {
-    FOUNDER_BY_CHAIN,
     MULTICALL3_ABI,
     MULTICALL3_ADDRESS,
+    founderOf,
     isNewProcessId,
     orderFee,
     orderFeeShares,
@@ -71,10 +71,7 @@ export async function readOrderFeeRecipients(
     chainId: number,
     agreement: Agreement | null,
 ): Promise<{ recipients: OrderFeeRecipients; checks: FeeRecipientCheck[] }> {
-    const founder = FOUNDER_BY_CHAIN[chainId];
-    if (!founder || !isValidAddress(founder)) {
-        throw new Error(`This site states no founder's address for chain ${chainId} (deployments/${chainId}.expected.json, wallets.founder), so the order fee cannot be paid. Nothing was sent.`);
-    }
+    const founder = founderOf(chainId);
     const dao = pageRecord()?.daoTreasury;
     if (!dao || !isValidAddress(dao)) {
         throw new Error(`The deployment record names no DAO treasury on chain ${chainId}, so the order fee cannot be paid. Nothing was sent.`);
