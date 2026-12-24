@@ -320,6 +320,15 @@ Before anything is registered on a public chain:
   every reader reads both.
 - **The credential clause** (`clauses/figaro-credential-proof.json`): finish the
   steps left, or record the decision not to.
+- **A credential verifier that proves in zero knowledge.** The request a clause
+  carries already names a circuit by its key (`circuitKey`,
+  `sdk/src/clauses/presentation-request.schema.json`), and no verifier for a
+  standard that proves in a circuit is written. The one verifier in the SDK,
+  `sdk/src/sdJwtVc.ts`, is selective disclosure: the counterparty receives the
+  issuer's whole signed credential with the fields the holder chose to open, so
+  two presentations of one credential can be matched to each other. Write a
+  verifier under which the counterparty learns only that the statement asked for
+  holds, for a credential of a person's wallet and of an asset's alike.
 
 ### Task 16: Finish the papers
 
