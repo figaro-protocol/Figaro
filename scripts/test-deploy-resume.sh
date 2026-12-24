@@ -31,7 +31,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/anvil-fork.sh"
 # shellcheck source=deploy-common.sh
 source "$SCRIPT_DIR/deploy-common.sh"
-node "$SCRIPT_DIR/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || exit 1
+guard_release_revision
 export RELEASE_COMMIT
 : "${FORK_URL:?FORK_URL (a keyed RPC of Sepolia) is required}"
 [ "$(cast chain-id --rpc-url "$FORK_URL")" = 11155111 ] || { echo "❌ FORK_URL does not answer for Sepolia"; exit 1; }

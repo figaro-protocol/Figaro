@@ -79,10 +79,7 @@ source "$SCRIPT_DIR/anvil-fork.sh"
 # shellcheck source=deploy-common.sh
 source "$SCRIPT_DIR/deploy-common.sh"
 # ── 0. The release revision, first: the rehearsal runs what the broadcast will ──
-node "$REPO_ROOT/scripts/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || {
-  echo "❌ Refusing to rehearse: this checkout is not the release revision (RELEASE_COMMIT)."
-  exit 1
-}
+guard_release_revision
 export RELEASE_COMMIT
 : "${FORK_URL:?FORK_URL (a keyed RPC of the target chain) is required}"
 CHAIN_ID=$(cast chain-id --rpc-url "$FORK_URL")
