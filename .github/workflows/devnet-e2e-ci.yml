@@ -191,15 +191,10 @@ jobs:
             # cache and saves it on main, and a second save here would store a
             # second copy of the same build directory.
             - name: Restore cargo registry + target
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: ./.github/actions/prover-cache
               with:
-                  path: |
-                      ~/.cargo/registry
-                      ~/.cargo/git
-                      prover/target
-                  key: ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-${{ hashFiles('prover/Cargo.lock') }}
-                  restore-keys: |
-                      ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-
+                  sp1: "true"
+                  save: "false"
 
             # The release binary, at the path the spec and the deploy read
             # (prover/target/release/sequencer).

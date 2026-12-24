@@ -116,15 +116,7 @@ jobs:
               uses: ./.github/actions/rust-toolchain
 
             - name: Cache cargo registry + target
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cargo/registry
-                      ~/.cargo/git
-                      prover/target
-                  key: ${{ runner.os }}-prover-cargo-${{ hashFiles('prover/Cargo.lock') }}
-                  restore-keys: |
-                      ${{ runner.os }}-prover-cargo-
+              uses: ./.github/actions/prover-cache
 
             - name: cargo test (figaro-kernel)
               working-directory: ./prover
@@ -180,15 +172,7 @@ jobs:
               uses: ./.github/actions/foundry
 
             - name: Cache cargo registry + target
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: |
-                      ~/.cargo/registry
-                      ~/.cargo/git
-                      prover/target
-                  key: ${{ runner.os }}-prover-cargo-${{ hashFiles('prover/Cargo.lock') }}
-                  restore-keys: |
-                      ${{ runner.os }}-prover-cargo-
+              uses: ./.github/actions/prover-cache
 
             - name: Setup Node.js
               uses: ./.github/actions/node
@@ -264,16 +248,12 @@ jobs:
             - name: Pinned Rust toolchain, pinned SP1 release, protoc
               uses: ./.github/actions/relay-toolchain
 
+            # This job owns the cache of the build that holds a guest;
+            # devnet-e2e-ci.yml's relay job restores it and saves nothing.
             - name: Cache cargo registry + target
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: ./.github/actions/prover-cache
               with:
-                  path: |
-                      ~/.cargo/registry
-                      ~/.cargo/git
-                      prover/target
-                  key: ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-${{ hashFiles('prover/Cargo.lock') }}
-                  restore-keys: |
-                      ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-
+                  sp1: "true"
 
             # The release binary is what the batch e2e launches
             # (sdk/tests/batch-e2e.test.ts: prover/target/release/sequencer):
