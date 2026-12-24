@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { PROSE_LINK } from "@/components/shared/proseLink";
+import { NAV_LINKS } from "@/components/shared/navLinks";
 
 export const metadata: Metadata = withOg({
     title: "Figaro",
@@ -29,23 +30,14 @@ export const metadata: Metadata = withOg({
 // that owns it (docs/README.md § "The marketing pages, one by one") and is linked, never told
 // again here.
 
-const DOORS: { label: string; line: string; href: string }[] = [
-    {
-        label: "Participate",
-        line: "Buy from a member, or publish what you sell so buyers find you, yourself or through a software agent. You keep your whole payment and the data your work produces.",
-        href: "/participate",
-    },
-    {
-        label: "Build",
-        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, and buyers select them.",
-        href: "/terms",
-    },
-    {
-        label: "Research",
-        line: "The theorem, the proofs, the benches and the code are public. The papers open the discussion in each discipline; contribute in your own local working group, without asking anyone’s permission.",
-        href: "/research",
-    },
-];
+// Each door's name and address are the nav map's (`NAV_LINKS`); what is written
+// here is the door's one sentence, by its address.
+const DOOR_LINES: Record<string, string> = {
+    "/participate": "Buy from a member, or publish what you sell so buyers find you, yourself or through a software agent. You keep your whole payment and the data your work produces.",
+    "/terms": "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, and buyers select them.",
+    "/research": "The theorem, the proofs, the benches and the code are public. The papers open the discussion in each discipline; contribute in your own local working group, without asking anyone’s permission.",
+};
+const DOORS = NAV_LINKS.map((door) => ({ ...door, line: DOOR_LINES[door.href] }));
 
 // Other protocols a process composes with, each mark from the project's own brand assets,
 // unaltered, linking to the project; the note is the mark's title. The whole open category,

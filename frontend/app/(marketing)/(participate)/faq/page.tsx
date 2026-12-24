@@ -3,7 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { FaqJumpIndex, faqSection } from "@/components/marketing/FaqJumpIndex";
+import { FaqJumpIndex, faqSection, type FaqQuestion } from "@/components/marketing/FaqJumpIndex";
 import { LayeredDefenseFigure } from "@/components/figures/LayeredDefenseFigure";
 import { AssemblyFaqs } from "@/components/assemblies/AssemblyFaqs";
 import { repositoryBlob } from "@/lib/shared/repository";
@@ -20,7 +20,7 @@ export const metadata: Metadata = withOg({
 // /agents/worked-example's, the refusals /kernel's, the data /data/yours's, how buyers and sellers
 // find each other /trade's. This page owns who holds the tokens, the layers of recourse with
 // their figure, signing, lost keys, and what a participant needs in hand.
-const QUESTIONS: { id: string; title: string }[] = [
+const QUESTIONS: FaqQuestion[] = [
     { id: "compatibility", title: "What do I need in hand?" },
     { id: "tokens", title: "Who holds the tokens while the trade runs?" },
     { id: "escrow", title: "Is this escrow?" },

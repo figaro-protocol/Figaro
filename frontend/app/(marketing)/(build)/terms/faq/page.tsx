@@ -3,7 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { FaqJumpIndex, faqSection } from "@/components/marketing/FaqJumpIndex";
+import { FaqJumpIndex, faqSection, type FaqQuestion } from "@/components/marketing/FaqJumpIndex";
 import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
@@ -12,7 +12,7 @@ export const metadata: Metadata = withOg({
         "Answers for the people who publish clauses, agreements and process designs: registration, publishing a clause, forking, what a clause cannot do, what composing a forum means, and covering loss.",
 });
 
-const QUESTIONS: { id: string; title: string }[] = [
+const QUESTIONS: FaqQuestion[] = [
     { id: "builders-registries", title: "Can someone hijack your registration or clause?" },
     { id: "cumulative-bond", title: "Why does a seller's bond grow along the chain?" },
     { id: "publish", title: "How do I publish a clause, and what does it cost?" },
