@@ -115,7 +115,6 @@ import { activeChain } from "@/lib/shared/chains";
 import { useRegisterMember, useUpdateProfile } from "@/lib/registries/useMembersRegistry";
 import { useRegisterClause } from "@/lib/registries/useRegisterClause";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
-import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRequestWithdrawal, useWithdrawDeposit } from "@/lib/registries/useMembersRegistry";

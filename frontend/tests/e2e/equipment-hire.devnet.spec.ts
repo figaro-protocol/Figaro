@@ -75,9 +75,11 @@ const VENUE_ABI = parseAbi([
 const ITEM_ID = 'camera-kit-day-rate';
 // anvil[0] — the fixture's default buyer.
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;
-// anvil[22] — dedicated to this scenario (the allocation lives in
-// frontend/tests/anvilAccounts.ts's lockstep).
-const SELLER = privateKeyToAccount(ANVIL_KEYS[22] as Hex).address as Hex;
+// Wallet 34 belongs to this spec alone. It was 22, which is also
+// freelancer-chain's lead seller: that spec publishes the wallet's profile
+// again on every run, so each spec replaced the other's bindings and catalog.
+const SELLER_KEY = ANVIL_KEYS[34] as Hex;
+const SELLER = privateKeyToAccount(SELLER_KEY).address as Hex;
 
 async function findEquipmentHireAssembly(tokenAddress: Hex): Promise<string> {
     // Identity, never a clause-shape heuristic (several single-order
@@ -109,7 +111,7 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
             }],
         });
         await seedRegisteredMember({
-            walletKey: ANVIL_KEYS[22] as Hex,
+            walletKey: SELLER_KEY,
             profile: {
                 name: 'Focal Point Rentals',
                 description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',

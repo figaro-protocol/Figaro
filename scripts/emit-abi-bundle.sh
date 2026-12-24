@@ -6,9 +6,8 @@
 # public-surface sources an integrator without the TS SDK needs to speak to a
 # deployment. The record's keyRegistry is the list of keys every kind is
 # registered in (KeyRegistry). Source of truth is the forge build artifact; this script only
-# extracts, never edits. Run after `forge build`; pre-commit's
-# lint-abi-bundle.sh fails the commit when the tracked bundle drifts from the
-# artifacts.
+# extracts, never edits. Run after `forge build`; `sdk/tests/abiParity.test.ts`
+# fails when the tracked bundle and the SDK's hand-written ABIs differ.
 #
 #   ./scripts/emit-abi-bundle.sh            # writes abi/*.json
 #   ./scripts/emit-abi-bundle.sh <outdir>   # writes elsewhere (the drift guard)

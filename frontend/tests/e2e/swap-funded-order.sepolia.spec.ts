@@ -31,7 +31,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
+import { E2E_CHAIN, committedThrough, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
 import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
@@ -241,9 +241,10 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const events = await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
             const event = events[events.length - 1];
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-            const tx = await publicClient.getTransaction({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
-            expect(tx.to?.toLowerCase(), 'the commit went THROUGH the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
+            // The site sends every commit with its order fee, in one Multicall3
+            // bundle, on every chain; the call inside it that commits is the coordinator's.
+            expect(await committedThrough(publicClient, event.transactionHash), 'the commit went through the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
             expect(event.args.payment).toBe(price);
             const [buyerFundingAfter, coreCurrencyAfter, coordCurrency, coordFunding] = await Promise.all([
                 balanceOf(fundingToken, buyer.address), balanceOf(currency, core), balanceOf(currency, coordinator), balanceOf(fundingToken, coordinator),
