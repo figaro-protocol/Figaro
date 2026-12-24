@@ -35,7 +35,7 @@
  */
 
 import { checkContentAddress } from "@figaro-protocol/sdk";
-import { fetchCappedBinary, isDocumentTooLarge, resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { fetchCappedBinary, gatewayAnswer, resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 
 export interface UriFetcherConfig<T> {
@@ -98,16 +98,8 @@ export function createUriFetcher<T>(config: UriFetcherConfig<T>): UriFetcher<T> 
             // an error status from every gateway, means no gateway answered:
             // the read rejects. An injected `config.fetch` transport is capped
             // the same way.
-            let res: Awaited<ReturnType<typeof fetchCappedBinary>>;
-            try {
-                res = await fetchCappedBinary(url, { fetch: config.fetch });
-            } catch (err) {
-                if (isDocumentTooLarge(err)) return null;
-                throw err;
-            }
-            if (!res.ok || res.bytes === null) {
-                throw new Error(`no gateway answered with ${uri} (status ${res.status})`);
-            }
+            const res = await gatewayAnswer(uri, () => fetchCappedBinary(url, { fetch: config.fetch }));
+            if (res === null || res.bytes === null) return null;
             try {
                 // The registry holds only the URI, so the CID it names is the one
                 // anchor of what the member pinned: bytes that do not hash to it

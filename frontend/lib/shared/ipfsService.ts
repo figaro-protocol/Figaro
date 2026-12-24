@@ -264,6 +264,28 @@ export function isDocumentTooLarge(err: unknown): boolean {
     return err instanceof Error && err.message.startsWith("IPFS document exceeds");
 }
 
+/**
+ * A capped read of the document `uri` names, with its two misses told apart
+ * the one way: the answer when a gateway served the document, `null` when
+ * the content is over the size cap (no document, on every gateway), and a
+ * rejection when no gateway answered with it (an error status from every
+ * gateway, or an unreachable pin), so the caller reads it again later.
+ */
+export async function gatewayAnswer<R extends { ok: boolean; status: number }>(
+    uri: string,
+    read: () => Promise<R>,
+): Promise<R | null> {
+    let answer: R;
+    try {
+        answer = await read();
+    } catch (err) {
+        if (isDocumentTooLarge(err)) return null;
+        throw err;
+    }
+    if (!answer.ok) throw new Error(`no gateway answered with ${uri} (status ${answer.status})`);
+    return answer;
+}
+
 /** A fetched, size-capped body exposed in the `safeJsonFromResponse` shape, so
  *  callers keep piping through `safeJsonFromResponse` / `res.text()` unchanged. */
 export interface CappedContentResponse extends SafeJsonResponse {
