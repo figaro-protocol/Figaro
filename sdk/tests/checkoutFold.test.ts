@@ -318,8 +318,8 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
         expect(pinsOf(design({ composed: { [PIN]: { currency: TOKEN } }, fills: { [PIN]: { note: "x" } } }))).toEqual([TOKEN]);
     });
 
-    it("keeps the design-scoped pin when an agreement composes the same clause without it", () => {
-        expect(pinsOf(design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: { [PIN]: {} } }))).toEqual([TOKEN]);
+    it("reads the design-scoped pin beside an agreement that composes other clauses", () => {
+        expect(pinsOf(design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: { [keyOf("figaro-commerce")]: {} } }))).toEqual([TOKEN]);
     });
 
     it("names one token once, whatever its casing in each design", () => {

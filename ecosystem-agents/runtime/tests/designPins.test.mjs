@@ -49,7 +49,7 @@ test("a pin the registered agreement carries survives an entry that fills anothe
     assert.deepEqual(pins, [TOKEN]);
 });
 
-test("the design-scoped pin survives an agreement that composes the same clause without it", async () => {
+test("a design whose pin clause also stands in an agreement is refused: no pin, and still listed for attribution", async () => {
     const registered = { clauses: { [PIN]: {} } };
     const design = {
         processClauses: { [PIN]: { currency: TOKEN } },
@@ -57,7 +57,7 @@ test("the design-scoped pin survives an agreement that composes the same clause 
     };
     const { discovery, readers } = registry(design, [registered]);
     const { pins, designs } = await readDesigns(discovery, specs, readers);
-    assert.deepEqual(pins, [TOKEN]);
+    assert.deepEqual(pins, []);
     assert.deepEqual(designs, [{ processDesignHash: DESIGN_HASH, agreementHashes: [agreementHashOf(registered)] }]);
 });
 
