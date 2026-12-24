@@ -25,7 +25,6 @@ import {
     anchorRegisteredAgreement,
     canonicalize,
     hydrateProcessDesign,
-    parseAgreementRegistryLogs,
     type Anchored,
     type ProcessDesign,
     type RegisteredAgreement,
@@ -36,7 +35,7 @@ import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 
 
@@ -66,21 +65,8 @@ const useAgreementRegistryScan = createRegistryEventScan<PublishedAgreement>({
     registeredEventName: "Registered",
     withdrawnEventName: "DepositWithdrawn",
     label: "usePublishedAgreements",
-    toRows: (registeredLogs, withdrawnLogs) => {
-        const withdrawn = new Set(
-            parseAgreementRegistryLogs(withdrawnLogs).withdrawn.map((w) => w.agreementHash.toLowerCase()),
-        );
-        const items: PublishedAgreement[] = parseAgreementRegistryLogs(registeredLogs).registered.map((row) => ({
-            agreementHash: row.agreementHash,
-            registeredBy: row.registeredBy,
-            contentURI: row.contentURI,
-            blockNumber: BigInt(row.blockNumber),
-            transactionHash: (row.transactionHash ?? "0x") as `0x${string}`,
-            stakeWithdrawn: withdrawn.has(row.agreementHash.toLowerCase()),
-        }));
-        items.sort((a, b) => Number(b.blockNumber - a.blockNumber));
-        return items;
-    },
+    toRows: (registeredLogs, withdrawnLogs) =>
+        keyRegistryRows(registeredLogs, withdrawnLogs, AGREEMENT_KIND).map(({ key, ...row }): PublishedAgreement => ({ agreementHash: key, ...row })),
 });
 
 /** Every registered agreement, most recent first. The network-wide read drops

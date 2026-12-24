@@ -151,6 +151,7 @@ export type { CoreEvents } from "./state.js";
 export {
     clauseKeyPreimage,
     computeClauseKey,
+    parseKeyRegistryLogs,
     parseClauseRegistryLogs,
     parseMembersRegistryLogs,
     parseProcessRegistryLogs,

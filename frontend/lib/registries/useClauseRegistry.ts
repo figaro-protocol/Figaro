@@ -21,12 +21,10 @@
  * `@/lib/registries/useWithdrawStake`.
  */
 
-import { type Log } from "viem";
-import { parseClauseRegistryLogs } from "@figaro-protocol/sdk";
 import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
 import { sharedRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
-import { createRegistryEventScan } from "@/lib/registries/registryEventScan";
+import { createRegistryEventScan, keyRegistryRows } from "@/lib/registries/registryEventScan";
 
 
 
@@ -50,23 +48,6 @@ export interface RegisteredClauseEvent {
     stakeWithdrawn: boolean;
 }
 
-/** Decode raw registry logs through the SDK parser and shape the UI rows.
- *  Shared by both readers so the row shape can't drift between them. The
- *  withdraw fold (`DepositWithdrawn` by clause key) rides the same parse. */
-function toRegisteredClauseEvents(registeredLogs: Log[], withdrawnLogs: Log[]): RegisteredClauseEvent[] {
-    const withdrawnKeys = new Set(
-        parseClauseRegistryLogs(withdrawnLogs).withdrawn.map((w) => w.clauseKey.toLowerCase()),
-    );
-    return parseClauseRegistryLogs(registeredLogs).registered.map((row) => ({
-        clauseKey: row.clauseKey.toLowerCase() as `0x${string}`,
-        contentURI: row.contentURI,
-        registeredBy: row.registeredBy,
-        blockNumber: BigInt(row.blockNumber),
-        transactionHash: row.transactionHash ?? "0x",
-        stakeWithdrawn: withdrawnKeys.has(row.clauseKey.toLowerCase()),
-    }));
-}
-
 /** The one paired (Registered + DepositWithdrawn) cached scan behind
  *  both readers, `useAllRegisteredClauses` here and the wallet-scoped
  *  `useRegisteredClausesByWallet` — the shared factory shape
@@ -79,11 +60,12 @@ export const useClauseRegistryScan = createRegistryEventScan<RegisteredClauseEve
     registeredEventName: "Registered",
     withdrawnEventName: "DepositWithdrawn",
     label: "useClauseRegistry",
-    toRows: (registeredLogs, withdrawnLogs) => {
-        const items = toRegisteredClauseEvents(registeredLogs, withdrawnLogs);
-        items.sort((a, b) => Number(b.blockNumber - a.blockNumber));
-        return items;
-    },
+    // The row's key is lower-cased: every reader of a clause row keys on it.
+    toRows: (registeredLogs, withdrawnLogs) =>
+        keyRegistryRows(registeredLogs, withdrawnLogs, CLAUSE_KIND).map(({ key, ...row }): RegisteredClauseEvent => ({
+            clauseKey: key.toLowerCase() as `0x${string}`,
+            ...row,
+        })),
 });
 
 /**
