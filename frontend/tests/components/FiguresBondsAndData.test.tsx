@@ -108,6 +108,11 @@ describe("StackedBondChainFigure", () => {
         expect(text).toContain("Total payment 15.00 · buyer bonds 2× each payment as that order commits (30.00 in all)");
     });
 
+    it("draws nothing for a chain of no orders: no frame, no drawing and no caption", () => {
+        const { container } = render(<StackedBondChainFigure {...chain} legs={[]} />);
+        expect(container).toBeEmptyDOMElement();
+    });
+
     it("mints its ids under the prefix a page gives it, so two on one page do not collide", () => {
         const { container } = render(<><StackedBondChainFigure {...chain} idPrefix="first" /><StackedBondChainFigure {...chain} idPrefix="second" /></>);
         const ids = [...container.querySelectorAll("[id]")].map((e) => e.id);
