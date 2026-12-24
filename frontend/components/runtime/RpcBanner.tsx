@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isEvidenceDisplayPath } from "@/lib/shared/evidenceDisplayPath";
+import { WARNING_STRIP_CLASS } from "@/components/runtime/shellStripClasses";
 import { usePathname } from "next/navigation";
 import { usePublicClient } from "wagmi";
 import Link from "@/components/shared/Link";
@@ -49,20 +51,15 @@ export function RpcBanner() {
     const isE2EMock = isE2EMockSession();
     if (!mounted || isE2EMock) return null;
     if (!pageRpcUrl) return isOwnEndpointsPath(pathname) ? null : <NoEndpointBanner />;
-    if (disagreements.length > 0 && !isUncomparedPath(pathname)) return <DisagreementBanner disagreements={disagreements} />;
+    // `/evidence-display` reads go to the endpoint its link names, outside
+    // the event cache, so no second reading compares them
+    // (`buildProcessTimeline`'s `outside`).
+    if (disagreements.length > 0 && !isEvidenceDisplayPath(pathname)) return <DisagreementBanner disagreements={disagreements} />;
     return <UnreachableBanner />;
 }
 
-/** The route whose reads go to the endpoint its link names, outside the event
- *  cache, so no second reading compares them (`buildProcessTimeline`'s
- *  `outside`). */
-const isUncomparedPath = (pathname: string): boolean => pathname.replace(/\/+$/, "") === "/evidence-display";
-
-// Opaque `bg-canvas` rather than a `bg-warning/N` tint: the banner is
-// `fixed`, so a translucent fill would composite over whatever scrolls
-// beneath it. The status is carried by the ocher rule and the `-fg` text
-// channel, both measured against canvas (lib/shared/designTokenValues.ts).
-const BANNER_CLASS = "fixed left-0 right-0 top-16 z-50 bg-canvas border-y border-warning text-warning-fg text-sm py-2 text-center";
+// The warning strip (`shellStripClasses.ts`), fixed under the header.
+const BANNER_CLASS = `fixed left-0 right-0 top-16 z-50 ${WARNING_STRIP_CLASS} text-center`;
 
 function NoEndpointBanner() {
     return (
