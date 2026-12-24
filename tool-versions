@@ -13,3 +13,5 @@ halmos 0.3.3
 medusa v1.5.1
 tlc v1.7.4 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 mewt 53b5d0798b5db725fafe6ca282cbf0d886b0162c
+cargo-audit 0.22.2
+cargo-deny 0.20.2

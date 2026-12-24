@@ -43,7 +43,6 @@ permissions:
     contents: read
 
 env:
-    CARGO_DENY_VERSION: "0.20.2"
     OSV_SCANNER_VERSION: v2.7.1
     OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
     ZIZMOR_VERSION: "1.31.1"
@@ -68,16 +67,12 @@ jobs:
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
 
-            - name: Cache cargo-deny
-              id: cache-cargo-deny
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            # cargo-deny at the release tool-versions states, from a cache
+            # keyed by it.
+            - name: Install cargo-deny
+              uses: ./.github/actions/cargo-tool
               with:
-                  path: ~/.cargo/bin/cargo-deny
-                  key: cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}
-
-            - name: Install cargo-deny ${{ env.CARGO_DENY_VERSION }}
-              if: steps.cache-cargo-deny.outputs.cache-hit != 'true'
-              run: cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"
+                  tool: cargo-deny
 
             # The lockfile is read as committed and never re-resolved.
             - name: cargo deny check — prover/Cargo.lock

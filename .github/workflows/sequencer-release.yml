@@ -54,8 +54,9 @@ env:
 
 jobs:
     # The dependency audit of guards-ci.yml's cargo-audit job: the same command,
-    # configuration (prover/.cargo/audit.toml) and cargo-audit version, which is
-    # read from guards-ci.yml and never written here. The publish job needs it.
+    # configuration (prover/.cargo/audit.toml) and cargo-audit release, which
+    # both install with the cargo-tool action at the release tool-versions
+    # states. The publish job needs it.
     audit:
         name: cargo audit (prover workspace)
         runs-on: ubuntu-24.04
@@ -79,15 +80,12 @@ jobs:
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
 
-            - name: Install the cargo-audit version guards-ci.yml pins
-              run: |
-                  set -euo pipefail
-                  version=$(sed -n 's/^ *CARGO_AUDIT_VERSION: "\(.*\)"$/\1/p' .github/workflows/guards-ci.yml)
-                  if [ -z "$version" ]; then
-                      echo "could not read CARGO_AUDIT_VERSION from guards-ci.yml"
-                      exit 1
-                  fi
-                  cargo install cargo-audit --locked --version "$version"
+            # Built on every release, from no cache.
+            - name: Install cargo-audit
+              uses: ./.github/actions/cargo-tool
+              with:
+                  tool: cargo-audit
+                  cache: "false"
 
             - name: cargo audit — prover/Cargo.lock
               working-directory: ./prover
