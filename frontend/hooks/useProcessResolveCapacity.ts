@@ -16,10 +16,9 @@
 
 import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
-import { readProcessResolveCapacity, type ProcessResolveCapacity } from "@figaro-protocol/sdk";
+import { isNewProcessId, readProcessResolveCapacity, type ProcessResolveCapacity } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { deploymentBlock } from "@/lib/core/eventCache";
-import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 export default function useProcessResolveCapacity(
@@ -30,13 +29,13 @@ export default function useProcessResolveCapacity(
 
     // A process with nothing to read is null from the render it changes in
     // (`useDepsChanged`); the effect reads the chain only.
-    const noRead = !publicClient || !processId || hexEqual(processId, ZERO_PROCESS_ID);
+    const noRead = !publicClient || !processId || isNewProcessId(processId);
     // The reset reads only whether a client is there, so it is keyed on that.
     const inputsChanged = useDepsChanged([!!publicClient, processId]);
     if (inputsChanged && noRead) setCapacity(null);
 
     useEffect(() => {
-        if (!publicClient || !processId || hexEqual(processId, ZERO_PROCESS_ID)) return;
+        if (!publicClient || !processId || isNewProcessId(processId)) return;
         let canceled = false;
         // `undefined` keeps the SDK's default cap on one transaction.
         readProcessResolveCapacity(publicClient, CONTRACTS.core, processId, undefined, {

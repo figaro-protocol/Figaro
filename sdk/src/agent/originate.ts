@@ -20,7 +20,7 @@
 
 import { hexEqual, errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
+import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
@@ -410,7 +410,7 @@ export function withinOfferPolicy(c: Commitment, policy: OfferPolicy | undefined
 
 export function checkOfferPolicy(c: Commitment, policy: OfferPolicy): OfferCheck {
     if (policy.requireRootShape
-        && !(c.processId.toLowerCase() === ZERO_PROCESS_ID && c.runningTotal === c.payment)) {
+        && !(isNewProcessId(c.processId) && c.runningTotal === c.payment)) {
         return { ok: false, reason: "offer is not a well-formed root order (processId 0 and runningTotal == payment)" };
     }
     if (!policy.currencyAllowlist || policy.currencyAllowlist.length === 0) {

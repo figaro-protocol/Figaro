@@ -81,8 +81,8 @@ export const ZERO_PROCESS_ID: Hex = ZERO_BYTES32;
 
 /** Whether a commitment's `processId` opens a new process: the zero id, 32
  *  bytes of it. A shorter zero is no process id and opens none. */
-export function isNewProcessId(processId: string): boolean {
-    return processId.toLowerCase() === ZERO_PROCESS_ID;
+export function isNewProcessId(processId: string | null | undefined): boolean {
+    return hexEqual(processId, ZERO_PROCESS_ID);
 }
 
 /** The EIP-712 type string, derived from COMMITMENT_TYPES (single source). */
@@ -241,7 +241,7 @@ export function computeCommitmentProcessId(
     chainId: number,
     coreAddress: Address,
 ): Hex {
-    return c.processId.toLowerCase() === ZERO_PROCESS_ID
+    return isNewProcessId(c.processId)
         ? hashTypedData({
             domain: buildDomain(chainId, coreAddress),
             types: COMMITMENT_TYPES,
@@ -377,7 +377,7 @@ export async function readChainTimestamp(client: {
  *        wall-clock fallback.
  * @param ttlSeconds How long the commitment remains valid. Default: 1 hour.
  */
-export function computeDeadline(nowSeconds: bigint, ttlSeconds: number = DEFAULT_TTL_SECONDS): bigint {
+export function computeDeadline(nowSeconds: bigint, ttlSeconds: number | bigint = DEFAULT_TTL_SECONDS): bigint {
     return nowSeconds + BigInt(ttlSeconds);
 }
 

@@ -57,7 +57,7 @@ import {
     type HydratedProcessDesign,
 } from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec } from "./clauses/index.js";
-import { generateSalt } from "./commitments.js";
+import { generateSalt, isNewProcessId } from "./commitments.js";
 import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── The spec seam ───────────────────────────────────────────────────────────
@@ -1068,7 +1068,7 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
     } catch (cause) {
         return [{ clause: "(topology)", path: "follows", message: errorMessage(cause) }];
     }
-    if (isZeroProcessId(commitment.processId) && agreement.follows.length > 0) {
+    if (isNewProcessId(commitment.processId) && agreement.follows.length > 0) {
         return [{
             clause: "(topology)",
             path: "follows",
@@ -1076,11 +1076,6 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
         }];
     }
     return [];
-}
-
-/** Whether a commitment's `processId` is zero: the commitment opens a process. */
-function isZeroProcessId(processId: Hex): boolean {
-    return /^0x0{64}$/i.test(processId);
 }
 
 /** The counter-signer's own read of one order an agreement's topology leaf

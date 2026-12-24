@@ -7,8 +7,8 @@
  * never React — so the sign page renders it and a test drives it directly.
  */
 import { withholdsContent, type CommitmentPayload, type QuoteRequestTerms } from "@figaro-protocol/sdk/agent";
-import { calculateBonds } from "@figaro-protocol/sdk";
-import { hexEqual, ZERO_PROCESS_ID } from "@/lib/shared/evm";
+import { calculateBonds, isNewProcessId } from "@figaro-protocol/sdk";
+import { hexEqual } from "@/lib/shared/evm";
 
 export interface SignState {
     isRoot: boolean;
@@ -69,7 +69,7 @@ export function deriveSignState(
     address: string | undefined,
 ): SignState {
     const commitment = parsed?.commitment;
-    const isRoot = commitment?.processId === ZERO_PROCESS_ID;
+    const isRoot = isNewProcessId(commitment?.processId);
     const hasBuyerSig = !!parsed?.buyerSig;
     const hasSellerSig = !!parsed?.sellerSig;
     const isAnswer = parsed?.available === true;
