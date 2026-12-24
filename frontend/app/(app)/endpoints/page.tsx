@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
+import { EditPageShell } from "@/components/shared/EditPageShell";
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
 import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
 import { QuoteTokenSetting } from "@/components/runtime/QuoteTokenSetting";
@@ -26,25 +27,22 @@ export const metadata: Metadata = withOg({
  */
 export default function EndpointsPage() {
     return (
-        <section className="container mx-auto px-6 pt-24 pb-24 max-w-2xl space-y-10">
-            <div>
-                <h1 className="text-heading-h1 text-ink-heading mb-4">
-                    Your endpoints.
-                </h1>
-                <p className="text-body-lead text-ink-body">
-                    Optional. These values configure this browser &mdash; they are
-                    never pinned and never published. An empty chain RPC field
-                    uses the site&apos;s free public endpoint, a courtesy for a
-                    first look; if you need more, bring your own access. Publishing
-                    needs an IPFS node or a pinning service of your own, unless
-                    this site names a node.
-                </p>
-            </div>
+        <EditPageShell
+            title="Your endpoints."
+            lead={<>
+                Optional. These values configure this browser &mdash; they are
+                never pinned and never published. An empty chain RPC field
+                uses the site&apos;s free public endpoint, a courtesy for a
+                first look; if you need more, bring your own access. Publishing
+                needs an IPFS node or a pinning service of your own, unless
+                this site names a node.
+            </>}
+        >
             <OnboardingEndpointsForm />
             <SwapCoordinatorSetting />
             <QuoteTokenSetting />
             <WalletConnectSetting />
             <MessageTransportSetting />
-        </section>
+        </EditPageShell>
     );
 }
