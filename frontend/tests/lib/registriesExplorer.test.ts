@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { agreementHashOf, canonicalContentHash, canonicalize, computeClauseKey, processDesignHashOf } from "@figaro-protocol/sdk";
 import { keccak256, stringToBytes } from "viem";
 import {
-    parseExplorerQuery, serializeExplorerQuery, selectRows, facetValues, explorerBreadcrumb,
+    parseExplorerQuery, serializeExplorerQuery, selectRows, stakeViewTotal, facetValues, explorerBreadcrumb,
     anchorForFamily, verifyStoredDocument, STORED_DOCUMENT_NOTE,
     type ExplorerRow,
 } from "@/lib/registries/explorer";
@@ -49,6 +49,18 @@ describe("selectRows", () => {
     it("shows withdrawn only when asked", () => {
         expect(selectRows(ROWS, parseExplorerQuery({ family: "clauses", stake: "withdrawn" })).map((r) => r.id)).toEqual(["figaro-old"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "clauses", stake: "all" })).length).toBe(3);
+    });
+    it("the count line's total is the stake view's own set, so a selection is never larger than it", () => {
+        expect(stakeViewTotal(ROWS, "clauses", "live")).toBe(2);
+        expect(stakeViewTotal(ROWS, "clauses", "withdrawn")).toBe(1);
+        expect(stakeViewTotal(ROWS, "clauses", "all")).toBe(3);
+        expect(stakeViewTotal(ROWS, "agreements", "all")).toBe(2);
+        for (const stake of ["live", "withdrawn", "all"] as const) {
+            const state = parseExplorerQuery({ family: "clauses", stake });
+            expect(selectRows(ROWS, state).length).toBe(stakeViewTotal(ROWS, "clauses", stake));
+            // A facet narrows the selection and leaves the total.
+            expect(selectRows(ROWS, { ...state, article: "coordination" }).length).toBeLessThanOrEqual(stakeViewTotal(ROWS, "clauses", stake));
+        }
     });
     it("facets: article, registeredBy (case-insensitive), composing clause, and free text", () => {
         expect(selectRows(ROWS, parseExplorerQuery({ family: "clauses", article: "logistics" })).map((r) => r.id)).toEqual(["figaro-cargo"]);

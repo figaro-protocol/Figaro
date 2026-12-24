@@ -104,6 +104,22 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
         expect(screen.queryByText(ALSO_STANDING.clauseKey)).toBeNull();
     });
 
+    it("the count line's total is the set its sentence names: live, withdrawn, or every registration read", async () => {
+        // Three clauses were registered and one stake was withdrawn.
+        const countFor = async (query: string, row: string) => {
+            mocks.searchParams = query;
+            const view = render(<RegistryExplorer />);
+            await waitFor(() => expect(screen.getByText(row)).toBeInTheDocument());
+            const text = screen.getByTestId("registry-count").textContent;
+            view.unmount();
+            return text;
+        };
+        expect(await countFor("family=clauses", STANDING.clauseKey)).toBe("2 of 2 clauses with a live stake.");
+        expect(await countFor("family=clauses&stake=withdrawn", WITHDRAWN.clauseKey)).toBe("1 of 1 clauses whose stake was withdrawn.");
+        expect(await countFor("family=clauses&stake=all", WITHDRAWN.clauseKey)).toBe("3 of 3 clauses.");
+        expect(await countFor("family=clauses&stake=all&q=test-withdrawn", WITHDRAWN.clauseKey)).toBe("1 of 3 clauses match.");
+    });
+
     it("the count a concept page shows is the number of rows the explorer lands on: the withdrawn clause is not counted", async () => {
         render(<RegistryCountLink family="clauses" />);
         // Three clauses were registered and one stake was withdrawn.

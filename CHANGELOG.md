@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The registries explorer's count line names the set its sentence names
+
+- **The total follows the stake view.** `/registries` printed its count as "N of M", and M counted the
+  rows with a live stake whatever the stake view, so a family with one withdrawn entry among 41 read
+  "41 of 40 clauses" under `stake=all` and "1 of 40 clauses whose stake was withdrawn" under
+  `stake=withdrawn`. M is now the family's rows in the view: the live set, the withdrawn set, or every
+  registration read (`stakeViewTotal` in `frontend/lib/registries/explorer.ts`, on the one rule the
+  selection reads). The line's wording is unchanged.
+
 ### Four small defects in the site's code
 
 - **An unused provider.** `MockCommerceProvider` leaves `frontend/lib/checkout/CommerceProvider.tsx`: it

@@ -19,7 +19,7 @@ import { useEffect, useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { getClauseSpec, isLiveRegistration } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import {
     warmRegisteredAgreement,
@@ -39,7 +39,7 @@ import { StoredDocument } from "@/components/registries/StoredDocument";
 import { truncateHex } from "@/lib/shared/formatHex";
 import {
     FAMILY_CONCEPT_ROUTE, REGISTRY_FAMILIES, REGISTRY_SORTS, STAKE_VIEWS,
-    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery,
+    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
@@ -162,7 +162,7 @@ export function RegistryExplorer() {
     const familyStatus = (state.family === "clauses" ? clausesRead
         : state.family === "agreements" ? agreementsRead
         : state.family === "assemblies" ? assembliesRead : membersRead).status;
-    const familyTotal = rows.filter((r) => r.family === state.family && isLiveRegistration(r)).length;
+    const familyTotal = stakeViewTotal(rows, state.family, state.stake);
 
     return (
         <div className="space-y-8">
