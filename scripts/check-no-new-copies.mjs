@@ -5,6 +5,7 @@
 //   node scripts/check-no-new-copies.mjs --count                 print what the tree holds now
 //   node scripts/check-no-new-copies.mjs --list [folder]         print each copy the tree holds, by its places
 //   node scripts/check-no-new-copies.mjs --list-values [folder]  print each named value declared in two files
+//   node scripts/check-no-new-copies.mjs --list-renamed [folder] print each copy whose names were changed
 //
 // The rule: a run of WINDOW consecutive lines of code that stands in two places
 // is a copy. The check reads the tree at the base and the tree as it is now,
@@ -29,7 +30,14 @@
 // each. The check fails when the tree holds such a declaration in a file where
 // the base did not, while another file already declares it.
 //
-//   node --test scripts/test-check-no-new-copies.mjs   proves both rules, with a
+// A third rule, for a copy whose names were changed. The same window of
+// WINDOW lines is compared once more with every name and every literal set
+// aside (`renamed` below): a block copied and then given other variable names,
+// other strings and other numbers is still the block. `--list-renamed [folder]`
+// prints each the tree holds that the first rule does not already name. The
+// check fails when the tree holds one the base did not.
+//
+//   node --test scripts/test-check-no-new-copies.mjs   proves the rules, with a
 //   copy planted in Rust, in a script, in a workflow and in a test.
 
 import { execFileSync } from "node:child_process";
@@ -43,6 +51,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const WINDOW = 8;
 export const WEIGHT = 240;
+// The least a window weighs once its names and literals are set aside.
+export const RENAMED_WEIGHT = 160;
 export const EXTENSIONS = [".sol", ".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sh", ".py", ".yml", ".yaml", ".tla", ".lean", ".spec"];
 export const SKIP = [
     /(^|\/)node_modules\//, /^lib\//, /^abi\//, /(^|\/)dist\//, /(^|\/)out\//, /(^|\/)target\//,
@@ -76,13 +86,32 @@ export function significant(text) {
     return out;
 }
 
+// The words of a language that give a line its shape: they stay when names are set aside.
+const SHAPE = new Set(("const let var function return if else for while do switch case break continue try catch finally throw await async "
+    + "new class extends implements interface type enum public private internal external view pure payable returns memory calldata storage "
+    + "contract library event error emit require revert mapping struct modifier fn pub mut impl use mod match loop where trait "
+    + "assert expect it test describe true false null undefined").split(" "));
+
+/** A line with every name and every literal set aside: each string is `S`,
+ *  each number `N`, each word that is no word of a language `I`. */
+export function renamed(line) {
+    return line.replace(
+        /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(0x[0-9a-fA-F]+|\b\d[\d_]*n?\b)|([A-Za-z_$][A-Za-z0-9_$]*)/g,
+        (all, string, number, word) => (string ? "S" : number ? "N" : SHAPE.has(word) ? word : "I"),
+    );
+}
+
+/** The two ways a window is compared: as written, and with names set aside. */
+export const AS_WRITTEN = { of: (line) => line, weight: WEIGHT };
+export const RENAMED = { of: renamed, weight: RENAMED_WEIGHT };
+
 /** Every window of `text`, as its hash and the lines it spans. */
-export function windows(text) {
-    const lines = significant(text);
+export function windows(text, how = AS_WRITTEN) {
+    const lines = significant(text).map((l) => ({ number: l.number, line: how.of(l.line) }));
     const out = [];
     for (let i = 0; i + WINDOW <= lines.length; i++) {
         const body = lines.slice(i, i + WINDOW).map((l) => l.line).join("\n");
-        if (body.length < WEIGHT) continue;
+        if (body.length < how.weight) continue;
         out.push({
             hash: crypto.createHash("sha256").update(body).digest("hex").slice(0, 16),
             from: lines[i].number,
@@ -95,10 +124,10 @@ export function windows(text) {
 /** The copies among `files` (a map of path to text): each hash that stands in
  *  two places or more, with its places. Two windows of one file that overlap
  *  are one place. */
-export function copies(files) {
+export function copies(files, how = AS_WRITTEN) {
     const places = new Map();
     for (const [file, text] of files) {
-        for (const w of windows(text)) {
+        for (const w of windows(text, how)) {
             const at = places.get(w.hash) ?? [];
             const last = at[at.length - 1];
             if (last && last.file === file && w.from <= last.to) continue;
@@ -111,10 +140,10 @@ export function copies(files) {
 
 /** The copies of `head` that `base` did not hold, merged into runs of lines:
  *  each as the place added and one other place the same lines stand. */
-export function added(base, head) {
-    const before = copies(base);
+export function added(base, head, how = AS_WRITTEN) {
+    const before = copies(base, how);
     const runs = [];
-    for (const [hash, at] of copies(head)) {
+    for (const [hash, at] of copies(head, how)) {
         if (before.has(hash)) continue;
         for (const [i, place] of at.entries()) {
             const other = at[i === 0 ? 1 : 0];
@@ -128,6 +157,47 @@ export function added(base, head) {
         }
     }
     return runs.sort((a, b) => a.file.localeCompare(b.file) || a.from - b.from);
+}
+
+/** The copies of `head` that `base` did not hold once names are set aside,
+ *  without those `added` already names as written. */
+export function addedRenamed(base, head) {
+    const written = added(base, head);
+    return added(base, head, RENAMED).filter((r) => !written.some((w) => w.file === r.file && w.from <= r.to && w.to >= r.from));
+}
+
+/** The runs of lines of `files` that stand in a copy by `how`, each with the
+ *  other places that hold it. Windows that overlap are one run. */
+export function runsOf(files, how = AS_WRITTEN) {
+    const runs = new Map();
+    for (const at of copies(files, how).values()) {
+        for (const p of at) {
+            const others = at.filter((o) => o !== p).map((o) => `${o.file}:${o.from}`);
+            const of = runs.get(p.file) ?? [];
+            const run = of.find((r) => p.from <= r.to + 1 && p.to >= r.from - 1);
+            if (run) {
+                run.from = Math.min(run.from, p.from);
+                run.to = Math.max(run.to, p.to);
+                for (const o of others) run.others.add(o);
+            } else {
+                of.push({ from: p.from, to: p.to, others: new Set(others) });
+            }
+            runs.set(p.file, of);
+        }
+    }
+    return [...runs].flatMap(([file, of]) => of.map((r) => ({ file, ...r }))).sort((a, b) => a.file.localeCompare(b.file) || a.from - b.from);
+}
+
+/** The runs that are copies only once names are set aside: those of which
+ *  less than half the lines stand in a copy as written. */
+export function renamedOnly(files) {
+    const written = new Set();
+    for (const r of runsOf(files)) for (let n = r.from; n <= r.to; n++) written.add(`${r.file}:${n}`);
+    return runsOf(files, RENAMED).filter((r) => {
+        let seen = 0;
+        for (let n = r.from; n <= r.to; n++) if (written.has(`${r.file}:${n}`)) seen++;
+        return seen * 2 < r.to - r.from + 1;
+    });
 }
 
 /** How many lines of `files` stand in a copy. */
@@ -223,6 +293,8 @@ if (isProgram(import.meta.url)) {
         console.log(`${copiedLines(tree)} lines of ${tree.size} files stand in a copy.`);
         const repeated = [...repeatedValues(tree).values()];
         console.log(`${repeated.length} named values are declared in two files or more, ${repeated.reduce((n, at) => n + at.length, 0)} declarations in all.`);
+        const other = renamedOnly(tree);
+        console.log(`${other.length} runs, ${other.reduce((n, r) => n + r.to - r.from + 1, 0)} lines, are copies once their names are set aside.`);
         process.exit(0);
     }
     if (args.includes("--list-values")) {
@@ -233,28 +305,17 @@ if (isProgram(import.meta.url)) {
         }
         process.exit(0);
     }
+    if (args.includes("--list-renamed")) {
+        const under = args[args.indexOf("--list-renamed") + 1] ?? "";
+        for (const r of renamedOnly(treeAt(null)).filter((r) => r.file.startsWith(under))) {
+            console.log(`${r.file}:${r.from}-${r.to}  also at ${[...r.others].sort().slice(0, 3).join(", ")}`);
+        }
+        process.exit(0);
+    }
     if (args.includes("--list")) {
         const under = args[args.indexOf("--list") + 1] ?? "";
-        // Windows that overlap are one run: each run of lines, with the other files that hold it.
-        const runs = new Map();
-        for (const at of copies(treeAt(null)).values()) {
-            for (const p of at) {
-                if (!p.file.startsWith(under)) continue;
-                const others = at.filter((o) => o !== p).map((o) => o.file);
-                const of = runs.get(p.file) ?? [];
-                const run = of.find((r) => p.from <= r.to + 1 && p.to >= r.from - 1);
-                if (run) {
-                    run.from = Math.min(run.from, p.from);
-                    run.to = Math.max(run.to, p.to);
-                    for (const o of others) run.others.add(o);
-                } else {
-                    of.push({ from: p.from, to: p.to, others: new Set(others) });
-                }
-                runs.set(p.file, of);
-            }
-        }
-        for (const [file, of] of [...runs].sort(([a], [b]) => a.localeCompare(b))) {
-            for (const r of of.sort((a, b) => a.from - b.from)) console.log(`${file}:${r.from}-${r.to}  also in ${[...r.others].sort().join(", ")}`);
+        for (const r of runsOf(treeAt(null)).filter((r) => r.file.startsWith(under))) {
+            console.log(`${r.file}:${r.from}-${r.to}  also in ${[...new Set([...r.others].map((o) => o.replace(/:\d+$/, "")))].sort().join(", ")}`);
         }
         process.exit(0);
     }
@@ -268,7 +329,8 @@ if (isProgram(import.meta.url)) {
     const now = treeAt(null);
     const runs = added(before, now);
     const values = addedValues(before, now);
-    if (runs.length === 0 && values.length === 0) {
+    const others = addedRenamed(before, now);
+    if (runs.length === 0 && values.length === 0 && others.length === 0) {
         console.log(`No copy added since ${base} (${from.slice(0, 9)}).`);
         process.exit(0);
     }
@@ -277,11 +339,16 @@ if (isProgram(import.meta.url)) {
         for (const r of runs) console.error(`  ${r.file}:${r.from}-${r.to}\n      the same lines stand at ${r.other}:${r.otherFrom}`);
         console.error("");
     }
+    if (others.length > 0) {
+        console.error(`This change adds ${others.length} cop${others.length === 1 ? "y" : "ies"} of code the repository already holds, with the names changed:\n`);
+        for (const r of others) console.error(`  ${r.file}:${r.from}-${r.to}\n      the same lines, but for names and values, stand at ${r.other}:${r.otherFrom}`);
+        console.error("");
+    }
     if (values.length > 0) {
         console.error(`This change declares ${values.length} named value${values.length === 1 ? "" : "s"} another file already declares:\n`);
         for (const v of values) console.error(`  ${v.file}:${v.number}  ${v.key}\n      the same declaration stands at ${v.other}:${v.otherNumber}`);
         console.error("");
     }
-    console.error("Use the one that exists, or move it to one place both read. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
+    console.error("Use the one that exists, or move it to one place both read; where only values differ, write one\nfunction or one table of cases. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
     process.exit(1);
 }

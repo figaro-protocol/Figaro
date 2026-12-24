@@ -13,6 +13,10 @@
 // another file holds fails in TypeScript, Rust and Solidity, whatever its cast
 // or the case of its hex; one the base held in that file passes; another name,
 // another value or a short value is no copy.
+// The renamed copy: a block copied with other names, strings and numbers fails
+// and names both places; one the base held passes; a block of another shape,
+// and a run of lines too light once names are set aside, are no copy; a copy
+// as written is named once, by the first rule.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -21,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { WINDOW, added, addedValues, copiedLines, copies, isRead, namedValues, repeatedValues, significant } from "./check-no-new-copies.mjs";
+import { WINDOW, added, addedRenamed, addedValues, copiedLines, copies, isRead, namedValues, renamed, renamedOnly, repeatedValues, significant } from "./check-no-new-copies.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "check-no-new-copies.mjs");
 
@@ -166,4 +170,43 @@ test("another name, another value and a short value are no copy", () => {
     }
     const short = new Map([["a.ts", `const NAME = "figaro";\n`], ["b.ts", `const NAME = "figaro";\n`]]);
     assert.equal(repeatedValues(short).size, 0);
+});
+
+/** Ten lines of one shape, with names, strings and numbers that `seed` and `n` choose. */
+const shaped = (seed, n) =>
+    Array.from({ length: 10 }, (_, i) => `    const ${seed}Row${i} = await read${seed}(client, "${seed}-${i}", ${n + i}, { retries: ${n}, label: "${seed}" });`).join("\n");
+const SHAPED = new Map([["sdk/tests/one.test.ts", `${shaped("alpha", 3)}\n`]]);
+
+test("names and literals are set aside, and the words of a language stay", () => {
+    assert.equal(renamed(`const total = await sum(rows, "label", 0x1f, 12n);`), "const I = await I(I, S, N, N);");
+    assert.equal(renamed("if (buyer === seller) return null;"), "if (I === I) return null;");
+});
+
+test("a block copied with other names, strings and numbers is refused, and both places are named", () => {
+    const head = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("omega", 70)}\n`]]);
+    assert.deepEqual(added(SHAPED, head), [], "no line is the same as written");
+    const found = addedRenamed(SHAPED, head);
+    assert.deepEqual(found.map((r) => [r.file, r.other]), [
+        ["frontend/tests/two.test.ts", "sdk/tests/one.test.ts"],
+        ["sdk/tests/one.test.ts", "frontend/tests/two.test.ts"],
+    ]);
+    assert.equal(renamedOnly(head).length, 2);
+});
+
+test("a renamed copy the base held passes", () => {
+    const two = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("omega", 70)}\n`]]);
+    assert.deepEqual(addedRenamed(two, two), []);
+});
+
+test("a block of another shape, and lines too light without their names, are no renamed copy", () => {
+    const other = Array.from({ length: 10 }, (_, i) => `    expect(await page${i}.locate("row-${i}").count(), "rows of page ${i}").toBeGreaterThan(${i});`).join("\n");
+    assert.deepEqual(addedRenamed(SHAPED, new Map([...SHAPED, ["frontend/tests/two.test.ts", `${other}\n`]])), []);
+    const light = (seed) => Array.from({ length: 10 }, (_, i) => `    ${seed}Field${i}: ${seed}Value${i},`).join("\n");
+    assert.deepEqual(addedRenamed(new Map([["a.ts", `${light("alpha")}\n`]]), new Map([["a.ts", `${light("alpha")}\n`], ["b.ts", `${light("omega")}\n`]])), []);
+});
+
+test("a copy as written is named once, by the first rule", () => {
+    const head = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("alpha", 3)}\n`]]);
+    assert.equal(added(SHAPED, head).length, 2);
+    assert.deepEqual(addedRenamed(SHAPED, head), []);
 });
