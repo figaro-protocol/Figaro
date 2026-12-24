@@ -2,10 +2,9 @@
 # emit-abi-bundle.sh — the tracked ABI bundle for non-TS integrators.
 #
 # Emits abi/<Contract>.json (the bare ABI array, pretty-printed) for every
-# contract source behind the deployments/<chainId>.json record shape — the
+# contract source behind the deployments/<chainId>.json record shape — the six
 # public-surface sources an integrator without the TS SDK needs to speak to a
-# deployment — and for RouteDeposits, which no record names: a reader finds it
-# from a process's own commit. The record's keyRegistry is the list of keys every kind is
+# deployment. The record's keyRegistry is the list of keys every kind is
 # registered in (KeyRegistry). Source of truth is the forge build artifact; this script only
 # extracts, never edits. Run after `forge build`; pre-commit's
 # lint-abi-bundle.sh fails the commit when the tracked bundle drifts from the
@@ -18,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT_DIR="${1:-abi}"
 
-# The deployments-record surface (deployments/README.md), then RouteDeposits; one artifact each.
+# The deployments-record surface (deployments/README.md), one artifact each.
 CONTRACTS=(
     FigaroCore
     AttestationCoordinator
@@ -26,7 +25,6 @@ CONTRACTS=(
     MembersRegistry
     FigaroBatchVerifier
     WitnessSwapAndCommitCoordinator
-    RouteDeposits
 )
 
 mkdir -p "$OUT_DIR"

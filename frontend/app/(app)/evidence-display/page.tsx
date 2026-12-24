@@ -99,9 +99,8 @@ function isAllowedRpcUrl(url: string): boolean {
  *  row of this page is such a log, never a pinned file or a party's held
  *  copy. The batch path's rows are the batch verifier's logs; on the direct
  *  path an attestation is the coordinator's log, and a commit or a
- *  resolution is the Core's. A route's rows name their own contract. */
+ *  resolution is the Core's. */
 function backingOf(event: TimelineEvent, timeline: ProcessTimeline): { contract: string; address: string | null } {
-    if (event.emitter) return event.emitter;
     if (event.universe === "batch") return { contract: "FigaroBatchVerifier", address: timeline.batchVerifierAddress };
     if (event.eventName === "Attestation") return { contract: "AttestationCoordinator", address: timeline.coordinatorAddress };
     return { contract: "FigaroCore", address: timeline.coreAddress };
@@ -333,11 +332,6 @@ function EvidenceDisplayContent() {
                         {timeline.batchVerifierAddress && (
                             <span data-testid="evidence-batch-verifier">batch verifier: {truncateHex(timeline.batchVerifierAddress)}</span>
                         )}
-                        {timeline.routes.map((r) => (
-                            <span key={`${r.address}-${r.id}`} data-testid="evidence-route">
-                                route contract: {truncateHex(r.address)}, route {truncateHex(r.id)}, process {r.p}
-                            </span>
-                        ))}
                         <span data-testid="evidence-from-block">scanned from block {timeline.scannedFromBlock.toString()}</span>
                         <span>rpc: {rpcOrigin(rpcUrl)}</span>
                         <span>generated: {formatTimestamp(timeline.generatedAt)}</span>

@@ -18,7 +18,6 @@
 #   certora/BatchVerifierTokenOps.spec  — batch-path token-flow invariants
 #   certora/BatchVerifierStateRoot.spec — the batch state root's unbroken chain
 #   certora/SwapCoordinatorTokenOps.spec — the swap coordinator keeps no token across swapAndCommit
-#   certora/RouteDepositsTokenOps.spec — a route's tokens come from the caller and go to the party an entry names
 #
 # Conf flag note:
 #   Any spec whose rules pass symbolic `bytes` (dynamic-length) to a function
@@ -163,7 +162,7 @@ fi
 if [ "$#" -gt 0 ]; then
     SPECS=("$@")
 else
-    SPECS=(FigaroCore FigaroCoreSums AttestationCoordinator TokenOpsVerification BatchVerifierTokenOps BatchVerifierStateRoot SwapCoordinatorTokenOps RouteDepositsTokenOps)
+    SPECS=(FigaroCore FigaroCoreSums AttestationCoordinator TokenOpsVerification BatchVerifierTokenOps BatchVerifierStateRoot SwapCoordinatorTokenOps)
 fi
 
 # Every named spec has its configuration before any is dispatched: a spec that

@@ -18,19 +18,17 @@
  */
 
 import { type Abi, type PublicClient } from "viem";
+import { tokenFigure } from "@/lib/shared/utils";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, openHistoryView, type HistoryView, type LogScanClient } from "@/lib/core/eventCache";
 import { readProcessDecimals } from "./tokenDecimals";
-import { amountIn, getBlockTimestamp, type BlockReader } from "./timelineReads";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { batchedOrderFeeUnread, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { getRouteDeposits } from "@/lib/composability/contracts";
-import { readRouteEvents, type ReceiptReader, type RouteOfProcess } from "./routeEvents";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -54,9 +52,6 @@ export interface TimelineEvent {
     /** The path that emitted the event: "direct" (FigaroCore, the coordinator)
      *  or "batch" (the batch verifier's re-emission). */
     universe: ResolutionUniverse;
-    /** The contract that emitted the event, when it is none of the timeline's
-     *  three (the Core, the coordinator, the batch verifier): a route's. */
-    emitter?: { contract: string; address: `0x${string}` };
     /** Key fields from the event, stringified for display. */
     details: Record<string, string>;
 }
@@ -76,9 +71,6 @@ export interface ProcessTimeline {
      *  the coordinator's: the site's for the page's deployment; null for any
      *  other deployment (a link names none, so no batched event was scanned). */
     batchVerifierAddress: `0x${string}` | null;
-    /** The process's place on each route that made it (`routeEvents.ts`):
-     *  empty for a process no route made. */
-    routes: RouteOfProcess[];
     /** The first block the scans read from. */
     scannedFromBlock: bigint;
     /** When the timeline was generated (ISO-8601). */
@@ -107,6 +99,28 @@ function bigintStr(v: unknown): string {
     if (v === undefined || v === null) return "";
     if (typeof v === "bigint") return v.toString();
     return String(v);
+}
+
+/** An amount in the process token's own units, its `decimals()` read from the chain; nothing when
+ *  the read failed — an amount not derived from the network is not surfaced. */
+function amountIn(decimals: number | undefined) {
+    return (v: unknown): string => {
+        if (v === undefined || v === null) return "";
+        return tokenFigure(typeof v === "bigint" ? v : BigInt(String(v)), decimals);
+    };
+}
+
+async function getBlockTimestamp(
+    client: PublicClient,
+    blockNumber: bigint,
+    cache: Map<string, number>,
+): Promise<number> {
+    const key = blockNumber.toString();
+    if (cache.has(key)) return cache.get(key)!;
+    const block = await client.getBlock({ blockNumber });
+    const ts = Number(block.timestamp);
+    cache.set(key, ts);
+    return ts;
 }
 
 // ---------------------------------------------------------------------------
@@ -230,7 +244,7 @@ export async function buildProcessTimeline(
             payment: bigint;
             orderHash: string;
         }>;
-        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         orderCount++;
         totalPayment += BigInt(a.payment ?? 0);
         // The order fee the commit's sender paid beside it, read from the
@@ -276,7 +290,7 @@ export async function buildProcessTimeline(
             buyerPayout: bigint;
             orderHash: string;
         }>;
-        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         resolvedCount++;
         totalSellerPayout += BigInt(a.sellerPayout ?? 0);
         totalBuyerPayout += BigInt(a.buyerPayout ?? 0);
@@ -297,26 +311,6 @@ export async function buildProcessTimeline(
             },
         });
     }
-
-    // ── The route that made the process, if one did ────────────────
-    // The route contract is the page's deployment record's, and means nothing
-    // on another deployment, as the coordinator's address does not. Whether it
-    // made this process is read from the direct commits' own transactions; its
-    // rows name their emitter (`routeEvents.ts`).
-    const route = await readRouteEvents({
-        client: client as unknown as ReceiptReader,
-        chainId,
-        coreAddress,
-        routeContract: ownDeployment ? getRouteDeposits() : null,
-        commits: committedLogs
-            .filter((l) => l.universe === "direct")
-            .map((l) => ({ transactionHash: l.transactionHash, orderHash: String(l.args?.orderHash ?? "") })),
-        scanEvents,
-        timestampOf: (blockNumber) => getBlockTimestamp(client as unknown as BlockReader, blockNumber, blockCache),
-        amount: weiToDecimal,
-        missing,
-    });
-    events.push(...route.events);
 
     // ── Runtime attestations (every clause) ─────────────────────────
     // All attestations — lifecycle, proximity, disclosure, any permissionless
@@ -344,7 +338,7 @@ export async function buildProcessTimeline(
             continue;
         }
         const stage = Number(a.stage ?? 0);
-        const ts = await getBlockTimestamp(client as unknown as BlockReader, log.blockNumber!, blockCache);
+        const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         const { clauseTitle, eventLabel } = describeAttestation(a.clauseId, stage);
         events.push({
             label: `${clauseTitle} — ${eventLabel}`,
@@ -376,7 +370,6 @@ export async function buildProcessTimeline(
         coreAddress,
         coordinatorAddress: coordinatorAddr,
         batchVerifierAddress: verifierAddr,
-        routes: route.routes,
         scannedFromBlock,
         generatedAt: new Date().toISOString(),
         events,

@@ -217,8 +217,7 @@ NEVER a signature.**
   Figaro itself pulls a named party's ERC-20 (`_pullExact`, `src/core/kernel/ExactPull.sol`), and it
   never checks `msg.sender` — so a coordinator supplies the party's tokens **in place** instead of
   substituting itself, and the commitment stays bilaterally signed
-  (`WitnessSwapAndCommitCoordinator` demonstrates the shape, and `RouteDeposits` uses it with
-  tokens the party deposited beforehand). Funding in place of the pull is therefore the
+  (`WitnessSwapAndCommitCoordinator` demonstrates the shape). Swap-and-commit is therefore the
   WHOLE family, not the first of many: an off-protocol auxiliary needs no such helper because
   Figaro never pulls its token. The batch path has no funding leg, so this placement is direct
   path only (`SCALING_STRATEGY.md` § "The two paths share no state").
@@ -287,13 +286,10 @@ nothing else. A contract someone else deployed, and an endpoint, is read from th
 party's own choice; such contracts are an open set, so no field of a deployment record is named
 for one (`scripts/check-deployment.mjs` checks each deployment record).
 
-`AttestationCoordinator`, `WitnessSwapAndCommitCoordinator` and `RouteDeposits` are the
-contracts in the tree that discharge all five: the first by touching no Core operation, the
-second by relaying a bilaterally signed commitment with the conversion route bound under the
-funding party's separate witness signature, the third by computing an order's terms before
-either party signs, relaying the commitment both signed with each party's bond tokens sent to
-its own account, and paying from its deposits on whether an order was committed, never on how
-a process resolves (`docs/DESIGN_DECISIONS.md` § 63).
+`AttestationCoordinator` and `WitnessSwapAndCommitCoordinator` are the two contracts in the
+tree that discharge all five; the first by
+touching no Core operation, the second by relaying a bilaterally signed commitment with
+the conversion route bound under the funding party's separate witness signature.
 
 #### The seller problem is a boundary detector, not a composability defect
 

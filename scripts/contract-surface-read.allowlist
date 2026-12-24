@@ -13,17 +13,3 @@ MembersRegistry.liveSince DESIGN_DECISIONS.md § 29
 FigaroBatchVerifier.PUBLIC_VALUES_LENGTH awaiting the maintainer's ruling
 FigaroBatchVerifier.genesisRoot awaiting the maintainer's ruling
 WitnessSwapAndCommitCoordinator.swapWitness awaiting the maintainer's ruling
-
-RouteDeposits.claimOrder DESIGN_DECISIONS.md § 63
-RouteDeposits.claimPledge DESIGN_DECISIONS.md § 63
-RouteDeposits.claimTruck DESIGN_DECISIONS.md § 63
-RouteDeposits.commitAll DESIGN_DECISIONS.md § 63
-RouteDeposits.commitProcess DESIGN_DECISIONS.md § 63
-RouteDeposits.createRoute DESIGN_DECISIONS.md § 63
-RouteDeposits.depositTruck DESIGN_DECISIONS.md § 63
-RouteDeposits.handInHaulier DESIGN_DECISIONS.md § 63
-RouteDeposits.handInShipper DESIGN_DECISIONS.md § 63
-RouteDeposits.pledgeHash DESIGN_DECISIONS.md § 63
-RouteDeposits.priceOf DESIGN_DECISIONS.md § 63
-RouteDeposits.stateOutcome DESIGN_DECISIONS.md § 63
-RouteDeposits.trucks DESIGN_DECISIONS.md § 63

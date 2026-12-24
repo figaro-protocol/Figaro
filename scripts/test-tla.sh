@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-tla.sh — Reproducible TLA+ model checking for FigaroCore invariants.
 #
-# Runs TLC (TLA+ model checker) against five models, the fourth in five
+# Runs TLC (TLA+ model checker) against four models, the fourth in five
 # configurations:
 #
 #   1. FigaroCore — via formal/MC.tla + formal/MC.cfg
@@ -88,18 +88,6 @@
 #      the one whose TRUE restores the defect (the old whole-batch
 #      dead-letter), MUST fail it when TRUE.
 #
-#   5. A route's deposits — via formal/RouteDeposits.tla, its constants in
-#      formal/RouteDepositsMC.tla, + formal/RouteDeposits.cfg (one process of
-#      three orders, one unit, prices 2, 3, 2). The signing, the commit and
-#      the claims of RouteDeposits, every call in any order, each party
-#      giving and withdrawing its approval at any moment, any order reaching
-#      the Core from the two wallets, a failed commit naming any side.
-#      Verifies 10 safety invariants:
-#        TypeOK            Conservation        Solvent
-#        NothingLeft       AllOrNothing        ReadyIsWhole
-#        ReadyHaulierIsPaid ReadyShipperIsPaid AbsenceNeverPays
-#        MarkedByItsOwnDoing
-#
 # The measured run time of each pass is in the table of formal/README.md.
 #
 # Success: TLC ends each pass with "No error" and a states-generated count
@@ -119,10 +107,10 @@
 #   TLA2TOOLS=/path/to/tla2tools.jar ./scripts/test-tla.sh
 #
 # Exit codes:
-#   0  — all 60 invariants, each configuration's type invariant counted (the
+#   0  — all 51 invariants, each configuration's type invariant counted (the
 #        5 corollaries the configurations also evaluate are not counted; and
 #        RelayState's two action properties), hold across the explored state
-#        space (five models, nine configurations)
+#        space (four models, eight configurations)
 #   >0 — an invariant violation was found OR the environment is misconfigured
 
 set -e
@@ -156,7 +144,7 @@ echo ""
 # without fragile absolute paths.
 cd formal
 
-echo "▶ Pass 1/9 — FigaroCore (7 invariants + 2 type corollaries)"
+echo "▶ Pass 1/8 — FigaroCore (7 invariants + 2 type corollaries)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config MC.cfg \
@@ -166,7 +154,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 2/9 — WitnessSwapAndCommitCoordinator (10 invariants)"
+echo "▶ Pass 2/8 — WitnessSwapAndCommitCoordinator (10 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config WitnessSwapAndCommitCoordinator.cfg \
@@ -176,7 +164,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 3/9 — Composed resolution universes (8 invariants + 3 type corollaries)"
+echo "▶ Pass 3/8 — Composed resolution universes (8 invariants + 3 type corollaries)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config ResolutionUniverses.cfg \
@@ -186,7 +174,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 4/9 — The relay's state lifecycle (8 invariants + 2 action properties)"
+echo "▶ Pass 4/8 — The relay's state lifecycle (8 invariants + 2 action properties)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayState.cfg \
@@ -196,7 +184,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 5/9 — The relay's deferral at batch formation (10 invariants)"
+echo "▶ Pass 5/8 — The relay's deferral at batch formation (10 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateDeferral.cfg \
@@ -206,7 +194,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 6/9 — The batch path's resolve authorization (3 invariants)"
+echo "▶ Pass 6/8 — The batch path's resolve authorization (3 invariants)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateResolve.cfg \
@@ -216,7 +204,7 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 7/9 — The batch path's attestation authorization (2 invariants: RTypeOK, OnlyPartyAttests)"
+echo "▶ Pass 7/8 — The batch path's attestation authorization (2 invariants: RTypeOK, OnlyPartyAttests)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateAttest.cfg \
@@ -226,23 +214,13 @@ java -cp "../$TLA2TOOLS" tlc2.TLC \
     "$@"
 
 echo ""
-echo "▶ Pass 8/9 — The relay's isolation of a batch refused naming nobody (3 invariants: ITypeOK, HonestNeverDroppedForAnother, IsolationBounded)"
+echo "▶ Pass 8/8 — The relay's isolation of a batch refused naming nobody (3 invariants: ITypeOK, HonestNeverDroppedForAnother, IsolationBounded)"
 echo ""
 java -cp "../$TLA2TOOLS" tlc2.TLC \
     -config RelayStateIsolate.cfg \
     -workers auto \
     -cleanup \
     RelayState.tla \
-    "$@"
-
-echo ""
-echo "▶ Pass 9/9 — A route's deposits: signing, commit and claims (10 invariants)"
-echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RouteDeposits.cfg \
-    -workers auto \
-    -cleanup \
-    RouteDepositsMC.tla \
     "$@"
 
 echo ""

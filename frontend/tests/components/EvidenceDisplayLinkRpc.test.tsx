@@ -53,7 +53,6 @@ function timeline(over: Partial<ProcessTimeline> = {}): ProcessTimeline {
         coreAddress: CONTRACTS.core,
         coordinatorAddress: null,
         batchVerifierAddress: null,
-        routes: [],
         scannedFromBlock: 0n,
         generatedAt: "2000-01-01T00:00:00.000Z",
         events: [],
@@ -127,7 +126,6 @@ describe("/evidence-display labels each row with what backs it", () => {
         m.timeline = timeline({
             coordinatorAddress: COORDINATOR,
             batchVerifierAddress: VERIFIER,
-            routes: [],
             events: [
                 row("OrderCommitted", "direct", 1),
                 row("Attestation", "direct", 2),

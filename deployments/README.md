@@ -176,9 +176,7 @@ mapping — `addressesFromDeploymentRecord`).
 
 The tracked `abi/` bundle at the repo root carries the bare ABI array for
 every contract in the record shape above — the surface a non-TS integrator
-needs (the TS SDK exports the same ABIs as constants) — and for `RouteDeposits`,
-which no record names: a reader finds it from a process's own commit
-(`docs/DESIGN_DECISIONS.md` § 63). Emitted from the
+needs (the TS SDK exports the same ABIs as constants). Emitted from the
 forge build artifacts by `scripts/emit-abi-bundle.sh`; Foundry CI
 fails when the tracked bundle differs from the build, so `abi/` is always the ABI of the code in this tree. A
 deployment carries the ABI of the code it was deployed from: where a chain's

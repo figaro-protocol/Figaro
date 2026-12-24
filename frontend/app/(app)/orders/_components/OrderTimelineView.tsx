@@ -10,9 +10,6 @@
  *   - the GENERIC timeline — every attestation on the process, labeled
  *     straight from its clause's off-chain spec (`describeAttestation`), the
  *     clauseId taken from the event DATA.
- *   - the ROUTE's rows — for a process a route made (`RouteDeposits`), the
- *     route's own events around it, read by the reader the audit and evidence
- *     reports use (`readProcessRouteEvents`); a process no route made shows none.
  *   - the ATTESTATIONS COMPARED reader — for any assembly-scoped clause's
  *     declared stage, whether the parties' filings agree (derived, never stored).
  *   - the PRIVATE FILINGS panel — per order this wallet is a party to, the
@@ -37,9 +34,7 @@
 import Link from "@/components/shared/Link";
 import { buttonVariants } from "@/components/ui/Button";
 import { useCallback, useMemo, useState } from "react";
-import { useAccount, useChainId } from "wagmi";
-import { useProcessRouteEvents } from "@/hooks/useProcessRouteEvents";
-import type { TimelineEvent } from "@/lib/data/audit/processTimeline";
+import { useAccount } from "wagmi";
 import { ResolutionProceedsPanel } from "@/components/runtime/ResolutionProceedsPanel";
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 import { PartyTransferPanel } from "@/components/runtime/PartyTransferPanel";
@@ -81,43 +76,10 @@ interface Props {
     processId: string;
 }
 
-/** One row of the route that made the process: the event's label, its
- *  contract and block, and the fields it carries. */
-function RouteRow({ event }: { event: TimelineEvent }) {
-    const fields = Object.entries(event.details).filter(([k, v]) => v !== "" && k !== "route" && k !== "orderHash");
-    return (
-        <li
-            className="flex items-start gap-3 rounded-tile border border-default bg-paper p-3"
-            data-testid={`timeline-route-${event.eventName}`}
-        >
-            <span className="mt-1 inline-block h-3 w-3 rounded-full border bg-info border-info" />
-            <div className="flex-1">
-                <p className="text-sm font-semibold text-ink-primary">{event.label}</p>
-                <p className="text-xs text-ink-muted">
-                    {event.emitter?.contract} {event.emitter ? truncateHex(event.emitter.address) : ""} · block {event.blockNumber.toString()}
-                </p>
-                {fields.length > 0 && (
-                    <p className="text-xs text-ink-muted font-mono break-all">
-                        {fields.map(([k, v]) => `${k} ${v.length > 24 ? truncateHex(v) : v}`).join(" · ")}
-                    </p>
-                )}
-                <RowBoundary boundary="composition-derived" source={`derived at read time from the route contract's ${event.eventName} event`} />
-            </div>
-        </li>
-    );
-}
-
 export function OrderTimelineView({ processId }: Props) {
     const { address } = useAccount();
     const holder = useWitnessHolder();
     const workspace = useSemanticProcessWorkspace({ processId });
-    // The route that made the process, if one did: its rows up to the commit
-    // come before "order placed", the commit and what follows it after.
-    const routeRead = useProcessRouteEvents(useChainId(), processId);
-    const routeRows = routeRead.status === "present" ? routeRead.value.events : [];
-    const routeCommitBlock = routeRows.find((e) => e.eventName === "ProcessCommitted")?.blockNumber;
-    const beforeCommit = (e: TimelineEvent) =>
-        routeCommitBlock !== undefined && e.eventName !== "ProcessCommitted" && e.eventName !== "Paid" && e.blockNumber <= routeCommitBlock;
     const { read: listingsRead } = useMemberListings();
     // Names come only from listings the registry returned; an absent read
     // names no one (the address itself is shown).
@@ -385,13 +347,7 @@ export function OrderTimelineView({ processId }: Props) {
                     contracts={[getAttestationCoordinator(), getBatchVerifier()]}
                     testId="order-timeline-attestations-disagreement"
                 />
-                {routeRead.status === "failed" && (
-                    <p className="text-xs text-ink-muted" data-testid="order-timeline-route-unread">
-                        The network could not be read for the events of a route, so none is shown; a route may have made this process.
-                    </p>
-                )}
                 <ol className="space-y-2" data-testid="order-timeline">
-                    {routeRows.filter(beforeCommit).map((e, i) => <RouteRow key={`route-before-${i}`} event={e} />)}
                     <li className="flex items-start gap-3 rounded-tile border border-default bg-paper p-3" data-testid="timeline-placed">
                         <span className="mt-1 inline-block h-3 w-3 rounded-full border bg-success border-success" />
                         <div className="flex-1">
@@ -402,7 +358,6 @@ export function OrderTimelineView({ processId }: Props) {
                             <RowBoundary boundary="protocol-enforced" source="derived at read time from the order events" />
                         </div>
                     </li>
-                    {routeRows.filter((e) => !beforeCommit(e)).map((e, i) => <RouteRow key={`route-after-${i}`} event={e} />)}
                     {(workspace.processAttestations ?? []).map((att) => {
                         const { clauseTitle, eventLabel, eventCode } = describeAttestation(att.clauseId, att.stage);
                         return (

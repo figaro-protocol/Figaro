@@ -657,9 +657,6 @@ function TimelinePage({ timeline }: { timeline: ProcessTimeline }) {
                 {timeline.batchVerifierAddress && (
                     <MetaRow k="batch verifier" v={timeline.batchVerifierAddress} mono />
                 )}
-                {timeline.routes.map((r) => (
-                    <MetaRow key={`${r.address}-${r.id}`} k="route" v={`${r.address} · route ${r.id} · process ${r.p}`} mono />
-                ))}
                 <MetaRow
                     k="events"
                     v={<>{events.length} total · {summary.orderCount} committed · {summary.resolvedCount} resolved</>}

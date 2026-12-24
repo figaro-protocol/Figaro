@@ -12,5 +12,3 @@ vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => 
 vi.mock("@/components/runtime/OrderInteractionSurfaces", () => ({ OrderInteractionSurfaces: () => null }));
 vi.mock("@/components/runtime/CapabilityRail", () => ({ CapabilityRail: () => null }));
 vi.mock("@/components/runtime/StageAttestationComparison", () => ({ StageAttestationComparison: () => null }));
-// No route made the process, unless the test says otherwise in its own mock.
-vi.mock("@/hooks/useProcessRouteEvents", () => ({ useProcessRouteEvents: () => ({ status: "present", value: { events: [], routes: [], missing: [] } }) }));
