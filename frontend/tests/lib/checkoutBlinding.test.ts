@@ -11,8 +11,8 @@ import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills, type KeptSeeds } from "@/lib/checkout/checkoutBlinding";
 import { mergeAssemblyTermFills } from "@/lib/checkout/checkoutDerivations";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { canonicalFileBytes, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -21,17 +21,7 @@ const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const SELLER = "0x2222222222222222222222222222222222222222" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
-const PRIVATE_SPEC = {
-    clauseId: "test-private-grade",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value with few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-};
-const PRIVATE = pinSpec(PRIVATE_SPEC);
+const PRIVATE = privateGradeClause("test-private-grade");
 
 let hydrated: HydratedProcessDesign;
 let commerceKey: Hex;

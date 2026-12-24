@@ -38,7 +38,7 @@ import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import { OrderState, type Order } from "@/lib/core/store";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = "0x00000000000000000000000000000000000000b1";
 const SELLER = "0x00000000000000000000000000000000000000a1";
@@ -180,16 +180,7 @@ describe("the evidence file's pages show what its builder holds", () => {
     });
 });
 
-const MARKED = pinSpec({
-    clauseId: "test-evidence-marked-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const MARKED = privateGradeClause("test-evidence-marked-private");
 const PUBLIC = pinSpec({
     clauseId: "test-evidence-public",
     version: 1,

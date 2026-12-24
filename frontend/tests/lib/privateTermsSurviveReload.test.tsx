@@ -22,9 +22,8 @@ import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
 import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { pinSpec } from "./primeClauseSpecs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
 const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
@@ -32,16 +31,7 @@ const OTHER = "0x00000000000000000000000000000000000000e1";
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const CHAIN_ID = 31337;
 
-const PRIVATE = pinSpec({
-    clauseId: "test-reload-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value of few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const PRIVATE = privateGradeClause("test-reload-private");
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => ({

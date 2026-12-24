@@ -11,9 +11,9 @@ import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/c
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { canonicalFileBytes, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -21,16 +21,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 const CANDIDATE_A = "0x4444444444444444444444444444444444444444" as const;
 const CANDIDATE_B = "0x5555555555555555555555555555555555555555" as const;
 
-const PRIVATE = pinSpec({
-    clauseId: "test-race-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value with few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const PRIVATE = privateGradeClause("test-race-private");
 
 let hydrated: HydratedProcessDesign;
 
