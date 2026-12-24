@@ -48,35 +48,18 @@
  * nothing. Over the mock bus it reads that the bus carried the order and the
  * ceremony.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
-    readLocalDeploymentConfig,
-    publishOrAdoptReviewed,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    composeCommerceOn,
-    E2E_HANDOFF_OVER_XMTP,
-    xmtpInboxOnLocalBroker,
-    waitForConnected,
-    openFreshDesigner,
-    RPC_URL,
-    LOCAL_ANVIL,
-    witnessedAgreementLocator,
-    publishSealingKeys,
-    mockBusMessageTypes,
-    reviewDraft,
-    onboardSeller,
-    canvasOrders,
-    openOrderRegistry,
+    publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner, RPC_URL, LOCAL_ANVIL,
+    publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, localPublicClient, pinnedAgreementText, checkoutField,
 } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, attestations, openOrders, openOrderPage } from './devnet-steps';
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
@@ -124,10 +107,8 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
     test.setTimeout(420_000);
 
     test('compose → bind → encrypted-transfer checkout → deliver through the panel → rehash matches the on-chain evidence', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
-        const config = readLocalDeploymentConfig();
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // ── FUND the seller wallet (idempotent): a plain ETH transfer from
         //    the buyer — how any new wallet arrives on mainnet. ──
@@ -191,9 +172,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // wallet that already holds an inbox there. The seller's page opens
         // its channel with the wallet's signer, which registers the inbox;
         // the broker's node is read until it holds it.
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrders(page, SELLER);
         await expect.poll(() => brokerHoldsInbox(SELLER), {
             timeout: 120000, message: `the local XMTP broker ${E2E_HANDOFF_OVER_XMTP ? 'holds' : 'runs no'} inbox for the seller`,
         }).toBe(E2E_HANDOFF_OVER_XMTP);
@@ -204,16 +183,16 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         const committedBefore = (await committedOrders(BUYER)).length;
         const balances = await tradeBalances(BUYER, SELLER);
         await openCheckout(page, BUYER, SELLER);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${TARGET_CLAUSE}-contentHandoff-encrypted-transfer"]`).first().check();
+        await checkoutField(page, TARGET_CLAUSE, 'contentHandoff-encrypted-transfer').check();
         // The freelancer reference's remaining particulars: the
         // geolocation endpoints carry jurisdiction. The
         // origin is the seller's own place, taken from the offer the checkout
         // makes to every geohash-format field (no device read, no code to
         // know); the destination is typed.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin-preset-0"]`).first().click();
-        await expect(page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first())
+        await checkoutField(page, keyOf('figaro-geolocation'), 'origin-preset-0').click();
+        await expect(checkoutField(page, keyOf('figaro-geolocation'), 'origin'))
             .toHaveValue(SELLER_GEOHASH);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('u15pk4');
+        await checkoutField(page, keyOf('figaro-geolocation'), 'destination').fill('u15pk4');
         await placeOrder(page);
         await confirmPreview(page);
         await sendSealed(page);
@@ -242,19 +221,13 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // committed checkoutHash) carries the seller's locality as the
         // geolocation origin — the offer wrote the value that was signed.
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
-        expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
-        const agreementIpfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-        const agreement = JSON.parse(await (await fetch(
-            `${agreementIpfsApi}/api/v0/cat?arg=${agreementUri!.replace(/^ipfs:\/\//, '')}`, { method: 'POST' },
-        )).text()) as { clauses: { clause: string; data: Record<string, unknown> }[] };
+        const agreement = JSON.parse(await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER])) as { clauses: { clause: string; data: Record<string, unknown> }[] };
         const geolocation = agreement.clauses.find((sec) => sec.clause.toLowerCase() === keyOf('figaro-geolocation'));
         expect(geolocation?.data.origin, "the committed origin is the seller's declared locality").toBe(SELLER_GEOHASH);
 
         // ── CEREMONY, buyer side: the declared interaction mounts on the
         //    process page; the buyer requests the deliverable. ──
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER, processId);
         await expect(
             page.getByTestId('interaction-content-panel'),
             "the content clause's declared interaction mounts on the buyer's page",
@@ -265,12 +238,8 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // ── CEREMONY, seller side: the request arrives (wallet-verified);
         //    the seller delivers the file — encrypt → channel → stage-1
         //    attestation in one gesture. ──
-        const attestationsBefore = (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, SELLER, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        const attestationsBefore = (await attestations({ processId })).length;
+        await openOrderPage(page, SELLER, processId);
         await expect(page.getByTestId('interaction-content-panel')).toBeVisible({ timeout: 30000 });
         const fileInput = page.getByTestId('interaction-content-file');
         await fileInput.waitFor({ state: 'visible', timeout: 30000 });
@@ -288,10 +257,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // with any value an outsider could invent, gives another reference.
         const registeredSpec = getClauseSpec(TARGET_CLAUSE);
         expect(registeredSpec, 'the clause is anchored on the list of keys under the clause kind and its pinned spec loads').toBeTruthy();
-        const sellerFilings = async () => (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-        })).slice(attestationsBefore).filter((log) =>
+        const sellerFilings = async () => (await attestations({ processId })).slice(attestationsBefore).filter((log) =>
             Number(log.args.stage) === 1
             && (log.args.attester as string).toLowerCase() === SELLER.toLowerCase());
         await expect.poll(async () => (await sellerFilings()).length, {
@@ -313,8 +279,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // ── CEREMONY, buyer side again: decrypt, REHASH, verify against the
         //    anchor, save the artifact. The chain never learned the bytes —
         //    what the buyer verifies is its OWN rehash of what it received. ──
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER, processId);
         await expect(
             page.getByTestId('interaction-content-received'),
             'the buyer decrypts the delivered artifact',

@@ -23,20 +23,15 @@
  * No evmSnapshot/evmRevert — devnet is a mainnet rehearsal.
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews,
-    fillDeliveryCheckout,
-    readLocalDeploymentConfig,
-    waitForConnected,
-    publishSealingKeys,
-    standAtDeliveryDevice,
+    confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, publishSealingKeys, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, openAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, nextCommitted, openAuditFinancials, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -51,7 +46,6 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
     test.setTimeout(480_000);
 
     test('ceiling → two quotes on /sign → reconstruction-verified cheapest commits at the QUOTE → loser nets zero', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -88,35 +82,19 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
 
         // Drafts go to every priceable candidate at the CEILING; unreplied
         // rows show no figure (a ceiling is not a quote).
-        const cheapRow = page.getByTestId(`race-candidate-${COURIER_CHEAP.toLowerCase()}`);
-        const dearRow = page.getByTestId(`race-candidate-${COURIER_DEAR.toLowerCase()}`);
-        await cheapRow.waitFor({ state: 'visible', timeout: 60000 });
-        await dearRow.waitFor({ state: 'visible', timeout: 15000 });
+        const [cheapRow, dearRow] = await raceCandidateRows(page, [COURIER_CHEAP, COURIER_DEAR]);
         expect(BigInt((await cheapRow.getAttribute('data-payment'))!), 'drafts carry the ceiling before any quote')
             .toBe(parseUnits(CEILING, 18));
 
         // ── Each courier names THEIR price on their own /sign tab. ──
-        const quoteAs = async (courier: Hex, quote: string, label: string) => {
-            const tab = await newWalletPage(page.context());
-            tab.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-            await gotoAsWallet(tab, courier, '/sign?e2e=devnet');
-            await waitForConnected(tab);
-            await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
-            const quoteBtn = tab.getByTestId('btn-quote-return');
-            const approveBond = tab.getByRole('button', { name: /Authorize Payment/ });
-            await expect(quoteBtn.or(approveBond), `${label}: authorize-or-quote renders`).toBeVisible({ timeout: 60000 });
-            if (await approveBond.isVisible().catch(() => false)) {
-                await approveBond.click();
-            }
-            // The ceiling is shown; the courier's figure is their own.
-            await expect(tab.getByTestId('quote-ceiling')).toContainText('5', { timeout: 60000 });
-            await tab.getByTestId('quote-price-input').fill(quote);
-            await quoteBtn.click();
-            await tab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await tab.getByTestId('preview-confirm').click();
-            await tab.getByTestId('sign-offer-returned').waitFor({ state: 'visible', timeout: 60000 });
-            return tab;
-        };
+        const quoteAs = (courier: Hex, quote: string, label: string) => answerDraftInTab(page, courier, 'btn-quote-return', {
+            message: `${label}: authorize-or-quote renders`,
+            beforeAct: async (tab) => {
+                // The ceiling is shown; the courier's figure is their own.
+                await expect(tab.getByTestId('quote-ceiling')).toContainText('5', { timeout: 60000 });
+                await tab.getByTestId('quote-price-input').fill(quote);
+            },
+        });
         const cheapTab = await quoteAs(COURIER_CHEAP, CHEAP_QUOTE, 'cheap courier');
         const dearTab = await quoteAs(COURIER_DEAR, DEAR_QUOTE, 'dear courier');
 
@@ -131,11 +109,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         expect(BigInt((await cheapRow.getAttribute('data-payment'))!), 'the row now carries the QUOTE, not the ceiling')
             .toBe(parseUnits(CHEAP_QUOTE, 18));
         expect(BigInt((await dearRow.getAttribute('data-payment'))!)).toBe(parseUnits(DEAR_QUOTE, 18));
-        await page.getByTestId('race-select-now').click();
-        const winner = page.getByTestId('race-winner');
-        await winner.waitFor({ state: 'visible', timeout: 15000 });
-        expect((await winner.getAttribute('data-seller'))!.toLowerCase(), 'the cheapest QUOTE wins')
-            .toBe(COURIER_CHEAP.toLowerCase());
+        await closeRace(page, COURIER_CHEAP, 'the cheapest QUOTE wins');
 
         // ── PLACE: the walk rebuilds at the quoted price and must reproduce
         //    the countersigned struct (digest-asserted); relay commit-ready. ──
@@ -147,20 +121,11 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
         await acceptNextOrder(page, MERCHANT, { only: true });
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'the root commits',
-        }).toBe(committedBefore + 1);
-        const rootEvent = (await queryCommitted())[committedBefore];
+        const rootEvent = await nextCommitted(queryCommitted, committedBefore, 'the root commits');
         const processId = rootEvent.args.processId!;
         const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
 
-        await gotoAsWallet(cheapTab, COURIER_CHEAP, '/orders?e2e=devnet');
-        await cheapTab.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(cheapTab);
-        await cheapTab.getByTestId('order-ready-to-submit-card').waitFor({ state: 'visible', timeout: 60000 });
-        await cheapTab.getByTestId('btn-submit-ready-order').click();
-        await cheapTab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        await cheapTab.getByTestId('preview-confirm').click();
+        await submitReadyOrder(cheapTab, COURIER_CHEAP, { only: true });
         await expect.poll(async () => (await queryCommitted()).length, {
             timeout: 90000, message: "the winner's submit lands the quoted order on-chain",
         }).toBe(committedBefore + 2);
@@ -200,13 +165,12 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         //    financials render one statement per seller (merchant + the
         //    quoting winner) plus the consolidation, exactly as any process.
         //    The losing quote left nothing to audit — by design. ──
-        await openAudit(page, processId);
+        await openAuditFinancials(page, processId);
         await expect(page.getByTestId('financials-view'), 'the quoted process renders full financials').toBeVisible({ timeout: 30000 });
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial statement per seller — the merchant and the QUOTING winner',
         ).toHaveCount(2, { timeout: 30000 });
-        await expect(page.getByTestId('document-financial-statements-process')).toBeVisible({ timeout: 30000 });
 
         await cheapTab.close();
         await dearTab.close();

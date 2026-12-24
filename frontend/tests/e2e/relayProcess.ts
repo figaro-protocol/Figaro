@@ -15,11 +15,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { expect, type Page } from '@playwright/test';
 import type { Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { batchOrderCost } from '@figaro-protocol/sdk';
+import { batchPayment, type SequencerClient } from '@figaro-protocol/sdk/agent';
 import devnet from '../../../deployments/31337.expected.json';
-import { installAccountCode } from './allowanceWallet';
+import { grantAllowance, installAccountCode } from './allowanceWallet';
 import { LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig } from './devnet-helpers';
+import type { rootCommitment } from './devnet-steps';
 
 export const SEQUENCER_BIN = path.resolve(__dirname, '../../../prover/target/release/sequencer');
 
@@ -121,4 +125,49 @@ export async function startRelay(opts: { port: number; signerKey: Hex; scratchPr
             : error;
     }
     return { url, stop };
+}
+
+/** Runs `body` against a relay started as `startRelay` starts it, and stops the relay after it, whatever `body` did. */
+export async function withRelay<T>(opts: Parameters<typeof startRelay>[0], body: (relay: StartedRelay) => Promise<T>): Promise<T> {
+    const relay = await startRelay(opts);
+    try {
+        return await body(relay);
+    } finally {
+        await relay.stop();
+    }
+}
+
+/**
+ * Both parties sign the order's commitment beside the page, the buyer grants
+ * the relay's operator what the order costs, and the relay admits the commit
+ * and lands the batch that carries it. Returns the relay's quote and the
+ * payment sent with the order.
+ */
+export async function submitRelayCommit(
+    client: SequencerClient, buyer: PrivateKeyAccount, seller: PrivateKeyAccount,
+    { commitment, typedData, agreement }: Awaited<ReturnType<typeof rootCommitment>> & { agreement: Parameters<typeof batchPayment>[0] },
+) {
+    const settledBefore = (await client.status()).batches_settled;
+    const buyerSig = await buyer.signTypedData(typedData);
+    const sellerSig = await seller.signTypedData(typedData);
+    // The buyer grants the relay's operator what this order costs.
+    const quote = await client.quote();
+    await installAccountCode(buyer, LOCAL_ANVIL, RPC_URL);
+    const delegation = await grantAllowance(buyer, quote.operator, batchOrderCost(quote, true).allowance, LOCAL_ANVIL.id, Number(commitment.commitDeadline));
+    const payment = batchPayment(agreement, delegation);
+    const submitted = await client.submitCommit(commitment, buyerSig, sellerSig, payment);
+    expect(typeof submitted.id, 'the relay admits the commit').toBe('number');
+    await expect.poll(async () => (await client.status()).batches_settled, {
+        timeout: 120_000, message: 'the relay lands the batch that carries the commit',
+    }).toBeGreaterThanOrEqual(settledBefore + 1);
+    return { quote, payment };
+}
+
+/** The open order page reads a process a relay's batch resolved: completed, the payment sent, and no resolve offered. */
+export async function expectBatchCompleted(page: Page): Promise<void> {
+    await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+    await expect(page.getByTestId('order-status-pill'), 'the batched resolution reads as completed').toHaveText('Completed', { timeout: 60000 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order completed');
+    await expect(page.getByTestId('resolution-proceeds'), 'the resolution panel shows what the batch moved').toContainText('Payment sent', { timeout: 30000 });
+    await expect(page.getByTestId('capability-execute-resolve-process'), 'a resolved process offers no resolve').toHaveCount(0);
 }

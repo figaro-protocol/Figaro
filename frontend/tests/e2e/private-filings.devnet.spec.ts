@@ -39,32 +39,23 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
-import {
-    ATTESTATION_COORDINATOR_ABI,
-    buildOrderAgreement,
-} from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, parseClauseSpec } from '@figaro-protocol/sdk/clauses';
-import { specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig, waitForConnected,
-    agreementUriKey,
+    keyOf, pinJSONToIPFS, primeRegisteredClauseSpecs, seedAgreementLocator, keptWitnessEntries, moveKeptWitnessesAside,
 } from './devnet-helpers';
 import { registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, rootCommitment, sendAs } from './devnet-steps';
+import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
 const PAYMENT = 10n ** 18n;
 const STAGE = 1;
 const READING = '41.2';
-const KEPT_PREFIX = 'figaro-kept-witness-content';
 
 /** A clause written in this test: its stage 1 is private, so its set
  *  declares the one blinding field a private set carries. */
@@ -87,25 +78,6 @@ function privateStageSpec(nonce: string) {
     };
 }
 
-/** Every kept private copy in this browser, by storage key. */
-async function keptEntries(page: Page): Promise<Record<string, string>> {
-    return page.evaluate((prefix) => {
-        const out: Record<string, string> = {};
-        for (let i = 0; i < window.localStorage.length; i++) {
-            const key = window.localStorage.key(i)!;
-            if (key.startsWith(prefix)) out[key] = window.localStorage.getItem(key)!;
-        }
-        return out;
-    }, KEPT_PREFIX);
-}
-
-/** Move every kept copy out of this browser (another device's storage). */
-async function moveKeptAside(page: Page): Promise<Record<string, string>> {
-    const kept = await keptEntries(page);
-    await page.evaluate((keys) => { for (const k of keys) window.localStorage.removeItem(k); }, Object.keys(kept));
-    return kept;
-}
-
 async function putKeptBack(page: Page, kept: Record<string, string>): Promise<void> {
     await page.evaluate((entries) => { for (const [k, v] of Object.entries(entries)) window.localStorage.setItem(k, v); }, kept);
 }
@@ -114,11 +86,6 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
     test.setTimeout(300_000);
 
     test('a private witness filed by the seller reaches the buyer on its request, checked against the chain', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const publicClient = localPublicClient();
-
         // ── REGISTER the private-stage clause, then read it back as every
         //    consumer does (Registered → IPFS). ──
         const nonce = `${Date.now()}`;
@@ -130,31 +97,25 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         const COMMERCE = keyOf('figaro-commerce');
 
         // ── COMMIT one order composing commerce and the private-stage clause. ──
-        const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
+        const order = await rootOrderFrom(BUYER.address, SELLER.address, PAYMENT, {
             [COMMERCE]: { lineItems: [{ itemId: `private-filings-${nonce}`, name: 'Calibrated reading', quantity: 1, unitPrice: PAYMENT.toString() }] },
             [PRIVATE]: { probePolicy: 'reading-on-delivery' },
-        }, specSource());
-        const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
-        const { processId, orderHash } = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
+        });
+        const { processId, orderHash } = await commitRootOrder(BUYER, SELLER, order);
 
         // Both parties witnessed the agreement: its locator is in their browser.
-        const { uri } = await pinJSONToIPFS(agreement);
-        await page.addInitScript(([keys, value]) => {
-            try { for (const key of keys) window.localStorage.setItem(key, value); } catch { /* noop */ }
-        }, [[agreementUriKey(BUYER.address, checkoutHash), agreementUriKey(SELLER.address, checkoutHash)], uri] as const);
+        const { uri } = await pinJSONToIPFS(order.agreement);
+        await seedAgreementLocator(page, [BUYER.address, SELLER.address], order.commitment.checkoutHash, uri);
 
         // ── ATTEST, seller: the private stage through the order page's rail. ──
-        await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
-        const witnessCap = page.locator(`[data-testid="capability-submit-clause-attestation"][data-clause-key="${PRIVATE}"]`);
+        await openOrderPage(page, SELLER.address, processId);
+        const witnessCap = witnessCapability(page, PRIVATE);
         await expect(witnessCap, "the rail derives the clause's private witness capability from its declaration").toBeVisible({ timeout: 60000 });
-        await page.getByTestId(`capability-input-${PRIVATE}-reading`).fill(READING);
-        await expect(page.getByTestId(`capability-input-${PRIVATE}-blinding`), 'no form offers an input for the blinding value').toHaveCount(0);
-        await witnessCap.getByTestId('capability-execute-submit-clause-attestation').click();
+        await witnessInput(page, PRIVATE, 'reading').fill(READING);
+        await expect(witnessInput(page, PRIVATE, 'blinding'), 'no form offers an input for the blinding value').toHaveCount(0);
+        await witnessExecute(witnessCap).click();
 
-        const attestationOf = async () => (await publicClient.getContractEvents({
-            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-        })).find((e) => Number(e.args.stage) === STAGE
+        const attestationOf = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === STAGE
             && (e.args.clauseId as string).toLowerCase() === PRIVATE.toLowerCase()
             && (e.args.attester as string).toLowerCase() === SELLER.address.toLowerCase());
         await expect.poll(async () => !!(await attestationOf()), {
@@ -163,13 +124,12 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         const contentRef = ((await attestationOf())!.args.contentRef as string).toLowerCase();
 
         // The seller's browser kept the content; move it aside (another device).
-        const sellerKept = await moveKeptAside(page);
+        const sellerKept = await moveKeptWitnessesAside(page);
         const sellerEntry = Object.entries(sellerKept).find(([key]) => key.endsWith(contentRef));
         expect(sellerEntry, "the seller's browser kept the private content under its reference").toBeTruthy();
 
         // ── REQUEST, buyer: the page shows the filing it does not hold. ──
-        await gotoAsWallet(page, BUYER.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER.address, processId);
         await expect(page.getByTestId('private-filings-not-held')).toContainText('1 private filing', { timeout: 60000 });
         await expect(page.getByTestId('private-filings-wallet-note')).toContainText('Your wallet signs the request');
         const request = page.getByTestId('private-filings-request');
@@ -179,17 +139,15 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
 
         // ── SEND, seller: its kept copy back in its browser. ──
         await putKeptBack(page, sellerKept);
-        await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, SELLER.address, processId);
         const sendControl = page.getByTestId('private-filings-send');
         await expect(sendControl, 'the request arrived and the seller holds one private filing').toHaveText('Send the private filings (1)', { timeout: 60000 });
         await sendControl.click();
         await expect(page.getByTestId('private-filings-sent')).toBeVisible({ timeout: 60000 });
-        await moveKeptAside(page);
+        await moveKeptWitnessesAside(page);
 
         // ── RECEIVE, buyer: the entry is checked against the chain and kept. ──
-        await gotoAsWallet(page, BUYER.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER.address, processId);
         await expect(page.getByTestId('private-filings-kept')).toContainText('Kept 1 private filing', { timeout: 60000 });
         const card = page.getByTestId(`stage-comparison-${PRIVATE.toLowerCase()}-${STAGE}`);
         await expect(card.getByTestId(`stage-filing-${SELLER.address.toLowerCase()}-${orderHash.toLowerCase()}`)).toContainText(READING, { timeout: 60000 });
@@ -197,7 +155,7 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         // Out of band: the buyer's kept bytes hash to the contentRef the
         // chain holds, the entry says it was received, and the blinding value
         // inside it is printed nowhere on the page.
-        const buyerKept = await keptEntries(page);
+        const buyerKept = await keptWitnessEntries(page);
         const buyerEntry = Object.entries(buyerKept).find(([key]) => key.endsWith(contentRef));
         expect(buyerEntry, "the buyer's browser keeps the seller's private filing").toBeTruthy();
         const entry = JSON.parse(buyerEntry![1]) as { content: Hex; received?: boolean };
@@ -210,13 +168,6 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         expect((await page.content()).toLowerCase(), 'the blinding value is printed nowhere on the page').not.toContain(blinding.slice(2));
 
         // ── CLOSE: the buyer resolves, out of band. ──
-        const resolveReceipt = await sendAs(BUYER, {
-            address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [processId, [commitment]],
-        });
-        const resolved = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved',
-            args: { processId }, fromBlock: resolveReceipt.blockNumber, toBlock: resolveReceipt.blockNumber,
-        });
-        expect(resolved, 'ProcessResolved lands').toHaveLength(1);
+        await resolveRootOrder(BUYER, processId, [order.commitment]);
     });
 });

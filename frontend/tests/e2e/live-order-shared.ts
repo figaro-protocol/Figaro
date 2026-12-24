@@ -9,14 +9,20 @@
  */
 import fs from 'fs';
 import path from 'path';
-import type { Hex } from 'viem';
-import { generatePrivateKey } from 'viem/accounts';
-import { E2E_CHAIN } from './devnet-helpers';
+import { chromium, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { formatUnits, type Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, waitForConnected } from './devnet-helpers';
+import { tokenBalance } from './devnet-steps';
+import { attachLocalSigner } from './local-signer';
+import { acceptDialogs, gotoAsWallet } from './devnet-multi-test';
 
 const PROFILES_DIR = path.resolve(__dirname, '../../.smoke-profiles');
 const DEVNET_KEYS_PATH = path.join(PROFILES_DIR, 'live-order-devnet-keys.json');
 /** One whole unit of the denomination — the smoke's catalog price. */
 export const ITEM_PRICE = '1';
+/** How long a spec that trades through the smoke wallets may run: a public chain's confirmations take minutes. */
+export const SMOKE_TRADE_TIMEOUT = E2E_CHAIN === 'sepolia' ? 1_500_000 : 420_000;
 
 export function smokeKeys(): { seller: Hex; buyer: Hex } {
     if (E2E_CHAIN === 'sepolia') {
@@ -36,4 +42,63 @@ export function smokeKeys(): { seller: Hex; buyer: Hex } {
  *  per browser+origin, reused across runs (the inbox cap). */
 export function smokeProfileDir(sellerAddress: Hex): string {
     return path.join(PROFILES_DIR, `live-order-${E2E_CHAIN}-${sellerAddress.slice(2, 10).toLowerCase()}`);
+}
+
+/** The two smoke wallets as accounts, with their keys. */
+export function smokeParties(): { keys: { seller: Hex; buyer: Hex }; seller: PrivateKeyAccount; buyer: PrivateKeyAccount } {
+    const keys = smokeKeys();
+    return { keys, seller: privateKeyToAccount(keys.seller), buyer: privateKeyToAccount(keys.buyer) };
+}
+
+/** What one smoke wallet must hold before a run spends anything: `needs` of `token`, or of ETH where no token is named. */
+export interface SmokeNeed {
+    party: 'seller' | 'buyer';
+    who: Hex;
+    needs: bigint;
+    token?: { address: Hex; decimals: number; symbol: string };
+    /** What the amount is for, where the gap's line says it. */
+    purpose?: string;
+}
+
+/** Each smoke wallet holds what the run needs of it, read from the chain; a gap fails under `heading`, each named with what the wallet has. */
+export async function expectSmokeWalletsFunded(heading: string, needs: readonly SmokeNeed[]): Promise<void> {
+    const gaps: string[] = [];
+    for (const { party, who, needs: amount, token, purpose } of needs) {
+        const has = token ? await tokenBalance(token.address, who) : await localPublicClient().getBalance({ address: who });
+        const decimals = token?.decimals ?? 18;
+        if (has < amount) gaps.push(`${party} ${who}: needs ${formatUnits(amount, decimals)} ${token?.symbol ?? 'ETH'}${purpose ? ` ${purpose}` : ''} (has ${formatUnits(has, decimals)})`);
+    }
+    expect(gaps, `${heading}:\n${gaps.join('\n')}`).toEqual([]);
+}
+
+/**
+ * The smoke seller's persistent browser, open on the site's home: the
+ * injected wallet and the local-key signer bridge for both parties, starting
+ * as `startAs`. `switchTo` opens a page as a wallet and waits until it is
+ * connected; the switch rides an init script (`gotoAsWallet`), so it survives
+ * every navigation, where a switch made after the load is undone by the next.
+ * The caller closes `ctx`.
+ */
+export async function openSmokeContext(testInfo: TestInfo, parties: { seller: PrivateKeyAccount; buyer: PrivateKeyAccount }, startAs: Hex): Promise<{
+    ctx: BrowserContext;
+    page: Page;
+    switchTo: (address: Hex, url: string) => Promise<void>;
+}> {
+    const baseURL = testInfo.project.use.baseURL as string;
+    const ctx = await chromium.launchPersistentContext(smokeProfileDir(parties.seller.address), { baseURL, args: ['--disk-cache-size=1'] });
+    try {
+        await attachLocalSigner(ctx, { accounts: [parties.seller, parties.buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: startAs });
+        await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
+        const page = ctx.pages()[0] ?? await ctx.newPage();
+        acceptDialogs(page);
+        await page.goto('/', { waitUntil: 'domcontentloaded' });
+        const switchTo = async (address: Hex, url: string) => {
+            await gotoAsWallet(page, address, url);
+            await waitForConnected(page);
+        };
+        return { ctx, page, switchTo };
+    } catch (error) {
+        await ctx.close();
+        throw error;
+    }
 }

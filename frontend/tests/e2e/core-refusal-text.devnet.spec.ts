@@ -31,8 +31,8 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { keccak256, stringToHex, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import {
     advanceChainClock,
     confirmAgreementPreviews,
@@ -43,12 +43,11 @@ import {
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
-import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade } from './devnet-steps';
+import { acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenBalance } from './devnet-steps';
 
 
-const keyFor = (role: string) => keccak256(stringToHex(`core-refusal-text.devnet.spec.ts:${role}`));
-const BUYER_KEY = keyFor('buyer');
-const SELLER_KEY = keyFor('seller');
+const BUYER_KEY = specKey('core-refusal-text.devnet.spec.ts', 'buyer');
+const SELLER_KEY = specKey('core-refusal-text.devnet.spec.ts', 'seller');
 
 /** The window the checkout signs a deadline for (`chainDeadline`'s default). */
 const DEADLINE_WINDOW_SECONDS = 3_600n;
@@ -57,13 +56,11 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
     test.setTimeout(300_000);
 
     test('the seller accepts an order whose deadline has passed: the page states the refusal, and nothing is committed', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const emitters = [core, config.batchVerifier].filter((a): a is Hex => !!a);
         const chain = localPublicClient();
-        const symbol = String(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
         const refusal = FIGARO_ERROR_MESSAGES.DeadlineExpired;
         expect(refusal, 'the table of texts holds one for DeadlineExpired').toBeTruthy();
 
@@ -72,7 +69,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
             sellerName: 'Core refusal seller',
             seededBy: 'core-refusal-text.devnet.spec.ts',
             item: { id: 'core-refusal-item', name: 'Refusal item', description: 'One item, sent past its deadline', price: '1' },
-            symbol,
             bindingId: 'core-refusal',
         });
 
@@ -83,14 +79,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
 
         // ── ORDER: the buyer signs and sends it sealed to the seller ──
         await publishSealingKeys(page, [seller.address]);
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        const add = page.getByTestId('btn-add-core-refusal-item');
-        await add.waitFor({ state: 'visible', timeout: 20_000 });
-        await add.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await openCheckout(page, buyer.address, seller.address, { itemId: 'core-refusal-item' });
         await waitForConnected(page);
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
         await placeOrder(page);
@@ -104,7 +93,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         await advanceChainClock(DEADLINE_WINDOW_SECONDS + 120n);
         const now = (await chain.getBlock({ blockTag: 'latest' })).timestamp;
         expect(now, 'the chain\'s clock is past every deadline the checkout could have signed').toBeGreaterThan(sentAt + DEADLINE_WINDOW_SECONDS);
-        const sellerBalanceBefore = await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] });
+        const sellerBalanceBefore = await tokenBalance(token, seller.address);
 
         // ── ACCEPT: the seller confirms the terms; the commit is refused ──
         await acceptNextOrder(page, seller.address);
@@ -115,7 +104,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
 
         // ── CHAIN FACTS, out of band ──
         expect(await committedForBuyer(), 'no order of this buyer was committed on either path').toBe(committedBefore);
-        expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] }),
-            'no bond left the seller').toBe(sellerBalanceBefore);
+        expect(await tokenBalance(token, seller.address), 'no bond left the seller').toBe(sellerBalanceBefore);
     });
 });

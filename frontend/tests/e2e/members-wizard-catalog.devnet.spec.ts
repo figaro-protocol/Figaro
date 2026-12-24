@@ -31,17 +31,10 @@ import type { Hex } from 'viem';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import {
-    discoverAnchoredAssemblies,
-    latestMemberProfileURI,
-    localPublicClient,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    referenceAssemblySlug,
-    referenceProcessDesignHash,
-    resolveIpfsURI,
-    seedRegisteredMember,
+    discoverAnchoredAssemblies, latestMemberProfileURI, localPublicClient, referenceAssemblySlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { seedOneItemSeller } from './devnet-steps';
 
 const WIZARD = ANVIL_ACCOUNTS[33] as Hex;
 const WIZARD_KEY = ANVIL_KEYS[33] as Hex;
@@ -52,45 +45,29 @@ interface CatalogDoc { items: Array<{ id: string; name: string; price: string }>
 /** Replace the wizard wallet's profile with the known baseline: bound to the pos
  *  reference, one item. Returns the baseline item's name. */
 async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: string }> {
-    const token = readLocalDeploymentConfig().tokenAddress as Hex;
     const slug = referenceAssemblySlug('pos.json');
     expect(
         (await discoverAnchoredAssemblies()).some((a) => a.slug === slug),
         'the pos reference (process-designs/pos.json) is anchored — run populate-test-data',
     ).toBe(true);
     const itemName = `Baseline loaf ${runTag}`;
-    const { uri: catalogURI } = await pinJSONToIPFS({
-        subjectAddress: WIZARD,
-        version: '1.0.0',
-        unitSystem: 'metric' as const,
-        items: [{
-            id: `baseline-${runTag}`, name: itemName, description: 'The seeded baseline item.',
-            price: '1', category: 'retail', image: '🧾', available: true,
-        }],
-    });
-    await seedRegisteredMember({
-        walletKey: WIZARD_KEY,
-        profile: {
-            name: WIZARD_NAME,
-            description: 'Seeded by members-wizard-catalog.devnet.spec.ts',
-            catalogURI,
-            acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
-            defaultTokenAddress: token,
-            processBindings: [{
-                bindingId: 'wizard-catalog', subjectAddress: WIZARD, processDesignHash: referenceProcessDesignHash('pos.json'), coSellerBindings: [],
-            }],
-        },
+    await seedOneItemSeller(WIZARD_KEY, {
+        name: WIZARD_NAME,
+        description: 'Seeded by members-wizard-catalog.devnet.spec.ts',
+        item: { id: `baseline-${runTag}`, name: itemName, description: 'The seeded baseline item.', price: '1', category: 'retail', image: '🧾' },
+        symbol: 'MOCK',
+        bindingId: 'wizard-catalog',
+        processDesignHash: referenceProcessDesignHash('pos.json'),
     });
     return { itemName, slug };
 }
 
 /** The wallet's live catalog document, read from chain → IPFS. */
 async function pinnedCatalog(): Promise<CatalogDoc> {
-    const profileURI = await latestMemberProfileURI(WIZARD);
-    expect(profileURI, 'the wallet has an anchored profile').toMatch(/^ipfs:\/\//);
-    const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI?: string };
-    expect(profile.catalogURI, 'the pinned profile carries a catalogURI').toMatch(/^ipfs:\/\//);
-    return await (await fetch(resolveIpfsURI(profile.catalogURI!))).json() as CatalogDoc;
+    expect(await latestMemberProfileURI(WIZARD), 'the wallet has an anchored profile').toMatch(/^ipfs:\/\//);
+    const { catalogURI, catalog } = await pinnedCatalogOf<CatalogDoc>(WIZARD);
+    expect(catalogURI, 'the pinned profile carries a catalogURI').toMatch(/^ipfs:\/\//);
+    return catalog!;
 }
 
 /** The slugs the Assemblies step must list, in the order it must list them,
@@ -98,12 +75,11 @@ async function pinnedCatalog(): Promise<CatalogDoc> {
  *  still held, the most recently anchored first (a block's own logs keep their
  *  log order). */
 async function expectedAssemblyOrder(): Promise<string[]> {
-    const client = localPublicClient();
-    const config = readLocalDeploymentConfig();
-    const address = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
     const [registered, withdrawn] = await Promise.all([
-        client.getContractEvents({ address, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n }),
-        client.getContractEvents({ address, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n }),
+        registeredKeys(PROCESS_DESIGN_KIND),
+        localPublicClient().getContractEvents({
+            address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
+        }),
     ]);
     const gone = new Set(withdrawn.map((e) => String(e.args.key).toLowerCase()));
     return registered

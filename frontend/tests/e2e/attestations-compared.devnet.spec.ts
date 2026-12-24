@@ -35,21 +35,14 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import {
-    ATTESTATION_COORDINATOR_ABI,
-    buildOrderAgreement,
-    buildSignedClauseInclusionProof,
-    hashClauseData,
-} from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
-import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { keyOf, localPublicClient, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
+import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, rootCommitment, sendAs } from './devnet-steps';
+import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestDirect, attestations, openOrderPage } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -61,10 +54,8 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
     test('buyer and seller attest the same stage: the page says agree when the values match and names the field when they differ', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
         expect(coordinator, 'the devnet names its attestation coordinator').toMatch(/^0x[0-9a-fA-F]{40}$/);
-        const publicClient = localPublicClient();
 
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();
@@ -80,13 +71,11 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
         /** Commit one order on FigaroCore, both parties signing; returns what an attestation names. */
         const openTrade = async (label: string) => {
-            const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
+            const order = await rootOrderFrom(BUYER.address, SELLER.address, PAYMENT, {
                 [COMMERCE]: { lineItems: [{ itemId: `compared-${label}`, name: `Consignment ${label}`, quantity: 1, unitPrice: PAYMENT.toString() }] },
                 [TRANSFER]: { anticipatedEvents: ['Cargo resold in transit'] },
-            }, specSource());
-            const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
-            const opened = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
-            return { commitment, agreement, ...opened };
+            });
+            return { commitment: order.commitment, agreement: order.agreement, ...(await commitRootOrder(BUYER, SELLER, order)) };
         };
         type Trade = Awaited<ReturnType<typeof openTrade>>;
 
@@ -95,13 +84,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
             const content = encodeContentFromSpec(transferSpec!, values, { stage: STAGE });
             const contentRef = keccak256(content);
             await pinWitnessBytes(content);
-            const entry = trade.agreement.clauses.find((c) => c.clause.toLowerCase() === TRANSFER.toLowerCase())!;
-            const { proof } = buildSignedClauseInclusionProof(trade.agreement, entry.clause);
-            await sendAs(who, {
-                address: coordinator, abi: ATTESTATION_COORDINATOR_ABI,
-                functionName: who === BUYER ? 'attestAsBuyer' : 'attestAsSeller',
-                args: [trade.commitment, entry.clause as Hex, STAGE, hashClauseData(entry), proof, contentRef],
-            });
+            await attestDirect(who, who === BUYER ? 'buyer' : 'seller', trade, TRANSFER, STAGE, contentRef);
             return contentRef;
         };
 
@@ -127,10 +110,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
         // ── CHAIN FACTS, out of band: the coordinator's Attestation events. ──
         for (const { trade, refs } of filings) {
-            const events = await publicClient.getContractEvents({
-                address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-                args: { processId: trade.processId }, fromBlock: 0n,
-            });
+            const events = await attestations({ processId: trade.processId });
             const seen = events
                 .filter((e) => Number(e.args.stage) === STAGE && (e.args.clauseId as string).toLowerCase() === TRANSFER.toLowerCase())
                 .map((e) => `${(e.args.attester as string).toLowerCase()}:${(e.args.contentRef as string).toLowerCase()}`)
@@ -141,8 +121,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
         // ── The order page, as the buyer: the comparison for each process. ──
         const comparisonOf = async (trade: Trade) => {
-            await gotoAsWallet(page, BUYER.address, `/orders/view?process=${trade.processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+            await openOrderPage(page, BUYER.address, trade.processId, undefined, 60000);
             const card = page.getByTestId(`stage-comparison-${TRANSFER.toLowerCase()}-${STAGE}`);
             await expect(card, 'the page compares the property-transfer clause\'s stage 1').toBeVisible({ timeout: 60000 });
             for (const who of [BUYER.address, SELLER.address]) {
@@ -165,14 +144,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
 
         // ── Close both processes: the buyer resolves, out of band. ──
         for (const trade of [agreeing, parting]) {
-            const receipt = await sendAs(BUYER, {
-                address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [trade.processId, [trade.commitment]],
-            });
-            const resolved = await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'ProcessResolved',
-                args: { processId: trade.processId }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber,
-            });
-            expect(resolved, 'ProcessResolved lands').toHaveLength(1);
+            await resolveRootOrder(BUYER, trade.processId, [trade.commitment]);
         }
     });
 });

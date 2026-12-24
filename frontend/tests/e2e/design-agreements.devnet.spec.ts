@@ -14,10 +14,9 @@
  * (which anchors the reference process designs).
  */
 import { test, expect } from '@playwright/test';
-import type { Hex } from 'viem';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { discoverAnchoredAssemblies, localPublicClient, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { discoverAnchoredAssemblies, primeRegisteredClauseSpecs, readKeyBinding } from './devnet-helpers';
 
 test.describe('The agreements of a process design (devnet) — read as terms, with no wallet', () => {
     test('a registered design shows the answers on closing, each of its agreements and every clause title its anchored specs carry', async ({ page }) => {
@@ -28,12 +27,7 @@ test.describe('The agreements of a process design (devnet) — read as terms, wi
         // CHAIN FACT: the subject is a design the list of keys binds under the
         // process design kind and its key, read out of band.
         const design = discovered[discovered.length - 1];
-        const [, registeredAt] = await localPublicClient().readContract({
-            address: readLocalDeploymentConfig().keyRegistry as Hex,
-            abi: KEY_REGISTRY_ABI,
-            functionName: 'bindings',
-            args: [PROCESS_DESIGN_KIND, design.processDesignHash],
-        }) as readonly [Hex, bigint, boolean, string];
+        const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, design.processDesignHash);
         expect(registeredAt, 'the design is bound in the list of keys').toBeGreaterThan(0n);
 
         // The titles the page must show, from the anchored specs: every clause

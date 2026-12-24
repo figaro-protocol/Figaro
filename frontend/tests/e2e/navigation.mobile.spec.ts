@@ -9,20 +9,27 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { NAV_LINKS } from '../../components/shared/navLinks';
-import { waitForReactHydration } from './test-helpers';
+import { collectConsoleErrors, gotoHydrated } from './test-helpers';
 
 const hrefRe = (href: string) => new RegExp(`^${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/?$`);
 
 /**
- * Navigate to an app page and wait for the hamburger button to be
- * hydrated. `MobileNav` is a `"use client"` component — clicking the
- * hamburger before React attaches its `onClick` handler lands focus
- * on the button but never fires `setIsOpen`, leaving the drawer
- * unmounted and the test flaky.
+ * Navigate to a page (an app page, unless one is named) and wait for the
+ * hamburger button to be hydrated. `MobileNav` is a `"use client"`
+ * component — clicking the hamburger before React attaches its `onClick`
+ * handler lands focus on the button but never fires `setIsOpen`, leaving the
+ * drawer unmounted and the test flaky.
  */
-async function gotoAppNavHydrated(page: Page): Promise<void> {
-    await page.goto('/orders?e2e=mock', { waitUntil: 'load' });
-    await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
+async function gotoNavHydrated(page: Page, url = '/orders?e2e=mock'): Promise<void> {
+    await gotoHydrated(page, url, 'button[aria-label="Toggle mobile menu"]');
+}
+
+/** Tap the hamburger: the drawer is on the page. Returns it. */
+async function openDrawer(page: Page): Promise<Locator> {
+    await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
+    await expect(drawer).toBeVisible();
+    return drawer;
 }
 
 /** Expand a drawer section and return its panel (the disclosure it controls). */
@@ -38,7 +45,7 @@ async function expandSection(drawer: Locator, name: string): Promise<Locator> {
 
 test.describe('Mobile navigation (Pixel 5)', () => {
     test('hamburger is visible and desktop nav is hidden', async ({ page }) => {
-        await gotoAppNavHydrated(page);
+        await gotoNavHydrated(page);
 
         const hamburger = page.getByRole('button', { name: 'Toggle mobile menu' });
         await expect(hamburger).toBeVisible();
@@ -53,13 +60,9 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     });
 
     test('clicking hamburger opens the drawer, close button closes it', async ({ page }) => {
-        await gotoAppNavHydrated(page);
+        await gotoNavHydrated(page);
 
-        const hamburger = page.getByRole('button', { name: 'Toggle mobile menu' });
-        await hamburger.click();
-
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
-        await expect(drawer).toBeVisible();
+        const drawer = await openDrawer(page);
 
         // Every registered nav link lives behind the Publication section now —
         // the drawer opens collapsed, so the section is a tap away, not a scroll.
@@ -73,11 +76,9 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     });
 
     test('clicking a drawer link navigates and closes the drawer', async ({ page }) => {
-        await gotoAppNavHydrated(page);
+        await gotoNavHydrated(page);
 
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
-        await expect(drawer).toBeVisible();
+        const drawer = await openDrawer(page);
 
         // The (app) drawer lists the three publication doorways by their
         // section labels — /terms is the 'Build' doorway there.
@@ -94,12 +95,8 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     // nothing to scroll, which is the point of the accordion.
     test('the closed drawer fits the viewport without scrolling', async ({ page }) => {
         // A door page: its own door opens on arrival.
-        await page.goto('/participate', { waitUntil: 'load' });
-        await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
-
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
-        await expect(drawer).toBeVisible();
+        await gotoNavHydrated(page, '/participate');
+        const drawer = await openDrawer(page);
 
         // The group holding the landing opens on arrival; close it, so what is
         // measured is the drawer at rest. Only the group triggers carry
@@ -126,11 +123,8 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     test('the marketing drawer opens the whole map, not just the doorways', async ({ page }) => {
         // From the home page the drawer is the three doors, all shut; a door opens
         // to its pages, the door page first.
-        await page.goto('/', { waitUntil: 'load' });
-        await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
-        await expect(drawer).toBeVisible();
+        await gotoNavHydrated(page, '/');
+        const drawer = await openDrawer(page);
         // Three doors plus the Your wallet group the drawer spreads from the wallet's menu.
         await expect(drawer.locator('button[aria-expanded]')).toHaveCount(4);
         await expect(drawer.locator('button[aria-expanded="true"]')).toHaveCount(0);
@@ -151,9 +145,8 @@ test.describe('Mobile navigation (Pixel 5)', () => {
             ['/participate', 'Participate', 'One process, amount by amount', '/agents/worked-example'],
             ['/terms', 'Build', 'Builder manual', '/docs/'],
         ] as const) {
-            await page.goto(landing, { waitUntil: 'load' });
-            await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
-            await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
+            await gotoNavHydrated(page, landing);
+            await openDrawer(page);
             const panel = await expandSection(drawer, section);
             await expect(
                 panel.getByRole('link', { name: label }),
@@ -164,9 +157,8 @@ test.describe('Mobile navigation (Pixel 5)', () => {
         }
 
         // And it navigates, closing behind itself.
-        await page.goto('/research', { waitUntil: 'load' });
-        await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
+        await gotoNavHydrated(page, '/research');
+        await openDrawer(page);
         const researchAgain = await expandSection(drawer, 'Research');
         await researchAgain.getByRole('link', { name: 'Invariants' }).click();
         await expect(page).toHaveURL(/\/invariants\/?$/);
@@ -176,11 +168,9 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     // The reader lands where they already are: reopening the drawer on a page
     // shows that page's own section already open, with the doorway marked.
     test('the drawer pre-expands the section holding the current route', async ({ page }) => {
-        await page.goto('/invariants', { waitUntil: 'load' });
-        await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
+        await gotoNavHydrated(page, '/invariants');
 
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
+        const drawer = await openDrawer(page);
         const research = drawer.getByRole('button', { name: 'Research', exact: true });
         await expect(research).toHaveAttribute('aria-expanded', 'true');
         await expect(research).toHaveAttribute('aria-current', 'true');
@@ -189,11 +179,9 @@ test.describe('Mobile navigation (Pixel 5)', () => {
     });
 
     test('backdrop click closes the drawer', async ({ page }) => {
-        await gotoAppNavHydrated(page);
+        await gotoNavHydrated(page);
 
-        await page.getByRole('button', { name: 'Toggle mobile menu' }).click();
-        const drawer = page.getByRole('dialog', { name: 'Mobile navigation' });
-        await expect(drawer).toBeVisible();
+        const drawer = await openDrawer(page);
 
         // The drawer (z-50) overlays the backdrop (z-40), so a real pointer
         // click at the backdrop's geometric center lands on the drawer.
@@ -221,16 +209,11 @@ test.describe('Mobile navigation (Pixel 5)', () => {
  */
 test.describe('The shell hydrates cleanly — no React error on load', () => {
     /** Every console error and page error a load produced. */
-    async function consoleErrorsOnLoad(page: import('@playwright/test').Page, url: string): Promise<string[]> {
-        const seen: string[] = [];
-        page.on('console', (msg) => {
-            if (msg.type() === 'error') seen.push(msg.text());
-        });
-        page.on('pageerror', (err) => seen.push(String(err)));
-        await page.goto(url, { waitUntil: 'load' });
+    async function consoleErrorsOnLoad(page: Page, url: string): Promise<string[]> {
+        const seen = collectConsoleErrors(page);
         // Hydration runs after load; wait for the shell's own client component
         // to attach before reading the console, or the gate passes vacuously.
-        await waitForReactHydration(page, 'button[aria-label="Toggle mobile menu"]');
+        await gotoNavHydrated(page, url);
         return seen;
     }
 

@@ -21,28 +21,15 @@
  * the deliverable). The accept/resolve/audit legs run the same machinery
  * assembly-chain and local-commerce already certify.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    memberProfileBindings,
-    publishOrAdoptReviewed,
-    waitForConnected,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash,
-    isBindingOf,
-    expectRelayedOrder,
-    onboardSeller,
-    publishSealingKeys,
-    reviewDraft,
-    drawTwoOrderDesign,
+    discoverAnchoredAssemblies, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
-import { openCheckout, placeOrder } from './devnet-steps';
+import { signRatePricedOrder } from './devnet-steps';
 
 
 // anvil[3] — the buyer. Other specs use it too (a buyer in swap-funded-checkout,
@@ -66,7 +53,7 @@ test.beforeAll(async () => {
 
 // The committed endpoints — design-time values on the canvas. SF → Berkeley-ish,
 // far enough apart that ceil(km) is a real multi-unit bill.
-const ORIGIN_GEOHASH = '9q8yyk';
+const ORIGIN_GEOHASH = DELIVERY_DEVICE.destination;
 const DESTINATION_GEOHASH = '9q9p1d';
 
 // The hauler's published rate: 0.01 per started km.
@@ -107,123 +94,64 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
     test.setTimeout(420_000);
 
     test('the payment the buyer signs = rate × ceil(geodistance), derived and shown at checkout', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         // ── AUTHOR (idempotent): the 2-order composition — a root order and a
         //    drawn sub-order carrying the process ladder + the committed
-        //    endpoints the rate will derive from. ──
-        let slug = await findRateAssembly();
-        // The canvas steps run only when the chain does not hold the design yet;
-        // the check after them runs on every run.
-        const authorRateAssembly = async (): Promise<string> => {
-            // The hauled leg is DRAWN: a second co-equal order under the root.
-            // Each order composes the commerce clause, as any clause.
-            await drawTwoOrderDesign(page);
-            await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).check();
-            // Design time is STRUCTURAL: the geolocation
-            // clause is SELECTED here; the endpoints are the buyer's, at checkout.
-            await page.getByTestId(`drawer-registry-clause-${GEO_CLAUSE}`).check();
-
-            const handle = await reviewDraft(page, {
+        //    endpoints the rate will derive from.
+        //    ONBOARD (idempotent): the lead (fixed price) binds + designates
+        //    the hauler; the hauler (RATE item, entered through the wizard's
+        //    pricing-policy fields) binds the assembly it hauls for.
+        //    CHECKOUT: the buyer orders from the lead. The P&L derives the
+        //    hauled leg LIVE: rate × ceil(km between the committed endpoints),
+        //    shown before anything is signed.
+        //    SIGN: the buyer signs both orders through the standard gate and
+        //    relays — the signed sub-order carries EXACTLY the derived figure
+        //    (the same resolveSubOrderPricing call priced display and commit);
+        //    out-of-band, the hauled sub-order relayed to the hauler carries
+        //    exactly the derived payment, under the buyer's signature. ──
+        await signRatePricedOrder(page, {
+            buyer: BUYER,
+            findDesign: findRateAssembly,
+            clauses: [PROCESS_CLAUSE, GEO_CLAUSE],
+            designText: {
                 name: 'Rate-priced haul',
                 summary: 'A lead order plus one hauled leg priced per started km of its committed endpoints.',
                 description: 'Rate-pricing scenario: the hauler lists a per-km rate; checkout derives the payment from the geodistance between the committed origin and destination.',
-            });
-            return await publishOrAdoptReviewed(page, handle);
-        };
-        const published = slug ?? await authorRateAssembly();
-        slug = await findRateAssembly();
-        expect(slug, 'the published rate assembly is discoverable by shape').toBe(published);
-
-        const processDesignHash = await anchoredProcessDesignHash(slug!);
-
-        // ── ONBOARD (idempotent): the lead (fixed price) binds + designates
-        //    the hauler; the hauler (RATE item, entered through the wizard's
-        //    pricing-policy fields) binds the assembly it hauls for. ──
-        const leadConformant = async (): Promise<boolean> => {
-            const bindings = await memberProfileBindings(LEAD);
-            const binding = bindings.find((b) => isBindingOf(b, processDesignHash));
-            return !!binding && (binding.coSellerBindings ?? []).some(
-                (cb) => cb.clauseKey.toLowerCase() === PROCESS_CLAUSE
-                    && cb.addresses.some((a) => a.toLowerCase() === HAULER.toLowerCase()),
-            );
-        };
-        if (!(await leadConformant())) {
-            await onboardSeller(page, {
+            },
+            lead: {
                 wallet: LEAD,
                 name: 'Rate Test Provisions',
                 specialty: 'test provisions',
                 geohash: ORIGIN_GEOHASH,
-                slugs: [slug!],
                 product: { name: 'Crate of provisions', price: '1' },
-                designate: { clauseKey: PROCESS_CLAUSE, coSeller: HAULER },
-            });
-        }
-        await expect.poll(leadConformant, {
-            timeout: 60000, message: "the lead's pinned profile carries the binding + hauler designation",
-        }).toBe(true);
-        if (!(await memberProfileBindings(HAULER)).some((b) => isBindingOf(b, processDesignHash))) {
-            await onboardSeller(page, {
+            },
+            provider: {
                 wallet: HAULER,
                 name: 'Rate Test Haulage',
                 specialty: 'test haulage',
                 geohash: ORIGIN_GEOHASH,
-                slugs: [slug!],
-                product: {
-                    name: 'Haul',
-                    price: RATE,
-                    rate: { unit: 'km', source: 'order-geodistance' },
-                },
-            });
-        }
-        await expect.poll(async () =>
-            (await memberProfileBindings(HAULER)).some((b) => isBindingOf(b, processDesignHash)), {
-            timeout: 60000, message: "the hauler's pinned profile carries the binding",
-        }).toBe(true);
-
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [LEAD, HAULER]);
-        // The hauler's public page reads the item as a rate, not a price.
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${HAULER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await expect(
-            page.getByText(`/ km`).first(),
-            "the hauler's item displays as a rate per unit",
-        ).toBeVisible({ timeout: 30000 });
-
-        // ── CHECKOUT: the buyer orders from the lead. The P&L derives the
-        //    hauled leg LIVE: rate × ceil(km between the committed endpoints),
-        //    shown before anything is signed. ──
-        await openCheckout(page, BUYER, LEAD);
-        await waitForConnected(page);
-
-        await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
-            .toBeVisible({ timeout: 30000 });
-        // The buyer authors the committed endpoints HERE (assemblies arrive
-        // value-free); the rate derivation prices from these fills.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${GEO_CLAUSE}-origin"]`).first().fill(ORIGIN_GEOHASH);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${GEO_CLAUSE}-destination"]`).first().fill(DESTINATION_GEOHASH);
-        // The derivation line: raw km → billed per started km × the rate.
-        const derivation = page.locator('[data-testid^="rate-derivation-"]');
-        await expect(derivation, 'the rate derivation surfaces in the P&L').toBeVisible({ timeout: 30000 });
-        await expect(derivation, `billed ${BILLED_KM} started km`).toContainText(`billed ${BILLED_KM}`);
-        await expect(derivation, 'the per-unit rate is named').toContainText(`/km`);
-        // The kit total = lead 1 + rate × ceil(km), to the wei.
-        await expect(page.getByTestId('cart-kit-total'), 'total = fixed lead + derived haul')
-            .toHaveText(new RegExp(`^${formatEther(EXPECTED_TOTAL).replace('.', '\\.')}0*$`), { timeout: 15000 });
-
-        // ── SIGN: the buyer signs both orders through the standard gate and
-        //    relays — the signed sub-order carries EXACTLY the derived figure
-        //    (the same resolveSubOrderPricing call priced display and commit). ──
-        await placeOrder(page);
-        await confirmAgreementPreviews(page, 2);
-        await page.getByTestId('send-commitment-sealed').click();
-        await expect(page.getByTestId('commitment-send-status'), 'the signed root is relayed to the lead')
-            .toBeVisible({ timeout: 30000 });
-
-        // Out-of-band: the hauled sub-order the buyer signed and relayed to the
-        // hauler carries exactly the derived payment, under the buyer's signature.
+                product: { name: 'Haul', price: RATE, rate: { unit: 'km', source: 'order-geodistance' } },
+            },
+            // The buyer authors the committed endpoints HERE (assemblies arrive
+            // value-free); the rate derivation prices from these fills.
+            fill: async () => {
+                await checkoutField(page, GEO_CLAUSE, 'origin').fill(ORIGIN_GEOHASH);
+                await checkoutField(page, GEO_CLAUSE, 'destination').fill(DESTINATION_GEOHASH);
+            },
+            // The derivation line: raw km → billed per started km × the rate.
+            billed: BILLED_KM,
+            // The kit total = lead 1 + rate × ceil(km), to the wei.
+            total: EXPECTED_TOTAL,
+            messages: {
+                designFound: 'the published rate assembly is discoverable by shape',
+                leadBound: "the lead's pinned profile carries the binding + hauler designation",
+                providerBound: "the hauler's pinned profile carries the binding",
+                rateOnPage: "the hauler's item displays as a rate per unit",
+                billed: `billed ${BILLED_KM} started km`,
+                total: 'total = fixed lead + derived haul',
+            },
+        });
+        // Out of band: the order relayed to the provider carries exactly the derived payment, under the buyer's signature.
         await expectRelayedOrder(page, { buyer: BUYER, seller: HAULER, payment: EXPECTED_SUB_PAYMENT });
 
         test.info().annotations.push({

@@ -52,22 +52,15 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews,
-    fillDeliveryCheckout,
-    readLocalDeploymentConfig,
-    waitForConnected,
-    RPC_URL,
-    LOCAL_ANVIL,
-    publishSealingKeys,
-    standAtDeliveryDevice,
+    confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware
@@ -91,12 +84,11 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
     test(lastMile === 'winner'
         ? 'race → cheapest countersigner wins → commit-ready relay → winner submits → one resolve; the loser nets zero'
         : 'race → cheapest countersigner wins → the buyer sends the order signed by both from /orders → one resolve; the loser nets zero', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await standAtDeliveryDevice(page);
@@ -146,10 +138,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // The candidate set is OPEN: every discovered catalog that can
         // price the node — the seeded price-1 sellers race too. Our couriers
         // must be among the drafted candidates.
-        const cheapRow = page.getByTestId(`race-candidate-${COURIER_CHEAP.toLowerCase()}`);
-        const dearRow = page.getByTestId(`race-candidate-${COURIER_DEAR.toLowerCase()}`);
-        await cheapRow.waitFor({ state: 'visible', timeout: 60000 });
-        await dearRow.waitFor({ state: 'visible', timeout: 15000 });
+        const [cheapRow, dearRow] = await raceCandidateRows(page, [COURIER_CHEAP, COURIER_DEAR]);
         const candidateCount = await page.locator('[data-testid^="race-candidate-"]').count();
         expect(candidateCount, 'the race drafts to MORE candidates than the two couriers — the set is the open registry read').toBeGreaterThan(2);
         const cheapPayment = BigInt((await cheapRow.getAttribute('data-payment'))!);
@@ -159,29 +148,8 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
 
         // ── COUNTERSIGN on each courier's OWN /sign — concurrent tabs in the
         //    same context (the coordination bus is shared per-context). ──
-        const counterSignAs = async (courier: Hex, label: string) => {
-            const tab = await newWalletPage(page.context());
-            tab.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-            await gotoAsWallet(tab, courier, '/sign?e2e=devnet');
-            await waitForConnected(tab);
-            // The wallet-wide listener replays the bus; the party filter
-            // surfaces exactly THIS courier's draft.
-            await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
-            const returnBtn = tab.getByTestId('btn-counter-sign-return');
-            const approveBond = tab.getByRole('button', { name: /Authorize Payment/ });
-            await expect(returnBtn.or(approveBond), `${label}: authorize-or-countersign renders`).toBeVisible({ timeout: 60000 });
-            if (await approveBond.isVisible().catch(() => false)) {
-                await approveBond.click();
-            }
-            await returnBtn.waitFor({ state: 'visible', timeout: 60000 });
-            await returnBtn.click();
-            await tab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-            await tab.getByTestId('preview-confirm').click();
-            await tab.getByTestId('sign-offer-returned').waitFor({ state: 'visible', timeout: 60000 });
-            return tab;
-        };
-        const cheapTab = await counterSignAs(COURIER_CHEAP, 'cheap courier');
-        const dearTab = await counterSignAs(COURIER_DEAR, 'dear courier');
+        const cheapTab = await answerDraftInTab(page, COURIER_CHEAP, 'btn-counter-sign-return', { message: 'cheap courier: authorize-or-countersign renders' });
+        const dearTab = await answerDraftInTab(page, COURIER_DEAR, 'btn-counter-sign-return', { message: 'dear courier: authorize-or-countersign renders' });
 
         // ── The buyer sees both availability answers and closes the race:
         //    cheapest COUNTERSIGNER wins — the cheaper-posted price-1
@@ -192,13 +160,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         await expect.poll(async () => dearRow.getAttribute('data-replied'), {
             timeout: 30000, message: "the dear courier's countersignature lands too",
         }).toBe('true');
-        await page.getByTestId('race-select-now').click();
-        const winner = page.getByTestId('race-winner');
-        await winner.waitFor({ state: 'visible', timeout: 15000 });
-        expect(
-            (await winner.getAttribute('data-seller'))!.toLowerCase(),
-            'the cheapest AVAILABLE candidate wins the race',
-        ).toBe(COURIER_CHEAP.toLowerCase());
+        await closeRace(page, COURIER_CHEAP, 'the cheapest AVAILABLE candidate wins the race');
 
         // ── PLACE: the buyer signs sub + root through the one confirm gate;
         //    the raced sub-order reproduces the drafted struct (digest-
@@ -208,11 +170,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         await sendSealed(page);
 
         // ── ROOT accept — the merchant, on /orders (creates the process). ──
-        await acceptNextOrder(page, MERCHANT);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: "the merchant's accept lands OrderCommitted on-chain",
-        }).toBe(committedBefore + 1);
-        const rootEvent = (await queryCommitted())[committedBefore];
+        const rootEvent = await acceptOrderAs(page, MERCHANT, 'the merchant', queryCommitted);
         const processId = rootEvent.args.processId!;
         const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
         {
@@ -223,9 +181,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         }
 
         // The winner's allowance to the Core, and its approvals since a block.
-        const allowanceOf = () => publicClient.readContract({
-            address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [COURIER_CHEAP, core],
-        }) as Promise<bigint>;
+        const allowanceOf = () => tokenAllowance(token, COURIER_CHEAP, core);
         const courierApprovals = (fromBlock: bigint) => publicClient.getContractEvents({
             address: token, abi: TEST_TOKEN_ABI, eventName: 'Approval',
             args: { owner: COURIER_CHEAP, spender: core }, fromBlock,
@@ -239,9 +195,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                 // ── THE LAST MILE, from the buyer: its tab kept the copy it sent,
                 //    which carries the winner's signature beside its own, and the
                 //    chain read says the order is not committed. ──
-                await gotoAsWallet(page, BUYER, '/orders?e2e=devnet');
-                await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-                await waitForConnected(page);
+                await openOrders(page, BUYER);
                 const row = page.getByTestId('order-signed-both-row').first();
                 await row.waitFor({ state: 'visible', timeout: 60000 });
                 await expect(row.getByTestId('order-signed-both-send-note'), 'the row says the wallet signs nothing new')
@@ -266,13 +220,9 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                 //    lane's own approval must run — after the preview's confirm. Done
                 //    BEFORE the winner's /orders loads, so its allowance read is fresh. ──
                 {
-                    const courierWallet = createWalletClient({
-                        account: privateKeyToAccount(COURIER_CHEAP_KEY), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-                    });
-                    const hash = await courierWallet.writeContract({
+                    const revoke = await sendAs(privateKeyToAccount(COURIER_CHEAP_KEY), {
                         address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n],
                     });
-                    const revoke = await publicClient.waitForTransactionReceipt({ hash });
                     approvalsFrom = revoke.blockNumber + 1n;
                 }
                 expect(await allowanceOf(), "the winner's allowance to the Core starts at zero").toBe(0n);
@@ -280,24 +230,17 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                 // ── THE LAST MILE: the winner's /orders surfaces the commit-ready
                 //    payload (both signatures) in "Ready to submit" — the WINNER
                 //    broadcasts, exactly as an accepted order. ──
-                await gotoAsWallet(cheapTab, COURIER_CHEAP, '/orders?e2e=devnet');
-                await cheapTab.getByTestId('orders-list').waitFor({ timeout: 30000 });
-                await waitForConnected(cheapTab);
-                // OrdersList renders the "Ready to submit" section (`orders-ready-section`)
-                // with YourTurnCard act="submit" → `order-ready-to-submit-card` /
-                // `btn-submit-ready-order` (TURN_WORDS.submit).
-                await cheapTab.getByTestId('orders-ready-section').waitFor({ state: 'visible', timeout: 60000 });
-                await cheapTab.getByTestId('order-ready-to-submit-card').first().waitFor({ state: 'visible', timeout: 60000 });
-                await cheapTab.getByTestId('btn-submit-ready-order').first().click();
                 // handleSubmitReady → commitOrder: the review-before-commit preview
                 // opens FIRST; the bond approval is its beforeBroadcast, after confirm.
-                await cheapTab.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-                expect(await allowanceOf(), 'no bond allowance is approved while the commit preview is open').toBe(0n);
-                expect(
-                    (await courierApprovals(approvalsFrom)).length,
-                    'no Approval transaction was sent while the commit preview is open',
-                ).toBe(0);
-                await cheapTab.getByTestId('preview-confirm').click();
+                await submitReadyOrder(cheapTab, COURIER_CHEAP, {
+                    onPreview: async () => {
+                        expect(await allowanceOf(), 'no bond allowance is approved while the commit preview is open').toBe(0n);
+                        expect(
+                            (await courierApprovals(approvalsFrom)).length,
+                            'no Approval transaction was sent while the commit preview is open',
+                        ).toBe(0);
+                    },
+                });
                 await expect.poll(async () => (await queryCommitted()).length, {
                     timeout: 90000, message: "the winner's submit lands the raced order on-chain",
                 }).toBe(committedBefore + 2);

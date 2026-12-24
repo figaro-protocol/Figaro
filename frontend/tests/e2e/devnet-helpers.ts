@@ -19,38 +19,17 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
-    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
-    MEMBERS_REGISTRY_ABI,
-    anchorProcessDesign,
-    canonicalize,
-    computeClauseKey,
-    hydrateProcessDesign,
-    parseProjectionHints,
-    agreementClauses,
-    processDesignFollows,
-    composeAuthoredProcessDesign,
-    fillDeployTimeCurrency,
-    deployTimeCurrencyOf,
-    composeAuthoredAgreements,
-    processDesignHashOf,
-    readSwapCoordinatorContracts,
-    readUtilityTokenPin,
-    parseMemberProfileDocument,
-    verifyCommitmentSignature,
-    type ProcessDesign,
-    type BuiltProcessDesign,
-    type MemberProfileReader,
-    type RegisteredAgreement,
-    type Hex,
-    type HydratedProcessDesign,
-    type ProjectionSpecView,
-    type SpecSource,
+    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
+    agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeCurrency, deployTimeCurrencyOf, composeAuthoredAgreements, processDesignHashOf,
+    readSwapCoordinatorContracts, readUtilityTokenPin, parseMemberProfileDocument, verifyCommitmentSignature, type ProcessDesign, type BuiltProcessDesign, type MemberProfileReader,
+    type RegisteredAgreement, type Hex, type HydratedProcessDesign, type ProjectionSpecView, type SpecSource,
 } from '@figaro-protocol/sdk';
+import { MEMBERS_REGISTRY_ABI, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from '@figaro-protocol/sdk';
+import { CORE_ABI } from '@/lib/core/contracts';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
@@ -130,6 +109,41 @@ export async function witnessedAgreementLocator(page: Page, checkoutHash: string
     );
 }
 
+/** Each of `wallets` witnessed the agreement committed under `checkoutHash`:
+ *  every page `page` loads from here on finds its address `uri` kept for
+ *  each, as the wallet's browser keeps it when it signs or receives the order. */
+export async function seedAgreementLocator(page: Page, wallets: readonly string[], checkoutHash: string, uri: string): Promise<void> {
+    await page.addInitScript(([keys, value]) => {
+        try { for (const key of keys) window.localStorage.setItem(key, value); } catch { /* noop */ }
+    }, [wallets.map((w) => agreementUriKey(w, checkoutHash)), uri] as const);
+}
+
+/** The prefix of the keys under which a browser keeps witness content, the
+ *  attester's own and what it received (`KEPT_WITNESS_STORAGE_KEY`,
+ *  `lib/core/witnessContent.ts`): the chain, the holder and the place follow. */
+export const KEPT_WITNESS_PREFIX = 'figaro-kept-witness-content';
+
+/** Every kept witness in the page's browser whose storage key starts with
+ *  `prefix` (all of them by default), by storage key. */
+export async function keptWitnessEntries(page: Page, prefix: string = KEPT_WITNESS_PREFIX): Promise<Record<string, string>> {
+    return page.evaluate((keyPrefix) => {
+        const out: Record<string, string> = {};
+        for (let i = 0; i < window.localStorage.length; i++) {
+            const key = window.localStorage.key(i)!;
+            if (key.startsWith(keyPrefix)) out[key] = window.localStorage.getItem(key)!;
+        }
+        return out;
+    }, prefix);
+}
+
+/** Move every kept witness out of the page's browser, as onto another
+ *  device's storage. Returns what was there, by storage key. */
+export async function moveKeptWitnessesAside(page: Page): Promise<Record<string, string>> {
+    const kept = await keptWitnessEntries(page);
+    await page.evaluate((keys) => { for (const k of keys) window.localStorage.removeItem(k); }, Object.keys(kept));
+    return kept;
+}
+
 /**
  * The agreement committed under `checkoutHash`, as the network holds it: its
  * address is the one the page's browser keeps for the first of `wallets` that
@@ -186,6 +200,16 @@ export async function setVenueRate(num: bigint, den: bigint, venue?: `0x${string
     await sendFromGasWallet((wallet, nonce) => wallet.writeContract({ address, abi: VENUE_ABI, functionName: 'setRate', args: [num, den], nonce }));
 }
 
+/** The rate the devnet venue holds, read from it: numerator, denominator.
+ *  `venue` defaults to the router the deployment's swap coordinator states. */
+export async function venueRate(venue?: `0x${string}`): Promise<[bigint, bigint]> {
+    const address = venue ?? (await swapCoordinatorStated()).router;
+    return Promise.all([
+        localPublicClient().readContract({ address, abi: VENUE_ABI, functionName: 'rateNumerator' }),
+        localPublicClient().readContract({ address, abi: VENUE_ABI, functionName: 'rateDenominator' }),
+    ]);
+}
+
 /** Send one transaction from the gas-only wallet (anvil[4]) and wait its
  *  receipt: the nonce read from the chain at `pending`, the send repeated
  *  once on "nonce too low" (see `setVenueRate`). */
@@ -235,6 +259,30 @@ export function localPublicClient() {
     return createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 }
 
+/** The key registry the site reads: the one its environment names, else the deployment record's. */
+export const keyRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as Hex;
+
+/** The members registry the site reads: the one its environment names, else the deployment record's. */
+export const membersRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry ?? '') as Hex;
+
+/** Whether `member` holds a live registration deposit on the members registry (`registered`), read from the chain. */
+export const isRegisteredMember = (member: Hex): Promise<boolean> =>
+    localPublicClient().readContract({ address: membersRegistryAddress(), abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [member] });
+
+/** The key registry's binding of `key` under `kind`, read from the chain. `registeredAt` is zero for a key nobody registered. */
+export async function readKeyBinding(kind: Hex, key: Hex): Promise<{ registeredBy: Hex; registeredAt: bigint; stakeWithdrawn: boolean; contentURI: string }> {
+    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = await localPublicClient().readContract({
+        address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [kind, key],
+    }) as readonly [Hex, bigint, boolean, string];
+    return { registeredBy, registeredAt, stakeWithdrawn, contentURI };
+}
+
+/** Every registration the key registry recorded under `kind`, oldest first, read from the chain: by `registeredBy` and from the block `fromBlock`, where named. */
+export const registeredKeys = (kind: Hex, { registeredBy, fromBlock = 0n }: { registeredBy?: Hex; fromBlock?: bigint } = {}) =>
+    localPublicClient().getContractEvents({
+        address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind, registeredBy }, fromBlock,
+    });
+
 /** The router and the Permit2 the deployment's swap coordinator states
  *  (`router()`, `permit2()`, read on the chain through the SDK): no deployment
  *  record names an outside contract. Throws when the deployment names no
@@ -252,15 +300,50 @@ export async function swapCoordinatorStated(
  *  from chain time at signing and the specs run one at a time, so a jump
  *  expires nothing another spec holds. */
 export async function advanceChainClock(seconds: bigint): Promise<void> {
-    for (const [method, params] of [['evm_increaseTime', [Number(seconds)]], ['evm_mine', []]] as const) {
-        const res = await fetch(RPC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        });
-        const body = await res.json() as { error?: { message?: string } };
-        if (body.error) throw new Error(`${method}: ${body.error.message ?? 'refused'}`);
-    }
+    await devnetNodeCall('evm_increaseTime', [Number(seconds)]);
+    await devnetNodeCall('evm_mine', []);
+}
+
+/** Set `who`'s balance of the devnet chain's own token to `wei` (`anvil_setBalance`). */
+export async function setChainBalance(who: Hex, wei: bigint): Promise<void> {
+    await devnetNodeCall('anvil_setBalance', [who, `0x${wei.toString(16)}`]);
+}
+
+/** One call of a method only the devnet's node answers (`evm_*`, `anvil_*`); a refusal throws. */
+async function devnetNodeCall(method: string, params: readonly unknown[]): Promise<void> {
+    const res = await fetch(RPC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const body = await res.json() as { error?: { message?: string } };
+    if (body.error) throw new Error(`${method}: ${body.error.message ?? 'refused'}`);
+}
+
+/** The contracts that log the Core's order events: the Core and, where the deployment names one, the batch verifier. */
+export function orderEmitters(): Hex[] {
+    const config = readLocalDeploymentConfig();
+    const emitters = [config.figaroCore, config.batchVerifier].filter((a): a is Hex => !!a);
+    expect(emitters.length, 'the deployment names FigaroCore (run ./scripts/deploy-local.sh)').toBeGreaterThan(0);
+    return emitters;
+}
+
+/**
+ * The three order events `emitters` (every order emitter, unless named) logged
+ * in the block range (the whole chain, unless given), read from the local
+ * chain and parsed as the SDK's folds take them.
+ */
+export async function readOrderEvents(range: { fromBlock?: bigint; toBlock?: bigint } = {}, emitters: readonly Hex[] = orderEmitters()) {
+    const read = (eventName: 'OrderCommitted' | 'OrderResolved' | 'ProcessResolved') => localPublicClient().getContractEvents({
+        address: [...emitters], abi: CORE_ABI, eventName, fromBlock: range.fromBlock ?? 0n, toBlock: range.toBlock,
+    });
+    const [committed, resolved, processResolved] = await Promise.all([read('OrderCommitted'), read('OrderResolved'), read('ProcessResolved')]);
+    type SdkLogs = Parameters<typeof parseOrderCommittedLogs>[0];
+    return {
+        orderCommitted: parseOrderCommittedLogs(committed as unknown as SdkLogs),
+        orderResolved: parseOrderResolvedLogs(resolved as unknown as SdkLogs),
+        processResolved: parseProcessResolvedLogs(processResolved as unknown as SdkLogs),
+    };
 }
 
 type DeploymentConfig = {
@@ -427,7 +510,7 @@ export async function seedRegisteredMember(opts: {
     };
     const { cid, uri: profileURI } = await pinJSONToIPFS(profileDoc);
 
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const publicClient = localPublicClient();
     const sellerClient = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     // Idempotent on the PERSISTED devnet: `register` reverts AlreadyRegistered
     // on a second call, so re-runs route through `updateProfile` (profile
@@ -628,7 +711,7 @@ export async function anchoredProcessDesignHash(slug: string): Promise<`0x${stri
 export async function discoverMembers(): Promise<DiscoveredMember[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as `0x${string}`;
+    const membersRegistry = membersRegistryAddress();
     const [events, updates, withdrawals] = await Promise.all([
         publicClient.getContractEvents({
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered', fromBlock: 0n,
@@ -703,7 +786,7 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
 export async function latestMemberProfileURI(member: `0x${string}`): Promise<string | undefined> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as `0x${string}`;
+    const membersRegistry = membersRegistryAddress();
     const [registrations, updates] = await Promise.all([
         scanContractEvents(publicClient, {
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered',
@@ -861,6 +944,21 @@ export async function memberProfileBindings(
     }
 }
 
+/**
+ * The catalog `member`'s latest pinned profile points at, read from the
+ * network (chain events, then IPFS): its address and its document. Both are
+ * absent when the member has no profile or the profile names no catalog.
+ */
+export async function pinnedCatalogOf<Doc = { items?: Array<{ id: string; name: string; price: string }> }>(
+    member: `0x${string}`,
+): Promise<{ catalogURI?: string; catalog?: Doc }> {
+    const profileURI = await latestMemberProfileURI(member);
+    if (!profileURI) return {};
+    const profile = await (await fetch(resolveIpfsURI(profileURI))).json() as { catalogURI?: string };
+    if (!profile.catalogURI) return {};
+    return { catalogURI: profile.catalogURI, catalog: await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as Doc };
+}
+
 /** Confirm the buyer's agreement-preview gate once per ORDER until the share
  *  panel (the root's relay surface) appears. Every modal shares one testid
  *  and the next can replace the last faster than a hidden-state observation
@@ -993,10 +1091,7 @@ export function referenceAssemblySlugWithLiveCurrency(
 /** A registered agreement's binding, read BY KEY from the list of keys under the agreement kind
  *  out of band — the chain fact a spec asserts. Null when unbound. */
 export async function readAgreementBinding(agreementHash: Hex): Promise<{ registeredBy: `0x${string}`; stakeWithdrawn: boolean; contentURI: string } | null> {
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as `0x${string}`;
-    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = await localPublicClient().readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
-    }) as readonly [`0x${string}`, bigint, boolean, string];
+    const { registeredBy, registeredAt, stakeWithdrawn, contentURI } = await readKeyBinding(AGREEMENT_KIND, agreementHash);
     return registeredAt > 0n ? { registeredBy, stakeWithdrawn, contentURI } : null;
 }
 
@@ -1033,7 +1128,7 @@ async function hydrateFromChain(assembly: ProcessDesign): Promise<HydratedProces
 export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const processRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
+    const processRegistry = keyRegistryAddress();
     const anchored = await publicClient.getContractEvents({
         address: processRegistry, abi: KEY_REGISTRY_ABI,
         eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
@@ -1111,7 +1206,7 @@ async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
  */
 export async function primeRegisteredClauseSpecs(): Promise<{ clauseKey: Hex; contentURI: string; registeredBy: `0x${string}` }[]> {
     const config = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
+    const registry = keyRegistryAddress();
     const events = await scanContractEvents(localPublicClient() as PublicClient, {
         address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND },
     });
@@ -1230,7 +1325,7 @@ export async function xmtpInboxOnLocalBroker(address: string): Promise<string | 
 
 /** Resolve an `ipfs://` URI to a Kubo-gateway URL. */
 export function resolveIpfsURI(uri: string): string {
-    const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080';
+    const gateway = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
     return uri.startsWith('ipfs://')
         ? `${gateway}/ipfs/${uri.slice('ipfs://'.length)}`
         : uri;
@@ -1295,16 +1390,16 @@ export async function discoverSeedAssemblies(): Promise<{
  *  affordance reads at authoring time, and the typed destination cell. */
 export const DELIVERY_DEVICE = { lat: 37.7749, lon: -122.4194, destination: '9q8yyk' } as const;
 
-/** The page's browser allows reading its location, and stands at the delivery device's coordinates. */
-export async function standAtDeliveryDevice(page: Page): Promise<void> {
+/** The page's browser allows reading its location, and stands at the delivery device's coordinates, or at `device`'s. */
+export async function standAtDeliveryDevice(page: Page, device: { lat: number; lon: number } = DELIVERY_DEVICE): Promise<void> {
     await page.context().grantPermissions(['geolocation']);
-    await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+    await page.context().setGeolocation({ latitude: device.lat, longitude: device.lon });
 }
 
 /** A checkout-view general-clause field control, suffix-matched — the testid
  *  is `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]` and the
  *  assembly-local order id varies per assembly. */
-function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
+export function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
     return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`).first();
 }
 
@@ -1328,6 +1423,16 @@ export async function fillDeliveryCheckout(page: Page): Promise<void> {
     await checkoutField(page, DELIVERY_CLAUSES.geo, 'origin')
         .fill(encodeGeohash(DELIVERY_DEVICE.lat, DELIVERY_DEVICE.lon, 6));
     await checkoutField(page, DELIVERY_CLAUSES.geo, 'destination').fill(DELIVERY_DEVICE.destination);
+}
+
+/** Fill the point-of-sale reference's particulars on the buyer's checkout
+ *  view: the modality the buyer takes the goods by, and one place for both
+ *  geolocation endpoints (the counter). */
+export async function fillPosCheckout(page: Page, modality: 'consume-onsite' | 'pickup'): Promise<void> {
+    await primeRegisteredClauseSpecs();
+    await checkoutField(page, keyOf('figaro-modalities'), `modality-${modality}`).check();
+    await checkoutField(page, keyOf('figaro-geolocation'), 'origin').fill(DELIVERY_DEVICE.destination);
+    await checkoutField(page, keyOf('figaro-geolocation'), 'destination').fill(DELIVERY_DEVICE.destination);
 }
 
 /** The freelancer-value-chain reference (`process-designs/freelancer-value-chain.json`),
@@ -1388,10 +1493,16 @@ export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Prom
  *  the drawer on the registry tab of the last order named. */
 export async function composeCommerceOn(page: Page, orderIds: readonly string[] = []): Promise<void> {
     await primeRegisteredClauseSpecs();
-    for (const id of orderIds.length > 0 ? orderIds : [undefined]) {
-        await openOrderRegistry(page, id);
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
-    }
+    for (const id of orderIds.length > 0 ? orderIds : [undefined]) await composeClauseOn(page, keyOf('figaro-commerce'), id);
+}
+
+/** The checkbox of the clause `clauseKey` on the open drawer's registry tab. */
+export const registryClause = (page: Page, clauseKey: Hex) => page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+
+/** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on): its registry tab, the clause checked. */
+export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string): Promise<void> {
+    await openOrderRegistry(page, orderId);
+    await registryClause(page, clauseKey).check();
 }
 
 /** The open order drawer shows the registry's clauses: of the order `orderId`
@@ -1400,6 +1511,14 @@ export async function openOrderRegistry(page: Page, orderId?: string): Promise<v
     if (orderId !== undefined) await page.getByTestId(`drawer-node-tab-${orderId}`).click();
     await page.getByTestId('drawer-tab-registry').click();
     await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+}
+
+/** The open order drawer shows the registered agreements: of the order `orderId`
+ *  when one is named (its tab in the drawer), else of the order it is on. */
+export async function openOrderAgreements(page: Page, orderId?: string): Promise<void> {
+    if (orderId !== undefined) await page.getByTestId(`drawer-node-tab-${orderId}`).click();
+    await page.getByTestId('drawer-tab-agreements').click();
+    await page.getByTestId('drawer-section-agreements').waitFor({ state: 'visible', timeout: 5000 });
 }
 
 /** The orders on the designer's canvas: their nodes, their ids, and the acts that open and draw them. */
@@ -1467,9 +1586,29 @@ export async function openFreshDesigner(page: Page): Promise<void> {
             for (const key of keys) window.localStorage.removeItem(key);
         } catch { /* noop */ }
     }, [NEW_DESIGN_AUTOSAVE_KEY, DRAFT_INDEX_KEY]);
-    await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+    await openNewDesign(page);
+}
+
+/** The designer's page for a new design, asked to start fresh. */
+export const NEW_DESIGN_PATH = '/processes/designer/new?fresh=1&e2e=devnet';
+
+/** The designer's hub: the wallet's drafts, its published designs and its registered agreements. */
+export const DESIGNER_HUB_PATH = '/processes/designer?e2e=devnet';
+
+/** The designer's canvas is up: its toolbar, and the hint that it saved. */
+export async function waitForDesignerCanvas(page: Page): Promise<void> {
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
     await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+}
+
+/**
+ * Open the designer on a new design and wait for its canvas, as `wallet` when
+ * one is named. Stored work is left as it is: a test of a reload or of Back
+ * keeps its drafts (`openFreshDesigner` clears them on every navigation).
+ */
+export async function openNewDesign(page: Page, wallet?: string): Promise<void> {
+    await (wallet === undefined ? page.goto(NEW_DESIGN_PATH, { waitUntil: 'domcontentloaded' }) : gotoAsWallet(page, wallet, NEW_DESIGN_PATH));
+    await waitForDesignerCanvas(page);
 }
 
 /**
@@ -1497,12 +1636,7 @@ export async function publishOrAdoptReviewed(
     await onPublishScreen?.();
     const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as `0x${string}`;
     expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
-    const [, registeredAt] = await localPublicClient().readContract({
-        address: readLocalDeploymentConfig().keyRegistry as `0x${string}`,
-        abi: KEY_REGISTRY_ABI,
-        functionName: 'bindings',
-        args: [PROCESS_DESIGN_KIND, reviewedHash],
-    }) as readonly [`0x${string}`, bigint, boolean, string];
+    const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
     if (registeredAt > 0n) {
         const anchored = page.getByTestId('review-already-anchored');
         await expect(anchored, 'the Review screen says the composition is anchored (adopt path)').toBeVisible({ timeout: 30000 });
@@ -1771,6 +1905,43 @@ export async function reviewDraft(page: Page, text: { name: string; summary: str
     const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
     expect(handle, 'review navigated to a draft handle').toBeTruthy();
     return handle!;
+}
+
+/** Saves the design on the canvas as a draft, which lands on the hub, and
+ *  returns the handle the canvas gave it, read from the first row of the
+ *  hub's drafts (a draft's handle is random: the hub is its only source). */
+export async function saveDraft(page: Page): Promise<string> {
+    await expect(page.getByTestId('designer-save')).toBeEnabled({ timeout: 5000 });
+    await page.getByTestId('designer-save').click();
+    // Save lands on the hub, preserving ?e2e=devnet in the query.
+    await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
+    const row = page.locator('[data-testid^="draft-row-"]').first();
+    await row.waitFor({ state: 'visible', timeout: 15000 });
+    const slug = (await row.getAttribute('data-testid'))?.replace(/^draft-row-/, '');
+    expect(slug, 'the hub lists the saved draft').toBeTruthy();
+    return slug as string;
+}
+
+/** Opens the saved draft `slug` in the designer's editor and waits for its toolbar. */
+export async function reopenDraft(page: Page, slug: string): Promise<void> {
+    await page.goto(`/processes/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
+}
+
+/**
+ * A new design of one order, drawn on a canvas with no stored work: the root
+ * composes the commerce clause, `compose` composes the rest on the open
+ * registry tab, and the design is reviewed under `text`, then published or
+ * adopted. Returns the slug the network answers.
+ */
+export async function publishSingleOrderDesign(
+    page: Page, text: { name: string; summary: string; description: string }, compose: () => Promise<void>,
+): Promise<string> {
+    await openFreshDesigner(page);
+    await canvasOrders(page).openRoot();
+    await composeCommerceOn(page);
+    await compose();
+    return publishOrAdoptReviewed(page, await reviewDraft(page, text));
 }
 
 /** Walk the registration wizard for a seller wallet: profile, the local token

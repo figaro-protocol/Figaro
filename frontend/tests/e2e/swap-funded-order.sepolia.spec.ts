@@ -24,18 +24,14 @@
  * they signed and > 0; FigaroCore holds the bonds in the denomination; the
  * coordinator holds nothing afterwards.
  */
-import path from 'path';
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { expect, test } from '@playwright/test';
+import { formatUnits, parseAbi, parseUnits, type Hex } from 'viem';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, committedThrough, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { gotoAsWallet } from './devnet-multi-test';
-import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, setChainBalance, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
+import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, nextCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -46,7 +42,7 @@ test.beforeAll(async () => {
 const WETH9_ABI = parseAbi(['function deposit() payable', 'function WETH9() view returns (address)']);
 
 test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded through the real UI', () => {
-    test.setTimeout(E2E_CHAIN === 'sepolia' ? 1_500_000 : 420_000);
+    test.setTimeout(SMOKE_TRADE_TIMEOUT);
 
     test('buyer holds none of the denomination → funds the bond from another accepted token → the coordinator swaps and commits', async ({}, testInfo) => {
         const config = readLocalDeploymentConfig();
@@ -57,12 +53,8 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         if (!core || !currency || !coordinator || !membersRegistry) {
             throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency} coordinator=${coordinator}`);
         }
-        const keys = smokeKeys();
-        const seller = privateKeyToAccount(keys.seller);
-        const buyer = privateKeyToAccount(keys.buyer);
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const walletFor = (key: Hex) => createWalletClient({ account: privateKeyToAccount(key), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (token: Hex, who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const { seller, buyer } = smokeParties();
+        const publicClient = localPublicClient();
         // The router and Permit2 the coordinator states: no record names them.
         const { router, permit2 } = await swapCoordinatorStated(publicClient);
 
@@ -81,9 +73,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         const { buyerBond, sellerBond } = calculateBonds(price, price);
 
         // ── Preflight: the seller the smoke registered ──
-        const alreadyRegistered = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [seller.address] }) as boolean;
-        expect(alreadyRegistered, `the smoke seller ${seller.address} must be registered — run live-order.sepolia.spec.ts first on this chain`).toBe(true);
-        const gateway = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
+        expect(await isRegisteredMember(seller.address), `the smoke seller ${seller.address} must be registered — run live-order.sepolia.spec.ts first on this chain`).toBe(true);
         const latestProfile = async () => {
             const [reg, upd] = await Promise.all([
                 scanContractEvents(publicClient, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered', args: { member: seller.address } }),
@@ -92,7 +82,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const all = [...reg, ...upd].sort((a, b) => Number(a.blockNumber - b.blockNumber));
             const uri = String((all[all.length - 1]?.args as { metadataURI?: string })?.metadataURI ?? '');
             const doc = uri.startsWith('ipfs://')
-                ? await fetch(`${gateway}/ipfs/${uri.slice('ipfs://'.length)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { acceptedTokens?: Array<{ address: string }> } | null
+                ? await fetch(resolveIpfsURI(uri)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { acceptedTokens?: Array<{ address: string }> } | null
                 : null;
             return { uri, doc, updates: upd.length };
         };
@@ -100,57 +90,39 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         // ── Scenario set-up (NOT the action under test) ──
         // Devnet self-funds ETH; Sepolia wallets are the maintainer's, preflighted below.
         if (E2E_CHAIN === 'devnet') {
-            const setBalance = async (who: Hex, wei: bigint) => {
-                await fetch(RPC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'anvil_setBalance', params: [who, `0x${wei.toString(16)}`] }) });
-            };
-            await setBalance(seller.address, parseUnits('1', 18));
-            await setBalance(buyer.address, parseUnits('1', 18));
+            await setChainBalance(seller.address, parseUnits('1', 18));
+            await setChainBalance(buyer.address, parseUnits('1', 18));
         }
         // The buyer must hold NONE of the denomination worth a bond, or the
         // on-ramp is never offered: move it to the seller (real tokens, real
         // moves — on Sepolia the seller simply ends up with more USDC).
-        const buyerCurrency = await balanceOf(currency, buyer.address);
+        const buyerCurrency = await tokenBalance(currency, buyer.address);
         if (buyerCurrency >= buyerBond) {
-            const h = await walletFor(keys.buyer).writeContract({ address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
-            await publicClient.waitForTransactionReceipt({ hash: h });
+            await sendAs(buyer, { address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
         }
         // The buyer must hold the funding token: Sepolia wraps 0.0005 ETH (a
         // few USDC worth on the testnet pools); devnet mints the mock.
         const fundingFloor = E2E_CHAIN === 'sepolia' ? parseUnits('0.0005', 18) : parseUnits('10', 18);
-        if (await balanceOf(fundingToken, buyer.address) < fundingFloor) {
+        if (await tokenBalance(fundingToken, buyer.address) < fundingFloor) {
             if (E2E_CHAIN === 'sepolia') {
-                const h = await walletFor(keys.buyer).writeContract({ address: fundingToken, abi: WETH9_ABI, functionName: 'deposit', value: fundingFloor });
-                await publicClient.waitForTransactionReceipt({ hash: h });
+                await sendAs(buyer, { address: fundingToken, abi: WETH9_ABI, functionName: 'deposit' }, fundingFloor);
             } else {
-                const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-                const h = await minter.writeContract({ address: fundingToken, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [buyer.address, fundingFloor] });
-                await publicClient.waitForTransactionReceipt({ hash: h });
+                await mintTestTokens([buyer.address], fundingFloor, fundingToken);
             }
         }
         // The seller must hold their own bond in the denomination (direct leg).
-        const [sellerEth, buyerEth, sellerCurrency, buyerFunding] = await Promise.all([
-            publicClient.getBalance({ address: seller.address }), publicClient.getBalance({ address: buyer.address }),
-            balanceOf(currency, seller.address), balanceOf(fundingToken, buyer.address),
+        await expectSmokeWalletsFunded('fund the wallets first', [
+            { party: 'seller', who: seller.address, needs: parseUnits('0.005', 18), purpose: 'for gas' },
+            { party: 'buyer', who: buyer.address, needs: parseUnits('0.003', 18), purpose: 'for gas' },
+            { party: 'seller', who: seller.address, needs: sellerBond, token: { address: currency, decimals, symbol } },
+            { party: 'buyer', who: buyer.address, needs: fundingFloor, token: { address: fundingToken, decimals: 18, symbol: fundingSymbol } },
         ]);
-        const gaps: string[] = [];
-        if (sellerEth < parseUnits('0.005', 18)) gaps.push(`seller ${seller.address}: needs 0.005 ETH for gas (has ${formatUnits(sellerEth, 18)})`);
-        if (buyerEth < parseUnits('0.003', 18)) gaps.push(`buyer ${buyer.address}: needs 0.003 ETH for gas (has ${formatUnits(buyerEth, 18)})`);
-        if (sellerCurrency < sellerBond) gaps.push(`seller ${seller.address}: needs ${formatUnits(sellerBond, decimals)} ${symbol} (has ${formatUnits(sellerCurrency, decimals)})`);
-        if (buyerFunding < fundingFloor) gaps.push(`buyer ${buyer.address}: needs ${formatUnits(fundingFloor, 18)} ${fundingSymbol} (has ${formatUnits(buyerFunding, 18)})`);
-        expect(gaps, `fund the wallets first:\n${gaps.join('\n')}`).toEqual([]);
         testInfo.annotations.push({ type: 'wallets', description: `seller=${seller.address} buyer=${buyer.address} denomination=${symbol} funding=${fundingSymbol} chain=${E2E_CHAIN}` });
 
         // ── Browser: the injected wallet + the local-key signer bridge ──
-        const baseURL = testInfo.project.use.baseURL as string;
-        const ctx: BrowserContext = await chromium.launchPersistentContext(smokeProfileDir(seller.address), { baseURL, args: ['--disk-cache-size=1'] });
+        const { ctx, page, switchTo } = await openSmokeContext(testInfo, { seller, buyer }, buyer.address);
         try {
-            await attachLocalSigner(ctx, { accounts: [seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address });
-            await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
-            const page: Page = ctx.pages()[0] ?? await ctx.newPage();
-            page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-            await page.goto('/', { waitUntil: 'domcontentloaded' });
             await clearStorageKeepingSealingKeys(page);
-            const switchTo = async (address: Hex, url: string) => { await gotoAsWallet(page, address, url); await waitForConnected(page); };
 
             // ═══ 0. SELLER — accept the funding token (idempotent) ═══════════
             const before = await latestProfile();
@@ -177,9 +149,10 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             }, { timeout: 300_000, intervals: [5_000], message: 'the served profile lists the funding token' }).toBe(true);
 
             // ═══ 1. BUYER — checkout with the on-ramp ═════════════════════════
-            const buyerFundingBefore = await balanceOf(fundingToken, buyer.address);
-            const coreCurrencyBefore = await balanceOf(currency, core);
-            const committedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } })).length;
+            const buyerFundingBefore = await tokenBalance(fundingToken, buyer.address);
+            const coreCurrencyBefore = await tokenBalance(currency, core);
+            const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
+            const committedBefore = (await queryCommitted()).length;
 
             // Every order goes sealed to its recipient's published key: each wallet
             // this run sends an order to publishes one first, in this context.
@@ -193,9 +166,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
             // The pos assembly's buyer-authored fields, as the smoke fills them
             // (the fields are the clauses' declared inputs, rendered from the spec).
-            await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-consume-onsite"]`).first().check();
-            await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first().fill('9q8yyk');
-            await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('9q8yyk');
+            await fillPosCheckout(page, 'consume-onsite');
             // The on-ramp: the seller accepts the funding token, the buyer lacks
             // the denomination — the panel offers it. Pick it, authorize Permit2.
             const option = page.getByTestId(`funding-token-option-${fundingToken.toLowerCase()}`);
@@ -204,7 +175,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // Permit2 authorization for the funding token — decided from CHAIN
             // state, not from whether the button happens to be rendered yet (it
             // stays hidden while the allowance is still being read).
-            const allowance = () => publicClient.readContract({ address: fundingToken, abi: ERC20_ABI, functionName: 'allowance', args: [buyer.address, permit2] }) as Promise<bigint>;
+            const allowance = () => tokenAllowance(fundingToken, buyer.address, permit2);
             const authorizeFunding = async () => {
                 const authorize = page.getByTestId('funding-authorize');
                 await authorize.waitFor({ state: 'visible', timeout: 120_000 });
@@ -236,10 +207,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await page.getByTestId('preview-confirm').click();
 
             // ── Chain facts ──
-            await expect.poll(async () => (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } })).length,
-                { timeout: 600_000, intervals: [5_000], message: 'OrderCommitted lands on-chain' }).toBe(committedBefore + 1);
-            const events = await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
-            const event = events[events.length - 1];
+            const event = await nextCommitted(queryCommitted, committedBefore, 'OrderCommitted lands on-chain', { timeout: 600_000, intervals: [5_000] });
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
             // The site sends every commit with its order fee, in one Multicall3
@@ -247,7 +215,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             expect(await committedThrough(publicClient, event.transactionHash), 'the commit went through the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
             expect(event.args.payment).toBe(price);
             const [buyerFundingAfter, coreCurrencyAfter, coordCurrency, coordFunding] = await Promise.all([
-                balanceOf(fundingToken, buyer.address), balanceOf(currency, core), balanceOf(currency, coordinator), balanceOf(fundingToken, coordinator),
+                tokenBalance(fundingToken, buyer.address), tokenBalance(currency, core), tokenBalance(currency, coordinator), tokenBalance(fundingToken, coordinator),
             ]);
             const spent = buyerFundingBefore - buyerFundingAfter;
             // The swap's input, read from the receipt's transfers by the SDK's

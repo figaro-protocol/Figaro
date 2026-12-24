@@ -57,7 +57,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAudit } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -67,7 +67,6 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
     test.setTimeout(420_000);
 
     test('unbound binding → picker checkout → commits against the buyer\'s pick → one resolve pays both', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -199,12 +198,10 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // ── AUDIT (lean — the runtime legs are local-commerce's assertion on
         //    this same assembly): the financials render a statement per seller
         //    plus the consolidation. ──
-        await openAudit(page, processId);
-        await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId);
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial-statements document per seller (merchant + the picked courier)',
         ).toHaveCount(2, { timeout: 30000 });
-        await expect(page.getByTestId('document-financial-statements-process')).toBeVisible({ timeout: 30000 });
     });
 });
