@@ -66,6 +66,65 @@ function isMockStoreState(value: unknown): value is MockStoreState {
     return "orders" in value && "processes" in value && "currentProcessId" in value;
 }
 
+/** A typed payment in 18-decimal units, as the mock API has always read it. */
+function mockPaymentWei(payment: string | undefined): bigint {
+    return BigInt(Math.floor(Number(payment || '0') * 1e18));
+}
+
+/** One stored order of the mock API: a root order, or a sub-order naming its parents. */
+function mockOrder(order: {
+    id: number; processId: string; seller: string | undefined; paymentWei: bigint;
+    parentOrderIds: number[]; origin: string | undefined; destination: string | undefined;
+}): MockStoredOrder {
+    const { paymentWei } = order;
+    const bonds = calculateBonds(paymentWei, paymentWei);
+    return {
+        id: order.id.toString(),
+        processId: order.processId,
+        buyer: '',
+        seller: order.seller || '',
+        runningTotal: paymentWei.toString(),
+        payment: paymentWei.toString(),
+        state: 0,
+        sellerBond: bonds.sellerBond.toString(),
+        buyerBond: bonds.buyerBond.toString(),
+        parentOrderIds: order.parentOrderIds,
+        timestamp: Date.now(),
+        origin: order.origin || '',
+        destination: order.destination || '',
+    };
+}
+
+/** The stored process a first order opens. */
+function mockProcess(processId: string, orderId: string, paymentWei: bigint): MockStoredProcess {
+    return {
+        id: processId,
+        orderIds: [orderId],
+        buyer: '',
+        totalValue: paymentWei.toString(),
+        totalPayment: paymentWei.toString(),
+        resolved: false,
+        createdAt: Date.now(),
+    };
+}
+
+/** Pin the state where an IPFS service answers (a failed pin is no hash),
+ *  note the hash on the process, and write `figaro-storage`. The mock API
+ *  does nothing else: no in-memory state changes. */
+async function storeMockState(state: MockStoreState, processId: string): Promise<string | null> {
+    const toStore = { state };
+    // Through the one IPFS seam (endpoint config included).
+    let ipfsHash: string | null = null;
+    try {
+        ipfsHash = await DEFAULT_IPFS_SERVICE.pinJSON(toStore);
+    } catch {
+        // No hash: the state is stored without one.
+    }
+    if (ipfsHash) toStore.state.processes[processId].ipfs = ipfsHash;
+    writeJsonStorage('figaro-storage', toStore);
+    return ipfsHash;
+}
+
 // Dev-only client initializer: clears figaro storage in `?e2e=mock` and
 // registers browser-side testing helpers. Exposes `window.__FIGARO_MOCK_API__`
 // with `createOrder` / `subOrder` helpers which write a minimal
@@ -112,70 +171,24 @@ export default function ClientInit() {
             const _win = windowSafe();
             if (_win && typeof _win.__FIGARO_MOCK_API__ === 'object') return;
 
-            async function tryIpfsAdd(json: unknown) {
-                // Through the one IPFS seam (endpoint config included) — a
-                // failed pin degrades to null, same as before.
-                try {
-                    return await DEFAULT_IPFS_SERVICE.pinJSON(json);
-                } catch {
-                    return null;
-                }
-            }
-
             if (_win) _win.__FIGARO_MOCK_API__ = {
                 createOrder: async (opts: { counterparty?: string; payment?: string; origin?: string; destination?: string; currency?: string }) => {
-                    const paymentStr = opts?.payment || '0';
-                    const paymentFloat = Number(paymentStr || '0');
-                    const paymentWei = BigInt(Math.floor(paymentFloat * 1e18));
-
+                    const paymentWei = mockPaymentWei(opts?.payment);
                     const processId = textToBytes32(`proc-${Date.now()}`);
                     const orderId = Date.now();
+                    const order = mockOrder({ id: orderId, processId, seller: opts?.counterparty, paymentWei, parentOrderIds: [], origin: opts?.origin, destination: opts?.destination });
 
-                    const orders: Record<string, MockStoredOrder> = {};
-                    orders[orderId.toString()] = {
-                        id: orderId.toString(),
-                        processId,
-                        buyer: '',
-                        seller: opts?.counterparty || '',
-                        runningTotal: paymentWei.toString(),
-                        payment: paymentWei.toString(),
-                        state: 0,
-                        sellerBond: calculateBonds(paymentWei, paymentWei).sellerBond.toString(),
-                        buyerBond: calculateBonds(paymentWei, paymentWei).buyerBond.toString(),
-                        parentOrderIds: [],
-                        timestamp: Date.now(),
-                        origin: opts?.origin || '',
-                        destination: opts?.destination || '',
-                    };
-
-                    const processes: Record<string, MockStoredProcess> = {};
-                    processes[processId] = {
-                        id: processId,
-                        orderIds: [orderId.toString()],
-                        buyer: '',
-                        totalValue: paymentWei.toString(),
-                        totalPayment: paymentWei.toString(),
-                        resolved: false,
-                        createdAt: Date.now(),
-                    };
-
-                    const toStore: { state: MockStoreState } = { state: { orders, processes, currentProcessId: processId } };
-                    const ipfsHash = await tryIpfsAdd(toStore);
-                    if (ipfsHash) {
-                        toStore.state.processes[processId].ipfs = ipfsHash;
-                    }
-
-                    writeJsonStorage('figaro-storage', toStore);
-
-                    // Keep mock behavior limited to writing `figaro-storage` (no in-memory mutations)
+                    const ipfsHash = await storeMockState({
+                        orders: { [order.id]: order },
+                        processes: { [processId]: mockProcess(processId, order.id, paymentWei) },
+                        currentProcessId: processId,
+                    }, processId);
 
                     return { processId, orderId, ipfsHash };
                 },
 
                 subOrder: async (opts: { processId: string; seller?: string; payment?: string; parentOrderIds?: number[]; origin?: string; destination?: string }) => {
-                    const paymentStr = opts?.payment || '0';
-                    const paymentFloat = Number(paymentStr || '0');
-                    const paymentWei = BigInt(Math.floor(paymentFloat * 1e18));
+                    const paymentWei = mockPaymentWei(opts?.payment);
                     const orderId = Date.now();
 
                     let current: MockStoreState | null = null;
@@ -189,37 +202,14 @@ export default function ClientInit() {
                     }
 
                     const processId = opts?.processId || textToBytes32(`proc-${Date.now()}`);
-
-                    const order = {
-                        id: orderId.toString(),
-                        processId,
-                        buyer: '',
-                        seller: opts?.seller || '',
-                        runningTotal: paymentWei.toString(),
-                        payment: paymentWei.toString(),
-                        state: 0,
-                        sellerBond: calculateBonds(paymentWei, paymentWei).sellerBond.toString(),
-                        buyerBond: calculateBonds(paymentWei, paymentWei).buyerBond.toString(),
-                        parentOrderIds: opts?.parentOrderIds || [],
-                        timestamp: Date.now(),
-                        origin: opts?.origin || '',
-                        destination: opts?.destination || '',
-                    };
+                    const order = mockOrder({ id: orderId, processId, seller: opts?.seller, paymentWei, parentOrderIds: opts?.parentOrderIds || [], origin: opts?.origin, destination: opts?.destination });
 
                     if (!current) {
-                        const orders: Record<string, MockStoredOrder> = {};
-                        orders[order.id] = order;
-                        const processes: Record<string, MockStoredProcess> = {};
-                        processes[processId] = {
-                            id: processId,
-                            orderIds: [order.id],
-                            buyer: '',
-                            totalValue: paymentWei.toString(),
-                            totalPayment: paymentWei.toString(),
-                            resolved: false,
-                            createdAt: Date.now(),
+                        current = {
+                            orders: { [order.id]: order },
+                            processes: { [processId]: mockProcess(processId, order.id, paymentWei) },
+                            currentProcessId: processId,
                         };
-                        current = { orders, processes, currentProcessId: processId };
                     } else {
                         current.orders = current.orders || {};
                         current.processes = current.processes || {};
@@ -228,13 +218,7 @@ export default function ClientInit() {
                         current.processes[processId].orderIds.push(order.id);
                     }
 
-                    const toStore = { state: current };
-                    const ipfsHash = await tryIpfsAdd(toStore);
-                    if (ipfsHash) {
-                        toStore.state.processes[processId].ipfs = ipfsHash;
-                    }
-
-                    writeJsonStorage('figaro-storage', toStore);
+                    const ipfsHash = await storeMockState(current, processId);
 
                     return { processId, orderId, ipfsHash };
                 }
