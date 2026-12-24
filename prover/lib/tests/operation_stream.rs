@@ -10,10 +10,8 @@ use figaro_kernel::operation_stream::{
     resolved_running_total, wallet_code_attestations, COMMITMENT_BYTES,
     RESOLVE_BY_WALLET_CODE_FIXED_BYTES, SIGNATURE_BYTES,
 };
-use figaro_kernel::state::KernelState;
-use figaro_kernel::types::{
-    AttestationWitness, AttesterRole, BatchInput, Commitment, KernelOp, Signature,
-};
+use figaro_kernel::types::{AttestationWitness, AttesterRole, Commitment, KernelOp, Signature};
+use figaro_test_support::batch;
 
 /// Why the decoder refused a stream. A refusal is asserted by its reason, so a
 /// stream refused for another reason than the one a test names fails it. The
@@ -244,14 +242,7 @@ fn a_commit_followed_by_a_funding_leg_does_not_decode() {
 
 #[test]
 fn a_batch_of_nothing_commits_the_empty_stream_hash_as_word_seven() {
-    let input = BatchInput {
-        chain_id: 31337,
-        verifying_contract: Address::repeat_byte(0xee),
-        block_timestamp: 1_700_000_000,
-        operations: vec![],
-        prev_state: KernelState::new().to_snapshot(),
-    };
-    let (pv, _, _) = run_both(&input).expect("an empty batch applies");
+    let (pv, _, _) = run_both(&batch(vec![])).expect("an empty batch applies");
     assert_eq!(pv.operations_hash, keccak256([]));
     let abi = pv.abi_encode();
     assert_eq!(abi.len(), 256);
@@ -267,12 +258,7 @@ fn a_batch_of_nothing_commits_the_empty_stream_hash_as_word_seven() {
 /// verifier reads the authorization from it and the rebuild replays it.
 #[test]
 fn a_wallet_code_resolve_round_trips_with_its_authorization() {
-    let ops = vec![KernelOp::ResolveByWalletCode {
-        process_id: B256::repeat_byte(0x01),
-        running_total: U256::from(300u64),
-        commitments: vec![commitment(1), commitment(2)],
-        authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
-    }];
+    let ops = vec![wallet_code_resolve()];
     let bytes = encode_operation_stream(&ops);
     assert_eq!(bytes.len(), 1 + 32 + 2 + 97 + 2 + 2 * COMMITMENT_BYTES);
     assert_eq!(bytes[0], 0x04, "the wallet-code resolve's tag");
@@ -310,6 +296,16 @@ fn a_wallet_code_resolve_round_trips_with_its_authorization() {
         ends_at(1 + 32 + 2 + 50, 97, 1 + 32 + 2),
         "an authorization cut short",
     );
+}
+
+/// A wallet-code resolve of two orders summing to 300, carrying 97 bytes.
+fn wallet_code_resolve() -> KernelOp {
+    KernelOp::ResolveByWalletCode {
+        process_id: B256::repeat_byte(0x01),
+        running_total: U256::from(300u64),
+        commitments: vec![commitment(1), commitment(2)],
+        authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
+    }
 }
 
 fn wallet_code_attestation(seed: u8, role: AttesterRole, len: usize) -> KernelOp {
@@ -416,12 +412,7 @@ fn the_decoder_refuses_a_resolve_after_a_wallet_code_attestation() {
         by_signature[0], 0x02,
         "the sample's fourth operation is a resolve"
     );
-    let by_wallet_code = encode_operation_stream(&[KernelOp::ResolveByWalletCode {
-        process_id: B256::repeat_byte(0x01),
-        running_total: U256::from(300u64),
-        commitments: vec![commitment(1), commitment(2)],
-        authorization: alloy_primitives::Bytes::from(vec![0xab; 97]),
-    }]);
+    let by_wallet_code = encode_operation_stream(&[wallet_code_resolve()]);
     assert_eq!(by_wallet_code[0], 0x04);
     let an_attestation =
         encode_operation_stream(&[wallet_code_attestation(1, AttesterRole::Seller, 3)]);

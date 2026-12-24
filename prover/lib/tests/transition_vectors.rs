@@ -13,9 +13,7 @@
 use std::collections::BTreeMap;
 
 use alloy_primitives::{Address, B256, U256};
-use k256::ecdsa::SigningKey;
-
-use figaro_kernel::eip712::*;
+use figaro_kernel::eip712::domain_separator;
 use figaro_kernel::kernel::{
     apply_batch_with_state, apply_guest, derive_commitment_ids, guest_input,
 };
@@ -26,8 +24,8 @@ use figaro_kernel::types::*;
 mod common;
 use common::{addr, b256, count, run_both_with_state, s, stream_commitment, u256};
 use figaro_test_support::{
-    empty_snapshot, key_address, make_signing_key, sign_digest, sign_resolve, BUYER_KEY,
-    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY,
+    empty_snapshot, keyring, signed_commit_under, signed_resolve, BUYER_KEY, SELLER1_KEY,
+    SELLER2_KEY, SELLER3_KEY,
 };
 
 const BLOCK_TIMESTAMP: u64 = 1000;
@@ -36,15 +34,9 @@ fn fixture() -> serde_json::Value {
     common::fixture("kernel-transition-vectors.json")
 }
 
-/// The parity keys, addressed by the wallet they derive — a fixture party is
-/// signed for by whichever key owns it.
-fn keyring() -> BTreeMap<Address, SigningKey> {
-    [BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY]
-        .into_iter()
-        .map(make_signing_key)
-        .map(|k| (key_address(&k), k))
-        .collect()
-}
+/// The parity keys: a fixture party is signed for by whichever key owns its
+/// wallet (`keyring`).
+const KEYS: [u64; 4] = [BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY];
 
 #[test]
 fn the_mirror_replays_every_frozen_kernel_transition() {
@@ -53,7 +45,7 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
     let core = addr(&fx["verifyingContract"]);
     let token = addr(&fx["token"]);
     let domain = domain_separator(chain_id, core);
-    let keys = keyring();
+    let keys = keyring(&KEYS);
     let scenarios = count(&fx["scenarioCount"]);
     assert!(scenarios > 0);
 
@@ -82,13 +74,12 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
                 "{name}: order {oi} order hash"
             );
 
-            let struct_hash = commitment_struct_hash(&c);
-            let digest = typed_data_hash(&domain, &struct_hash);
-            ops.push(KernelOp::Commit {
-                commitment: c.clone(),
-                buyer_sig: sign_digest(&keys[&c.buyer], &digest),
-                seller_sig: sign_digest(&keys[&c.seller], &digest),
-            });
+            ops.push(signed_commit_under(
+                &c,
+                &domain,
+                &keys[&c.buyer],
+                &keys[&c.seller],
+            ));
             if !by_process.contains_key(&process_id) {
                 process_order.push(process_id);
             }
@@ -101,12 +92,13 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
                 let commitments = by_process[process_id].clone();
                 let buyer = commitments[0].buyer;
                 let running_total = resolved_running_total(&commitments).expect("payments fit");
-                ops.push(KernelOp::Resolve {
-                    process_id: *process_id,
+                ops.push(signed_resolve(
+                    *process_id,
                     running_total,
                     commitments,
-                    buyer_sig: sign_resolve(process_id, &running_total, &domain, &keys[&buyer]),
-                });
+                    &domain,
+                    &keys[&buyer],
+                ));
             }
         }
 
@@ -205,15 +197,10 @@ fn the_guest_refuses_a_witness_missing_an_entry_or_carrying_a_wrong_value() {
     let chain_id: u64 = s(&fx["chainId"]).parse().unwrap();
     let core = addr(&fx["verifyingContract"]);
     let domain = domain_separator(chain_id, core);
-    let keys = keyring();
+    let keys = keyring(&KEYS);
     let sc = &fx["s0"];
     let c = stream_commitment(&sc["o0"]);
-    let digest = typed_data_hash(&domain, &commitment_struct_hash(&c));
-    let commit = KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign_digest(&keys[&c.buyer], &digest),
-        seller_sig: sign_digest(&keys[&c.seller], &digest),
-    };
+    let commit = signed_commit_under(&c, &domain, &keys[&c.buyer], &keys[&c.seller]);
     let first = BatchInput {
         chain_id,
         verifying_contract: core,
@@ -259,25 +246,20 @@ fn the_guest_refuses_a_witness_missing_an_entry_or_carrying_a_wrong_value() {
 
 /// A batch on `state` that reads the process `first` opened: its resolve.
 fn again_resolvable(first: &BatchInput, state: &KernelState) -> BatchInput {
-    let keys = keyring();
+    let keys = keyring(&KEYS);
     let domain = domain_separator(first.chain_id, first.verifying_contract);
     let KernelOp::Commit { commitment, .. } = &first.operations[0] else {
         unreachable!()
     };
     let (_, process_id) = derive_commitment_ids(&domain, commitment);
-    let running_total = commitment.running_total;
     BatchInput {
-        operations: vec![KernelOp::Resolve {
+        operations: vec![signed_resolve(
             process_id,
-            running_total,
-            commitments: vec![commitment.clone()],
-            buyer_sig: sign_resolve(
-                &process_id,
-                &running_total,
-                &domain,
-                &keys[&commitment.buyer],
-            ),
-        }],
+            commitment.running_total,
+            vec![commitment.clone()],
+            &domain,
+            &keys[&commitment.buyer],
+        )],
         prev_state: state.to_snapshot(),
         ..first.clone()
     }

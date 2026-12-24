@@ -9,15 +9,10 @@
 # The script runs each committed spec against Certora's cloud and reports
 # per-spec outcome. Verification reports are returned as URLs.
 #
-# Specs currently committed (each spec's rule count is its own `rule` and
-# `invariant` declarations):
-#   certora/FigaroCore.spec             — FigaroCore state-machine invariants
-#   certora/AttestationCoordinator.spec — role-gate + parametric Core-immutability
-#   certora/TokenOpsVerification.spec   — FigaroCore token-flow invariants
-#   certora/FigaroCoreSums.spec         — FigaroCore running total, open-order count, multi-order payouts
-#   certora/BatchVerifierTokenOps.spec  — batch-path token-flow invariants
-#   certora/BatchVerifierStateRoot.spec — the batch state root's unbroken chain
-#   certora/SwapCoordinatorTokenOps.spec — the swap coordinator keeps no token across swapAndCommit
+# The specs run are the default SPECS list below, which
+# scripts/lint-formal-targets.sh holds equal to certora/*.conf. Each spec's own
+# header says what it proves, and its rule count is its own `rule` and
+# `invariant` declarations.
 #
 # Conf flag note:
 #   Any spec whose rules pass symbolic `bytes` (dynamic-length) to a function

@@ -106,12 +106,7 @@ pub const ORDER_GAS_SHARE_MAX: u64 = {
         stream_commits: 1,
         ..SettleItems::NONE
     };
-    TX_BASE_GAS
-        + SETTLE_FRAMING_CALLDATA_GAS
-        + 2 * POSITION_CALLDATA_GAS
-        + stream_bytes * CALLDATA_NONZERO_BYTE_GAS
-        + items.exec_gas()
-        + payments_gas(1)
+    planned_settle_gas(items, stream_bytes) + payments_gas(1)
 };
 // A batch of one commit fits every cap this relay starts under.
 const _: () = assert!(ORDER_GAS_SHARE_MAX <= MIN_SETTLE_GAS_CAP);
@@ -219,9 +214,16 @@ const fn resolve_settle_gas(orders: u64) -> u64 {
         stream_wallet_code_checks: 1,
         ..SettleItems::NONE
     };
+    planned_settle_gas(items, stream_bytes)
+}
+
+/// The gas a settle of `items` is planned at before its batch exists: the
+/// fixed cost and framing, each position's calldata, the stream of
+/// `stream_bytes` bytes charged as nonzero bytes, and the execution.
+const fn planned_settle_gas(items: SettleItems, stream_bytes: u64) -> u64 {
     TX_BASE_GAS
         + SETTLE_FRAMING_CALLDATA_GAS
-        + (orders + 1) * POSITION_CALLDATA_GAS
+        + items.positions as u64 * POSITION_CALLDATA_GAS
         + stream_bytes * CALLDATA_NONZERO_BYTE_GAS
         + items.exec_gas()
 }
@@ -342,6 +344,19 @@ pub fn settle_gas_estimate(calldata: &[u8], items: SettleItems) -> u64 {
 /// chain's cap on one transaction.
 pub fn settle_gas_budget(block_gas_limit: u64, settle_gas_cap: u64) -> u64 {
     (block_gas_limit / 100 * GAS_HEADROOM_PCT).min(settle_gas_cap)
+}
+
+/// Why a relay cannot run under `settle_gas_cap` on a chain whose blocks
+/// hold `block_gas_limit`: the cap must sit under the limit with the
+/// headroom a tick plans with (`settle_gas_budget`), or a process admitted
+/// under the cap has a resolve no tick could settle.
+pub fn refuse_settle_cap(settle_gas_cap: u64, block_gas_limit: u64) -> Result<(), String> {
+    if settle_gas_cap > settle_gas_budget(block_gas_limit, u64::MAX) {
+        return Err(format!(
+            "SETTLE_GAS_CAP is not below {GAS_HEADROOM_PCT} percent of the chain's block gas limit"
+        ));
+    }
+    Ok(())
 }
 
 /// The most orders a batch-path process may hold for its resolve to fit

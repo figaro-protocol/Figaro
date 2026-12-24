@@ -10,16 +10,16 @@
 use alloy_primitives::{keccak256, B256, U256};
 use k256::ecdsa::SigningKey;
 
-use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::{derive_commitment_ids, format_leaf};
+use figaro_kernel::eip712::{commitment_struct_hash, recover_signer};
+use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{addr, b256, commitment_json, fixture, run_both};
+use common::{addr, b256, commitment_json, fixture, one_order_process, run_both};
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve,
-    signed_commit, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2, SELLER2_KEY,
-    TOKEN,
+    batch, domain, empty_snapshot, ether, make_signing_key, sign_digest, signed_attestation,
+    signed_commit, signed_resolve, single_clause_agreement, single_clause_witness, BUYER,
+    BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2, SELLER2_KEY, TOKEN,
 };
 
 // ── Clause-key helpers ────────────────────────────────────────────
@@ -106,37 +106,10 @@ fn a_parity_key_recovers_its_pinned_address() {
 /// root is held by `transition_vectors.rs` against FigaroCore's run.
 #[test]
 fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain();
-
-    let root = root_commitment();
-    let root_buyer_sig = sign_commitment(&root, &domain, &buyer_key);
-    let root_seller_sig = sign_commitment(&root, &domain, &seller1_key);
-
-    let sub = sub_commitment();
-    let sub_buyer_sig = sign_commitment(&sub, &domain, &buyer_key);
-    let sub_seller_sig = sign_commitment(&sub, &domain, &seller2_key);
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            KernelOp::Commit {
-                commitment: root,
-                buyer_sig: root_buyer_sig,
-                seller_sig: root_seller_sig,
-            },
-            KernelOp::Commit {
-                commitment: sub.clone(),
-                buyer_sig: sub_buyer_sig,
-                seller_sig: sub_seller_sig,
-            },
-        ],
-        prev_state: empty_snapshot(),
-    };
+    let input = batch(vec![
+        signed_commit(&root_commitment(), BUYER_KEY, SELLER1_KEY),
+        signed_commit(&sub_commitment(), BUYER_KEY, SELLER2_KEY),
+    ]);
 
     let (pv, positions, _events) = run_both(&input).unwrap();
 
@@ -160,72 +133,18 @@ fn a_root_and_a_sub_commit_take_each_party_s_deposits() {
         "one position for each party"
     );
 
-    let ether = U256::from(1_000_000_000_000_000_000u64);
-    assert_eq!(
-        buyer_pos[0].deposit,
-        U256::from(300u64) * ether,
-        "buyer total deposit"
-    );
-    assert_eq!(
-        s1_pos[0].deposit,
-        U256::from(200u64) * ether,
-        "seller1 deposit"
-    );
-    assert_eq!(
-        s2_pos[0].deposit,
-        U256::from(300u64) * ether,
-        "seller2 deposit"
-    );
+    assert_eq!(buyer_pos[0].deposit, ether(300), "buyer total deposit");
+    assert_eq!(s1_pos[0].deposit, ether(200), "seller1 deposit");
+    assert_eq!(s2_pos[0].deposit, ether(300), "seller2 deposit");
 }
 
 #[test]
 fn test_full_batch_commit_resolve_payouts() {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let seller2_key = make_signing_key(SELLER2_KEY);
-    let domain = domain();
-
-    let root = root_commitment();
-    let sub = sub_commitment();
-
-    let root_buyer_sig = sign_commitment(&root, &domain, &buyer_key);
-    let root_seller_sig = sign_commitment(&root, &domain, &seller1_key);
-    let sub_buyer_sig = sign_commitment(&sub, &domain, &buyer_key);
-    let sub_seller_sig = sign_commitment(&sub, &domain, &seller2_key);
-
-    // Sign resolve authorization over the process as it stands after both
+    // The buyer's resolve is signed over the process as it stands after both
     // commits: 100 + 50 ether.
-    let resolved_value = sub.running_total;
-    let resolve_sig = sign_resolve(&root_process_id(), &resolved_value, &domain, &buyer_key);
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            KernelOp::Commit {
-                commitment: root.clone(),
-                buyer_sig: root_buyer_sig,
-                seller_sig: root_seller_sig,
-            },
-            KernelOp::Commit {
-                commitment: sub.clone(),
-                buyer_sig: sub_buyer_sig,
-                seller_sig: sub_seller_sig,
-            },
-            KernelOp::Resolve {
-                process_id: root_process_id(),
-                running_total: resolved_value,
-                commitments: vec![root, sub],
-                buyer_sig: resolve_sig,
-            },
-        ],
-        prev_state: empty_snapshot(),
-    };
+    let input = two_commits_then_resolve(sub_commitment().running_total);
 
     let (_pv, positions, _events) = run_both(&input).unwrap();
-
-    let ether = U256::from(1_000_000_000_000_000_000u64);
 
     // Payouts must match Solidity exactly.
     // Seller1: runningTotal*2 + payment = 100*2 + 100 = 300 ether
@@ -235,26 +154,14 @@ fn test_full_batch_commit_resolve_payouts() {
     let s2 = positions.iter().find(|p| p.user == SELLER2).unwrap();
     let b = positions.iter().find(|p| p.user == BUYER).unwrap();
 
-    assert_eq!(
-        s1.payout,
-        U256::from(300u64) * ether,
-        "seller1 payout mismatch"
-    );
-    assert_eq!(
-        s2.payout,
-        U256::from(350u64) * ether,
-        "seller2 payout mismatch"
-    );
-    assert_eq!(
-        b.payout,
-        U256::from(150u64) * ether,
-        "buyer payout mismatch"
-    );
+    assert_eq!(s1.payout, ether(300), "seller1 payout mismatch");
+    assert_eq!(s2.payout, ether(350), "seller2 payout mismatch");
+    assert_eq!(b.payout, ether(150), "buyer payout mismatch");
 
     // Deposits too.
-    assert_eq!(s1.deposit, U256::from(200u64) * ether, "seller1 deposit");
-    assert_eq!(s2.deposit, U256::from(300u64) * ether, "seller2 deposit");
-    assert_eq!(b.deposit, U256::from(300u64) * ether, "buyer deposit");
+    assert_eq!(s1.deposit, ether(200), "seller1 deposit");
+    assert_eq!(s2.deposit, ether(300), "seller2 deposit");
+    assert_eq!(b.deposit, ether(300), "buyer deposit");
 }
 
 // ── Attestation fixtures ──────────────────────────────────────────
@@ -263,8 +170,6 @@ fn test_full_batch_commit_resolve_payouts() {
 // figaro-modalities clause `{"modality":"delivery"}` — so
 // checkoutHash == leaf and the inclusion proof is empty, exactly the
 // shape the coordinator verifies on the direct path.
-
-const CLAUSE_DATA: &str = r#"{"modality":"delivery"}"#;
 
 struct AttestFixture {
     clause_key: B256,
@@ -279,17 +184,13 @@ struct AttestFixture {
 fn attest_fixture() -> AttestFixture {
     // The clause key: the SDK's key of the figaro-modalities spec.
     let clause_key = sdk_clause_key("figaro-modalities");
-    let leaf = format_leaf(&clause_key, &keccak256(CLAUSE_DATA.as_bytes()));
 
     let root = Commitment {
-        checkout_hash: leaf,
+        checkout_hash: single_clause_agreement(&clause_key),
         salt: U256::from(4242u64),
         ..root_commitment()
     };
-    let domain = domain();
-    let struct_hash = commitment_struct_hash(&root);
-    let process_id = typed_data_hash(&domain, &struct_hash);
-    let root_order_hash = compute_order_hash(&process_id, &struct_hash);
+    let (root_order_hash, process_id) = derive_commitment_ids(&domain(), &root);
 
     AttestFixture {
         clause_key,
@@ -309,60 +210,36 @@ fn witness(clause_data_hash: B256, inclusion_proof: Vec<B256>) -> AttestationWit
     }
 }
 
-/// The witness of the fixture's one committed leaf.
-fn committed_witness() -> AttestationWitness {
-    witness(keccak256(CLAUSE_DATA.as_bytes()), vec![])
-}
-
 /// Commit the fixture's root order, then run one seller attestation op
 /// built by `make_op` and return the batch result.
 fn run_attest_batch(
     f: &AttestFixture,
     op: KernelOp,
 ) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents), KernelError> {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let domain = domain();
-
-    let buyer_sig = sign_commitment(&f.root, &domain, &buyer_key);
-    let seller_sig = sign_commitment(&f.root, &domain, &seller1_key);
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            KernelOp::Commit {
-                commitment: f.root.clone(),
-                buyer_sig,
-                seller_sig,
-            },
-            op,
-        ],
-        prev_state: empty_snapshot(),
-    };
-    run_both(&input)
+    run_both(&batch(vec![
+        signed_commit(&f.root, BUYER_KEY, SELLER1_KEY),
+        op,
+    ]))
 }
 
-/// A seller attestation at stage 0 on the fixture's root order carrying
-/// `witness`.
-fn seller_attest_op(
+/// An attestation in `role` at stage 0 on the fixture's root order carrying
+/// `witness`, signed by `signer`.
+fn attest_op(
     f: &AttestFixture,
+    role: AttesterRole,
     witness: AttestationWitness,
     content_ref: B256,
     signer: &SigningKey,
 ) -> KernelOp {
-    let domain = domain();
-    let struct_hash = attest_seller_struct_hash(&f.root_order_hash, &f.clause_key, 0, &content_ref);
-    let digest = typed_data_hash(&domain, &struct_hash);
-    KernelOp::AttestAsSeller {
-        target: f.root.clone(),
-        clause_id: f.clause_key,
-        stage: 0,
+    signed_attestation(
+        role,
+        &f.root,
+        f.clause_key,
+        0,
         content_ref,
-        seller_sig: sign_digest(signer, &digest),
-        proof: witness,
-    }
+        witness,
+        (&domain(), signer),
+    )
 }
 
 // ── Attestation tests (current coordinator semantics) ─────────────
@@ -375,7 +252,13 @@ fn a_seller_attestation_is_accepted_on_the_leaf_s_inclusion() {
     let f = attest_fixture();
     let content_ref = keccak256("evidence the seller keeps");
     let seller1_key = make_signing_key(SELLER1_KEY);
-    let op = seller_attest_op(&f, committed_witness(), content_ref, &seller1_key);
+    let op = attest_op(
+        &f,
+        AttesterRole::Seller,
+        single_clause_witness(),
+        content_ref,
+        &seller1_key,
+    );
 
     let (_pv, _positions, events) = run_attest_batch(&f, op).unwrap();
 
@@ -389,40 +272,15 @@ fn a_seller_attestation_is_accepted_on_the_leaf_s_inclusion() {
     assert_eq!(e.content_ref, content_ref);
 }
 
-/// A buyer attestation on the fixture's root order carrying `witness`,
-/// signed by `signer`.
-fn buyer_attest_op(
-    f: &AttestFixture,
-    witness: AttestationWitness,
-    content_ref: B256,
-    signer: &SigningKey,
-) -> KernelOp {
-    let domain = domain();
-    let struct_hash = attest_buyer_struct_hash(
-        &f.process_id,
-        &f.root_order_hash,
-        &f.clause_key,
-        0,
-        &content_ref,
-    );
-    KernelOp::AttestAsBuyer {
-        target: f.root.clone(),
-        clause_id: f.clause_key,
-        stage: 0,
-        content_ref,
-        buyer_sig: sign_digest(signer, &typed_data_hash(&domain, &struct_hash)),
-        proof: witness,
-    }
-}
-
 /// The buyer's attestation, likewise.
 #[test]
 fn a_buyer_attestation_is_accepted_on_the_leaf_s_inclusion() {
     let f = attest_fixture();
     let content_ref = keccak256("evidence the buyer keeps");
-    let op = buyer_attest_op(
+    let op = attest_op(
         &f,
-        committed_witness(),
+        AttesterRole::Buyer,
+        single_clause_witness(),
         content_ref,
         &make_signing_key(BUYER_KEY),
     );
@@ -442,9 +300,10 @@ fn attest_as_seller_wrong_signer_fails() {
     assert!(SELLER2 > SELLER1);
     assert!(BUYER < SELLER1);
     for wrong in [SELLER2_KEY, BUYER_KEY] {
-        let op = seller_attest_op(
+        let op = attest_op(
             &f,
-            committed_witness(),
+            AttesterRole::Seller,
+            single_clause_witness(),
             keccak256("evidence"),
             &make_signing_key(wrong),
         );
@@ -459,7 +318,13 @@ fn attest_as_seller_wrong_signer_fails() {
 fn attest_as_buyer_wrong_signer_fails() {
     let f = attest_fixture();
     let seller1_key = make_signing_key(SELLER1_KEY); // not the buyer
-    let op = buyer_attest_op(&f, committed_witness(), keccak256("evidence"), &seller1_key);
+    let op = attest_op(
+        &f,
+        AttesterRole::Buyer,
+        single_clause_witness(),
+        keccak256("evidence"),
+        &seller1_key,
+    );
 
     match run_attest_batch(&f, op) {
         Err(KernelError::NotAuthorized) => {}
@@ -478,33 +343,20 @@ fn an_attestation_on_an_order_of_another_agreement_is_refused() {
     stranger.checkout_hash = keccak256("some other agreement");
     stranger.salt = U256::from(777u64);
 
-    let domain = domain();
-    let struct_hash = commitment_struct_hash(&stranger);
-    let process_id = typed_data_hash(&domain, &struct_hash);
-    let order_hash = compute_order_hash(&process_id, &struct_hash);
+    let attestation = signed_attestation(
+        AttesterRole::Seller,
+        &stranger,
+        f.clause_key,
+        0,
+        keccak256("evidence"),
+        single_clause_witness(),
+        (&domain(), &make_signing_key(SELLER1_KEY)),
+    );
 
-    let content_ref = keccak256("evidence");
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let att_struct = attest_seller_struct_hash(&order_hash, &f.clause_key, 0, &content_ref);
-    let att_digest = typed_data_hash(&domain, &att_struct);
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            signed_commit(&stranger, BUYER_KEY, SELLER1_KEY),
-            KernelOp::AttestAsSeller {
-                target: stranger.clone(),
-                clause_id: f.clause_key,
-                stage: 0,
-                content_ref,
-                seller_sig: sign_digest(&seller1_key, &att_digest),
-                proof: committed_witness(),
-            },
-        ],
-        prev_state: empty_snapshot(),
-    };
+    let input = batch(vec![
+        signed_commit(&stranger, BUYER_KEY, SELLER1_KEY),
+        attestation,
+    ]);
 
     match run_both(&input) {
         Err(KernelError::InvalidInclusionProof) => {}
@@ -518,7 +370,13 @@ fn an_attestation_with_a_wrong_clause_data_hash_is_refused() {
     let f = attest_fixture();
     let seller1_key = make_signing_key(SELLER1_KEY);
     let witness = witness(keccak256(r#"{"modality":"pickup"}"#.as_bytes()), vec![]);
-    let op = seller_attest_op(&f, witness, keccak256("evidence"), &seller1_key);
+    let op = attest_op(
+        &f,
+        AttesterRole::Seller,
+        witness,
+        keccak256("evidence"),
+        &seller1_key,
+    );
 
     match run_attest_batch(&f, op) {
         Err(KernelError::InvalidInclusionProof) => {}
@@ -533,10 +391,16 @@ fn an_attestation_with_a_wrong_inclusion_proof_is_refused() {
     let f = attest_fixture();
     let seller1_key = make_signing_key(SELLER1_KEY);
     let witness = witness(
-        keccak256(CLAUSE_DATA.as_bytes()),
+        single_clause_witness().clause_data_hash,
         vec![keccak256("a sibling nobody committed")],
     );
-    let op = seller_attest_op(&f, witness, keccak256("evidence"), &seller1_key);
+    let op = attest_op(
+        &f,
+        AttesterRole::Seller,
+        witness,
+        keccak256("evidence"),
+        &seller1_key,
+    );
 
     match run_attest_batch(&f, op) {
         Err(KernelError::InvalidInclusionProof) => {}
@@ -549,39 +413,23 @@ fn attest_on_resolved_order_fails() {
     // The evidence window closes at resolution — the coordinator's
     // OrderAlreadyResolved gate, mirrored in the batch.
     let f = attest_fixture();
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let domain = domain();
-
-    let resolve_sig = sign_resolve(&f.process_id, &f.root.payment, &domain, &buyer_key);
-
-    let content_ref = keccak256("evidence");
-    let att_struct = attest_seller_struct_hash(&f.root_order_hash, &f.clause_key, 0, &content_ref);
-    let att_sig = sign_digest(&seller1_key, &typed_data_hash(&domain, &att_struct));
-
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            signed_commit(&f.root, BUYER_KEY, SELLER1_KEY),
-            KernelOp::Resolve {
-                process_id: f.process_id,
-                running_total: f.root.payment,
-                commitments: vec![f.root.clone()],
-                buyer_sig: resolve_sig,
-            },
-            KernelOp::AttestAsSeller {
-                target: f.root.clone(),
-                clause_id: f.clause_key,
-                stage: 0,
-                content_ref,
-                seller_sig: att_sig,
-                proof: committed_witness(),
-            },
-        ],
-        prev_state: empty_snapshot(),
-    };
+    let input = batch(vec![
+        signed_commit(&f.root, BUYER_KEY, SELLER1_KEY),
+        signed_resolve(
+            f.process_id,
+            f.root.payment,
+            vec![f.root.clone()],
+            &domain(),
+            &make_signing_key(BUYER_KEY),
+        ),
+        attest_op(
+            &f,
+            AttesterRole::Seller,
+            single_clause_witness(),
+            keccak256("evidence"),
+            &make_signing_key(SELLER1_KEY),
+        ),
+    ]);
 
     match run_both(&input) {
         Err(KernelError::OrderAlreadyResolved) => {}
@@ -592,15 +440,14 @@ fn attest_on_resolved_order_fails() {
 // ── The boundaries a mutant crosses unseen ────────────────────────
 
 fn commit_at(timestamp: u64) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents), KernelError> {
-    let root = root_commitment();
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
+    run_both(&BatchInput {
         block_timestamp: timestamp,
-        operations: vec![signed_commit(&root, BUYER_KEY, SELLER1_KEY)],
-        prev_state: empty_snapshot(),
-    };
-    run_both(&input)
+        ..batch(vec![signed_commit(
+            &root_commitment(),
+            BUYER_KEY,
+            SELLER1_KEY,
+        )])
+    })
 }
 
 #[test]
@@ -623,20 +470,14 @@ fn an_attestation_on_an_order_nobody_committed_is_an_unknown_order() {
     // The coordinator's `_requireKnownCommitment`: status 0 is no order at
     // all, and must not read as a resolved one.
     let f = attest_fixture();
-    let op = seller_attest_op(
+    let op = attest_op(
         &f,
-        committed_witness(),
+        AttesterRole::Seller,
+        single_clause_witness(),
         keccak256("evidence"),
         &make_signing_key(SELLER1_KEY),
     );
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![op],
-        prev_state: empty_snapshot(),
-    };
-    match run_both(&input) {
+    match run_both(&batch(vec![op])) {
         Err(KernelError::UnknownOrder) => {}
         other => panic!("expected UnknownOrder, got {other:?}"),
     }
@@ -652,15 +493,7 @@ fn the_state_root_binds_every_map_it_covers() {
     let (sub_order_hash, _) = derive_commitment_ids(&domain, &sub_commitment());
     let base = {
         let mut s = empty_snapshot();
-        s.processes = vec![(
-            root_process_id(),
-            ProcessState {
-                root_buyer: BUYER,
-                token: TOKEN,
-                running_total: U256::from(100u64),
-                active_order_count: 1,
-            },
-        )];
+        s.processes = vec![(root_process_id(), one_order_process(U256::from(100u64)))];
         s.order_status = vec![(root_order_hash, 1)];
         s
     };
@@ -740,8 +573,6 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
     // (token, user) to 2^256. Before the fix the TokenTracker `.expect()`
     // PANICKED here, crashing the sequencer's batch loop for free; now it is a
     // clean KernelError::Overflow that the batch rejects.
-    let key = make_signing_key(BUYER_KEY);
-    let domain = domain();
     let huge = U256::from(1u8) << 254;
     let c = Commitment {
         process_id: B256::ZERO,
@@ -754,19 +585,7 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
         salt: U256::from(1u64),
         commit_deadline: U256::from(1_000_000u64),
     };
-    let sig = sign_commitment(&c, &domain, &key);
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![KernelOp::Commit {
-            commitment: c,
-            buyer_sig: sig.clone(),
-            seller_sig: sig,
-        }],
-        prev_state: empty_snapshot(),
-    };
-    let result = run_both(&input);
+    let result = run_both(&batch(vec![signed_commit(&c, BUYER_KEY, BUYER_KEY)]));
     assert!(
         matches!(result, Err(KernelError::Overflow)),
         "expected a clean Overflow error, got {result:?}",
@@ -778,27 +597,19 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
 /// The two commits and a resolve of the process they form, the resolve
 /// signed over `signed_value` and carrying it.
 fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let domain = domain();
     let root = root_commitment();
     let sub = sub_commitment();
-    let resolve_sig = sign_resolve(&root_process_id(), &signed_value, &domain, &buyer_key);
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            signed_commit(&root, BUYER_KEY, SELLER1_KEY),
-            signed_commit(&sub, BUYER_KEY, SELLER2_KEY),
-            KernelOp::Resolve {
-                process_id: root_process_id(),
-                running_total: signed_value,
-                commitments: vec![root, sub],
-                buyer_sig: resolve_sig,
-            },
-        ],
-        prev_state: empty_snapshot(),
-    }
+    batch(vec![
+        signed_commit(&root, BUYER_KEY, SELLER1_KEY),
+        signed_commit(&sub, BUYER_KEY, SELLER2_KEY),
+        signed_resolve(
+            root_process_id(),
+            signed_value,
+            vec![root, sub],
+            &domain(),
+            &make_signing_key(BUYER_KEY),
+        ),
+    ])
 }
 
 /// The buyer signs a resolve while the process holds the root order alone
@@ -848,12 +659,7 @@ fn a_resolve_signed_over_the_current_running_total_resolves() {
     let current = sub_commitment().running_total;
     let (_pv, positions, _events) = run_both(&two_commits_then_resolve(current)).expect("resolves");
     let s2 = positions.iter().find(|p| p.user == SELLER2).unwrap();
-    let ether = U256::from(1_000_000_000_000_000_000u64);
-    assert_eq!(
-        s2.payout,
-        U256::from(350u64) * ether,
-        "the second seller is paid"
-    );
+    assert_eq!(s2.payout, ether(350), "the second seller is paid");
 }
 
 /// A relay that rewrites the signed value to the process's current one
@@ -914,12 +720,7 @@ fn a_wallet_code_resolve_is_accepted_and_published_in_the_operation_stream() {
     let input = two_commits_then_wallet_code_resolve(current, &authorization);
     let (pv, positions, _events) = run_both(&input).expect("a wallet-code resolve applies");
     let s2 = positions.iter().find(|p| p.user == SELLER2).unwrap();
-    let ether = U256::from(1_000_000_000_000_000_000u64);
-    assert_eq!(
-        s2.payout,
-        U256::from(350u64) * ether,
-        "the second seller is paid"
-    );
+    assert_eq!(s2.payout, ether(350), "the second seller is paid");
     let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
     assert_eq!(
         pv.operations_hash,
@@ -986,7 +787,7 @@ fn wallet_code_attest_op(
             stage: 0,
             content_ref,
             authorization: alloy_primitives::Bytes::copy_from_slice(authorization),
-            proof: committed_witness(),
+            proof: single_clause_witness(),
         },
         content_ref,
     )
@@ -1065,14 +866,7 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
 fn a_wallet_code_attestation_runs_the_signed_form_s_gates() {
     let f = attest_fixture();
     let (op, _) = wallet_code_attest_op(&f, AttesterRole::Seller, b"guardian-approval");
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![op],
-        prev_state: empty_snapshot(),
-    };
-    match run_both(&input) {
+    match run_both(&batch(vec![op])) {
         Err(KernelError::UnknownOrder) => {}
         other => panic!(
             "an attestation on an order nobody committed: expected UnknownOrder, got {other:?}"

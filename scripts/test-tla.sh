@@ -116,21 +116,11 @@
 set -e
 bash "$(dirname "$0")/bench-stamp.sh" "$0"
 
-TLA2TOOLS="${TLA2TOOLS:-formal/tla2tools.jar}"
-
+# java and the jar (TLA2TOOLS, default formal/tla2tools.jar), or the script
+# ends with 127: need_tlc, which leaves the jar's absolute path in TLA2TOOLS.
 # shellcheck source=bench-common.sh
 source "$(dirname "$0")/bench-common.sh"
-need_tool java "Install a JDK (11+ recommended)."
-
-if [ ! -f "$TLA2TOOLS" ]; then
-    echo "❌ tla2tools.jar not found at '$TLA2TOOLS'"
-    echo ""
-    echo "   Download once, at the release CI runs, with:"
-    echo "     ./scripts/fetch-tlc.sh"
-    echo ""
-    echo "   Or set TLA2TOOLS=/path/to/tla2tools.jar to use a different location."
-    exit 127
-fi
+need_tlc
 
 echo "🔎 Using:"
 echo "   $(command -v java) — $(java -version 2>&1 | head -1)"
@@ -139,9 +129,8 @@ echo ""
 
 # TLC is the model checker entry point inside tla2tools.jar. We cd into
 # `formal/` so each model's EXTENDS clauses resolve against sibling modules
-# without fragile absolute paths; the jar's path is made absolute first, so a
+# without fragile absolute paths; the jar's path is absolute (need_tlc), so a
 # TLA2TOOLS given either way is found from there.
-case "$TLA2TOOLS" in /*) ;; *) TLA2TOOLS="$PWD/$TLA2TOOLS" ;; esac
 cd formal
 
 # tlc -config <M>.cfg <M>.tla [TLC args] — one pass: the one invocation of TLC

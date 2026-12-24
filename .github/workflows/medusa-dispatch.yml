@@ -1,7 +1,8 @@
 name: Medusa (dispatch)
 
 # Runs scripts/test-medusa.sh, Medusa over the Echidna harness
-# (src/echidna/EchidnaFuzzer.sol, 8 properties), at the commit given as input.
+# (src/echidna/EchidnaFuzzer.sol, its `echidna_` properties), at the commit
+# given as input.
 # It is started by hand only: it takes over fifteen minutes by wall clock
 # (900 s of fuzzing, with the build), too long for every push.
 #

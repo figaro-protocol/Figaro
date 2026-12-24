@@ -552,7 +552,10 @@ expect_eq() { # label, got, want
 read_call() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}"; }
 
 # The batch verifier's two bindings. Reads BATCH_VERIFIER_ADDR; sets
-# PROGRAM_VKEY_ONCHAIN.
+# PROGRAM_VKEY_ONCHAIN, the guest fingerprint the verifier pins, read back from
+# the chain. It is recorded beside the addresses: a relay's guest must hash to
+# exactly this value (`sequencer --vkey`), and the sequencer refuses to start
+# otherwise. The one read-back of it in every wrapper and mode.
 _expect_verifier_wiring() {
   expect_eq "batchVerifier.verifier()"       "$(read_call "$BATCH_VERIFIER_ADDR" 'verifier()(address)')"       "$SP1_VERIFIER"
   PROGRAM_VKEY_ONCHAIN=$(read_call "$BATCH_VERIFIER_ADDR" 'programVKey()(bytes32)')
@@ -710,6 +713,24 @@ write_signer_policy() { # <record path>
     echo "$again"
     exit 1
   fi
+}
+
+# ── A record that stands, updated in place ──────────────────────────────────
+# For a deploy that adds or replaces one contract of a stack that stands: the
+# live record with a jq edit applied, written where select_record_dir says (a
+# fork rehearsal never clobbers the real record), then the signer policy of the
+# record as it now reads. Sets OUT_RECORD.
+update_record() { # <live record> <jq argument>...
+  local live="$1"
+  shift
+  select_record_dir
+  mkdir -p "$DEPLOY_DIR"
+  OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
+  echo ""
+  echo "✍️  Updating $OUT_RECORD ..."
+  jq "$@" "$live" > "$OUT_RECORD.tmp"
+  mv "$OUT_RECORD.tmp" "$OUT_RECORD"
+  write_signer_policy "$OUT_RECORD"
 }
 
 # ── After the wiring is read back ───────────────────────────────────────────

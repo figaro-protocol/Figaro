@@ -479,7 +479,8 @@ of losing the batch:
   buyer the listed orders' — at the door and again here, against the latest
   block, under `WALLET_CODE_EXECUTION_GAS`, the gas this relay plans
   for the wallet's own code (`prover/sequencer/src/gas.rs`). A resolve whose
-  buyer has no code, or whose code does not answer with the magic value, is
+  buyer has no code, or whose code does not answer with the magic value (it
+  answers another value, reverts, or runs out of that gas), is
   dropped with the reason and is re-submittable; a read failure drops it
   conservatively. The verifier asks the code at resolution before any token
   moves; code that answers this relay's `eth_call` otherwise than the

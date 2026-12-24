@@ -145,17 +145,21 @@ function listRun(run) {
     });
 }
 
+/** Each test `playwright test --list` printed, as [project, spec file]: the one reading of that listing. */
+function playwrightListed(out, dir) {
+    const pairs = [];
+    for (const line of out.split('\n')) {
+        const m = line.match(/^\s*\[([^\]]+)\]\s+›\s+(.+?):\d+:\d+\s+›/);
+        if (m) pairs.push([m[1], path.join(dir, 'tests/e2e', m[2])]);
+    }
+    return pairs;
+}
+
 function selectedBy(result) {
     const { run, out } = result;
     const files = new Set();
-    const projects = new Set();
     if (run.kind === 'playwright') {
-        for (const line of out.split('\n')) {
-            const m = line.match(/^\s*\[([^\]]+)\]\s+›\s+(.+?):\d+:\d+\s+›/);
-            if (!m) continue;
-            projects.add(m[1]);
-            files.add(path.join(run.dir, 'tests/e2e', m[2]));
-        }
+        for (const [, file] of playwrightListed(out, run.dir)) files.add(file);
     } else {
         for (const line of out.split('\n')) {
             const s = line.trim();
@@ -163,7 +167,7 @@ function selectedBy(result) {
             files.add(path.relative(ROOT, path.resolve(ROOT, run.dir, s)));
         }
     }
-    return { files, projects };
+    return { files };
 }
 
 async function pool(items, size, fn) {
@@ -223,12 +227,9 @@ async function pool(items, size, fn) {
     if (unselected.some((f) => f.startsWith('frontend/tests/e2e/'))) {
         const all = await listRun({ kind: 'playwright', dir: 'frontend', args: [] });
         projectsOf = new Map();
-        for (const line of all.out.split('\n')) {
-            const m = line.match(/^\s*\[([^\]]+)\]\s+›\s+(.+?):\d+:\d+\s+›/);
-            if (!m) continue;
-            const f = path.join('frontend/tests/e2e', m[2]);
+        for (const [project, f] of playwrightListed(all.out, 'frontend')) {
             if (!projectsOf.has(f)) projectsOf.set(f, new Set());
-            projectsOf.get(f).add(m[1]);
+            projectsOf.get(f).add(project);
         }
     }
 

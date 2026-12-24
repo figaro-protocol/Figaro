@@ -26,9 +26,11 @@ on:
       # The scripts of frontend/scripts/ import these.
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
-      - ".github/actions/frontend-install/**"
-      - ".github/actions/node/**"
-      - ".github/actions/tectonic/**"
+      # Every local action: a change to one starts the workflow, whichever
+      # of them its jobs call.
+      - ".github/actions/**"
+      - "tool-versions"
+      - "scripts/tool-version.sh"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches: [main, develop]
@@ -57,12 +59,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - &install
-        name: Setup Node.js, install the workspace root and the frontend
-        uses: ./.github/actions/frontend-install
+      - &node
+        name: Setup Node.js
+        uses: ./.github/actions/node
+        with:
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Build SDK
-        run: cd .. && npm ci --workspace sdk && npm run build --workspace sdk
+      # The SDK workspace installed and built, then the frontend's packages:
+      # the action the devnet jobs and the site export call.
+      - &install
+        name: Build SDK and install frontend dependencies
+        uses: ./.github/actions/sdk-frontend-install
 
       - name: Run TypeScript type checking
         run: npm run type-check
@@ -131,12 +138,13 @@ jobs:
       # and every paper PDF of the export just built, scanned by
       # scripts/check-export-no-personal-info.mjs (emails, tokens that carry a
       # personal field; its fixtures first). The script reads a PDF's text layer
-      # with pypdf, in a virtual environment of its own, pinned by version.
+      # with pypdf, which the action installs in a virtual environment of its
+      # own, at the release tool-versions states.
+      - name: Install pypdf
+        uses: ./.github/actions/pypdf
+
       - name: Scan the static export for personal information
         run: |
-          python3 -m venv "$RUNNER_TEMP/pdf-text"
-          "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet pypdf==6.16.2
-          export PATH="$RUNNER_TEMP/pdf-text/bin:$PATH"
           node ../scripts/check-export-no-personal-info.mjs --self-test
           node ../scripts/check-export-no-personal-info.mjs out
 
@@ -176,6 +184,7 @@ jobs:
 
     steps:
       - *checkout
+      - *node
       - *install
 
       - name: Run tests with coverage
