@@ -284,18 +284,13 @@ export function OnboardingReview() {
                     </Link>
                 </div>
                 <div className="flex items-start gap-4">
-                    {profile?.branding?.logoURI ? (
-                        <ContentImage
-                            src={profile.branding.logoURI}
-                            alt={`${profile?.name ?? ""} logo`}
-                            className="w-16 h-16 rounded object-cover shrink-0"
-                            fallback={
-                                <div className="w-16 h-16 rounded bg-paper-200 shrink-0" aria-hidden="true" />
-                            }
-                        />
-                    ) : (
-                        <div className="w-16 h-16 rounded bg-paper-200 shrink-0" aria-hidden="true" />
-                    )}
+                    {/* No logo, or one that does not load, is the neutral square (`ContentImage`'s fallback). */}
+                    <ContentImage
+                        src={profile?.branding?.logoURI ?? ""}
+                        alt={`${profile?.name ?? ""} logo`}
+                        className="w-16 h-16 rounded object-cover shrink-0"
+                        fallback={<div className="w-16 h-16 rounded bg-paper-200 shrink-0" aria-hidden="true" />}
+                    />
                     <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-heading-h3 text-ink-heading">{profile?.name}</p>
                         {profile?.specialty && (
