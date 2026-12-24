@@ -15,6 +15,17 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The reports read a route's events from the route contract alone
+
+The process timeline took as a route any contract that emitted a log shaped as the route's
+`ProcessCommitted` in a commit's transaction and an `OrderMade` carrying the process's order. Both are
+within any party's reach, since a contract can emit any log and an order is public, so a contract of a
+party's own could put invented rows (a haulier named not ready, a payment) into the audit report, the
+evidence report and the order page under the name `RouteDeposits`. No token was at risk. The reader
+(`frontend/lib/data/audit/routeEvents.ts`) now reads the logs of one contract, the one the page's
+deployment record names (`routeDeposits`, `NEXT_PUBLIC_ROUTE_DEPOSITS` in a build's own record), and
+shows no route's rows where the record names none or the timeline is of another deployment.
+
 ### A route stores fewer words
 
 `RouteDeposits` keeps one word for the orders of a process, the hash of their EIP-712 struct hashes in

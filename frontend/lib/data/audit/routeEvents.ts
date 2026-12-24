@@ -10,12 +10,19 @@
  * coordinator's `Attestation` logs, which the timeline already reads for
  * every clause.
  *
- * No deployment record names a route contract. It is found from the process
- * itself: the transaction of a commit carries the route's `ProcessCommitted`
- * beside the Core's `OrderCommitted`, and the contract that emitted it is
- * held to the process by its own `OrderMade` logs, each order's hash computed
- * here and compared with the Core's. A process whose commit went through no
- * route has no such log and gains no row.
+ * The route contract is the one the page's deployment record names
+ * (`lib/composability/contracts.ts`, `getRouteDeposits`), and no other
+ * contract's logs are read. Any contract can emit logs shaped as a route's
+ * and copy a process's public orders into them, so the shape of a log and
+ * the order's hash do not tell a route from another contract: only the
+ * address does. Where the record names none, no row is shown.
+ *
+ * Whether that route made this process is read from the process itself: the
+ * transaction of a commit carries the route's `ProcessCommitted` beside the
+ * Core's `OrderCommitted`, and the route is held to the process by its own
+ * `OrderMade` logs, each order's hash computed here and compared with the
+ * Core's. A process whose commit went through no route has no such log and
+ * gains no row.
  *
  * `Pledged`, `TruckDeposited` and `Paid` carry no process: the rows kept are
  * those of this process's own parties, and a `Paid` row is a payment of the
@@ -26,6 +33,7 @@ import { ROUTE_DEPOSITS_ABI, computeOrderHash, type Commitment } from "@figaro-p
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { hexEqual } from "@/lib/shared/evm";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { getRouteDeposits } from "@/lib/composability/contracts";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
 import { cachedGetContractEvents, openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import type { TimelineEvent } from "./processTimeline";
@@ -60,6 +68,9 @@ export interface RouteEventsInput {
     client: ReceiptReader;
     chainId: number;
     coreAddress: Hex;
+    /** The route contract the deployment record names; null when it names
+     *  none, and then no receipt is read and no row is shown. */
+    routeContract: Hex | null;
     /** The process's direct-path commits, as the timeline read them. */
     commits: readonly { transactionHash?: Hex | null; orderHash: string }[];
     /** The timeline's own scan of one event of one contract. */
@@ -74,8 +85,12 @@ export const ROUTE_CONTRACT = "RouteDeposits";
 
 const str = (v: unknown): string => (v === undefined || v === null ? "" : String(v));
 
-/** The contracts that emitted a route's `ProcessCommitted` in the commits' transactions. */
+/** The route contract, if it emitted its `ProcessCommitted` in one of the
+ *  commits' transactions. A log of that shape from any other address is not
+ *  the route's and is left unread. */
 async function routeContractsOf(input: RouteEventsInput): Promise<Hex[]> {
+    const route = input.routeContract;
+    if (!route) return [];
     const found = new Map<string, Hex>();
     const seen = new Set<string>();
     for (const commit of input.commits) {
@@ -85,7 +100,7 @@ async function routeContractsOf(input: RouteEventsInput): Promise<Hex[]> {
         try {
             const receipt = await input.client.getTransactionReceipt({ hash });
             for (const log of parseEventLogs({ abi: ROUTE_DEPOSITS_ABI, logs: receipt.logs, eventName: "ProcessCommitted" })) {
-                found.set(log.address.toLowerCase(), log.address);
+                if (hexEqual(log.address, route)) found.set(route.toLowerCase(), route);
             }
         } catch {
             input.missing.push({
@@ -240,7 +255,8 @@ export async function readRouteEvents(input: RouteEventsInput): Promise<{ events
  * The rows of the route that made `processId`, on the page's own deployment:
  * the read a page makes that shows the route's rows without the whole
  * timeline (the order page). Its commits come from the scan every order page
- * shares; the rows are `readRouteEvents`'s, in block order.
+ * shares; the rows are `readRouteEvents`'s, in block order. The route
+ * contract is the page's deployment record's.
  */
 export async function readProcessRouteEvents(
     chainId: number,
@@ -260,6 +276,7 @@ export async function readProcessRouteEvents(
         client,
         chainId,
         coreAddress: CONTRACTS.core,
+        routeContract: getRouteDeposits(),
         commits: direct,
         scanEvents: (params) => cachedGetContractEvents(chainId, params, { view }),
         timestampOf: (blockNumber) => getBlockTimestamp(client, blockNumber, blocks),

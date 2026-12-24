@@ -27,6 +27,7 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: "" }, coordinator: () => COORD, batchVerifier: () => null }));
+vi.mock("@/lib/composability/contracts", () => ({ getRouteDeposits: () => ROUTE }));
 vi.mock("@/lib/shared/clauseSpecSource", () => ({
     describeAttestation: () => ({ clauseTitle: "Clause", eventLabel: "Stage" }),
 }));

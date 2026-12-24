@@ -431,6 +431,8 @@ export interface FigaroDeploymentRecord {
     membersRegistry?: Address;
     batchVerifier?: Address;
     witnessSwapAndCommitCoordinator?: Address;
+    /** The route contract (`RouteDeposits`) of this deployment, built on its Core. */
+    routeDeposits?: Address;
     daoTreasury?: Address;
 }
 

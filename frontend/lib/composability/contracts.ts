@@ -1,6 +1,7 @@
 /**
- * lib/composability/contracts.ts — the swap-and-commit coordinator the
- * page's deployment record names. It is the default: a party that names
+ * lib/composability/contracts.ts — the contracts beside the Core that the
+ * page's deployment record names: the swap-and-commit coordinator and the
+ * route contract. The coordinator is the default: a party that names
  * another in its own browser builds its funding leg against that one
  * (`swapCoordinatorSetting.ts`, `namedSwapCoordinator`). The payout-routing
  * contract is not here: the seller names it in its own browser
@@ -23,6 +24,7 @@ const record = pageRecord();
 
 const COMPOSITION_CONTRACTS = {
     witnessSwapAndCommitCoordinator: recordAddress(record?.witnessSwapAndCommitCoordinator),
+    routeDeposits: recordAddress(record?.routeDeposits),
 };
 
 /** The swap-and-commit coordinator (WitnessSwapAndCommitCoordinator) the
@@ -32,3 +34,11 @@ export function getWitnessSwapAndCommitCoordinator(): `0x${string}` | null {
     return validAddressOrNull(COMPOSITION_CONTRACTS.witnessSwapAndCommitCoordinator);
 }
 
+
+/** The route contract (RouteDeposits) the deployment record names. Returns
+ *  null when unset or malformed: the timeline then shows no route's rows,
+ *  since any contract can emit logs shaped as a route's
+ *  (`lib/data/audit/routeEvents.ts`). */
+export function getRouteDeposits(): `0x${string}` | null {
+    return validAddressOrNull(COMPOSITION_CONTRACTS.routeDeposits);
+}

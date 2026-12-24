@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     receiptLogs: [] as unknown[],
 }));
 vi.mock("@/lib/core/contracts", () => ({ CONTRACTS: { core: CORE }, getBatchVerifier: () => VERIFIER }));
+vi.mock("@/lib/composability/contracts", () => ({ getRouteDeposits: () => ROUTE }));
 vi.mock("@/lib/core/indexer", () => ({
     getAllOrderCommitted: async () => h.commits,
     getStringArg: (l: { args: Record<string, string> }, k: string) => l.args[k],
