@@ -59,7 +59,7 @@ import {
     findTradelensAssembly,
 } from './tradelensScenario';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openAudit, walkLadderStages } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -200,20 +200,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const merchantStages = ladderLabelsOf(C.merchant);
         const walkLadder = async (seller: Hex, clauseKey: Hex, stages: string[], label: string) => {
             await openTimeline(seller);
-            const ladderBtn = page.locator(
-                `[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${clauseKey}"]`,
-            );
-            const attest = ladderBtn.first();
-            for (const stage of stages) {
-                await expect(attest, `the rail offers ${label}'s next stage: "${stage}"`)
-                    .toContainText(stage, { timeout: 30000 });
-                await expect(attest).toBeEnabled({ timeout: 30000 });
-                await attest.click();
-                await expect(
-                    page.getByTestId('order-timeline').getByText(stage),
-                    `"${stage}" lands on the timeline`,
-                ).toBeVisible({ timeout: 60000 });
-            }
+            await walkLadderStages(page, clauseKey, stages, label);
         };
         await walkLadder(FORWARDER.address as Hex, C.merchant, merchantStages, 'the forwarder');
         await walkLadder(CUSTOMS.address as Hex, C.merchant, merchantStages, 'the customs agent');
@@ -291,9 +278,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             .toBe(base.get(core.toLowerCase())!);
 
         // ── AUDIT: the new clauses' evidence surfaces in the bundle. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId!);
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
         for (const text of ['Chain of custody', 'Acceptance criteria', 'Cold chain', 'Incoterms']) {

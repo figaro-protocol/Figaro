@@ -29,7 +29,7 @@ import { calculateBonds } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, tokenBalance } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted } from './devnet-steps';
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
@@ -108,10 +108,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await confirmPreview(page);
 
         // ── On-chain: one new OrderCommitted for this buyer and seller ──
-        await expect.poll(async () => (await committedEvents()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain for the buyer',
-        }).toBe(committedBefore.length + 1);
-        const committed = (await committedEvents()).at(-1)!;
+        const committed = await nextCommitted(committedEvents, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
         expect(committed.args.seller?.toLowerCase()).toBe(SELLER.toLowerCase());
         await expect(page.getByText('Commitment submitted on-chain.')).toBeVisible({ timeout: 30000 });
         const payment = committed.args.payment!;

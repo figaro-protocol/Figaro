@@ -47,7 +47,7 @@ import {
     publishSealingKeys,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances } from './devnet-steps';
+import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
 
 // anvil[0] — the fixture's default buyer.
 const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -318,11 +318,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         await page.getByTestId('preview-confirm').click();
 
         // ── CHAIN TRUTH: the commit and its bond deltas ──
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain for the data buyer',
-        }).toBe(committedBefore.length + 1);
-        const committedAfter = await queryCommitted();
-        const event = committedAfter[committedAfter.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the data buyer');
         expect(event.args.seller?.toLowerCase(), 'committed against the data seller')
             .toBe(DATA_SELLER.toLowerCase());
         await balances.expectBonded(event.args);
@@ -383,11 +379,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         await expect(sellerPreview2).toContainText(LICENSE_SELLER.licenseScope);
         await page.getByTestId('preview-confirm').click();
 
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'the second OrderCommitted lands on-chain',
-        }).toBe(committedBefore.length + 2);
-        const afterLeg2 = await queryCommitted();
-        const event2 = afterLeg2[afterLeg2.length - 1];
+        const event2 = await nextCommitted(queryCommitted, committedBefore.length + 1, 'the second OrderCommitted lands on-chain');
         expect(event2.args.seller?.toLowerCase()).toBe(DATA_SELLER.toLowerCase());
         const processId2 = event2.args.processId!;
         await resolveProcess(page, DATA_BUYER, processId2);

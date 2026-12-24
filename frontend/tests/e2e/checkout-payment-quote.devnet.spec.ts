@@ -29,27 +29,18 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
-    RPC_URL,
     VENUE_ABI,
-    discoverSeedAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
     latestMemberProfileURI,
     localPublicClient,
-    memberProfileBindings,
-    pinJSONToIPFS,
     readLocalDeploymentConfig,
     resolveIpfsURI,
-    seedRegisteredMember,
     setVenueRate,
     swapCoordinatorStated,
     waitForConnected,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { TEST_TOKEN_ABI, seedSingleOrderTrade } from './devnet-steps';
 
 
 const keyFor = (role: string) => keccak256(stringToHex(`checkout-payment-quote.devnet.spec.ts:${role}`));
@@ -79,42 +70,14 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
         // The venue the page reads: the router the coordinator states on the chain.
         const { router } = await swapCoordinatorStated(chain);
 
-        const buyer = privateKeyToAccount(BUYER_KEY);
-        const seller = privateKeyToAccount(SELLER_KEY);
-        await fundDevnetWallets([buyer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, seller],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
-
         // ── SEED ──
-        const { blank } = await discoverSeedAssemblies();
-        expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
-        const processDesignHash = blank!.processDesignHash;
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: seller.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: ITEM_ID, name: 'Payment quote item', description: 'One item, quoted in another token',
-                price: ITEM_PRICE, category: 'digital', available: true,
-            }],
+        const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
+            sellerName: 'Payment quote seller',
+            seededBy: 'checkout-payment-quote.devnet.spec.ts',
+            item: { id: ITEM_ID, name: 'Payment quote item', description: 'One item, quoted in another token', price: ITEM_PRICE },
+            symbol,
+            bindingId: 'payment-quote',
         });
-        await seedRegisteredMember({
-            walletKey: SELLER_KEY,
-            profile: {
-                name: 'Payment quote seller',
-                description: 'seeded by checkout-payment-quote.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: token,
-                processBindings: [{ bindingId: 'payment-quote', subjectAddress: seller.address, processDesignHash, coSellerBindings: [] }],
-            },
-        });
-        expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-            'the seller\'s pinned profile binds the process design',
-        ).toBe(true);
         // The listed price, read back from the seller's pinned catalog (chain → IPFS).
         const profileURI = await latestMemberProfileURI(seller.address);
         expect(profileURI, 'the seller has a pinned profile').toBeTruthy();

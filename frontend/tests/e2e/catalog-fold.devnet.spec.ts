@@ -46,9 +46,9 @@
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, waitForConnected, openFreshDesigner, witnessedAgreementLocator, publishSealingKeys, reviewDraft, onboardSeller } from './devnet-helpers';
+import { publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAudit } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -83,12 +83,8 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         //    registry → IPFS (event-driven), exactly like any other clause. ──
         await openFreshDesigner(page);
 
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
         // figaro-cargo — a protocol clause; composed exactly like any other.
@@ -145,11 +141,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         await acceptNextOrder(page, SELLER, { only: true });
 
         const queryCommitted = () => committedOrders(BUYER);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the cargo seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
@@ -163,12 +155,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         //    FOLDED physical values — mass + volume summed from the cart, the packaged
         //    dimensions written straight through (single parcel). The leaf is found by
         //    its committed clause key; the values are what the fold derived, not authored. ──
-        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
-        expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
-        const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
-        await assertPinnedInIpfs(agreementCid);
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-        const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+        const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER]);
         const agreement = JSON.parse(agreementJson) as { clauses: { clause: string; data: Record<string, unknown> }[] };
         const cargo = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-cargo'));
         expect(cargo, 'the committed tree carries a folded cargo leaf').toBeTruthy();
@@ -185,9 +172,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         //    registered figaro-cargo spec title. There is NO "cargo page", no BoL/invoice
         //    genre — the folded leaf is just another committed leaf. Then the merkle
         //    verifier recomputes the root over EVERY leaf to match the on-chain hash. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId);
 
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });

@@ -65,7 +65,6 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    assertPinnedInIpfs,
     confirmAgreementPreviews,
     deliveryClauseKeys,
     keyOf,
@@ -81,17 +80,19 @@ import {
     openFreshDesigner,
     RPC_URL,
     LOCAL_ANVIL,
-    witnessedAgreementLocator,
     latestMemberProfileURI,
     resolveIpfsURI,
     publishSealingKeys,
     reviewDraft,
     onboardSeller,
+    canvasOrders,
+    openOrderRegistry,
+    pinnedAgreementText,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound } from './devnet-steps';
+import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openAudit } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -150,22 +151,13 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         const authorDiamondAssembly = async (): Promise<string> => {
             await openFreshDesigner(page);
 
-            const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-            await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-            const idsOf = () => orderNodes.evaluateAll((els) =>
-                els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-            const [rootId] = await idsOf();
+            const canvas = canvasOrders(page);
+            const rootId = await canvas.soleRootId();
 
             // Draw B and C under the root, then D under B.
-            await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-            await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-            const bId = (await idsOf()).find((id) => id !== rootId)!;
-            await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-            await expect(orderNodes).toHaveCount(3, { timeout: 10000 });
-            const cId = (await idsOf()).find((id) => id !== rootId && id !== bId)!;
-            await page.getByTestId(`btn-add-suborder-${bId}`).click();
-            await expect(orderNodes).toHaveCount(4, { timeout: 10000 });
-            const dId = (await idsOf()).find((id) => ![rootId, bId, cId].includes(id))!;
+            const bId = await canvas.addUnder(rootId);
+            const cId = await canvas.addUnder(rootId);
+            const dId = await canvas.addUnder(bId);
 
             // THE JOIN — the new coverage: C becomes D's SECOND parent via the
             // add-parent affordance. The canvas rejects self-loops, duplicates,
@@ -175,9 +167,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             // Compose the branches. B and D: hand-off + the single-band
             // proximity witness; C: the emissions disclosure.
             const openNode = async (nodeId: string) => {
-                await page.getByTestId(`drawer-node-tab-${nodeId}`).click();
-                await page.getByTestId('drawer-tab-registry').click();
-                await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+                await openOrderRegistry(page, nodeId);
             };
             // Design time is STRUCTURAL: select the clauses
             // and the nesting; the mode/band CHOICES are the buyer's, at checkout.
@@ -297,11 +287,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await addBtn.click();
         await page.getByTestId('btn-review-order').click();
         await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
-        const methodSelect = page.getByTestId('select-method');
-        await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        if (await methodSelect.isVisible().catch(() => false)) {
-            await methodSelect.selectOption(kitSlug!);
-        }
+        await chooseMethod(page, kitSlug!);
         await expect(
             page.getByTestId('cart-contributor-breakdown'),
             'the P&L renders one row per contributor, each priced from its own catalog',
@@ -369,12 +355,10 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         //    BOTH parents' REAL order hashes in its topology leaf. ──
         await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
         await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        const dAgreementUri = await witnessedAgreementLocator(page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D]);
-        expect(dAgreementUri, "the leaf's committed agreement has a network (IPFS) locator").toMatch(/^ipfs:\/\//);
-        const dCid = dAgreementUri!.replace(/^ipfs:\/\//, '');
-        await assertPinnedInIpfs(dCid);
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-        const dAgreement = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${dCid}`, { method: 'POST' })).json() as {
+        const dAgreement = JSON.parse(await pinnedAgreementText(
+            page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D],
+            "the leaf's committed agreement has a network (IPFS) locator",
+        )) as {
             clauses: { clause: string; data: Record<string, unknown> }[];
             follows?: string[];
         };
@@ -413,9 +397,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
 
         // ── AUDIT: the full four-order record. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId);
         await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),

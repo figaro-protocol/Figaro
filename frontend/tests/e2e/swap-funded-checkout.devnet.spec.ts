@@ -63,7 +63,7 @@ import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted } from './devnet-steps';
 
 
 // anvil[3] — this scenario's dedicated buyer (anvil[0] stays the fixture
@@ -227,11 +227,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     /** The commit that landed for THIS buyer, its receipt, and its value
      *  figures. */
     async function committedEvent(before: number) {
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(before + 1);
-        const events = await queryCommitted();
-        const event = events[events.length - 1];
+        const event = await nextCommitted(queryCommitted, before, 'a new OrderCommitted lands on-chain');
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
         const payment = event.args.payment!;

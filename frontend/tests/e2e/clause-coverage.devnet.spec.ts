@@ -58,13 +58,13 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, decodeFunctionData, http, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, witnessedAgreementLocator, publishSealingKeys, reviewDraft, onboardSeller } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAudit, verifyAgreementOnAudit } from './devnet-steps';
 
 
 
@@ -500,8 +500,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // clause does not publish.
             await rootNode.click();
             await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-            await page.getByTestId('drawer-tab-registry').click();
-            await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+            await openOrderRegistry(page);
             await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
 
             // PROCESS-SCOPED clauses (design.scope: "process") compose ONCE on the AssemblyTermsPanel, never per
@@ -515,8 +514,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             const drawerCheckbox = async () => {
                 await rootNode.click();
                 await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-                await page.getByTestId('drawer-tab-registry').click();
-                await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+                await openOrderRegistry(page);
 
                 for (const host of rung.composeFirst ?? []) {
                     await page.getByTestId(`drawer-registry-clause-${keyOf(host)}`).check();
@@ -599,11 +597,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             await acceptNextOrder(page, SELLER);
 
             const queryCommitted = () => committedOrders(BUYER);
-            await expect.poll(async () => (await queryCommitted()).length, {
-                timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-            }).toBe(committedBefore + 1);
-            const committed = await queryCommitted();
-            const event = committed[committed.length - 1];
+            const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
             expect(event.args.seller?.toLowerCase(), 'committed against the coverage seller').toBe(SELLER.toLowerCase());
             const processId = event.args.processId!;
             const receiptTx = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
@@ -623,7 +617,6 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    the rail's generic form. A spec that declares stages while
             //    the rung carries no fills FAILS here: a coverage gap is a
             //    finding, never a silent skip. ──
-            const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
             const registeredSpec = getClauseSpec(rungKey);
             expect(registeredSpec, `${rung.clauseId} is anchored on the list of keys under the clause kind and its pinned spec loads`).toBeTruthy();
             const declaredStages = Object.keys(registeredSpec!.stages ?? {}).map(Number);
@@ -790,9 +783,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // ── AUDIT: the target clause's committed leaf surfaces, labeled
             //    from its spec, and the merkle root over ALL leaves matches the
             //    on-chain checkoutHash. ──
-            await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-            await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
+            await openAudit(page, processId);
             const evidence = page.getByTestId('audit-clause-evidence');
             await evidence.waitFor({ state: 'visible', timeout: 30000 });
             await expect(evidence.getByText('Commerce terms'), 'the commerce leaf value surfaces').toBeVisible({ timeout: 30000 });
@@ -824,11 +815,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // audit resolves (IPFS, pinned), assert the target leaf's DATA, then
             // drive the hash verifier (Mode A) to tie every leaf to the chain.
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER]);
-            expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
-            const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
-            await assertPinnedInIpfs(agreementCid);
-            const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER]);
             expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), 'the IPFS agreement rehashes, out of band, to the on-chain checkoutHash').not.toBeNull();
             const agreement = JSON.parse(agreementJson) as {
                 clauses: { clause: string; data: Record<string, unknown> }[];
@@ -845,17 +832,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             expect(targetLeaf, `the ${rung.clauseId} clause is a committed leaf`).toBeTruthy();
             await rung.leaf(targetLeaf!.data, agreement.clauses);
 
-            await page.getByTestId('verify-mode-agreement').click();
-            await page.getByTestId('verify-agreement-input').fill(agreementJson);
-            await page.getByTestId('verify-agreement-expected').fill(checkoutHash);
-            await expect(
-                page.getByTestId('verify-result-computed'),
-                'the audit recomputes a merkle root from the IPFS agreement',
-            ).toBeVisible({ timeout: 15000 });
-            await expect(
-                page.getByTestId('verify-result-status'),
-                'the recomputed root over every leaf matches the on-chain checkoutHash',
-            ).toHaveText(/Matches expected hash/, { timeout: 15000 });
+            await verifyAgreementOnAudit(page, agreementJson, checkoutHash);
         });
     }
 });

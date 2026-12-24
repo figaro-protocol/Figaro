@@ -26,7 +26,7 @@ import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { openCheckout, sendSealed, tradeBalances } from './devnet-steps';
+import { openCheckout, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
 
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
@@ -128,11 +128,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         await page.getByTestId('preview-confirm').click();
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain for the buyer',
-        }).toBe(committedBefore.length + 1);
-        const committedAfter = await queryCommitted();
-        const event = committedAfter[committedAfter.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller')
             .toBe(SELLER.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });

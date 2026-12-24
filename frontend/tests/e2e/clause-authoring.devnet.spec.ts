@@ -58,12 +58,11 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller } from './devnet-helpers';
+import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry } from './devnet-helpers';
 import { makeProbeSpec } from './probeAssembly';
 import { computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, inFlightOrders, nextCommitted } from './devnet-steps';
 
 
 
@@ -80,7 +79,6 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
@@ -183,12 +181,8 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         // ── COMPOSE: author an assembly carrying the new clause on the real
         //    canvas (the drawer surfaces it from the live registry), publish. ──
         await openFreshDesigner(page);
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
         const drawerClause = page.getByTestId(`drawer-registry-clause-${idHash}`);
@@ -236,11 +230,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         await acceptNextOrder(page, SELLER);
 
         const queryCommitted = () => committedOrders(AUTHOR);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
         const payment = event.args.payment!;
@@ -290,14 +280,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
             'every composed trade resolved → the reclaim is enabled',
         ).toBeEnabled({ timeout: 60000 });
 
-        const [allCommitted, allResolved] = await Promise.all([
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-        ]);
-        const resolvedProcesses = new Set(allResolved.map((e) => (e.args.processId as string).toLowerCase()));
-        const foreignInFlight = allCommitted.filter(
-            (e) => !resolvedProcesses.has((e.args.processId as string).toLowerCase()),
-        ).length;
+        const foreignInFlight = await inFlightOrders();
         const caveat = rowAfter.getByTestId('clause-withdraw-caveat');
         // The chain read above decides the one right outcome: a foreign
         // in-flight order renders the party-private caveat (informational, not

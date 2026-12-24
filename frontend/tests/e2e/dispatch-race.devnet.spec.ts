@@ -57,21 +57,17 @@ import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, typ
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
-    deliveryClauseKeys,
-    DELIVERY_DEVICE,
-    ensureDeliveryAssembly,
     fillDeliveryCheckout,
     readLocalDeploymentConfig,
-    memberProfileBindings,
     waitForConnected,
-    isBindingOf,
     RPC_URL,
     LOCAL_ANVIL,
     publishSealingKeys,
+    standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, ensureDesignBound, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated } from './devnet-steps';
 
 const ERC20_ABI = parseAbi([
     'function balanceOf(address) view returns (uint256)',
@@ -111,19 +107,13 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
-        await page.context().grantPermissions(['geolocation']);
-        await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+        await standAtDeliveryDevice(page);
 
         // ── ENSURE the delivery assembly (shared author-if-absent). ──
-        const deliverySlug = await ensureDeliveryAssembly(page);
         // ── BIND (idempotent): Aurora pins the assembly, designating NOBODY —
         //    the absence IS what makes the courier node race-able. ──
-        const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
-        const binding = (await memberProfileBindings(MERCHANT)).find((b) => isBindingOf(b, deliveryHash));
-        expect(
-            (binding?.coSellerBindings ?? []).some((cb) => cb.clauseKey.toLowerCase() === deliveryClauseKeys().courier),
-            'the merchant binding designates no courier — the node is genuinely unbound',
-        ).toBe(false);
+        const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
+        await expectNoCourierDesignated(MERCHANT, deliveryHash, 'the merchant binding designates no courier — the node is genuinely unbound');
 
         // ── SEED the two racing couriers (idempotent re-seed) + fund the
         //    out-of-mint-range wallets. Pre-population, not a UI action. ──
@@ -147,11 +137,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // ── CHECKOUT: cart → the unbound node → RACE (never the picker). ──
         await openCheckout(page, BUYER, MERCHANT);
 
-        const methodSelect = page.getByTestId('select-method');
-        await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        if (await methodSelect.isVisible().catch(() => false)) {
-            await methodSelect.selectOption(deliverySlug);
-        }
+        await chooseMethod(page, deliverySlug);
 
         // The unbound node surfaces BOTH resolutions of the same absence: the
         // manual picker and the race panel.

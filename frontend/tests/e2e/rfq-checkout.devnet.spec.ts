@@ -28,16 +28,15 @@ import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
-    DELIVERY_DEVICE,
-    ensureDeliveryAssembly,
     fillDeliveryCheckout,
     readLocalDeploymentConfig,
     waitForConnected,
     publishSealingKeys,
+    standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, ensureDesignBound, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance } from './devnet-steps';
+import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, openAudit } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -59,13 +58,11 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         const token = config.tokenAddress as Hex;
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
-        await page.context().grantPermissions(['geolocation']);
-        await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+        await standAtDeliveryDevice(page);
 
         // ── GATES shared with dispatch-race (all idempotent): the assembly,
         //    Aurora's undesignated binding, the two couriers, funding. ──
-        const deliverySlug = await ensureDeliveryAssembly(page);
-        const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
+        const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         await seedCourier(ANVIL_KEYS[27], 'Race Courier (cheap)', '2', deliveryHash);
         await seedCourier(ANVIL_KEYS[28], 'Race Courier (dear)', '3', deliveryHash);
         await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
@@ -81,12 +78,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → REQUEST QUOTES at a ceiling. ──
         await openCheckout(page, BUYER, MERCHANT);
-        const methodSelect = page.getByTestId('select-method');
-        await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        // The select's option values and the static row's data-method are slugs.
-        const method = (await methodSelect.isVisible())
-            ? (await methodSelect.selectOption(deliverySlug))[0]
-            : await page.getByTestId('method-static').getAttribute('data-method');
+        const method = await chooseMethod(page, deliverySlug);
         expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
         await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
         await fillDeliveryCheckout(page);
@@ -208,9 +200,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         //    financials render one statement per seller (merchant + the
         //    quoting winner) plus the consolidation, exactly as any process.
         //    The losing quote left nothing to audit — by design. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId);
         await expect(page.getByTestId('financials-view'), 'the quoted process renders full financials').toBeVisible({ timeout: 30000 });
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),

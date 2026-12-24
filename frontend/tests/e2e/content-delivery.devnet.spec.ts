@@ -68,13 +68,15 @@ import {
     mockBusMessageTypes,
     reviewDraft,
     onboardSeller,
+    canvasOrders,
+    openOrderRegistry,
 } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
@@ -141,12 +143,8 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         //    real canvas; identity is the composition, so a re-run adopts the
         //    anchored slug the Review screen names. ──
         await openFreshDesigner(page);
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
         const checkbox = page.getByTestId(`drawer-registry-clause-${TARGET_CLAUSE}`);
@@ -233,11 +231,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await acceptNextOrder(page, SELLER);
 
         const queryCommitted = () => committedOrders(BUYER);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the digital seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
 

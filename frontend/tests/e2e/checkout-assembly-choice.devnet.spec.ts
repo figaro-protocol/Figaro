@@ -30,7 +30,7 @@ import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RP
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
@@ -173,11 +173,7 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         await acceptNextOrder(page, SELLER.address);
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60_000, message: 'a new OrderCommitted lands on-chain for the buyer',
-        }).toBe(committedBefore.length + 1);
-        const committedAfter = await queryCommitted();
-        const event = committedAfter[committedAfter.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
         expect(event.args.seller?.toLowerCase(), 'committed against the two-binding seller')
             .toBe(SELLER.address.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
