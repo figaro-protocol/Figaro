@@ -25,7 +25,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { MemberEditGate } from "@/components/members/MemberEditGate";
+import { MemberEditGate, editChrome } from "@/components/members/MemberEditGate";
 import { Button } from "@/components/ui/Button";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useMemberProfileEditor } from "@/lib/registries/useMemberProfileEditor";
@@ -38,6 +38,7 @@ import type {
 } from "@/lib/registries/memberCatalogMetadata";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
+import { profileDraftOf } from "@/lib/registries/onboardingState";
 
 export function MemberEditCatalog() {
     const [existingCatalog, setExistingCatalog] = useState<MemberCatalogMetadata | null>(null);
@@ -55,16 +56,7 @@ export function MemberEditCatalog() {
         seed: (existingProfile, update) => {
             if (!existingCatalog) return;
             update({
-                profile: {
-                    name: existingProfile.name,
-                    description: existingProfile.description,
-                    specialty: existingProfile.specialty,
-                    location: existingProfile.location,
-                    branding: existingProfile.branding,
-                    assets: existingProfile.assets,
-                    acceptedTokens: existingProfile.acceptedTokens,
-                    defaultTokenAddress: existingProfile.defaultTokenAddress,
-                },
+                profile: profileDraftOf(existingProfile),
                 catalog: { items: existingCatalog.items, unitSystem: existingCatalog.unitSystem },
                 // The member's bindings — read-only here (they are edited on
                 // the assemblies surface), and the form needs them: the item
@@ -165,10 +157,7 @@ export function MemberEditCatalog() {
         <div className="space-y-12">
             <OnboardingCatalogForm
                 onSave={handleSave}
-                submitLabel="Save changes"
-                backHref="/members/manage"
-                backLabel="← Cancel"
-                submitInFlight={editor.saveInFlight}
+                {...editChrome(editor)}
                 externalError={saveError ?? editor.externalError}
             />
             <DeleteCatalogFooter

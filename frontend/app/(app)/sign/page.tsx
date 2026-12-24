@@ -59,8 +59,8 @@ import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwap
 import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
+import { presentValue } from "@/lib/shared/networkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
@@ -462,17 +462,10 @@ function SignPageContent() {
     const ownMetadataURI = registration.status === "present" && registration.value.registered
         ? registration.value.metadataURI
         : null;
-    const [ownProfile, setOwnProfile] = useState<MemberProfileMetadata | null>(null);
-    const ownMetadataChanged = useDepsChanged([ownMetadataURI]);
-    if (ownMetadataChanged) setOwnProfile(null);
-    useEffect(() => {
-        let canceled = false;
-        if (!ownMetadataURI) return;
-        fetchMemberProfile(ownMetadataURI)
-            .then((parsed_) => { if (!canceled && parsed_) setOwnProfile(parsed_); })
-            .catch(() => { /* absence — the funding panel simply doesn't render */ });
-        return () => { canceled = true; };
-    }, [ownMetadataURI]);
+    // The funding panel offers only what the profile this wallet published
+    // names: with the profile unread (pending, failed or no profile) it has
+    // no candidates and does not render.
+    const ownProfile = presentValue(useMemberProfileDocument(ownMetadataURI));
     const swapFunding = useSwapFunding({
         party: isSeller ? address : undefined,
         currency: approvalCurrency,

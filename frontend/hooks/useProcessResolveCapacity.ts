@@ -14,38 +14,30 @@
  * one. The count is of landed orders.
  */
 
-import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
 import { isNewProcessId, readProcessResolveCapacity, type ProcessResolveCapacity } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { deploymentBlock } from "@/lib/core/eventCache";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { presentValue, readNetwork } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 export default function useProcessResolveCapacity(
     processId: `0x${string}` | undefined,
 ): ProcessResolveCapacity | null {
     const publicClient = usePublicClient();
-    const [capacity, setCapacity] = useState<ProcessResolveCapacity | null>(null);
-
-    // A process with nothing to read is null from the render it changes in
-    // (`useDepsChanged`); the effect reads the chain only.
-    const noRead = !publicClient || !processId || isNewProcessId(processId);
-    // The reset reads only whether a client is there, so it is keyed on that.
-    const inputsChanged = useDepsChanged([!!publicClient, processId]);
-    if (inputsChanged && noRead) setCapacity(null);
-
-    useEffect(() => {
-        if (!publicClient || !processId || isNewProcessId(processId)) return;
-        let canceled = false;
+    // A process with nothing to read is asked nothing. The figure is shown
+    // only for the process it was read for: null while it is read, and when
+    // the read failed (the line it would have drawn is not drawn).
+    const readable = !!publicClient && !!processId && !isNewProcessId(processId);
+    const read = useNetworkRead(
+        readable ? [publicClient?.chain?.id, processId] : null,
         // `undefined` keeps the SDK's default cap on one transaction.
-        readProcessResolveCapacity(publicClient, CONTRACTS.core, processId, undefined, {
-            batchVerifier: getBatchVerifier() ?? undefined,
-            fromBlock: deploymentBlock(),
-        })
-            .then((c) => { if (!canceled) setCapacity(c); })
-            .catch(() => { if (!canceled) setCapacity(null); });
-        return () => { canceled = true; };
-    }, [publicClient, processId]);
-
-    return capacity;
+        () => readNetwork("useProcessResolveCapacity", () => readProcessResolveCapacity(
+            publicClient as NonNullable<typeof publicClient>, CONTRACTS.core, processId as `0x${string}`, undefined, {
+                batchVerifier: getBatchVerifier() ?? undefined,
+                fromBlock: deploymentBlock(),
+            },
+        )),
+    );
+    return presentValue(read);
 }

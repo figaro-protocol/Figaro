@@ -30,7 +30,7 @@ import { keccak256 } from "viem";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
 import { PublishError } from "@/components/shared/PublishError";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Button } from "@/components/ui/Button";
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
 
@@ -38,36 +38,27 @@ export function ContentAnchorFieldInput(props: FieldFormatInputProps) {
     const { value, onChange, testId, onCompanion, companionWithheld } = props;
     const withheld = fieldValueIsWithheld(props) || companionWithheld?.("uri") === true;
     const fileRef = useRef<HTMLInputElement>(null);
-    const [affixing, setAffixing] = useState(false);
+    const { busy: affixing, error, setError, run } = useBusyAction();
     const [fileName, setFileName] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
 
-    async function affix(file: File) {
-        setAffixing(true);
-        setError(null);
-        try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            const anchor = keccak256(bytes);
-            if (withheld) {
-                // A private document is never uploaded: the fingerprint
-                // alone fills the field, and no locator is emitted.
-                onChange(anchor);
-                setFileName(file.name);
-                return;
-            }
-            // Public: anchor + pin are ONE act. A hash whose artifact nobody
-            // can fetch is not a shared reference, so the fill lands only
-            // after the pin succeeds.
-            const pinned = await DEFAULT_IPFS_SERVICE.uploadFile(file);
+    const affix = (file: File) => run("Affixing the document failed.", async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const anchor = keccak256(bytes);
+        if (withheld) {
+            // A private document is never uploaded: the fingerprint
+            // alone fills the field, and no locator is emitted.
             onChange(anchor);
-            onCompanion?.("uri", pinned.uri);
             setFileName(file.name);
-        } catch (err) {
-            setError(extractErrorMessage(err, "Affixing the document failed."));
-        } finally {
-            setAffixing(false);
+            return;
         }
-    }
+        // Public: anchor + pin are ONE act. A hash whose artifact nobody
+        // can fetch is not a shared reference, so the fill lands only
+        // after the pin succeeds.
+        const pinned = await DEFAULT_IPFS_SERVICE.uploadFile(file);
+        onChange(anchor);
+        onCompanion?.("uri", pinned.uri);
+        setFileName(file.name);
+    });
 
     function clear() {
         onChange(undefined);

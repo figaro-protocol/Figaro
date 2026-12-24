@@ -6,10 +6,10 @@
  * is stored as a score. See DATA_LAYER.md § "Why the public side is public".
  */
 
-import { useEffect, useState } from "react";
 import { useChainId } from "wagmi";
 import { getSellerResolutionHistory, type MemberResolutionIndicators } from "@/lib/registries/memberResolutionHistory";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { presentValue, readNetwork } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 
 export interface UseSellerResolutionHistoryResult {
@@ -19,36 +19,15 @@ export interface UseSellerResolutionHistoryResult {
 
 export function useMemberResolutionHistory(seller: string | undefined): UseSellerResolutionHistoryResult {
     const chainId = useChainId();
-    const [resolutionHistory, setResolutionHistory] = useState<MemberResolutionIndicators | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
     // Display: a disagreement found after the history was shown reads it
     // again, and that read fails.
     const disagreed = useHistoryDisagreements();
-
-    // The synchronous resets run during render, on the render the inputs
-    // change (`useDepsChanged`); the effect fetches only.
-    const inputsChanged = useDepsChanged([chainId, seller]);
-    if (inputsChanged) {
-        if (!seller) setResolutionHistory(null);
-        else setIsLoading(true);
-    }
-
-    useEffect(() => {
-        if (!seller) return;
-        let canceled = false;
-        getSellerResolutionHistory(chainId, seller)
-            .then((record) => {
-                if (canceled) return;
-                setResolutionHistory(record);
-                setIsLoading(false);
-            })
-            .catch(() => {
-                if (canceled) return;
-                setResolutionHistory(null);
-                setIsLoading(false);
-            });
-        return () => { canceled = true; };
-    }, [chainId, seller, disagreed]);
-
-    return { resolutionHistory, isLoading };
+    // The history is shown only for the member it was read for: none while
+    // another member's is read, and none when the read failed.
+    const read = useNetworkRead(
+        seller ? [chainId, seller] : null,
+        () => readNetwork("useMemberResolutionHistory", () => getSellerResolutionHistory(chainId, seller as string)),
+        disagreed,
+    );
+    return { resolutionHistory: presentValue(read), isLoading: !!seller && read.status === "pending" };
 }

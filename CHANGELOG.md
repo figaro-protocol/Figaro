@@ -15,6 +15,24 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site's reads keep a failed read apart from an empty one
+
+- **One read hook.** `useNetworkRead` (`frontend/lib/shared/useNetworkRead.ts`) reads network state when a
+  hook's inputs change: pending until the load for the current inputs answers, failed when it rejects,
+  and never an earlier answer for later inputs. The gas cost, the relay's payability, a payload's path,
+  the swap coordinator, a registered design, the checkout's payment quote, the held values, a process's
+  resolve capacity, a member's resolution history and a member's profile document are read through it.
+- **A wallet's processes** (`useWalletProcessIds`) are a read: a history that could not be read is
+  `failed`, where it was an empty list, and another wallet's processes are no longer shown while its own
+  are read. A process's resolve capacity and a member's resolution history are shown only for the process
+  or member they were read for.
+- **A registration's stake** is read by `readRegistrationDeposit`
+  (`frontend/lib/registries/registrationDeposit.ts`) for the list of keys as for the members' registry:
+  registering a clause, an agreement or a process design now refuses, with "nothing was sent", a read
+  that fails or answers with no amount.
+- **The designer pages' link card** carries the site name and the card image (`ogCard`), which its
+  hand-written block left out.
+
 ### A fee whose transfer may have failed is named unread
 
 `orderFeePaidIn` read the order fee from the calldata of the transaction that committed an order, and

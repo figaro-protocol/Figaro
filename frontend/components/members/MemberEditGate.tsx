@@ -37,7 +37,7 @@ export function MemberEditGate({ gate }: { gate: MemberEditGateState }) {
  *  cancel back to the manage list. */
 type MemberEditChrome = Required<OnboardingStepChromeProps>;
 
-function editChrome(editor: UseMemberProfileEditorResult): MemberEditChrome {
+export function editChrome(editor: UseMemberProfileEditorResult): MemberEditChrome {
     return {
         submitLabel: "Save changes",
         backHref: "/members/manage",

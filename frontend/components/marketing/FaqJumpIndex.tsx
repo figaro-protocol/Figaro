@@ -6,6 +6,16 @@ export interface FaqQuestion {
     title: string;
 }
 
+/** The heading props of one question's section, from the list the jump
+ *  index is built from: a section names its question by id alone, so the
+ *  index and the section cannot state two titles. Throws for an id the list
+ *  does not hold, which fails the page's build. */
+export function faqSection(questions: readonly FaqQuestion[], id: string): { title: string; sectionId: string } {
+    const question = questions.find((q) => q.id === id);
+    if (!question) throw new Error(`No FAQ question has the id "${id}".`);
+    return { title: question.title, sectionId: question.id };
+}
+
 /** A titled group of questions; a FAQ's index is one group or several. */
 export interface FaqQuestionGroup {
     heading: string;

@@ -40,7 +40,8 @@ import { useState } from "react";
 import { usePublicClient } from "wagmi";
 import { requirePresent, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
-import { membersRegistryCall, readRegistrationDeposit } from "@/lib/registries/useMembersRegistry";
+import { membersRegistryCall } from "@/lib/registries/useMembersRegistry";
+import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import {
     parseMemberProfileDocument,
@@ -53,6 +54,7 @@ import type {
     UnitSystem,
 } from "@/lib/registries/memberCatalogMetadata";
 import { getMembersRegistry } from "@/lib/registries/contracts";
+import type { Abi } from "viem";
 import { MEMBERS_REGISTRY_ABI, assertPublicClauseValues } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 
@@ -139,7 +141,7 @@ export function usePublishMemberProfile() {
         // carries no value, and `register` the stake read just now.
         const call = alreadyRegistered
             ? membersRegistryCall(registry, input.wallet, "updateProfile", [profileURI], undefined)
-            : membersRegistryCall(registry, input.wallet, "register", [profileURI], await readRegistrationDeposit(client, registry));
+            : membersRegistryCall(registry, input.wallet, "register", [profileURI], await readRegistrationDeposit(client, registry, MEMBERS_REGISTRY_ABI as Abi, MEMBERS_REGISTRY_NAME));
         setSendingCall(call);
         let txHash: `0x${string}`;
         try {

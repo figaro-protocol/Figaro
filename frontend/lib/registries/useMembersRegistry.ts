@@ -18,6 +18,7 @@ import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
 import { getMembersRegistry } from "@/lib/registries/contracts";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource";
@@ -138,31 +139,6 @@ export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
     }
 };
 
-/** The registry's `registrationDeposit`, read from the chain at the moment
- *  of the write. A read that fails or returns no amount throws — the caller
- *  sends nothing; there is no default stake. */
-export async function readRegistrationDeposit(
-    client: { readContract(args: { address: `0x${string}`; abi: Abi; functionName: string }): Promise<unknown> },
-    registry: `0x${string}`,
-): Promise<bigint> {
-    let deposit: unknown;
-    try {
-        deposit = await client.readContract({
-            address: registry,
-            abi: MEMBERS_REGISTRY_ABI as Abi,
-            functionName: "registrationDeposit",
-        });
-    } catch (err) {
-        throw new Error(
-            `The registration stake could not be read from MembersRegistry, so nothing was sent: ${extractErrorMessage(err, String(err))}`,
-        );
-    }
-    if (typeof deposit !== "bigint") {
-        throw new Error("MembersRegistry returned no registration stake, so nothing was sent.");
-    }
-    return deposit;
-}
-
 interface MembersRegistryWriteConfig {
     functionName: "register" | "updateProfile" | "requestWithdrawal" | "withdraw";
     args?: readonly unknown[];
@@ -212,7 +188,7 @@ function useMembersRegistryWrite() {
         if (!client) throw new Error("No public client available");
         if (!account) throw new Error("Wallet not connected");
         const { functionName, args = [], payable, failureMessage } = config;
-        const value = payable ? await readRegistrationDeposit(client, registry) : undefined;
+        const value = payable ? await readRegistrationDeposit(client, registry, MEMBERS_REGISTRY_ABI as Abi, MEMBERS_REGISTRY_NAME) : undefined;
         const call = membersRegistryCall(registry, account, functionName, args, value);
         setSending(call);
         try {

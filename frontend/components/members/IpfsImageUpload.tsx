@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Button } from "@/components/ui/Button";
 
 interface IpfsImageUploadProps {
@@ -30,23 +29,17 @@ export function IpfsImageUpload({
     label = "Upload image",
     accept = "image/jpeg,image/png,image/webp,image/gif,image/svg+xml",
 }: IpfsImageUploadProps) {
-    const [uploading, setUploading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { busy: uploading, error, run } = useBusyAction();
 
     async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
         if (!file) return;
-        setUploading(true);
-        setError(null);
-        try {
+        const input = e.target;
+        await run("The image was not uploaded.", async () => {
             const result = await DEFAULT_IPFS_SERVICE.uploadFile(file);
             onChange(result.uri);
-        } catch (err) {
-            setError(extractErrorMessage(err, "The image was not uploaded."));
-        } finally {
-            setUploading(false);
-            e.target.value = ""; // allow re-uploading the same file
-        }
+        });
+        input.value = ""; // allow re-uploading the same file
     }
 
     if (value) {

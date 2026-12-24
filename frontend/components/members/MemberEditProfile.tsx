@@ -13,22 +13,10 @@
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorOptions, UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import { OnboardingProfileForm } from "@/components/members/OnboardingProfileForm";
-import type { OnboardingProfileDraft } from "@/lib/registries/onboardingState";
+import { profileDraftOf, type OnboardingProfileDraft } from "@/lib/registries/onboardingState";
 
 const seedProfile: UseMemberProfileEditorOptions["seed"] = (existingProfile, update) => {
-    const draft: OnboardingProfileDraft = {
-        name: existingProfile.name,
-        description: existingProfile.description,
-        specialty: existingProfile.specialty,
-        taxNumber: existingProfile.taxNumber,
-        location: existingProfile.location,
-        branding: existingProfile.branding,
-        assets: existingProfile.assets,
-        acceptedTokens: existingProfile.acceptedTokens,
-        defaultTokenAddress: existingProfile.defaultTokenAddress,
-        profileClauseValues: existingProfile.profileClauseValues,
-    };
-    update({ profile: draft });
+    update({ profile: profileDraftOf(existingProfile) });
 };
 
 export function MemberEditProfile() {

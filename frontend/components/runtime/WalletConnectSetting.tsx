@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { useMounted } from "@/lib/shared/useMounted";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { loadQrWalletConnector } from "@/lib/shared/qrWalletConnector";
 import { parseWalletConnectProjectId, useWalletConnectProjectId, writeWalletConnectProjectId } from "@/lib/shared/walletConnectSetting";
 
@@ -57,7 +58,7 @@ export function WalletConnectSetting() {
             return;
         }
         if (!writeWalletConnectProjectId(draft)) {
-            setRefusal("This browser's storage refused the setting, so nothing was saved.");
+            setRefusal(STORAGE_REFUSED_SETTING);
             return;
         }
         setEditing(false);

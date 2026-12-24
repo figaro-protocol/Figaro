@@ -3,6 +3,9 @@
 import Link from "@/components/shared/Link";
 import { REPOSITORY_URL, repositoryBlob } from "@/lib/shared/repository";
 
+/** The class of every link in the footer's row. */
+const FOOTER_LINK = "hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded";
+
 /**
  * The footer is the LEGAL/IDENTITY strip only:
  * the site-map columns died with the per-page "More on…" closers — the nav
@@ -25,7 +28,7 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                         href={REPOSITORY_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         GitHub
                     </a>
@@ -33,19 +36,19 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                         href={repositoryBlob("LICENSE")}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         MIT license
                     </a>
                     <Link
                         href="/about"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         Who is behind this
                     </Link>
                     <Link
                         href="/security"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         Security
                     </Link>
@@ -53,13 +56,13 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                         under /docs: a plain anchor, so the browser loads it. */}
                     <a
                         href="/docs/"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         Builder manual
                     </a>
                     <Link
                         href="/faq"
-                        className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                        className={FOOTER_LINK}
                     >
                         FAQ
                     </Link>
@@ -67,7 +70,7 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                         <Link
                             href="/endpoints"
                             data-testid="footer-own-endpoints"
-                            className="hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded"
+                            className={FOOTER_LINK}
                         >
                             Your own endpoints
                         </Link>

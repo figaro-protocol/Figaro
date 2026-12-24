@@ -181,7 +181,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
                 expect(mapRead(result.current.rows, (rows) => rows.map((r) => r.processId))).toEqual(present([PROCESS]));
                 expect(mapRead(result.current.orders, (orders) => orders.map((o) => o.path))).toEqual(present([path]));
                 expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(false);
-                expect(result.current.summaries.map((s) => s.processId)).toEqual([PROCESS]);
+                expect(mapRead(result.current.summaries, (summaries) => summaries.map((s) => s.processId))).toEqual(present([PROCESS]));
             });
 
             for (const method of FILTER_METHODS) {
