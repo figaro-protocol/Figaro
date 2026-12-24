@@ -137,15 +137,27 @@ describe("marketRows", () => {
         expect(one[0].cadence.medianGapBlocks).toBeNull();
     });
 
-    it("orders by process COUNT, never by a cross-token value ranking", () => {
+    it("orders by first appearance on the chain, never by a count", () => {
         const rows = marketRows(
             shape([
-                group({ key: KEY_A, processCount: 1 }),
-                group({ key: KEY_B, processCount: 9 }),
+                group({ key: KEY_B, processCount: 9, orderCount: 40, distinctPairCount: 30, processCommitBlocks: [20, 21, 22] }),
+                group({ key: KEY_A, processCount: 1, processCommitBlocks: [10] }),
             ]),
             () => undefined,
         );
-        expect(rows.map((r) => r.key)).toEqual([KEY_B, KEY_A]);
+        expect(rows.map((r) => r.key)).toEqual([KEY_A, KEY_B]);
+        // The count is still stated on the row it belongs to.
+        expect(rows[1].processCount).toBe(9);
+
+        // A tie on the block breaks on the key, whatever the counts and names.
+        const tied = marketRows(
+            shape([
+                group({ key: KEY_B, processCount: 9 }),
+                group({ key: KEY_A, processCount: 1 }),
+            ]),
+            (k) => (k === KEY_B ? "Aardvark hire" : "Zebra hire"),
+        );
+        expect(tied.map((r) => r.key)).toEqual([KEY_A, KEY_B]);
     });
 
     it("free-text filters over the row's own haystack", () => {
@@ -225,12 +237,20 @@ describe("overlayRows — the open graph class", () => {
         expect(row.posture).toBe("decoded");
     });
 
-    it("orders by entry count and drops nothing", () => {
+    it("orders by first appearance on the chain, never by entry count, and drops nothing", () => {
         const rows = overlayRows([
-            graph({ clauseKey: KEY_A, entries: [entry()] }),
-            graph({ clauseKey: KEY_B, entries: [entry(), entry(), entry()] }),
+            graph({ clauseKey: KEY_B, entries: [entry({ blockNumber: 30 }), entry({ blockNumber: 31 }), entry({ blockNumber: 32 })] }),
+            graph({ clauseKey: KEY_A, entries: [entry({ blockNumber: 12 })] }),
         ]);
-        expect(rows.map((r) => r.clauseKey)).toEqual([KEY_B, KEY_A]);
+        expect(rows.map((r) => r.clauseKey)).toEqual([KEY_A, KEY_B]);
+        expect(rows[1].entryCount).toBe(3);
+
+        // A tie on the block breaks on the clause key, whatever the counts.
+        const tied = overlayRows([
+            graph({ clauseKey: KEY_B, entries: [entry(), entry(), entry()] }),
+            graph({ clauseKey: KEY_A, entries: [entry()] }),
+        ]);
+        expect(tied.map((r) => r.clauseKey)).toEqual([KEY_A, KEY_B]);
     });
 
     it("an empty corpus yields no rows — absence, not a placeholder family", () => {
@@ -272,17 +292,29 @@ describe("value flow", () => {
         ...over,
     });
 
-    it("orders denominations by counts, never by incomparable volumes", () => {
+    it("orders denominations by token address, never by a count or a volume", () => {
         const rows = denominationRows(
             flow({
                 nodes: [
-                    { token: TOKEN_A, processCount: 1, settledOrderCount: 1, settledVolume: 10n ** 24n, pinned: false },
                     { token: TOKEN_B, processCount: 4, settledOrderCount: 4, settledVolume: 5n, pinned: true },
+                    { token: TOKEN_A, processCount: 1, settledOrderCount: 1, settledVolume: 10n ** 24n, pinned: false },
                 ],
             }),
         );
-        expect(rows.map((r) => r.token)).toEqual([TOKEN_B, TOKEN_A]);
-        expect(rows[0].pinned).toBe(true);
+        expect(rows.map((r) => r.token)).toEqual([TOKEN_A, TOKEN_B]);
+        expect(rows[1].processCount).toBe(4);
+        expect(rows[1].pinned).toBe(true);
+
+        // The same two tokens with the counts and volumes exchanged stand in the same order.
+        const exchanged = denominationRows(
+            flow({
+                nodes: [
+                    { token: TOKEN_B, processCount: 1, settledOrderCount: 1, settledVolume: 10n ** 24n, pinned: false },
+                    { token: TOKEN_A, processCount: 4, settledOrderCount: 4, settledVolume: 5n, pinned: true },
+                ],
+            }),
+        );
+        expect(exchanged.map((r) => r.token)).toEqual([TOKEN_A, TOKEN_B]);
     });
 
     it("distinguishes no leg read from legs read, and counts what was not read beside either", () => {
