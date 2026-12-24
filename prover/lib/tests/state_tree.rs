@@ -428,8 +428,8 @@ fn a_leaf_removed_is_refused() {
 }
 
 /// An entry present before and absent after is refused as a removal before
-/// the descent reads the proof: whatever the proof shows at its position (an
-/// empty position, another leaf), the refusal names the removal.
+/// the descent reads the proof: whatever the proof shows at its position (the
+/// leaf itself, an empty position, another leaf), the refusal names the removal.
 #[test]
 fn a_leaf_removed_is_refused_whatever_the_proof_shows() {
     let (a, b) = (path(0x00, 1), path(0x20, 2));
@@ -439,6 +439,7 @@ fn a_leaf_removed_is_refused_whatever_the_proof_shows() {
         after: None,
     }];
     for proof in [
+        prove(&BTreeMap::from([(a, vh(1))]), &[a]),
         prove(&BTreeMap::new(), &[a]),
         prove(&BTreeMap::from([(b, vh(2))]), &[a]),
     ] {

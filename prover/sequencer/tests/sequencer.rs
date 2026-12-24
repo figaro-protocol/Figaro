@@ -1999,6 +1999,10 @@ async fn a_path_the_relay_does_not_mount_is_not_found() {
         let app = api::router(test_app_state(), ApiConfig::default());
         let response = app.oneshot(with_origin(get(&uri))).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "GET {uri}");
+        assert!(
+            response.headers().get("x-figaro-state-root").is_none(),
+            "GET {uri}: no state root is served in a header either"
+        );
     }
 }
 
