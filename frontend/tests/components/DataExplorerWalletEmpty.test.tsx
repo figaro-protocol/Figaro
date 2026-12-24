@@ -19,6 +19,8 @@ const EMPTY_CORPUS = emptyCorpus();
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams({ view: "wallet", wallet: WALLET })));
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => present(EMPTY_CORPUS) }));
+// No member is registered, so the wallet has no profile: an answer, as the corpus's is.
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).catalogsMock());
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 

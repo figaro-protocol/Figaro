@@ -88,6 +88,8 @@ vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: () =>
 // /data/explore: the graph corpus is the page's one network read; no analyst
 // endpoint is configured, so the prompt box reads nothing.
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => m.corpusRead }));
+// Its wallet layer reads the members for the wallet's profile: none is registered.
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).catalogsMock());
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 import AuditPage from "@/app/(app)/audit/page";

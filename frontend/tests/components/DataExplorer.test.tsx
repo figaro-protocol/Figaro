@@ -41,9 +41,26 @@ const brandingMock = vi.hoisted(() => ({ value: null as unknown, wallets: [] as 
 vi.mock("@/lib/registries/useMemberBranding", () => ({
     useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false, error: null }; },
 }));
+// The wallet layer's rosette: the members as `useRegisteredCatalogs` answers
+// them (none by default, so a wallet has no profile) and the node a balance
+// is asked of, which answers every token with the same balance.
+const belongingMock = vi.hoisted(() => ({
+    catalogs: { read: { status: "present", value: [] } as unknown },
+    client: (): unknown => ({ readContract: async () => 5n }),
+}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => belongingMock.catalogs }));
+vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/historyViewMock")).historyViewMock(() => belongingMock.client()),
+}));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
+import { designMarketHref, tokenMarketHref } from "@/lib/data/memberBelonging";
+import { FAILED, PENDING } from "@/lib/shared/networkRead";
+import { BELONGING_PROFILE, GATED, UNGATED, UNLOADED, belongingCorpus } from "../support/belongingFacts";
+import { ERROR_TEXT, flush } from "../support/readStates";
+import * as parties from "../support/parties";
 
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
@@ -616,6 +633,134 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
         searchParams = "view=wallet&wallet=0x12";
         render(<DataExplorer />);
         expect(brandingMock.wallets).toEqual([]);
+    });
+});
+
+/**
+ * The belonging rosette on the wallet layer, for any wallet: drawn from the
+ * corpus the explorer read, the wallet's profile where it has one, and the
+ * balances asked for. Mutations caught: the rosette dropped from the layer or
+ * drawn only for a wallet with a profile; a wallet with no profile told as a
+ * profile naming nothing; a profile or a balance that failed or is still
+ * being read told as an answer.
+ */
+describe("DataExplorer — the wallet layer draws the wallet's belonging rosette", () => {
+    const { SELLER, TOKEN: SOLD_IN } = parties;
+    const rosette = () => screen.getByTestId("member-belonging");
+    const rings = (kind: "token" | "design") => [...rosette().querySelectorAll(`circle[data-ring="${kind}"]`)];
+    const openWallet = async (wallet: string = SELLER) => {
+        searchParams = `view=wallet&wallet=${wallet}`;
+        const utils = render(<DataExplorer />);
+        await flush();
+        return utils;
+    };
+
+    beforeEach(() => {
+        analystUrlMock.mockReturnValue(null);
+        statusMock.mockReturnValue(null);
+        brandingMock.value = null;
+        belongingMock.catalogs = { read: { status: "present", value: [] } };
+        belongingMock.client = () => ({ readContract: async () => 5n });
+        corpusMock.mockReturnValue({ status: "present", value: belongingCorpus({ designByProcess: new Map() } as Partial<GraphCorpus>) });
+    });
+
+    it("a wallet with no profile: the rings are what it took part in, with the balances asked for, and the profile's line says it has none", async () => {
+        await openWallet();
+        expect(rings("token")).toHaveLength(1);
+        expect(rings("design").map((c) => c.getAttribute("data-within"))).toEqual(["T1"]);
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("This wallet has no member profile among those this page read");
+        expect(screen.getByTestId("belonging-source-participation").textContent).toContain("it took part in 1 token and under 1 process design");
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toContain("asked of the 1 token listed here and of no other; 1 of them answered with a balance above zero");
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toBe(
+            "T1 TKN: holds some now; took part in 1 process in it (0 orders as buyer, 1 as seller); gates D1.",
+        );
+        expect(screen.getByTestId(`belonging-design-${GATED}`).textContent).toBe(
+            "D1 Equipment hire: took part in 1 process under it (0 orders as buyer, 1 as seller); token-gated in T1 TKN.",
+        );
+        expect(within(screen.getByTestId("belonging-tokens")).getByRole("link")).toHaveAttribute("href", tokenMarketHref(SOLD_IN));
+        expect(within(screen.getByTestId("belonging-designs")).getByRole("link")).toHaveAttribute("href", designMarketHref(GATED));
+        const text = rosette().textContent ?? "";
+        expect(text).not.toMatch(/None named|named in its profile|names 0 tokens/);
+        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(/member of|eligible|verified|permission|whitelist|access/i);
+    });
+
+    it("stands under the layer's heading, one level down, and says what backs it", async () => {
+        await openWallet();
+        expect(within(rosette()).getByRole("heading", { level: 3 }).textContent).toBe("Belonging");
+        expect(within(rosette()).getAllByRole("heading", { level: 4 })).toHaveLength(2);
+        expect(within(rosette()).queryByRole("heading", { level: 2 })).toBeNull();
+        expect(within(rosette()).getByTestId("wallet-belonging-backing").textContent).toMatch(/not one of this layer.s rows[\s\S]*provenance attestation/);
+    });
+
+    it("a wallet with a profile: what the profile names and binds is drawn beside what it took part in", async () => {
+        belongingMock.catalogs = { read: { status: "present", value: [{ address: SELLER.toUpperCase().replace("0X", "0x"), ...BELONGING_PROFILE }] } };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("Its profile names 1 token and binds 2 process designs");
+        expect(rings("token")).toHaveLength(1);
+        expect(rings("design")).toHaveLength(3);
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toMatch(/^T1 TKN: named in its profile; holds some now; took part in 1 process/);
+        expect(screen.getByTestId(`belonging-design-${GATED}`).textContent).toContain("not bound in its profile; took part in 1 process under it");
+        expect(screen.getByTestId(`belonging-design-${UNGATED}`).textContent).toContain("bound in its profile; took part in no process under it that this page read");
+        expect(screen.getByTestId(`belonging-design-${UNLOADED}`).textContent).toContain("token gate not read");
+    });
+
+    it("another wallet's profile is not this wallet's", async () => {
+        belongingMock.catalogs = { read: { status: "present", value: [{ address: parties.SELLER_2, ...BELONGING_PROFILE }] } };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("has no member profile");
+        expect(rings("design")).toHaveLength(1);
+    });
+
+    it("failed reads: the profile and the balances each say so, and what the wallet took part in stays drawn", async () => {
+        belongingMock.catalogs = { read: FAILED };
+        belongingMock.client = () => { throw new Error("no endpoint answers"); };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toMatch(ERROR_TEXT);
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toMatch(ERROR_TEXT);
+        expect(screen.getByTestId("belonging-source-participation").textContent).not.toMatch(ERROR_TEXT);
+        expect(rings("token")).toHaveLength(1);
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toBe(
+            "T1 TKN: profile not read; balance not read; took part in 1 process in it (0 orders as buyer, 1 as seller); gates D1.",
+        );
+        expect(rosette().textContent).not.toMatch(/has no member profile|holds none/);
+    });
+
+    it("pending reads: the profile is not read yet, no balance is asked before it answers, and nothing is told as failed or as none", async () => {
+        belongingMock.catalogs = { read: PENDING };
+        const asked = vi.fn(async () => 5n);
+        belongingMock.client = () => ({ readContract: asked });
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toBe("Not read yet: the member profiles are being read.");
+        expect(screen.getByTestId("belonging-source-holdings")).toHaveAttribute("data-source-state", "pending");
+        expect(asked).not.toHaveBeenCalled();
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toMatch(/^T1 TKN: profile not read; balance not read; took part in 1 process/);
+        expect(rosette().textContent).not.toMatch(ERROR_TEXT);
+        expect(rosette().textContent).not.toMatch(/has no member profile|None named/);
+    });
+
+    it("a wallet in no order that was read, with no profile: each line is an answer, no balance is asked and no ring is drawn", async () => {
+        const asked = vi.fn(async () => 5n);
+        belongingMock.client = () => ({ readContract: asked });
+        await openWallet(parties.WALLET);
+        expect(rosette().querySelector("svg")).toBeNull();
+        expect(screen.getByTestId("belonging-source-participation").textContent).toContain("This page read no order this wallet took part in");
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toContain("no balance was asked for");
+        expect(asked).not.toHaveBeenCalled();
+        expect(screen.getByTestId("wallet-empty")).toBeInTheDocument();
+    });
+
+    it("no rosette without a wallet to read, or without the corpus", async () => {
+        const typed = await openWallet("0x12");
+        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        typed.unmount();
+        const none = await openWallet("");
+        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        none.unmount();
+        corpusMock.mockReturnValue(FAILED);
+        await openWallet();
+        expect(screen.getByTestId("corpus-read-failed")).toBeInTheDocument();
+        expect(screen.queryByTestId("member-belonging")).toBeNull();
     });
 });
 

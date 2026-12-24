@@ -17,6 +17,9 @@
  * chain through the standalone client and no view is gated on a connected
  * wallet. The wallet-data view takes ANY address — a spectator reads a
  * stranger's public data exactly as they read a stranger's process.
+ * It also draws that wallet's belonging rosette (`WalletBelonging`), from the
+ * corpus read here, the wallet's member profile where it has one, and one
+ * balance for each token those two name.
  *
  * The URL query is the state (`lib/data/explorer.ts` parses and serializes
  * it), so every view and every wallet subject is a permalink.
@@ -90,6 +93,7 @@ import { formatToken, plural } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
+import { WalletBelonging } from "@/components/members/MemberBelonging";
 
 /** An amount in its own denomination — the token's decimals when the token
  *  answered, else base units against the address. Amounts in different
@@ -815,6 +819,17 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 className="max-w-md font-mono text-xs"
             />
             {valid ? <MemberCover wallet={subject as `0x${string}`} /> : null}
+            {/* The wallet's belonging rosette, for any address: a reading made
+                here from signals of use, under none of this layer's rows. */}
+            {valid ? (
+                <WalletBelonging wallet={subject as `0x${string}`} corpus={corpus}>
+                    <p className="text-xs text-ink-muted" data-testid="wallet-belonging-backing">
+                        This reading is not one of this layer&apos;s rows. What a profile names is the wallet&apos;s own
+                        statement; that it took part is read from the order events, and under which process design
+                        from a party&apos;s provenance attestation; a balance is the token contract&apos;s answer now.
+                    </p>
+                </WalletBelonging>
+            ) : null}
             {!subject ? (
                 <p className="text-sm text-ink-muted" data-testid="wallet-prompt">
                     Paste any address. This data is public by construction, so no wallet

@@ -1,20 +1,24 @@
 "use client";
 
 /**
- * A member's belonging rosette: the tokens and the process designs its wallet
- * stands in, read when the page is opened (`useMemberBelonging`) and stored
- * nowhere. The figure draws the rings; the two lists beside it carry the same
- * facts in words, each token linked to its market in the data explorer by
- * token and each process design to its market by process design.
+ * A wallet's belonging rosette: the tokens and the process designs it stands
+ * in, read when the page is opened (`useMemberBelonging`) and stored nowhere.
+ * It is drawn on a member's page (`MemberBelonging`) and, for any wallet, on
+ * the data explorer's wallet layer (`WalletBelonging`). The figure draws the
+ * rings; the two lists beside it carry the same facts in words, each token
+ * linked to its market in the data explorer by token and each process design
+ * to its market by process design.
  *
  * Three sources, each told apart: what the profile names, what the wallet
  * took part in among the orders this page read, and the balances this page
  * asked for. A source that failed, is still being read or had nothing to read
  * says so in its own line, and its facts are then missing from the lists,
- * never shown as "none". The reading grants and refuses nothing.
+ * never shown as "none". A wallet with no member profile is told so in the
+ * profile's line, and its rings are what it took part in. The reading grants
+ * and refuses nothing.
  */
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import Link from "@/components/shared/Link";
 import { BelongingFigure, type BelongingDesignRing } from "@/components/figures/BelongingFigure";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -27,7 +31,11 @@ import {
     type BelongingToken,
     type MemberBelonging as Belonging,
 } from "@/lib/data/memberBelonging";
+import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
+import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { mapRead, present } from "@/lib/shared/networkRead";
 import { plural } from "@/lib/shared/utils";
 
 /** How many tokens, and how many process designs, the rosette draws and
@@ -50,7 +58,7 @@ function tokenFacts(t: BelongingToken, belonging: Belonging, designLabel: (desig
             : `took part in ${plural(t.tookPart.processCount, "process", "processes")} in it (${sides(t.tookPart)})`;
     const gates = t.gates.map(designLabel).filter((l): l is string => l !== undefined);
     return [
-        t.named ? "named in its profile" : "not named in its profile",
+        ...profileFact(belonging, t.named, "named"),
         held,
         took,
         ...(gates.length > 0 ? [`gates ${gates.join(", ")}`] : []),
@@ -68,7 +76,15 @@ function designFacts(d: BelongingDesign, belonging: Belonging, tokenLabel: (toke
         : d.gate.kind === "ungated"
             ? "pins no token: each process takes its token at checkout"
             : "token gate not read";
-    return [d.declared ? "bound in its profile" : "not bound in its profile", took, gate];
+    return [...profileFact(belonging, d.declared, "bound"), took, gate];
+}
+
+/** What the profile says of one token or process design. A wallet with no
+ *  profile has no such fact: the profile's own line says there is none. */
+function profileFact(belonging: Belonging, said: boolean, verb: "named" | "bound"): string[] {
+    if (belonging.hasProfile === null) return ["profile not read"];
+    if (!belonging.hasProfile) return [];
+    return [said ? `${verb} in its profile` : `not ${verb} in its profile`];
 }
 
 /** One source's own line: what it read, or that it did not. */
@@ -88,7 +104,13 @@ function windowNote(shown: number, total: number, noun: string, order: string): 
     return shown < total ? ` ${shown} of ${total} ${noun} are drawn and listed, in ${order} order.` : "";
 }
 
-export function MemberBelongingView({ belonging }: { belonging: Belonging }) {
+/**
+ * The rosette and its lists. `heading` is the level of its own heading on the
+ * page that draws it, the lists' headings one below; `children` is a line the
+ * page adds under the introduction.
+ */
+export function MemberBelongingView({ belonging, heading: Heading = "h2", children }: { belonging: Belonging; heading?: "h2" | "h3"; children?: ReactNode }) {
+    const ListHeading = Heading === "h2" ? "h3" : "h4";
     const tokens = belonging.tokens.slice(0, BELONGING_RING_CAP);
     const designs = belonging.designs.slice(0, BELONGING_RING_CAP);
     const tokenLabels = new Map(tokens.map((t, i) => [t.token, `T${i + 1}`]));
@@ -113,20 +135,22 @@ export function MemberBelongingView({ belonging }: { belonging: Belonging }) {
     return (
         <section className="rounded-lg border border-default bg-paper p-5 space-y-4" data-testid="member-belonging" aria-labelledby="member-belonging-heading">
             <div className="space-y-1">
-                <h2 id="member-belonging-heading" className="text-sm font-semibold text-ink-primary">Belonging</h2>
+                <Heading id="member-belonging-heading" className="text-sm font-semibold text-ink-primary">Belonging</Heading>
                 <p className="text-xs text-ink-muted">
                     The tokens and the process designs this wallet stands in: a reading this page makes when it is opened, from the
                     wallet&apos;s profile, the orders this page read and the balances it asked for. It is stored nowhere, another
                     reader may draw it otherwise, and what this page did not read is unknown, not absent. A token here is an asset
                     the wallet holds or trades in, never money, and no line grants or refuses anything.
                 </p>
+                {children}
             </div>
 
             <div className="space-y-1" data-testid="belonging-sources">
-                <p className="text-xs text-ink-muted" data-testid="belonging-source-profile" data-source-state="present">
-                    Its profile names {plural(namedCount, "token", "tokens")} and binds {plural(boundCount, "process design", "process designs")} this
-                    page loaded as published.
-                </p>
+                <SourceLine state={belonging.sources.profile} what="the member profiles" testId="belonging-source-profile">
+                    {belonging.hasProfile
+                        ? `Its profile names ${plural(namedCount, "token", "tokens")} and binds ${plural(boundCount, "process design", "process designs")} this page loaded as published.`
+                        : "This wallet has no member profile among those this page read, so no profile names a token or binds a process design here. A profile no gateway answered with is not among them. The rings are what the wallet took part in, with the balances asked for."}
+                </SourceLine>
                 <SourceLine state={belonging.sources.participation} what="the orders this wallet took part in" testId="belonging-source-participation">
                     {took && tookTokens === 0
                         ? "This page read no order this wallet took part in. An order outside what it read is unknown."
@@ -145,14 +169,14 @@ export function MemberBelongingView({ belonging }: { belonging: Belonging }) {
                 <p className="text-sm text-ink-muted" data-testid="belonging-empty">
                     {belonging.sources.participation === "present"
                         ? "No token and no process design is named by what this page read, so no ring is drawn."
-                        : "The profile names no token and binds no process design, and the orders were not read, so no ring is drawn. What the wallet took part in is not known here."}
+                        : `${belonging.hasProfile ? "The profile names no token and binds no process design" : belonging.hasProfile === false ? "The wallet has no member profile here" : "The profile was not read"}, and the orders were not read, so no ring is drawn. What the wallet took part in is not known here.`}
                 </p>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                     <BelongingFigure idPrefix="member-belonging" tokens={tokens.map((t) => ({ label: tokenLabels.get(t.token) ?? "" }))} designs={designRings} />
                     <div className="space-y-4 text-xs text-ink-body">
                         <div>
-                            <h3 className="font-semibold text-ink-primary">Tokens: the heavy rings</h3>
+                            <ListHeading className="font-semibold text-ink-primary">Tokens: the heavy rings</ListHeading>
                             {tokens.length === 0 ? <p className="text-ink-muted">None named.</p> : (
                                 <ul className="mt-1 space-y-1" data-testid="belonging-tokens">
                                     {tokens.map((t) => (
@@ -169,7 +193,7 @@ export function MemberBelongingView({ belonging }: { belonging: Belonging }) {
                             <p className="text-ink-muted">{windowNote(tokens.length, belonging.tokens.length, "tokens", "address")}</p>
                         </div>
                         <div>
-                            <h3 className="font-semibold text-ink-primary">Process designs: the light rings</h3>
+                            <ListHeading className="font-semibold text-ink-primary">Process designs: the light rings</ListHeading>
                             {designs.length === 0 ? <p className="text-ink-muted">None named.</p> : (
                                 <ul className="mt-1 space-y-1" data-testid="belonging-designs">
                                     {designs.map((d) => (
@@ -192,7 +216,31 @@ export function MemberBelongingView({ belonging }: { belonging: Belonging }) {
     );
 }
 
-/** The rosette of one member's wallet, read here. */
+/** The rosette on a member's page: the page holds the profile, and the
+ *  explorer's corpus is read here. */
 export function MemberBelonging({ wallet, profile }: { wallet: `0x${string}`; profile: BelongingProfile }) {
-    return <MemberBelongingView belonging={useMemberBelonging(wallet, profile)} />;
+    const corpus = useGraphCorpus();
+    const profileRead = useMemo(() => present(profile), [profile]);
+    return <MemberBelongingView belonging={useMemberBelonging(wallet, profileRead, corpus)} />;
+}
+
+/**
+ * The rosette on the data explorer's wallet layer, for any wallet. The orders
+ * are the corpus the explorer has read, handed in and not read again. The
+ * profile is the wallet's entry among the members as a member's page reads
+ * them (`useRegisteredCatalogs`); a wallet with none there has no profile,
+ * which is an answer, and its rosette is what it took part in.
+ */
+export function WalletBelonging({ wallet, corpus, children }: { wallet: `0x${string}`; corpus: GraphCorpus; children?: ReactNode }) {
+    const { read: catalogs } = useRegisteredCatalogs();
+    const profile = useMemo(
+        () => mapRead(catalogs, (members): BelongingProfile | null => members.find((m) => hexEqual(m.address, wallet)) ?? null),
+        [catalogs, wallet],
+    );
+    const corpusRead = useMemo(() => present(corpus), [corpus]);
+    return (
+        <MemberBelongingView heading="h3" belonging={useMemberBelonging(wallet, profile, corpusRead)}>
+            {children}
+        </MemberBelongingView>
+    );
 }

@@ -5,7 +5,6 @@
  * which is never the same as a source that answered with nothing.
  */
 import { describe, expect, it } from "vitest";
-import { projectProcessGraph } from "@figaro-protocol/sdk/derive";
 import {
     belongingCandidates,
     belongingMarketFacts,
@@ -15,20 +14,20 @@ import {
     tokenMarketHref,
 } from "@/lib/data/memberBelonging";
 import { parseDataExplorerQuery } from "@/lib/data/explorer";
-import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
-import { emptyCorpus } from "../support/emptyCorpus";
-import { BELONGING_PROFILE, GATED, TOKEN_2, TOKEN_3, UNGATED, UNLOADED, belongingFacts } from "../support/belongingFacts";
-import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
+import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
+import { BELONGING_PROFILE, GATED, TOKEN_2, TOKEN_3, UNGATED, UNLOADED, belongingCorpus, belongingFacts } from "../support/belongingFacts";
+import { BUYER, SELLER, TOKEN } from "../support/parties";
 
 const balances = new Map<string, bigint | null>([[TOKEN, 5n], [TOKEN_2, 0n], [TOKEN_3, null]]);
 
 describe("memberBelonging — three sources, side by side", () => {
-    const read = memberBelonging(SELLER, BELONGING_PROFILE, present(belongingFacts()), present(balances));
+    const read = memberBelonging(SELLER, present(BELONGING_PROFILE), present(belongingFacts()), present(balances));
     const token = (address: string) => read.tokens.find((t) => t.token === address)!;
     const design = (hash: string) => read.designs.find((d) => d.design === hash)!;
 
     it("lists every token and process design a source names, in address and hash order", () => {
         expect(read.sources).toEqual({ profile: "present", participation: "present", holdings: "present" });
+        expect(read.hasProfile).toBe(true);
         expect(read.tokens.map((t) => t.token)).toEqual([TOKEN, TOKEN_2, TOKEN_3]);
         expect(read.designs.map((d) => d.design)).toEqual([GATED, UNGATED, UNLOADED]);
         expect(read.balancesAsked).toBe(3);
@@ -61,18 +60,41 @@ describe("memberBelonging — three sources, side by side", () => {
 
     it("unread is not empty: with the orders unread, only the profile's facts stand and nothing reads as none", () => {
         for (const unread of [PENDING, FAILED]) {
-            const partial = memberBelonging(SELLER, BELONGING_PROFILE, unread, PENDING);
+            const partial = memberBelonging(SELLER, present(BELONGING_PROFILE), unread, PENDING);
             expect(partial.sources).toEqual({ profile: "present", participation: unread.status, holdings: "pending" });
+            expect(partial.hasProfile).toBe(true);
             expect(partial.tokens).toEqual([{ token: TOKEN, symbol: "TKN", named: true, balance: undefined, tookPart: null, gates: [] }]);
             expect(partial.designs.map((d) => [d.design, d.gate.kind])).toEqual([[UNGATED, "unread"], [UNLOADED, "unread"]]);
             expect(partial.unattributed).toBeNull();
         }
         // The orders read, and the wallet in none of them: an answer.
-        const empty = memberBelonging(BUYER, {}, present(belongingFacts({
+        const empty = memberBelonging(BUYER, present({}), present(belongingFacts({
             participation: { boundary: "protocol-derived", wallet: BUYER, designs: [], tokens: [], unattributed: { processCount: 0, ordersAsBuyer: 0, ordersAsSeller: 0 } },
         })), present(new Map()));
         expect(empty).toMatchObject({ tokens: [], designs: [], unattributed: { processCount: 0 }, balancesAsked: 0 });
         expect(empty.sources.participation).toBe("present");
+    });
+
+    it("a wallet with no profile: what it took part in and the balances asked for stand, and nothing is named or bound", () => {
+        const bare = memberBelonging(SELLER, present(null), present(belongingFacts()), present(balances));
+        expect(bare.sources).toEqual({ profile: "present", participation: "present", holdings: "present" });
+        expect(bare.hasProfile).toBe(false);
+        // TOKEN_3 is there by the gate of a design the wallet took part under.
+        expect(bare.tokens.map((t) => [t.token, t.named, t.symbol, t.balance])).toEqual([
+            [TOKEN, false, null, 5n], [TOKEN_2, false, "TWO", 0n], [TOKEN_3, false, null, null],
+        ]);
+        expect(bare.tokens[0].tookPart?.processCount).toBe(2);
+        // The design only a profile bound is gone; the two taken part under stay.
+        expect(bare.designs.map((d) => [d.design, d.declared])).toEqual([[GATED, false], [UNGATED, false]]);
+    });
+
+    it("a profile that was not read is not a wallet with no profile", () => {
+        for (const unread of [PENDING, FAILED, ABSENT]) {
+            const partial = memberBelonging(SELLER, unread, present(belongingFacts()), PENDING);
+            expect(partial.sources.profile).toBe(unread.status);
+            expect(partial.hasProfile).toBeNull();
+            expect(partial.designs.map((d) => d.design)).toEqual([GATED, UNGATED]);
+        }
     });
 });
 
@@ -99,25 +121,11 @@ describe("belongingCandidates and readTokenBalances — what a balance is asked 
 
 describe("belongingMarketFacts — the explorer's corpus, asked by wallet", () => {
     it("reads the wallet's participation, the pins and the names out of the corpus", () => {
-        const process = projectProcessGraph({
-            orderCommitted: [{
-                orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, token: TOKEN, payment: 1n, runningTotal: 1n,
-                checkoutHash: ORDER, salt: 1n, commitDeadline: 9n, blockNumber: 1, transactionHash: null,
-            }],
-            orderResolved: [],
-            processResolved: [],
-        });
-        const corpus = emptyCorpus({
-            process,
-            attributionByProcess: new Map([[PROCESS, GATED]]),
-            pinsByDesign: new Map([[GATED, [TOKEN]]]),
-            assemblyNames: new Map([[GATED, "Equipment hire"]]),
-            tokenMeta: new Map([[TOKEN, { symbol: "TKN", decimals: 6 }]]),
-        });
+        const corpus = belongingCorpus();
         const facts = belongingMarketFacts(corpus, SELLER);
         expect(facts.participation.designs).toEqual([{ design: GATED, tokens: [TOKEN], processCount: 1, ordersAsBuyer: 0, ordersAsSeller: 1 }]);
         expect(facts.tokenSymbols.get(TOKEN)).toBe("TKN");
-        expect(memberBelonging(SELLER, {}, present(facts), PENDING).designs[0].gate).toEqual({ kind: "gated", tokens: [TOKEN] });
+        expect(memberBelonging(SELLER, present({}), present(facts), PENDING).designs[0].gate).toEqual({ kind: "gated", tokens: [TOKEN] });
         // A wallet in no order of the corpus: read, and in nothing.
         expect(belongingMarketFacts(corpus, TOKEN_2).participation.tokens).toEqual([]);
     });
