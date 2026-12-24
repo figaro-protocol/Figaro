@@ -22,6 +22,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { decodeContentFromSpec, declaredStageFields } from "@figaro-protocol/sdk/clauses";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
@@ -79,8 +80,7 @@ export function StageAttestationComparison({ attestations }: Props) {
     // known not to resolve; absent while the read is in flight.
     const [contents, setContents] = useState<Map<string, Record<string, unknown> | null>>(new Map());
     useEffect(() => {
-        let canceled = false;
-        (async () => {
+        const reading = async () => {
             const next = new Map<string, Record<string, unknown> | null>();
             await Promise.all(groups.flatMap((group) => group.filings).map(async (att) => {
                 const key = contentKey(att);
@@ -97,9 +97,9 @@ export function StageAttestationComparison({ attestations }: Props) {
                     // Bytes that do not decode under the declared fields read as not available.
                 }
             }));
-            if (!canceled) setContents(next);
-        })();
-        return () => { canceled = true; };
+            return next;
+        };
+        return applyUntilCleanup(reading(), setContents);
     }, [groups, holder]);
 
     if (groups.length === 0) return null;

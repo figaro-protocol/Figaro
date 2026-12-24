@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -42,11 +43,7 @@ export function WalletConnectSetting() {
 
     useEffect(() => {
         if (!projectId) return;
-        let live = true;
-        void loadQrWalletConnector(projectId).then((connector) => {
-            if (live) setStarted({ id: projectId, ok: connector !== null });
-        });
-        return () => { live = false; };
+        return applyUntilCleanup(loadQrWalletConnector(projectId), (connector) => setStarted({ id: projectId, ok: connector !== null }));
     }, [projectId]);
 
     // The setting lives in this browser's storage: nothing renders before mount.

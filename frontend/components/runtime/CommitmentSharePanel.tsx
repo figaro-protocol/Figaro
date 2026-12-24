@@ -53,6 +53,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCopied } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import {
     checkedSealingKey,
     orderLinkText,
@@ -61,7 +62,7 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
+import { applyUntilCleanup, PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 
 /** The hold each key read that yields no usable key stands for. */
@@ -164,14 +165,12 @@ export function CommitmentSharePanel({
     }
     useEffect(() => {
         if (!awaiting || !recipientAddress) return;
-        let canceled = false;
-        void sealingKeyReaderFor(publicClient, chainId)(recipientAddress).then(async (read) => {
-            const checked = await checkedSealingKey(read, recipientAddress, chainId);
-            if (canceled) return;
+        const reading = sealingKeyReaderFor(publicClient, chainId)(recipientAddress)
+            .then(async (read) => ({ read, checked: await checkedSealingKey(read, recipientAddress, chainId) }));
+        return applyUntilCleanup(reading, ({ read, checked }) => {
             setPublishedKey(read.status === "present" ? read.value : null);
             setKeyRead(checked);
         });
-        return () => { canceled = true; };
         // publicClient is read once per round: a fresh client object for the
         // same chain must not start another read.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,7 +294,7 @@ export function CommitmentSharePanel({
                 )}
                 <div className="flex justify-between">
                     <span>Deadline</span>
-                    <span>{new Date(Number(commitment.commitDeadline) * 1000).toLocaleTimeString()}</span>
+                    <span data-testid="commitment-deadline">{formatBlockTimestamp(commitment.commitDeadline)}</span>
                 </div>
             </div>
 

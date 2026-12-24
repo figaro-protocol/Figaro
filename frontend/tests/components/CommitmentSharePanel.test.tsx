@@ -178,6 +178,16 @@ describe("CommitmentSharePanel — no carrier is named", () => {
     });
 });
 
+describe("CommitmentSharePanel — the commit deadline", () => {
+    it("shows the deadline's date with its time: a deadline on another day is never a bare time of day", () => {
+        renderPanel();
+        const deadline = new Date(Number(PAYLOAD.commitment.commitDeadline) * 1000);
+        const shown = screen.getByTestId("commitment-deadline").textContent ?? "";
+        expect(shown).toBe(deadline.toLocaleString());
+        expect(shown).toContain(deadline.toLocaleDateString());
+    });
+});
+
 describe("CommitmentSharePanel — the counterparty's sealing key", () => {
     it("with a key published: the copied text and the QR code carry the sealed order, holding none of the agreement's text", async () => {
         const writeText = clipboard();
