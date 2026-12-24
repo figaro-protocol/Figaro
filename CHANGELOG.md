@@ -15,6 +15,41 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK, site library, agent runtime and scripts: each repeated piece of logic stands once
+
+- **The analyst runtime reports a design's pinned token.** The runtime folded each registered process
+  design's clauses by hand and merged them shallowly, so a designer's utility-token pin was dropped when
+  an entry filled another field of the clause that carries it, and when an agreement composed the clause
+  the design pins in; the same token in two casings was two pins. It now hydrates the design
+  (`hydrateProcessDesign`) and reads `designClauseSets` and `readUtilityTokenPins`, which move from the
+  site to the SDK (`sdk/src/checkoutPlan.ts`), so the site and the runtime read one fold
+  (`readDesigns` in `ecosystem-agents/runtime/analyst.mjs`). A design with an agreement that is not
+  registered or cannot be read contributes no pin, as on the site; it contributed its design-scoped pin
+  before.
+- **Funding legs name no coordinator.** The site read each commit's swap coordinator from its receipt;
+  the runtime read only the coordinator the deployment record names, showed no leg for a commit funded
+  through any other and counted nothing unread. The discovery moves to the SDK
+  (`discoverCommitFundingLegs` in `sdk/src/derive/fundingLegs.ts`) and both call it. The runtime now
+  reads every commit's receipt, kept across resyncs, and its `/graphs` value-flow entry carries
+  `fundingLegsUnread`: the receipts it could not read and the commits whose receiving contract does not
+  answer `permit2()` and `router()`.
+- **An order's commitment.** `committedRowCommitment`, the resolve and the attestation gas estimate build
+  it with the SDK's `orderToCommitment`, which takes an order or a commitment; `committedRow`
+  (`frontend/lib/core/store.ts`) is the one place the site's looser `Order` is read as one. A resolve
+  over an open order with no token or no `checkoutHash` now throws before anything is sent.
+- **Smaller ones.** `committedOrderLog` (the indexer) is the lookup of an order's commit and its path for
+  the signature verdicts and the fee report. The site's fee recipients take the founder from the SDK's
+  `founderOf`, whose refusal reads "this release states no founder's address…" where the site's read
+  "This site states…". `STATED_CONSTANTS` (`sdk/src/releaseCode.ts`) is the one table of the constants an
+  expected-values file states, for the site's release comparison and `scripts/check-deployment.mjs`.
+  `cidOfUri` is exported by the SDK and replaces the runtime's `cidOf`. `groupByArticle` groups clauses
+  by article for the clause inventory and the design's terms. `gatewayAnswer`
+  (`frontend/lib/shared/ipfsService.ts`) tells an oversized document from a gateway that did not answer
+  for the registry documents and the member documents. `A2aOfferResponse` is `HttpOfferResponse`. The
+  export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
+  `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
+  its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+
 ### The registries explorer's count line names the set its sentence names
 
 - **The total follows the stake view.** `/registries` printed its count as "N of M", and M counted the
