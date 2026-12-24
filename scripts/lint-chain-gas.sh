@@ -43,7 +43,7 @@ if [ "${1:-}" = "--self-test" ]; then
     exit $fail
 fi
 
-failures=()
+declare -a failures=()
 
 TS_FILE="sdk/src/gasCeilings.ts"
 SOL_FILE="test/core/kernel/GasCeilingTest.t.sol"
@@ -61,72 +61,50 @@ if [ ! -f "$SOL_FILE" ]; then
     exit 2
 fi
 
-# extract <file> <const_name> — pulls the underscored integer literal
-# `<const> = 14_000n` (TS) or `<const> = 14_000;` (Solidity).
+# extract <file> <pattern> — the integer after `<pattern> = ` at the first
+# match in <file>, its underscores removed: `NAME = 14_000n` (TypeScript),
+# `NAME = 14_000;` (Solidity), `NAME: u64 = 60_000;` (Rust). Nothing when the
+# file or the constant is missing.
 extract() {
-    local file="$1" name="$2"
-    grep -oE "${name}[[:space:]]*=[[:space:]]*[0-9_]+" "$file" \
+    grep -oE "$2[[:space:]]*=[[:space:]]*[0-9_]+" "$1" 2>/dev/null \
         | head -1 \
         | grep -oE '[0-9_]+$' \
         | tr -d '_'
 }
 
-declare -a failures
+# check <name> <file a> <pattern a> <label a> <file b> <pattern b> <label b>
+# — records a failure when either side is missing or the two differ.
 check() {
-    local name="$1"
-    local ts_val sol_val
-    ts_val=$(extract "$TS_FILE" "$name")
-    sol_val=$(extract "$SOL_FILE" "$name")
-    if [ -z "$ts_val" ]; then
-        failures+=("$TS_FILE: $name not found")
-        return
-    fi
-    if [ -z "$sol_val" ]; then
-        failures+=("$SOL_FILE: $name not found")
-        return
-    fi
-    if [ "$ts_val" != "$sol_val" ]; then
-        failures+=("$name diverges: TS=$ts_val, Solidity=$sol_val")
-    fi
+    local name="$1" a b
+    a=$(extract "$2" "$3")
+    b=$(extract "$5" "$6")
+    if [ -z "$a" ]; then failures+=("$2: $name not found"); return; fi
+    if [ -z "$b" ]; then failures+=("$5: $name not found"); return; fi
+    if [ "$a" != "$b" ]; then failures+=("$name diverges: $4=$a, $7=$b"); fi
 }
 
-check "RESOLVE_GAS_PER_ORDER"
-check "COMMIT_GAS_PER_ORDER"
-check "RESOLVE_FIXED_OVERHEAD"
-check "TRANSACTION_GAS_CAP"
-check "RESOLVE_MEMORY_WORDS_PER_ORDER"
-check "RESOLVE_MEMORY_QUADRATIC_DIVISOR"
+ANCHORS="RESOLVE_GAS_PER_ORDER COMMIT_GAS_PER_ORDER RESOLVE_FIXED_OVERHEAD TRANSACTION_GAS_CAP RESOLVE_MEMORY_WORDS_PER_ORDER RESOLVE_MEMORY_QUADRATIC_DIVISOR"
+for name in $ANCHORS; do
+    check "$name" "$TS_FILE" "$name" TS "$SOL_FILE" "$name" Solidity
+done
 
 # Rust (`const NAME: u64 = 60_000;`) against the batch Foundry anchors.
-check_batch() {
-    local name="$1"
-    local rs_val sol_val
-    rs_val=$(grep -oE "${name}: u64[[:space:]]*=[[:space:]]*[0-9_]+" "$RS_FILE" | head -1 | grep -oE '[0-9_]+$' | tr -d '_')
-    sol_val=$(extract "$BATCH_SOL_FILE" "$name")
-    if [ -z "$rs_val" ]; then failures+=("$RS_FILE: $name not found"); return; fi
-    if [ -z "$sol_val" ]; then failures+=("$BATCH_SOL_FILE: $name not found"); return; fi
-    if [ "$rs_val" != "$sol_val" ]; then failures+=("$name diverges: Rust=$rs_val, Solidity=$sol_val"); fi
-}
 BATCH_ANCHORS="SETTLE_GAS_PER_POSITION SETTLE_GAS_PER_ATTESTATION SETTLE_FIXED_EXEC_GAS SETTLE_PROOF_VERIFY_GAS SETTLE_GAS_PER_STREAM_WORD SETTLE_STREAM_QUADRATIC_DIVISOR SETTLE_GAS_PER_STREAM_COMMIT SETTLE_GAS_PER_STREAM_RESOLVED_ORDER SETTLE_GAS_PER_STREAM_RESOLUTION SETTLE_GAS_PER_STREAM_WALLET_CODE_CHECK SETTLE_GAS_PER_STREAM_WALLET_CODE_ATTESTATION"
 if [ ! -f "$RS_FILE" ] || [ ! -f "$BATCH_SOL_FILE" ]; then
     failures+=("batch pair missing: $RS_FILE / $BATCH_SOL_FILE")
 else
     for name in $BATCH_ANCHORS; do
-        check_batch "$name"
+        check "$name" "$RS_FILE" "$name: u64" Rust "$BATCH_SOL_FILE" "$name" Solidity
     done
 fi
 
 # The share of a block's gas a plan may use is stated twice, once by the relay
 # (Rust) and once by the SDK (TypeScript). The two must agree, or the relay
 # plans a batch the SDK's ceiling would refuse, or the reverse.
-rs_headroom=$(grep -oE "^pub const GAS_HEADROOM_PCT: u64[[:space:]]*=[[:space:]]*[0-9_]+" "$RS_FILE" 2>/dev/null | grep -oE '[0-9_]+$' | tr -d '_')
-ts_headroom=$(grep -oE "^const GAS_HEADROOM_PCT[[:space:]]*=[[:space:]]*[0-9_]+" "$TS_FILE" | grep -oE '[0-9_]+$' | tr -d '_')
-if [ -z "$rs_headroom" ]; then failures+=("$RS_FILE: GAS_HEADROOM_PCT not found");
-elif [ -z "$ts_headroom" ]; then failures+=("$TS_FILE: GAS_HEADROOM_PCT not found");
-elif [ "$rs_headroom" != "$ts_headroom" ]; then failures+=("GAS_HEADROOM_PCT diverges: Rust=$rs_headroom, TypeScript=$ts_headroom"); fi
+check GAS_HEADROOM_PCT "$RS_FILE" "^pub const GAS_HEADROOM_PCT: u64" Rust "$TS_FILE" "^const GAS_HEADROOM_PCT" TypeScript
 
 if [ ${#failures[@]} -eq 0 ]; then
-    echo "[chain-gas] in sync (RESOLVE_GAS_PER_ORDER + COMMIT_GAS_PER_ORDER + RESOLVE_FIXED_OVERHEAD + TRANSACTION_GAS_CAP + RESOLVE_MEMORY_WORDS_PER_ORDER + RESOLVE_MEMORY_QUADRATIC_DIVISOR; the $(printf '%s\n' $BATCH_ANCHORS | wc -l | tr -d ' ') SETTLE_* batch anchors, Rust = Foundry)"
+    echo "[chain-gas] in sync (${ANCHORS// / + }; the $(printf '%s\n' $BATCH_ANCHORS | wc -l | tr -d ' ') SETTLE_* batch anchors, Rust = Foundry)"
     exit 0
 fi
 

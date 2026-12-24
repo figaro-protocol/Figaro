@@ -1065,13 +1065,13 @@ mod funding_door_tests {
 
     use super::*;
     use crate::rpc_double::{block_at, call_of, hex_value, serve, unserved, Answer, RpcDouble};
-    use alloy_primitives::{keccak256, U256};
-    use axum::body::Body;
-    use axum::http::Request;
+    use crate::submitter::{IERC1271WalletCode, IERC20Funding, ERC1271_MAGIC_VALUE};
+    use crate::test_support::{test_app_state, TEST_IDENTITY};
+    use alloy::sol_types::SolCall;
+    use alloy_primitives::U256;
     use figaro_kernel::types::Commitment;
     use figaro_prove_test::build_canonical_batch_input;
-    use figaro_test_support::{CHAIN_ID, CORE};
-    use tower::util::ServiceExt;
+    use figaro_test_support::CHAIN_ID;
 
     /// The spender the bonds are approved to in these tests.
     const VERIFIER: Address = Address::repeat_byte(0x0b);
@@ -1082,10 +1082,6 @@ mod funding_door_tests {
             build_canonical_batch_input().operations[0].clone(),
             figaro_prove_test::canonical_commitment(),
         )
-    }
-
-    fn selector(signature: &str) -> [u8; 4] {
-        keccak256(signature.as_bytes())[..4].try_into().unwrap()
     }
 
     /// A stand-in chain node: each `eth_call` to `balanceOf(who)` or
@@ -1100,7 +1096,7 @@ mod funding_door_tests {
                 let (_, input) = call_of(params);
                 let sel: [u8; 4] = input[..4].try_into().unwrap();
                 let who = Address::from_slice(&input[16..36]);
-                if sel == selector("allowance(address,address)") {
+                if sel == IERC20Funding::allowanceCall::SELECTOR {
                     assert_eq!(
                         Address::from_slice(&input[48..68]),
                         VERIFIER,
@@ -1122,10 +1118,6 @@ mod funding_door_tests {
     /// canonical commit's buyer, who pays for its order from its own account.
     fn relay(rpc_url: String) -> AppState {
         AppState {
-            mempool: Mempool::new(CHAIN_ID, CORE),
-            state_mirror: StateMirror::genesis(),
-            batch_count: Arc::new(tokio::sync::RwLock::new(0)),
-            failures: FailureLog::default(),
             funding: Some(FundingGate {
                 rpc_url: rpc_url.clone(),
                 verifier: VERIFIER,
@@ -1136,30 +1128,16 @@ mod funding_door_tests {
                 ..crate::test_support::test_gate(rpc_url)
             }),
             identity: RelayIdentity {
-                chain_id: CHAIN_ID,
                 batch_verifier: VERIFIER,
-                program_vkey: B256::repeat_byte(0x5a),
-                browser_submit_origins: Vec::new(),
+                ..TEST_IDENTITY
             },
+            ..test_app_state()
         }
     }
 
     async fn submit(state: &AppState, op: &KernelOp) -> (StatusCode, serde_json::Value) {
         let app = router(state.clone(), ApiConfig::default());
-        let req = Request::builder()
-            .method("POST")
-            .uri("/submit")
-            .header("content-type", "application/json")
-            .body(Body::from(
-                serde_json::to_vec(&serde_json::json!({ "operation": op })).unwrap(),
-            ))
-            .unwrap();
-        let res = app.oneshot(req).await.unwrap();
-        let status = res.status();
-        let body = axum::body::to_bytes(res.into_body(), 1 << 20)
-            .await
-            .unwrap();
-        (status, serde_json::from_slice(&body).unwrap())
+        crate::test_support::submit(&app, op).await
     }
 
     /// The door queues a commitment only after the chain says both parties
@@ -1196,7 +1174,7 @@ mod funding_door_tests {
 
         // The buyer's balance is one below its bond.
         let short_balance = node(move |sel, who| {
-            if who == buyer && sel == selector("balanceOf(address)") {
+            if who == buyer && sel == IERC20Funding::balanceOfCall::SELECTOR {
                 word(buyer_need - U256::from(1u64))
             } else {
                 word(U256::MAX)
@@ -1218,7 +1196,7 @@ mod funding_door_tests {
 
         // The seller's allowance to the verifier is one below its bond.
         let short_allowance = node(move |sel, who| {
-            if who == seller && sel == selector("allowance(address,address)") {
+            if who == seller && sel == IERC20Funding::allowanceCall::SELECTOR {
                 word(seller_need - U256::from(1u64))
             } else {
                 word(U256::MAX)
@@ -1288,7 +1266,7 @@ mod funding_door_tests {
         let (commit, _) = signed_commit();
         let attestation =
             figaro_prove_test::wallet_code_attestation_of(AttesterRole::Seller, b"approval");
-        let is_valid_signature = selector("isValidSignature(bytes32,bytes)");
+        let is_valid_signature = IERC1271WalletCode::isValidSignatureCall::SELECTOR;
 
         // The node: the bonds covered; code at every address; the code's
         // answer to `isValidSignature` is `answer`.
@@ -1310,7 +1288,7 @@ mod funding_door_tests {
         };
         let magic = {
             let mut w = [0u8; 32];
-            w[..4].copy_from_slice(&[0x16, 0x26, 0xba, 0x7e]);
+            w[..4].copy_from_slice(&ERC1271_MAGIC_VALUE);
             Ok(hex_value(&w))
         };
         let other_value = {

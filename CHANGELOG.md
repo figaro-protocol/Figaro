@@ -15,6 +15,49 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Scripts, workflows and the prover's tests: each repeated step stands once; three checks that did not run now run
+
+- **The seeding refuses a wrong signer.** `scripts/seed/seed.sh` compared the signer's address with the
+  plan's wallet through `lower`, a function no file had defined since the comparisons moved to
+  `same_hex`, so both sides were empty and no signer was refused off a fork: a wrong Ledger path or key
+  would have registered from another wallet. It calls `same_hex` now, and
+  `scripts/seed/test-seed-signer.sh` holds the refusal with no chain.
+- **The devnet suite's watched paths are one list.** `.github/workflows/devnet-e2e-ci.yml` named them
+  in the push trigger and again in the `scope` job, and a pull request that touched only one of eleven
+  paths the second list lacked (`scripts/deploy-common.sh` and the devnet actions among them) merged with
+  the suite skipped. The push trigger has no filter now; the `scope` job matches both events' changed
+  files against `watched()`, and a push that touches none of them ends there.
+- **Wallet code that runs out of gas is a verdict.** The relay read the error of its `isValidSignature`
+  simulation by the send path's rule, so code that ran out of the gas the relay plans was a failed read
+  (`503`, retry) where a revert was a refusal (`400`). `is_evaluated_refusal`
+  (`prover/sequencer/src/submitter.rs`) reads every simulation's error: the payment's, a share's and the
+  wallet code's. The send path keeps `is_deterministic_send_error`.
+- **The relay's release reads the key of the binary it packages.** The `box-build` action reads the
+  guest build's key and the built relay's and fails unless they are one key; the release, the key
+  preview and the walkaway take the action's outputs. The release ran the key program a second time and
+  never asked the relay.
+- **Path filters name every local action** (`.github/actions/**`): a change to the `foundry`,
+  `rust-toolchain`, `sp1`, `protoc` or `kubo` action alone started none of the jobs that use it.
+- **Local deploy and fork rehearsals.** `deploy-local.sh` reads forge's addresses with
+  `printed_address` and names one forge did not print, where it ended with no message. The rehearsal's
+  port check, funding, settings and registrations-only check are functions of `scripts/anvil-fork.sh`,
+  used by `fork-rehearsal.sh` and `test-deploy-resume.sh`; a rehearsal of a chain with no router is no
+  longer asked for `SWAP_ROUTER`. The box starts its fork through `start_anvil_fork`, with its pacing,
+  and installs SP1 through `scripts/prover-box/install-sp1.sh`, as the `sp1` action does.
+- **Actions in place of repeated steps**: `mewt` (both mutation workflows; the contracts' run gains the
+  330-minute stop), `cargo-tool`, `pypdf`, `prover-cache`; Frontend CI and the site export install
+  through `sdk-frontend-install`, and `frontend-install` is gone. Semgrep, Slither, mewt, pypdf,
+  cargo-audit, cargo-deny and the SDK's npm are lines of `tool-versions`.
+- **Guards**: `scripts/guard-common.sh` holds the whole-tree scan of two guards; `lint-chain-gas.sh`
+  has one extract and one check.
+- **The prover's tests** build signed commits, resolves and attestations, batches, root orders and
+  keys through `figaro-test-support`, and the relay's unit and integration tests share their router
+  harness, builders and doubles through `prover/sequencer/tests/support/mod.rs`. In the relay, the
+  settle cap's check, the funding reads, the `settleBatch` encoding, the native run of a batch, the
+  mempool's re-indexing and the start-up refusals each stand once; no refusal, served text or gas
+  figure changed. Seven tests whose assertions another test makes on the same input are removed.
+  Nothing compiled into the proof program changed.
+
 ### The site's reads keep a failed read apart from an empty one
 
 - **One read hook.** `useNetworkRead` (`frontend/lib/shared/useNetworkRead.ts`) reads network state when a

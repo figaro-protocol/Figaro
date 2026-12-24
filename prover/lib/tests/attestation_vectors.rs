@@ -16,15 +16,18 @@
 use alloy_primitives::{Address, B256};
 use k256::ecdsa::SigningKey;
 
-use figaro_kernel::eip712::*;
+use figaro_kernel::eip712::domain_separator;
+use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, encode_log, fixture, hex_bytes, run_both, run_both_with_state, s, u256, words,
+    addr, attestation_witness, b256, encode_log, fixture, hex_bytes, run_both, run_both_with_state,
+    s, u256, words,
 };
 use figaro_test_support::{
-    empty_snapshot, make_signing_key, sign_digest, sign_resolve, BUYER_KEY, SELLER1_KEY,
+    empty_snapshot, make_signing_key, signed_attestation, signed_commit_under, signed_resolve,
+    BUYER_KEY, SELLER1_KEY,
 };
 
 /// The fixture, its one order, and what the order's signatures and ids are
@@ -37,9 +40,7 @@ struct Vectors {
     buyer_key: SigningKey,
     seller_key: SigningKey,
     order: Commitment,
-    struct_hash: B256,
     process_id: B256,
-    order_hash: B256,
 }
 
 fn vectors() -> Vectors {
@@ -61,9 +62,7 @@ fn vectors() -> Vectors {
         salt: u256(&fx["salt"]),
         commit_deadline: u256(&fx["commitDeadline"]),
     };
-    let struct_hash = commitment_struct_hash(&order);
-    let process_id = typed_data_hash(&domain, &struct_hash);
-    let order_hash = compute_order_hash(&process_id, &struct_hash);
+    let (_, process_id) = derive_commitment_ids(&domain, &order);
     Vectors {
         fx,
         chain_id,
@@ -72,9 +71,7 @@ fn vectors() -> Vectors {
         buyer_key,
         seller_key,
         order,
-        struct_hash,
         process_id,
-        order_hash,
     }
 }
 
@@ -88,58 +85,36 @@ fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
         buyer_key,
         seller_key,
         order,
-        struct_hash,
-        process_id,
-        order_hash,
+        ..
     } = vectors();
-    let commit_digest = typed_data_hash(&domain, &struct_hash);
 
     let count: usize = s(&fx["vectorCount"]).parse().unwrap();
-    let mut operations = vec![KernelOp::Commit {
-        commitment: order.clone(),
-        buyer_sig: sign_digest(&buyer_key, &commit_digest),
-        seller_sig: sign_digest(&seller_key, &commit_digest),
-    }];
+    let mut operations = vec![signed_commit_under(
+        &order,
+        &domain,
+        &buyer_key,
+        &seller_key,
+    )];
     for k in 0..count {
         let v = &fx[format!("v{k}")];
         let clause_id = b256(&v["clauseId"]);
         let stage: u8 = s(&v["stage"]).parse().unwrap();
         let content_ref = b256(&v["contentRef"]);
-        let proof = AttestationWitness {
-            clause_data_hash: b256(&v["clauseDataHash"]),
-            inclusion_proof: words(&v["inclusionProof"]),
-        };
-        operations.push(match s(&v["role"]) {
-            "seller" => {
-                let h = attest_seller_struct_hash(&order_hash, &clause_id, stage, &content_ref);
-                KernelOp::AttestAsSeller {
-                    target: order.clone(),
-                    clause_id,
-                    stage,
-                    content_ref,
-                    seller_sig: sign_digest(&seller_key, &typed_data_hash(&domain, &h)),
-                    proof,
-                }
-            }
-            "buyer" => {
-                let h = attest_buyer_struct_hash(
-                    &process_id,
-                    &order_hash,
-                    &clause_id,
-                    stage,
-                    &content_ref,
-                );
-                KernelOp::AttestAsBuyer {
-                    target: order.clone(),
-                    clause_id,
-                    stage,
-                    content_ref,
-                    buyer_sig: sign_digest(&buyer_key, &typed_data_hash(&domain, &h)),
-                    proof,
-                }
-            }
+        let proof = attestation_witness(v);
+        let (role, key) = match s(&v["role"]) {
+            "seller" => (AttesterRole::Seller, &seller_key),
+            "buyer" => (AttesterRole::Buyer, &buyer_key),
             other => panic!("unknown role {other}"),
-        });
+        };
+        operations.push(signed_attestation(
+            role,
+            &order,
+            clause_id,
+            stage,
+            content_ref,
+            proof,
+            (&domain, key),
+        ));
     }
 
     let input = BatchInput {
@@ -184,8 +159,6 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
         seller_key,
         order,
         process_id,
-        order_hash,
-        ..
     } = vectors();
 
     let v = &fx["v0"];
@@ -193,18 +166,15 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
     let clause_id = b256(&v["clauseId"]);
     let stage: u8 = s(&v["stage"]).parse().unwrap();
     let content_ref = b256(&v["contentRef"]);
-    let h = attest_seller_struct_hash(&order_hash, &clause_id, stage, &content_ref);
-    let attest = KernelOp::AttestAsSeller {
-        target: order.clone(),
+    let attest = signed_attestation(
+        AttesterRole::Seller,
+        &order,
         clause_id,
         stage,
         content_ref,
-        seller_sig: sign_digest(&seller_key, &typed_data_hash(&domain, &h)),
-        proof: AttestationWitness {
-            clause_data_hash: b256(&v["clauseDataHash"]),
-            inclusion_proof: words(&v["inclusionProof"]),
-        },
-    };
+        attestation_witness(v),
+        (&domain, &seller_key),
+    );
     let batch = |operations: Vec<KernelOp>, prev_state: KernelStateSnapshot| BatchInput {
         chain_id,
         verifying_contract: core,
@@ -215,11 +185,7 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
 
     let first = batch(
         vec![
-            KernelOp::Commit {
-                commitment: order.clone(),
-                buyer_sig: sign_digest(&buyer_key, &process_id),
-                seller_sig: sign_digest(&seller_key, &process_id),
-            },
+            signed_commit_under(&order, &domain, &buyer_key, &seller_key),
             attest.clone(),
         ],
         empty_snapshot(),
@@ -238,12 +204,13 @@ fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_o
     assert_eq!(pv.prev_state_root, pv.new_state_root, "and moves no state");
 
     let close = batch(
-        vec![KernelOp::Resolve {
+        vec![signed_resolve(
             process_id,
-            running_total: order.running_total,
-            commitments: vec![order.clone()],
-            buyer_sig: sign_resolve(&process_id, &order.running_total, &domain, &buyer_key),
-        }],
+            order.running_total,
+            vec![order.clone()],
+            &domain,
+            &buyer_key,
+        )],
         still_open.to_snapshot(),
     );
     let (_, _, _, closed) = run_both_with_state(&close).expect("the buyer closes");

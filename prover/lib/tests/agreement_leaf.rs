@@ -5,15 +5,14 @@
 /// the relay's native run and the guest's `apply_guest`).
 use alloy_primitives::{b256, keccak256, B256, U256};
 
-use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::{derive_commitment_ids, format_leaf};
 use figaro_kernel::types::*;
 
 mod common;
 use common::run_both_with_state;
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, provenance_leaf_bytes, provenance_leaf_key,
-    sign_digest, signed_commit, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    batch, domain, make_signing_key, provenance_leaf_bytes, provenance_leaf_key, root_order,
+    signed_attestation, signed_commit, BUYER_KEY, SELLER1_KEY,
 };
 
 /// The guest's leaf of the agreement format, held to a vector computed outside
@@ -53,49 +52,25 @@ fn provenance_attestation(
 ) -> (BatchInput, B256) {
     let buyer = make_signing_key(BUYER_KEY);
     let domain = domain();
-    let order = Commitment {
-        process_id: B256::ZERO,
-        buyer: BUYER,
-        seller: SELLER1,
-        token: TOKEN,
-        payment: U256::from(100u64),
-        running_total: U256::from(100u64),
-        checkout_hash: format_leaf(&provenance_leaf_key(), &committed),
-        salt: U256::from(7u64),
-        commit_deadline: U256::from(2000u64),
-    };
-    let (order_hash, process_id) = derive_commitment_ids(&domain, &order);
-    let digest = typed_data_hash(
-        &domain,
-        &attest_buyer_struct_hash(
-            &process_id,
-            &order_hash,
-            &provenance_leaf_key(),
-            0,
-            &content_ref,
-        ),
+    let order = root_order(
+        U256::from(100u64),
+        format_leaf(&provenance_leaf_key(), &committed),
+        7,
     );
+    let (_, process_id) = derive_commitment_ids(&domain, &order);
     let operations = vec![
         signed_commit(&order, BUYER_KEY, SELLER1_KEY),
-        KernelOp::AttestAsBuyer {
-            target: order,
-            clause_id: provenance_leaf_key(),
-            stage: 0,
+        signed_attestation(
+            AttesterRole::Buyer,
+            &order,
+            provenance_leaf_key(),
+            0,
             content_ref,
-            buyer_sig: sign_digest(&buyer, &digest),
-            proof: witness,
-        },
+            witness,
+            (&domain, &buyer),
+        ),
     ];
-    (
-        BatchInput {
-            chain_id: CHAIN_ID,
-            verifying_contract: CORE,
-            block_timestamp: 1000,
-            operations,
-            prev_state: empty_snapshot(),
-        },
-        process_id,
-    )
+    (batch(operations), process_id)
 }
 
 /// The provenance leaf is attested like any leaf, on inclusion alone: the

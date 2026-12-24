@@ -10,7 +10,6 @@ use alloy_primitives::{Address, B256};
 use tokio::sync::RwLock;
 use tracing::{error, info, warn};
 
-use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::BatchInput;
 
@@ -272,11 +271,12 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             std::mem::take(&mut valid),
             &unread,
         );
-        for (p, reason) in &built_on_them {
-            let why = format!("built on an operation dropped at batch formation: {reason}");
-            error!(id = p.id, %why, "Dead-lettered");
-            failures.record(&[p.id], why).await;
-        }
+        dead_letter_built_on(
+            failures,
+            &built_on_them,
+            "built on an operation dropped at batch formation",
+        )
+        .await;
         for p in &follow {
             info!(
                 id = p.id,
@@ -310,16 +310,14 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let budget = match submitter::read_block_gas_limit(&submitter_config.rpc_url).await {
         Ok(block_gas_limit) => {
             if !*cap_checked {
-                if config.settle_gas_cap > gas::settle_gas_budget(block_gas_limit, u64::MAX) {
+                if let Err(reason) = gas::refuse_settle_cap(config.settle_gas_cap, block_gas_limit)
+                {
                     error!(
                         cap = config.settle_gas_cap,
                         %block_gas_limit,
-                        "refusing to run: SETTLE_GAS_CAP is not below 95 percent of the chain's block gas limit"
+                        "refusing to run: {reason}"
                     );
-                    return Err(
-                        "SETTLE_GAS_CAP is not below 95 percent of the chain's block gas limit"
-                            .to_string(),
-                    );
+                    return Err(reason);
                 }
                 *cap_checked = true;
             }
@@ -332,13 +330,16 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     };
     let proof_len = prover::proof_calldata_len();
     let mut estimate = |input: &BatchInput| {
-        let (pv, positions, events, _) =
-            apply_batch_with_state(input).map_err(|e| format!("kernel execution failed: {e}"))?;
-        let stream = figaro_kernel::operation_stream::encode_operation_stream(&input.operations);
+        let run = prover::execute(input)?;
         // The plan `submit_batch` holds the proved batch to, read the
         // same way.
-        let settle =
-            submitter::settle_plan(&positions, &events, &pv.abi_encode(), proof_len, &stream)?;
+        let settle = submitter::settle_plan(
+            &run.positions,
+            &run.events,
+            &run.public_values_bytes,
+            proof_len,
+            &run.operations_bytes,
+        )?;
         Ok(settle + submitter::planned_payments_gas(payments.as_ref(), &input.operations))
     };
 
@@ -371,11 +372,12 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             &prev_state,
             std::mem::take(&mut valid),
         );
-        for (p, reason) in &built_on_them {
-            let why = format!("built on a commit that would grow its process past what one settle can resolve: {reason}");
-            error!(id = p.id, %why, "Dead-lettered");
-            failures.record(&[p.id], why).await;
-        }
+        dead_letter_built_on(
+            failures,
+            &built_on_them,
+            "built on a commit that would grow its process past what one settle can resolve",
+        )
+        .await;
         valid = again;
     }
 
@@ -430,11 +432,12 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 &prev_state,
                 std::mem::take(&mut valid),
             );
-            for (p, reason) in &built_on_it {
-                let why = format!("built on an operation that fits no batch: {reason}");
-                error!(id = p.id, %why, "Dead-lettered");
-                failures.record(&[p.id], why).await;
-            }
+            dead_letter_built_on(
+                failures,
+                &built_on_it,
+                "built on an operation that fits no batch",
+            )
+            .await;
             valid = again;
             if valid.is_empty() {
                 break None;
@@ -683,6 +686,20 @@ async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: V
     for (op, why) in dropped {
         error!(id = op.id, %why, "Dead-lettered after repeated transient failures");
         failures.record(&[op.id], why).await;
+    }
+}
+
+/// Dead-letter each operation left without what it was filtered behind:
+/// `<built_on>: <the Core's reason>`.
+async fn dead_letter_built_on(
+    failures: &FailureLog,
+    built: &[(PendingOp, String)],
+    built_on: &str,
+) {
+    for (p, reason) in built {
+        let why = format!("{built_on}: {reason}");
+        error!(id = p.id, %why, "Dead-lettered");
+        failures.record(&[p.id], why).await;
     }
 }
 

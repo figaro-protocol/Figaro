@@ -39,10 +39,12 @@ bash "$(dirname "${BASH_SOURCE[0]}")/checkout-release.sh" "$RELEASE_COMMIT" "$FI
 
 # SP1 (cargo prove + the succinct toolchain), at the release the lock names:
 # the verification key is a function of the toolchain release, and a bare
-# `sp1up` installs whatever is newest that day.
+# `sp1up` installs whatever is newest that day. The install is the one CI
+# makes (install-sp1.sh): sp1up fetched at the release's own tag, never piped
+# into bash. It edits no shell profile; the build scripts put ~/.sp1/bin on
+# their own path.
 SP1_TAG=$(bash "$(dirname "${BASH_SOURCE[0]}")/sp1-version.sh" "$FIGARO_DIR/prover/Cargo.lock")
-curl -L https://sp1up.succinct.xyz | bash
-"$HOME/.sp1/bin/sp1up" --version "$SP1_TAG"
+bash "$(dirname "${BASH_SOURCE[0]}")/install-sp1.sh" "$SP1_TAG"
 
 # Foundry (anvil for the fork rehearsal, cast for reads)
 curl -L https://foundry.paradigm.xyz | bash

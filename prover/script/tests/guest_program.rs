@@ -11,12 +11,13 @@
 //! the regular `cargo test` loop, no proving keys involved.
 
 use alloy_primitives::{keccak256, B256};
-use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
 use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{KernelError, KernelOp, PublicValues};
 use figaro_prove_test::{build_canonical_batch_input, execute_guest};
-use figaro_test_support::{domain, BUYER, CHAIN_ID, CORE};
+use figaro_test_support::{
+    commitment_digest, domain, high_s_twin, point_address, BUYER, CHAIN_ID, CORE,
+};
 
 /// The refusal the guest's own rules give `guest` on the host: the guest
 /// runs `apply_guest(&input).expect(..)` (`prover/program/src/main.rs`), so an
@@ -125,8 +126,7 @@ fn recover_without_s_check(
     .expect("r is a point's x");
     let q = (ProjectivePoint::from(big_r) * s - ProjectivePoint::GENERATOR * z)
         * r.invert().expect("r is not zero");
-    let encoded = q.to_affine().to_encoded_point(false);
-    alloy_primitives::Address::from_slice(&keccak256(&encoded.as_bytes()[1..])[12..])
+    point_address(&q.to_affine().to_encoded_point(false))
 }
 
 #[tokio::test]
@@ -136,22 +136,12 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
     // (`ECDSAInvalidSignatureS`), so the guest, running on SP1's patched
     // `ecdsa`/`k256`, must refuse it too: a guest that accepted it would
     // commit exactly the canonical batch's public values.
-    use k256::elliptic_curve::scalar::IsHigh;
     let mut input = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
         .expect("the canonical batch's witness");
     if let KernelOp::Commit { buyer_sig, .. } = &mut input.operations[0] {
-        let mut rs = [0u8; 64];
-        rs[..32].copy_from_slice(buyer_sig.r.as_slice());
-        rs[32..].copy_from_slice(buyer_sig.s.as_slice());
-        let low = k256::ecdsa::Signature::from_slice(&rs).expect("the canonical signature parses");
-        assert!(
-            bool::from(!low.s().is_high()),
-            "the canonical signature is low-s"
-        );
-        let high_s = -*low.s().as_ref();
-        assert!(bool::from(high_s.is_high()), "its twin is high-s");
-        buyer_sig.s = B256::from_slice(&high_s.to_bytes());
-        buyer_sig.v = 55 - buyer_sig.v;
+        // `high_s_twin` holds that the canonical signature is low-s and its
+        // twin high-s.
+        *buyer_sig = high_s_twin(buyer_sig);
     } else {
         panic!("expected first op to be Commit");
     }
@@ -164,9 +154,8 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
         ..
     } = &input.operations[0]
     {
-        let digest = typed_data_hash(&domain(), &commitment_struct_hash(commitment));
         assert_eq!(
-            recover_without_s_check(&digest, buyer_sig),
+            recover_without_s_check(&commitment_digest(commitment, &domain()), buyer_sig),
             BUYER,
             "the twin recovers the canonical buyer"
         );

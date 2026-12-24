@@ -30,10 +30,6 @@ on:
 permissions:
     contents: read
 
-env:
-    # The npm release the publish runs on — never `latest` (see the step).
-    NPM_VERSION: "11.21.0"
-
 jobs:
     publish:
         name: Test, build, publish with provenance
@@ -101,9 +97,15 @@ jobs:
             # Node 22 (.nvmrc) bundles npm 10.x, which would look for a token,
             # find none, and fail auth. A fixed release, never `latest`: this
             # job holds `id-token: write` and mints the provenance users
-            # trust, so only a version named here runs beside it.
-            - name: Install npm ${{ env.NPM_VERSION }} for Trusted Publishing
-              run: npm install -g "npm@${NPM_VERSION}"
+            # trust, so only the release tool-versions names at this tag runs
+            # beside it, and only when it is written as three numbers.
+            # sdk-tarball-check.yml reads the same line at the same tag.
+            - name: Install the pinned npm for Trusted Publishing
+              run: |
+                  set -euo pipefail
+                  version=$(bash scripts/tool-version.sh npm)
+                  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tool-versions names npm '$version', not a fixed release"; exit 1; }
+                  npm install -g "npm@$version"
 
             # A software bill of materials in the published tarball
             # (OSPS-QA-02.02, docs/SHIP_READINESS.md): the SDK's runtime

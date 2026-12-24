@@ -73,10 +73,9 @@ use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use alloy_primitives::{keccak256, Address, B256, U256};
-use k256::ecdsa::SigningKey;
 
 use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::derive_commitment_ids;
+use figaro_kernel::kernel::{derive_commitment_ids, order_hash_in};
 use figaro_kernel::operation_stream::{
     decode_operation_stream, encode_operation_stream, encode_stream_parts,
 };
@@ -85,13 +84,15 @@ use figaro_kernel::types::*;
 
 mod common;
 use common::{
-    addr, b256, count, encode_log, hex_bytes, run_both_with_state, s, signature, stream_commitment,
-    u256, words,
+    addr, attestation_witness, b256, count, encode_log, hex_bytes, run_both_with_state, s,
+    signature, stream_commitment, u256, words,
 };
-use figaro_test_support::{key_address, make_signing_key, sign_digest, sign_resolve};
+use figaro_test_support::{
+    keyring, signed_attestation, signed_resolve, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY,
+};
 
-/// The Foundry half's keyring.
-const KEYS: [u64; 5] = [0xB0B, 0x5E11, 0x5E12, 0x5E13, 0xB0B2];
+/// The Foundry half's keyring: the parity keys and a second buyer's.
+const KEYS: [u64; 5] = [BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, 0xB0B2];
 
 fn stream() -> Vec<serde_json::Value> {
     let path = std::env::var("KERNEL_FUZZ_STREAM")
@@ -319,7 +320,7 @@ fn check_wallet_code_codec(
     if s(&step["walletCodeOutcome"]) == "ok" {
         let expected: Vec<B256> = commitments
             .iter()
-            .map(|c| compute_order_hash(process_id, &commitment_struct_hash(c)))
+            .map(|c| order_hash_in(process_id, c))
             .collect();
         if words(&step["walletCodeOrderHashes"]) != expected {
             divergences.push(format!(
@@ -387,11 +388,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
     let chain_id: u64 = s(&header["chainId"]).parse().unwrap();
     let core = addr(&header["verifyingContract"]);
     let domain = domain_separator(chain_id, core);
-    let keys: BTreeMap<Address, SigningKey> = KEYS
-        .into_iter()
-        .map(make_signing_key)
-        .map(|k| (key_address(&k), k))
-        .collect();
+    let keys = keyring(&KEYS);
 
     let mut steps: Vec<&serde_json::Value> =
         lines.iter().filter(|l| s(&l["type"]) == "step").collect();
@@ -464,37 +461,30 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
                         authorization: authorization.into(),
                     }
                 } else {
-                    KernelOp::Resolve {
+                    signed_resolve(
                         process_id,
                         running_total,
                         commitments,
-                        buyer_sig: sign_resolve(
-                            &process_id,
-                            &running_total,
-                            &domain,
-                            &keys[&caller],
-                        ),
-                    }
+                        &domain,
+                        &keys[&caller],
+                    )
                 }
             }
             "attestAsSeller" | "attestAsBuyer" => {
                 let target = stream_commitment(step);
-                let (order_hash, process_id) = derive_commitment_ids(&domain, &target);
+                let role = if kind == "attestAsSeller" {
+                    AttesterRole::Seller
+                } else {
+                    AttesterRole::Buyer
+                };
                 let clause_id = b256(&step["clauseId"]);
                 let stage: u8 = s(&step["stage"]).parse().unwrap();
                 let content_ref = b256(&step["contentRef"]);
                 let key = &keys[&addr(&step["caller"])];
-                let proof = AttestationWitness {
-                    clause_data_hash: b256(&step["clauseDataHash"]),
-                    inclusion_proof: words(&step["inclusionProof"]),
-                };
+                let proof = attestation_witness(step);
                 if wallet_code_attest {
                     let op = KernelOp::AttestByWalletCode {
-                        role: if kind == "attestAsSeller" {
-                            AttesterRole::Seller
-                        } else {
-                            AttesterRole::Buyer
-                        },
+                        role,
                         target,
                         clause_id,
                         stage,
@@ -510,32 +500,16 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
                         &mut divergences,
                     );
                     op
-                } else if kind == "attestAsSeller" {
-                    let h = attest_seller_struct_hash(&order_hash, &clause_id, stage, &content_ref);
-                    KernelOp::AttestAsSeller {
-                        target,
-                        clause_id,
-                        stage,
-                        content_ref,
-                        seller_sig: sign_digest(key, &typed_data_hash(&domain, &h)),
-                        proof,
-                    }
                 } else {
-                    let h = attest_buyer_struct_hash(
-                        &process_id,
-                        &order_hash,
-                        &clause_id,
-                        stage,
-                        &content_ref,
-                    );
-                    KernelOp::AttestAsBuyer {
-                        target,
+                    signed_attestation(
+                        role,
+                        &target,
                         clause_id,
                         stage,
                         content_ref,
-                        buyer_sig: sign_digest(key, &typed_data_hash(&domain, &h)),
                         proof,
-                    }
+                        (&domain, key),
+                    )
                 }
             }
             other => panic!("seed {seed}, step {i}: unknown kind {other}"),
