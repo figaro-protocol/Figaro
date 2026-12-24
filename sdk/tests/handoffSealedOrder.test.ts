@@ -9,8 +9,6 @@
  * order cannot seal it again with a reply key of its own and draw the answer.
  * It then checks the size bound at its edge, and each refusal.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -41,29 +39,16 @@ import {
 import { computeOrderHash } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { DEPLOYMENT, VERIFIER } from "./parties.js";
+import { PRIVATE_ADDRESS, goldenOrderWithPrivateClause, refusalOf } from "./sealingKeyFixtures.js";
 
 const buyer = privateKeyToAccount(ANVIL_KEYS[0]);
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
 const third = privateKeyToAccount(ANVIL_KEYS[3]);
 
 
-const vectors = JSON.parse(
-    readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
-) as { commitmentPayload: { serialized: string } };
-
-const PRIVATE_ADDRESS = "Door 4B, Via Roma 12, Lucca";
-
 /** The golden order between `buyer` and `seller`, with a private clause. */
-function order(): string {
-    const p = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
-    p.commitment.buyer = buyer.address;
-    p.commitment.seller = seller.address;
-    p.agreement.clauses.push({
-        clause: "0x5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5",
-        data: { doorAddress: PRIVATE_ADDRESS },
-    } as (typeof p.agreement.clauses)[number]);
-    return serializeCommitmentPayload(p);
-}
+const order = (): string =>
+    goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS }, { buyer: buyer.address, seller: seller.address });
 
 const orderHashOf = (serialized: string) =>
     computeOrderHash(deserializeCommitmentPayload(serialized).commitment, DEPLOYMENT.chainId, DEPLOYMENT.contract);
@@ -84,16 +69,6 @@ async function signedReply(
         replyPublicKeyHex: publicKeyHex,
     }, over.deployment ?? DEPLOYMENT));
     return { publicKeyHex, senderAddress: over.claimedSender ?? signer.address, ts, sig };
-}
-
-async function refusalOf(p: Promise<unknown>): Promise<string> {
-    try {
-        await p;
-    } catch (e) {
-        if (e instanceof SealedOpenError) return e.refusal;
-        throw e;
-    }
-    throw new Error("the sealed order opened");
 }
 
 describe("sealed order — the round trip", () => {

@@ -13,7 +13,6 @@ import { privateKeyToAccount } from "viem/accounts";
 import {
     handoffMessageTypedData,
     sealingKeyTypedData,
-    signedSealingKey,
     verifyHandoffMessage,
     verifyPublishedSealingKey,
     type HandoffMessageFields,
@@ -22,6 +21,7 @@ import { generateOrderKeypair } from "../src/handoff/ecdh.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "../src/handoff/messages.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID, CORE, DEPLOYMENT, VERIFIER } from "./parties.js";
+import { signedKeyField } from "./sealingKeyFixtures.js";
 
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
 const buyer = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -193,9 +193,7 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
 
 describe("handoff auth — a published sealing key", () => {
     const key = generateOrderKeypair().publicKeyHex;
-    const signed = () => signedSealingKey({
-        member: seller.address, chainId: CHAIN_ID, publicKeyHex: key, sign: (td) => seller.signTypedData(td),
-    });
+    const signed = () => signedKeyField(seller, key);
     const expects = { member: seller.address, chainId: CHAIN_ID };
     const unbound = { status: "unbound", reason: "bad-signature" };
 
