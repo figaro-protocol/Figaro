@@ -277,6 +277,10 @@ export function logReadRetry(err: unknown): { kind: LogReadRetryKind; attempts: 
  * `logReadRetry` names (`PRUNED_HISTORY_ATTEMPTS`, `RATE_LIMIT_ATTEMPTS`),
  * each kind counted on its own; every other error propagates.
  *
+ * A node can also answer a sub-range short with no error: a public endpoint
+ * is a fleet whose backends can omit logs, never invent them. `asks` has each
+ * sub-range asked more than once and says which answer is kept.
+ *
  * `toBlock: "latest"` is resolved once via `getBlockNumber` so every
  * sub-range chunks against the same snapshot instead of a moving target.
  */
@@ -294,42 +298,65 @@ export async function fetchLogsChunked(
         /** The pause before the next ask of a sub-range answered with pruned
          *  history or a rate limit, by attempt (default: `logReadRetry`'s). */
         retryDelayMs?: (attempt: number) => number;
+        /** How often each sub-range is asked, and the answer kept (default:
+         *  once). `count` is the most asks of one sub-range. `"first-non-empty"`
+         *  asks again only while the answer is empty and keeps the first that
+         *  is not, so a sub-range that holds logs costs one ask. `"fullest"`
+         *  makes every ask and keeps the answer with the most logs, so an
+         *  answer that is short but not empty is replaced by a fuller one. */
+        asks?: { count: number; keep: "first-non-empty" | "fullest" };
     },
 ): Promise<Log[]> {
     const chunkSize = params.chunkSize ?? DEFAULT_LOG_CHUNK_SIZE;
     if (chunkSize <= 0n) throw new Error("fetchLogsChunked: chunkSize must be positive");
+    const asks = params.asks ?? { count: 1, keep: "first-non-empty" as const };
+    if (!Number.isInteger(asks.count) || asks.count < 1) throw new Error("fetchLogsChunked: asks.count must be a whole number of at least 1");
+    if (asks.keep !== "first-non-empty" && asks.keep !== "fullest") throw new Error("fetchLogsChunked: asks.keep must be \"first-non-empty\" or \"fullest\"");
 
     const resolvedToBlock = params.toBlock === "latest" ? await client.getBlockNumber() : params.toBlock;
 
+    const wanted = params.address.toLowerCase();
+    const retryAttempts = new Map<LogReadRetryKind, number>();
+    /** One answer for a sub-range: asked again on pruned history or a rate
+     *  limit within the budget, and refused when it holds a foreign log. */
+    const answerFor = async (from: bigint, to: bigint): Promise<Log[]> => {
+        for (;;) {
+            let chunk: Log[];
+            try {
+                chunk = params.events
+                    ? await client.getLogs({ address: params.address, events: params.events, fromBlock: from, toBlock: to })
+                    : await client.getLogs({ address: params.address, fromBlock: from, toBlock: to });
+            } catch (err) {
+                const retry = logReadRetry(err);
+                if (!retry) throw err;
+                const attempt = (retryAttempts.get(retry.kind) ?? 0) + 1;
+                retryAttempts.set(retry.kind, attempt);
+                if (attempt >= retry.attempts) throw err;
+                const delayMs = (params.retryDelayMs ?? retry.delayMs)(attempt);
+                await sleep(delayMs);
+                continue;
+            }
+            retryAttempts.clear();
+            // The query names one contract. A log from any other is the node's
+            // error, never data: the parsers decode by topic and would read
+            // another contract's event as this one's.
+            for (const log of chunk) {
+                if (log.address.toLowerCase() !== wanted) {
+                    throw new Error(`fetchLogsChunked: the node answered a log query for ${params.address} with a log from ${log.address} (block ${log.blockNumber}) — refusing its answer`);
+                }
+            }
+            return chunk;
+        }
+    };
+
     const logs: Log[] = [];
     let from = params.fromBlock;
-    const retryAttempts = new Map<LogReadRetryKind, number>();
     while (from <= resolvedToBlock) {
         const to = from + chunkSize - 1n < resolvedToBlock ? from + chunkSize - 1n : resolvedToBlock;
-        let chunk: Log[];
-        try {
-            chunk = params.events
-                ? await client.getLogs({ address: params.address, events: params.events, fromBlock: from, toBlock: to })
-                : await client.getLogs({ address: params.address, fromBlock: from, toBlock: to });
-        } catch (err) {
-            const retry = logReadRetry(err);
-            if (!retry) throw err;
-            const attempt = (retryAttempts.get(retry.kind) ?? 0) + 1;
-            retryAttempts.set(retry.kind, attempt);
-            if (attempt >= retry.attempts) throw err;
-            const delayMs = (params.retryDelayMs ?? retry.delayMs)(attempt);
-            await sleep(delayMs);
-            continue;
-        }
-        retryAttempts.clear();
-        // The query names one contract. A log from any other is the node's
-        // error, never data: the parsers decode by topic and would read
-        // another contract's event as this one's.
-        const wanted = params.address.toLowerCase();
-        for (const log of chunk) {
-            if (log.address.toLowerCase() !== wanted) {
-                throw new Error(`fetchLogsChunked: the node answered a log query for ${params.address} with a log from ${log.address} (block ${log.blockNumber}) — refusing its answer`);
-            }
+        let chunk = await answerFor(from, to);
+        for (let asked = 1; asked < asks.count && (asks.keep === "fullest" || chunk.length === 0); asked++) {
+            const again = await answerFor(from, to);
+            if (again.length > chunk.length) chunk = again;
         }
         logs.push(...chunk);
         from = to + 1n;

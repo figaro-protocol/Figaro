@@ -255,6 +255,69 @@ describe("FigaroContext — a batched order is read as the direct one is", () =>
     });
 });
 
+describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
+    /** A client whose successive answers to one range are `answers`, the last repeated. */
+    function answering(answers: Log[][]) {
+        let n = 0;
+        const getLogs = vi.fn(async () => answers[Math.min(n++, answers.length - 1)]!);
+        return { getLogs, getBlockNumber: vi.fn(async () => 0n) } as unknown as PublicClient;
+    }
+    const range = { address: ADDRESS, fromBlock: 0n, toBlock: 5n };
+
+    it("asks once by default, whatever the answer", async () => {
+        const client = answering([[], [fakeLog(1n)]]);
+        expect(await fetchLogsChunked(client, range)).toEqual([]);
+        expect(client.getLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it("first-non-empty: an empty answer is asked again, and the first answer that holds a log is kept", async () => {
+        const client = answering([[], [fakeLog(1n)], [fakeLog(1n), fakeLog(2n)]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 3, keep: "first-non-empty" } })).toHaveLength(1);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
+    });
+
+    it("first-non-empty: a short answer that is not empty is kept, in one ask", async () => {
+        const client = answering([[fakeLog(1n)], [fakeLog(1n), fakeLog(2n)]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "first-non-empty" } })).toHaveLength(1);
+        expect(client.getLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it("first-non-empty: a range empty on every ask is empty, after exactly `count` asks", async () => {
+        const client = answering([[]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "first-non-empty" } })).toEqual([]);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
+    });
+
+    it("fullest: every ask is made, and a short answer that is not empty is replaced by a fuller one", async () => {
+        const full = [fakeLog(1n), fakeLog(2n)];
+        for (const answers of [[[fakeLog(1n)], full, []], [full, [fakeLog(1n)], []], [[], [], full]]) {
+            const client = answering(answers);
+            expect(await fetchLogsChunked(client, { ...range, asks: { count: 3, keep: "fullest" } })).toEqual(full);
+            expect(client.getLogs).toHaveBeenCalledTimes(3);
+        }
+    });
+
+    it("asks each sub-range on its own", async () => {
+        const client = mockClient([fakeLog(12n)]);
+        await fetchLogsChunked(client, { address: ADDRESS, fromBlock: 0n, toBlock: 19n, chunkSize: 10n, asks: { count: 2, keep: "first-non-empty" } });
+        // The empty first sub-range twice, the second once.
+        expect((client.getLogs as ReturnType<typeof vi.fn>).mock.calls.map(([q]) => (q as { fromBlock: bigint }).fromBlock)).toEqual([0n, 0n, 10n]);
+    });
+
+    it("refuses a foreign log in any of the answers, a later one included", async () => {
+        const client = answering([[], [fakeLog(1n, "0x000000000000000000000000000000000000beef")]]);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "fullest" } })).rejects.toThrow(/with a log from/);
+    });
+
+    it("refuses a count below one, a fraction, and an unknown rule", async () => {
+        const client = answering([[]]);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 0, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 1.5, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "longest" as never } })).rejects.toThrow(/asks\.keep/);
+        expect(client.getLogs).not.toHaveBeenCalled();
+    });
+});
+
 describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepolia, code 4444)", () => {
     /** viem's wrapping of the node's JSON-RPC error: the code on the error and
      *  the node's message in `details`. */
