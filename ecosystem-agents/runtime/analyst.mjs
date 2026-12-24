@@ -280,7 +280,8 @@ export async function recoverWitnessContents(attestations, {
  * key names (`readUtilityTokenPins`). A design that is unreachable, was
  * substituted by a gateway, or has an agreement that is not registered or
  * cannot be read contributes no pin: absence, as for any reader that cannot
- * hydrate it.
+ * hydrate it. So does a design the hydration refuses, one whose clause key
+ * stands both for the whole design and in an agreement it binds.
  */
 export async function readDesigns(discovery, specs, {
     gateways, fetchDesign = fetchAnchoredAssembly, fetchAgreement = fetchAnchoredRegisteredAgreement,
@@ -303,7 +304,7 @@ export async function readDesigns(discovery, specs, {
             });
             if (hydrated) clauseSets.push(...designClauseSets(hydrated));
         } catch {
-            // An unreachable or unparsable design contributes no pin: absence.
+            // An unreachable, unparsable or refused design contributes no pin: absence.
         }
     }
     return { designs, pins: readUtilityTokenPins(clauseSets, specs) };
