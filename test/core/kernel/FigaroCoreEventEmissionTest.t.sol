@@ -7,6 +7,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title FigaroCore_EventEmission — Slim events, no derivable data
 /// @notice No buyerBond, sellerBond, or timestamp in events. No OrderParents.
@@ -153,9 +154,7 @@ contract FigaroCore_EventEmission is FigaroCoreFixture {
 
         (, CommitmentTypes.Commitment memory subC) = _commitSub(processId, seller2, 25 ether, 65 ether, SELLER2_KEY, 2);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
-        commitments[0] = rootC;
-        commitments[1] = subC;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC, subC);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 

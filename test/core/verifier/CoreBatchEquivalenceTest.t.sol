@@ -11,6 +11,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 
 /// @title The Core and the batch path, replayed from the model's own behaviors
 /// @notice `test/fixtures/tlc-traces.json` is TLC's: `scripts/export-tlc-traces.sh`
@@ -372,9 +373,7 @@ contract CoreBatchEquivalenceTest is Test {
         o.dataHash = keccak256(abi.encode("data", t, oid));
         o.sibling = CommitmentTypes.clauseLeaf(SIBLING_CLAUSE, keccak256(abi.encode("sibling", t, oid)));
         bytes32 leaf = CommitmentTypes.clauseLeaf(CLAUSE, o.dataHash);
-        bytes32 checkout = leaf < o.sibling
-            ? keccak256(abi.encodePacked(leaf, o.sibling))
-            : keccak256(abi.encodePacked(o.sibling, leaf));
+        bytes32 checkout = AgreementTestHelper.hashPair(leaf, o.sibling);
 
         CommitmentTypes.Commitment memory c;
         c.buyer = party[row[C_BUYER]];
@@ -401,9 +400,11 @@ contract CoreBatchEquivalenceTest is Test {
 
     function _commitDirect(uint256 oid, uint256 pid, uint256[] memory row) internal {
         Order storage o = orders[oid];
-        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), o.d.hashStruct());
+        bytes32 domain = core.DOMAIN_SEPARATOR();
         (bytes32 processId, bytes32 orderHash) = core.commit(
-            o.d, SigningTestHelper.sign(keys[row[C_BUYER]], digest), SigningTestHelper.sign(keys[row[C_SELLER]], digest)
+            o.d,
+            SigningTestHelper.signCommitment(domain, o.d, keys[row[C_BUYER]]),
+            SigningTestHelper.signCommitment(domain, o.d, keys[row[C_SELLER]])
         );
         _bind(DIRECT, oid, pid, processId, orderHash);
 

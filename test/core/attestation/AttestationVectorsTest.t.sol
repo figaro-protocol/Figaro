@@ -35,8 +35,6 @@ contract AttestationVectorsTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     string internal constant FIXTURE = "test/fixtures/attestation-vectors.json";
-    address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
-    address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
 
     AttestationCoordinator internal coordinator;
 
@@ -45,10 +43,8 @@ contract AttestationVectorsTest is FigaroCoreFixture {
     bytes32[3] internal leaves;
 
     function setUp() public {
-        _deployCoreAndFundParties();
+        _deployAtTheParityAddresses();
         coordinator = new AttestationCoordinator(address(core));
-        assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
-        assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
 
         keys[0] = keccak256('{"clauseId":"vector-clause-a","version":1}');
         keys[1] = keccak256('{"clauseId":"vector-clause-b","version":1}');
@@ -98,15 +94,7 @@ contract AttestationVectorsTest is FigaroCoreFixture {
         string memory json =
             vm.serializeString(top, "v2", _attest(c, "buyer", 2, 0, proof2, keccak256("the provenance evidence")));
 
-        if (vm.envOr("HARVEST_ATTESTATION_VECTORS", false)) {
-            vm.writeFile(FIXTURE, json);
-            return;
-        }
-        assertEq(
-            keccak256(bytes(json)),
-            keccak256(bytes(vm.readFile(FIXTURE))),
-            "the coordinator reproduces the frozen fixture; re-harvest deliberately with HARVEST_ATTESTATION_VECTORS=true"
-        );
+        _harvestOrCompare(FIXTURE, json, "HARVEST_ATTESTATION_VECTORS", "the coordinator");
     }
 
     /// One direct attestation: its arguments and the one log it emitted.

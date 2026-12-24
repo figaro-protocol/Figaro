@@ -6,6 +6,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title KernelTransitionVectorsTest — the state-transition lock between the
 ///        FigaroCore and its Rust mirror
@@ -34,8 +35,6 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     string internal constant FIXTURE = "test/fixtures/kernel-transition-vectors.json";
-    address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
-    address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
 
     uint256 internal constant DEADLINE = 2000;
 
@@ -49,9 +48,7 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
     }
 
     function setUp() public {
-        _deployCoreAndFundParties();
-        assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
-        assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
+        _deployAtTheParityAddresses();
     }
 
     // ── The scenarios ────────────────────────────────────────────
@@ -101,15 +98,7 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
         o[2] = Order(seller3, SELLER3_KEY, 2 ether, 1);
         string memory json = vm.serializeString(top, "s5", _run(5, "two-processes", o, true));
 
-        if (vm.envOr("HARVEST_KERNEL_VECTORS", false)) {
-            vm.writeFile(FIXTURE, json);
-            return;
-        }
-        assertEq(
-            keccak256(bytes(json)),
-            keccak256(bytes(vm.readFile(FIXTURE))),
-            "FigaroCore reproduces the frozen fixture; re-harvest deliberately with HARVEST_KERNEL_VECTORS=true"
-        );
+        _harvestOrCompare(FIXTURE, json, "HARVEST_KERNEL_VECTORS", "FigaroCore");
     }
 
     // ── The runner ───────────────────────────────────────────────
@@ -209,18 +198,9 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
         vm.serializeString(r.key, "orderCount", vm.toString(r.orders.length));
         for (uint256 i = 0; i < r.orders.length; i++) {
             string memory ok = string.concat(r.key, ".o", vm.toString(i));
-            CommitmentTypes.Commitment memory c = r.cs[i];
             vm.serializeBytes32(ok, "processId", r.processIds[i]);
             vm.serializeBytes32(ok, "orderHash", r.orderHashes[i]);
-            vm.serializeBytes32(ok, "commitmentProcessId", c.processId);
-            vm.serializeAddress(ok, "buyer", c.buyer);
-            vm.serializeAddress(ok, "seller", c.seller);
-            vm.serializeAddress(ok, "token", c.token);
-            vm.serializeString(ok, "payment", vm.toString(c.payment));
-            vm.serializeString(ok, "runningTotal", vm.toString(c.runningTotal));
-            vm.serializeBytes32(ok, "checkoutHash", c.checkoutHash);
-            vm.serializeString(ok, "salt", vm.toString(c.salt));
-            string memory oj = vm.serializeString(ok, "commitDeadline", vm.toString(c.commitDeadline));
+            string memory oj = SigningTestHelper.serializeCommitment(ok, r.cs[i]);
             vm.serializeString(r.key, string.concat("o", vm.toString(i)), oj);
         }
     }

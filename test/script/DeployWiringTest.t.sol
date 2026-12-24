@@ -435,8 +435,7 @@ contract DeployWiringTest is Test {
                 SigningTestHelper.signCommitment(core, c, BUYER_KEY),
                 SigningTestHelper.signCommitment(core, c, SELLER_KEY)
             );
-        CommitmentTypes.Commitment[] memory all = new CommitmentTypes.Commitment[](1);
-        all[0] = c;
+        CommitmentTypes.Commitment[] memory all = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         FigaroCore(core).resolveProcess(processId, all);
     }

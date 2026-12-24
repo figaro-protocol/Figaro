@@ -85,9 +85,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
         (bytes32 subHash, CommitmentTypes.Commitment memory subC) =
             _commitSub(processId, seller2, 30 ether, 80 ether, SELLER2_KEY, 2);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
-        commitments[0] = rootC;
-        commitments[1] = subC;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC, subC);
 
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 s1Before = token.balanceOf(seller1);
@@ -122,7 +120,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
     function test_outsider_cannotResolve() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC);
 
         vm.prank(outsider);
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
@@ -157,22 +155,15 @@ contract FigaroCoreTest is FigaroCoreFixture {
 
     function test_orderStatus_transitions() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), structHash);
-        bytes32 expectedProcessId = digest;
-        bytes32 expectedOrderHash = keccak256(abi.encodePacked(expectedProcessId, structHash));
+        (, bytes32 expectedOrderHash) = SigningTestHelper.orderIds(coreDomain, c);
 
         assertEq(core.orderStatus(expectedOrderHash), 0, "before commit: unknown");
 
-        (bytes32 processId, bytes32 orderHash) = core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY)
-        );
+        (bytes32 processId, bytes32 orderHash) = _commitSigned(c, SELLER1_KEY);
         assertEq(orderHash, expectedOrderHash, "orderHash matches prediction");
         assertEq(core.orderStatus(orderHash), 1, "after commit: committed");
 
-        CommitmentTypes.Commitment[] memory commitments = _only(c);
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
@@ -252,11 +243,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
             uint256 who = i % 3;
             if (i == 0) {
                 CommitmentTypes.Commitment memory root = _rootCommitment(payment, 1);
-                (processId,) = core.commit(
-                    root,
-                    SigningTestHelper.signCommitment(coreDomain, root, BUYER_KEY),
-                    SigningTestHelper.signCommitment(coreDomain, root, SELLER1_KEY)
-                );
+                (processId,) = _commitSigned(root, SELLER1_KEY);
                 commitments[0] = root;
             } else {
                 (, commitments[i]) = _commitSub(processId, sellers[who], payment, cumulative, sellerKeys[who], i + 1);
@@ -304,7 +291,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
         // Buyer bonds 2×payment + seller bonds 2×cumValue = 4×payment from same address
         assertEq(token.balanceOf(buyer), balBefore - 4 * payment, "self bonds 4x");
 
-        CommitmentTypes.Commitment[] memory commitments = _only(c);
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -327,7 +314,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
         // Commit root + resolve the process.
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
@@ -575,18 +562,10 @@ contract FigaroCoreTest is FigaroCoreFixture {
         CommitmentTypes.Commitment memory root = _rootCommitment(10 ether, 1);
         root.checkoutHash = terms;
         bytes32 rootHash;
-        (r.processId, rootHash) = core.commit(
-            root,
-            SigningTestHelper.signCommitment(coreDomain, root, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, root, SELLER1_KEY)
-        );
+        (r.processId, rootHash) = _commitSigned(root, SELLER1_KEY);
         CommitmentTypes.Commitment memory sub = _subCommitment(r.processId, seller2, 20 ether, 30 ether, 2);
         sub.checkoutHash = terms;
-        (, bytes32 subHash) = core.commit(
-            sub,
-            SigningTestHelper.signCommitment(coreDomain, sub, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, sub, SELLER2_KEY)
-        );
+        (, bytes32 subHash) = _commitSigned(sub, SELLER2_KEY);
 
         uint256[4] memory committed = _balancesOf(w);
         for (uint256 i = 0; i < 3; i++) {
@@ -596,10 +575,8 @@ contract FigaroCoreTest is FigaroCoreFixture {
         (r.rootBuyer, r.processToken, r.runningTotal, r.openAfterCommit) = _processOf(r.processId);
         r.statusAfterCommit = [core.orderStatus(rootHash), core.orderStatus(subHash)];
 
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](2);
-        (list[0], list[1]) = (root, sub);
         vm.prank(buyer);
-        core.resolveProcess(r.processId, list);
+        core.resolveProcess(r.processId, SigningTestHelper.listOf(root, sub));
 
         uint256[4] memory resolved = _balancesOf(w);
         for (uint256 i = 0; i < 3; i++) {

@@ -123,14 +123,9 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
 
     function test_resolve_reentry_isBlocked_payoutsStillCorrect() public {
         CommitmentTypes.Commitment memory c = _root(50 ether);
-        (bytes32 processId, bytes32 orderHash) = core.commit(
-            c,
-            SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY)
-        );
+        (bytes32 processId, bytes32 orderHash) = _commitSigned(c, SELLER1_KEY);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
 
         // The buyer's wallet carries code that forwards a call, so the token
         // reaches the Core as the buyer, the one sender `resolveProcess`

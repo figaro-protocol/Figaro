@@ -58,6 +58,37 @@ abstract contract FigaroCoreFixture is Test {
         }
     }
 
+    /// @dev The addresses the token and the Core take when a suite deploys
+    ///      them first: the ones the Rust mirror's parity vectors pin (the
+    ///      domain separator binds the Core's address).
+    address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
+    address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
+
+    /// @dev `_deployCoreAndFundParties` for a suite whose fixture is compared
+    ///      across the two languages: the deploy must land at the pinned addresses.
+    function _deployAtTheParityAddresses() internal {
+        _deployCoreAndFundParties();
+        assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
+        assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
+    }
+
+    /// @dev A harvested fixture's last step: with the variable `harvestVar`
+    ///      set, write `json` to `fixture`; without it, require that `json`
+    ///      is the frozen file byte for byte. `who` names what reproduced it.
+    function _harvestOrCompare(string memory fixture, string memory json, string memory harvestVar, string memory who)
+        internal
+    {
+        if (vm.envOr(harvestVar, false)) {
+            vm.writeFile(fixture, json);
+            return;
+        }
+        assertEq(
+            keccak256(bytes(json)),
+            keccak256(bytes(vm.readFile(fixture))),
+            string.concat(who, " reproduces the frozen fixture; re-harvest deliberately with ", harvestVar, "=true")
+        );
+    }
+
     /// @dev Mint `party` the initial balance of the mock token `token_`, and
     ///      approve the Core for all of it.
     function _fund(address token_, address party) internal {
@@ -143,15 +174,5 @@ abstract contract FigaroCoreFixture is Test {
     ) internal returns (bytes32 orderHash, CommitmentTypes.Commitment memory c) {
         c = _subCommitment(processId, seller, payment, runningTotal, salt);
         (, orderHash) = _commitSigned(c, sellerKey);
-    }
-
-    /// @dev The order list of a process that holds `c` alone.
-    function _only(CommitmentTypes.Commitment memory c)
-        internal
-        pure
-        returns (CommitmentTypes.Commitment[] memory list)
-    {
-        list = new CommitmentTypes.Commitment[](1);
-        list[0] = c;
     }
 }

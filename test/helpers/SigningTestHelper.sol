@@ -188,6 +188,29 @@ library SigningTestHelper {
         return attestDigest(domainSeparator, asSeller, processId, orderHash, clauseId, stage, contentRef);
     }
 
+    // ── Order lists ──────────────────────────────────────────────────
+
+    /// @dev The order list of a process that holds `c` alone.
+    function listOf(CommitmentTypes.Commitment memory c)
+        internal
+        pure
+        returns (CommitmentTypes.Commitment[] memory list)
+    {
+        list = new CommitmentTypes.Commitment[](1);
+        list[0] = c;
+    }
+
+    /// @dev The order list of a process that holds `a` and `b`.
+    function listOf(CommitmentTypes.Commitment memory a, CommitmentTypes.Commitment memory b)
+        internal
+        pure
+        returns (CommitmentTypes.Commitment[] memory list)
+    {
+        list = new CommitmentTypes.Commitment[](2);
+        list[0] = a;
+        list[1] = b;
+    }
+
     // ── The operation stream's entries (`prover/lib/src/operation_stream.rs`) ──
 
     /// @dev The stream's 252-byte commitment.
@@ -277,5 +300,25 @@ library SigningTestHelper {
         c.checkoutHash = VM.parseJsonBytes32(json, string.concat(at, ".checkoutHash"));
         c.salt = VM.parseJsonUint(json, string.concat(at, ".salt"));
         c.commitDeadline = VM.parseJsonUint(json, string.concat(at, ".commitDeadline"));
+    }
+
+    /// @dev Write `c`'s nine fields into the JSON object `key`, as the
+    ///      harvested fixtures hold them: the commitment's own process id
+    ///      under `commitmentProcessId` (a fixture's `processId` is the one
+    ///      the Core derives), each number a decimal string. Returns the
+    ///      object so far.
+    function serializeCommitment(string memory key, CommitmentTypes.Commitment memory c)
+        internal
+        returns (string memory)
+    {
+        VM.serializeBytes32(key, "commitmentProcessId", c.processId);
+        VM.serializeAddress(key, "buyer", c.buyer);
+        VM.serializeAddress(key, "seller", c.seller);
+        VM.serializeAddress(key, "token", c.token);
+        VM.serializeString(key, "payment", VM.toString(c.payment));
+        VM.serializeString(key, "runningTotal", VM.toString(c.runningTotal));
+        VM.serializeBytes32(key, "checkoutHash", c.checkoutHash);
+        VM.serializeString(key, "salt", VM.toString(c.salt));
+        return VM.serializeString(key, "commitDeadline", VM.toString(c.commitDeadline));
     }
 }

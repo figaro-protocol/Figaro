@@ -271,21 +271,19 @@ contract KernelDifferentialFuzzTest is Test {
         }
     }
 
-    function _commitStep(uint256 i, uint256 timestamp, Draft memory d) internal returns (string memory, bool) {
-        string memory key = string.concat("step", vm.toString(i));
+    /// @dev Open step `i`'s JSON object with the four fields every step
+    ///      starts with, and return its key.
+    function _stepHeader(uint256 i, string memory kind, uint256 timestamp) internal returns (string memory key) {
+        key = string.concat("step", vm.toString(i));
         vm.serializeString(key, "type", "step");
         vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", "commit");
+        vm.serializeString(key, "kind", kind);
         vm.serializeString(key, "timestamp", vm.toString(timestamp));
-        vm.serializeBytes32(key, "commitmentProcessId", d.c.processId);
-        vm.serializeAddress(key, "buyer", d.c.buyer);
-        vm.serializeAddress(key, "seller", d.c.seller);
-        vm.serializeAddress(key, "token", d.c.token);
-        vm.serializeString(key, "payment", vm.toString(d.c.payment));
-        vm.serializeString(key, "runningTotal", vm.toString(d.c.runningTotal));
-        vm.serializeBytes32(key, "checkoutHash", d.c.checkoutHash);
-        vm.serializeString(key, "salt", vm.toString(d.c.salt));
-        vm.serializeString(key, "commitDeadline", vm.toString(d.c.commitDeadline));
+    }
+
+    function _commitStep(uint256 i, uint256 timestamp, Draft memory d) internal returns (string memory, bool) {
+        string memory key = _stepHeader(i, "commit", timestamp);
+        SigningTestHelper.serializeCommitment(key, d.c);
         bytes memory buyerSig =
             _reform(SigningTestHelper.signCommitment(address(core), d.c, d.buyerSignerKey), d.sigForm);
         bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), d.c, d.sellerSignerKey);
@@ -344,11 +342,7 @@ contract KernelDifferentialFuzzTest is Test {
         if (!found) return _commitStep(i, timestamp, _validRoot(timestamp));
         Resolution memory r = _draftResolution(pi, variant);
 
-        string memory key = string.concat("step", vm.toString(i));
-        vm.serializeString(key, "type", "step");
-        vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", "resolve");
-        vm.serializeString(key, "timestamp", vm.toString(timestamp));
+        string memory key = _stepHeader(i, "resolve", timestamp);
         vm.serializeBytes32(key, "processId", r.processId);
         vm.serializeAddress(key, "caller", r.caller);
         vm.serializeString(key, "orderCount", vm.toString(r.refs.length));
@@ -667,20 +661,8 @@ contract KernelDifferentialFuzzTest is Test {
             a.clauseDataHash = _clauseDataHash(a.target.salt, 1 - leaf);
         }
 
-        string memory key = string.concat("step", vm.toString(i));
-        vm.serializeString(key, "type", "step");
-        vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", a.asSeller ? "attestAsSeller" : "attestAsBuyer");
-        vm.serializeString(key, "timestamp", vm.toString(timestamp));
-        vm.serializeBytes32(key, "commitmentProcessId", a.target.processId);
-        vm.serializeAddress(key, "buyer", a.target.buyer);
-        vm.serializeAddress(key, "seller", a.target.seller);
-        vm.serializeAddress(key, "token", a.target.token);
-        vm.serializeString(key, "payment", vm.toString(a.target.payment));
-        vm.serializeString(key, "runningTotal", vm.toString(a.target.runningTotal));
-        vm.serializeBytes32(key, "checkoutHash", a.target.checkoutHash);
-        vm.serializeString(key, "salt", vm.toString(a.target.salt));
-        vm.serializeString(key, "commitDeadline", vm.toString(a.target.commitDeadline));
+        string memory key = _stepHeader(i, a.asSeller ? "attestAsSeller" : "attestAsBuyer", timestamp);
+        SigningTestHelper.serializeCommitment(key, a.target);
         vm.serializeAddress(key, "caller", a.caller);
         vm.serializeBytes32(key, "clauseId", a.clauseId);
         vm.serializeString(key, "stage", vm.toString(a.stage));

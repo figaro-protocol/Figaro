@@ -10,6 +10,7 @@ import {MockERC20Blocklist} from "src/mocks/MockERC20Blocklist.sol";
 import {MockERC20Rebasing} from "src/mocks/MockERC20Rebasing.sol";
 import {MockERC20SixDecimals} from "src/mocks/MockERC20SixDecimals.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title WeirdTokenTest — FigaroCore against the ERC-20 shapes beyond the
 ///        fee-on-transfer rejection
@@ -71,9 +72,7 @@ contract WeirdTokenTest is FigaroCoreFixture {
         assertEq(held, 200 ether + 200 ether + 100 ether + 300 ether, "four bonds held");
 
         blk.setBlocked(seller2, true);
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](2);
-        list[0] = root;
-        list[1] = sub;
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(root, sub);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(MockERC20Blocklist.Blocked.selector, seller2));
         core.resolveProcess(processId, list);
@@ -91,7 +90,7 @@ contract WeirdTokenTest is FigaroCoreFixture {
             _commitRoot(address(blk), seller1, SELLER1_KEY, 100 ether, 1);
 
         blk.setBlocked(buyer, true);
-        CommitmentTypes.Commitment[] memory list = _only(c);
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(MockERC20Blocklist.Blocked.selector, buyer));
         core.resolveProcess(processId, list);
@@ -143,7 +142,7 @@ contract WeirdTokenTest is FigaroCoreFixture {
 
         rbs.rebase(0.5e18);
         assertEq(rbs.balanceOf(address(core)), 200 ether, "FigaroCore is short");
-        CommitmentTypes.Commitment[] memory list = _only(c);
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         vm.expectRevert(bytes("RBS: balance"));
         core.resolveProcess(processId, list);
@@ -186,9 +185,7 @@ contract WeirdTokenTest is FigaroCoreFixture {
         CommitmentTypes.Commitment memory sub =
             _commitSub(address(tok), processId, seller2, SELLER2_KEY, payment, total, 2);
 
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](2);
-        list[0] = sub;
-        list[1] = root;
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(sub, root);
         vm.prank(buyer);
         vm.expectRevert(bytes("RunningTotalOverflow"));
         core.resolveProcess(processId, list);
@@ -236,7 +233,7 @@ contract WeirdTokenTest is FigaroCoreFixture {
     }
 
     function _resolve(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
-        CommitmentTypes.Commitment[] memory list = _only(c);
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         core.resolveProcess(processId, list);
     }

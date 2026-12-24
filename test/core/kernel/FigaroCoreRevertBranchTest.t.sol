@@ -27,19 +27,6 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         return keccak256("test");
     }
 
-    /// @dev A second order of `processId`, by `seller2`. A test changes the one field it is about.
-    function _subCommitment(bytes32 processId, uint256 payment, uint256 runningTotal)
-        internal
-        view
-        returns (CommitmentTypes.Commitment memory c)
-    {
-        c = _rootCommitment(payment, 2);
-        c.processId = processId;
-        c.seller = seller2;
-        c.runningTotal = runningTotal;
-        c.checkoutHash = keccak256("sub");
-    }
-
     /// @dev A token whose transfer donates, which the buyer and `seller1` hold
     ///      and have approved the Core for.
     function _donatingToken() internal returns (MockERC20DonatesOnTransfer donating) {
@@ -99,17 +86,8 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     }
 
     function test_commit_sub_unknownProcess_reverts() public {
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: keccak256("nonexistent"),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 10 ether,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootCommitment(10 ether, 1);
+        c.processId = keccak256("nonexistent");
 
         vm.expectRevert(FigaroCore.UnknownProcess.selector);
         _commitSigned(c, SELLER1_KEY);
@@ -118,7 +96,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_commit_sub_notProcessBuyer_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, seller2, 10 ether, 60 ether, 2);
         c.buyer = outsider;
 
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
@@ -137,7 +115,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         _fund(address(otherToken), buyer);
         _fund(address(otherToken), seller2);
 
-        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, seller2, 10 ether, 60 ether, 2);
         c.token = address(otherToken);
 
         vm.expectRevert(FigaroCore.TokenMismatch.selector);
@@ -147,7 +125,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_commit_sub_runningTotalMismatch_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 999 ether);
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, seller2, 10 ether, 999 ether, 2);
 
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.RunningTotalMismatch.selector, 999 ether, 60 ether));
         _commitSigned(c, SELLER2_KEY);
@@ -162,7 +140,8 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_commit_sub_aPaymentThatOverflowsTheRunningTotalIsRefused() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = _subCommitment(processId, type(uint256).max - 49 ether, type(uint256).max);
+        CommitmentTypes.Commitment memory c =
+            _subCommitment(processId, seller2, type(uint256).max - 49 ether, type(uint256).max, 2);
         bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
         bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY);
         uint256 coreBalance = token.balanceOf(address(core));
@@ -179,7 +158,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_commit_sub_deadlineExpired_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, seller2, 10 ether, 60 ether, 2);
         c.commitDeadline = block.timestamp - 1;
 
         vm.expectRevert(FigaroCore.DeadlineExpired.selector);
@@ -271,17 +250,8 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         _fund(address(feeToken), buyer);
         _fund(address(feeToken), seller1);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(feeToken),
-            payment: 50 ether,
-            runningTotal: 50 ether,
-            checkoutHash: keccak256("test"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
+        c.token = address(feeToken);
 
         vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
         _commitSigned(c, SELLER1_KEY);
@@ -308,12 +278,12 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         assertEq(afterBal[0], before[0], "the buyer's balance did not move");
         assertEq(afterBal[1], before[1], "the seller's balance did not move");
         assertEq(afterBal[2], before[2], "the Core's balance did not move");
-        bytes32 processId = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct());
+        (bytes32 processId, bytes32 orderHash) = SigningTestHelper.orderIds(coreDomain, c);
         (address rootBuyer,, uint256 runningTotal, uint256 active) = core.processes(processId);
         assertEq(rootBuyer, address(0), "no process was written");
         assertEq(runningTotal, 0, "no running total was written");
         assertEq(active, 0, "no order was counted");
-        assertEq(core.orderStatus(keccak256(abi.encodePacked(processId, c.hashStruct()))), 0, "no order was written");
+        assertEq(core.orderStatus(orderHash), 0, "no order was written");
     }
 
     /// A buyer whose balance is one unit short of twice the payment is refused,
@@ -374,7 +344,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         (bytes32 processId,,) = _commitRoot(10 ether, 1);
         vm.prank(seller2);
         token.approve(address(core), 2 * 30 ether - 1);
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, seller2, 20 ether, 30 ether, 2);
         uint256[3] memory before = _balances(buyer, seller2);
 
         vm.expectRevert(
@@ -391,7 +361,8 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         (,, uint256 runningTotal, uint256 active) = core.processes(processId);
         assertEq(runningTotal, 10 ether, "the accumulator did not move");
         assertEq(active, 1, "the order count did not move");
-        assertEq(core.orderStatus(keccak256(abi.encodePacked(processId, subC.hashStruct()))), 0, "no order was written");
+        (, bytes32 subHash) = SigningTestHelper.orderIds(coreDomain, subC);
+        assertEq(core.orderStatus(subHash), 0, "no order was written");
     }
 
     /// Two processes share the Core's balance in one token. Resolving one pays
@@ -404,7 +375,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         uint256 other = 1 + uint256(q) % 1000 ether;
 
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(pay1, 1);
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, pay2, pay1 + pay2);
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, seller2, pay2, pay1 + pay2, 2);
         _commitSigned(subC, SELLER2_KEY);
 
         // The other process: outsider buys from seller2.
@@ -424,9 +395,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
             "the Core holds both processes' bonds"
         );
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
-        commitments[0] = rootC;
-        commitments[1] = subC;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC, subC);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
@@ -455,7 +424,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         CommitmentTypes.Commitment memory tampered = rootC;
         tampered.salt = 999;
 
-        CommitmentTypes.Commitment[] memory commitments = _only(tampered);
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(tampered);
 
         bytes32 tamperedHash = keccak256(abi.encodePacked(processId, CommitmentTypes.hashStruct(tampered)));
         vm.prank(buyer);
@@ -469,12 +438,10 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_resolve_aResolvedProcessOfTwoOrders_revertsNoActiveOrders() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, seller2, 20 ether, 30 ether, 2);
         _commitSigned(subC, SELLER2_KEY);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](2);
-        commitments[0] = rootC;
-        commitments[1] = subC;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(rootC, subC);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
@@ -500,7 +467,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
     function test_commit_subReplay_preemptedByRunningTotalMismatch() public {
         (bytes32 processId,,) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
+        CommitmentTypes.Commitment memory subC = _subCommitment(processId, seller2, 20 ether, 30 ether, 2);
         _commitSigned(subC, SELLER2_KEY);
 
         // Identical struct: the accumulator has moved to 30, so the replay's

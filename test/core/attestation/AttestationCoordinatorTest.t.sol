@@ -288,7 +288,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
         // Resolve the process
-        CommitmentTypes.Commitment[] memory cs = _only(c);
+        CommitmentTypes.Commitment[] memory cs = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         core.resolveProcess(processId, cs);
 
@@ -305,7 +305,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     function test_buyerAttestation_resolvedOrder_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
-        CommitmentTypes.Commitment[] memory cs = _only(c);
+        CommitmentTypes.Commitment[] memory cs = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         core.resolveProcess(processId, cs);
 
