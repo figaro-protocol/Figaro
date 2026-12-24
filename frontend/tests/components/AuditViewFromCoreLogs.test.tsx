@@ -35,9 +35,10 @@ import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClau
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
 import { shownEntry, shownLine } from "../support/statementRows";
+import { freshAgreementStores } from "../support/browserState";
 import { loadPinned } from "../support/pinnedSpec";
+import { termClause } from "../support/termClause";
 
 const OTHER_PROCESS = word(0xba7d);
 const ORDER_1 = word(0x0bd1);
@@ -45,14 +46,7 @@ const ORDER_2 = word(0x0bd2);
 const OTHER_ORDER = word(0x0bd9);
 const SELLER_1 = "0x00000000000000000000000000000000000000a1" as const;
 
-const spec = pinSpec({
-    clauseId: "figaro-test-audit-from-logs",
-    version: 1,
-    title: "Audit from logs",
-    description: "A made-up clause with one committed field.",
-    fields: [{ name: "term", type: "string", required: true }],
-    stages: {},
-});
+const spec = termClause({ clauseId: "figaro-test-audit-from-logs", title: "Audit from logs", description: "A made-up clause with one committed field.", stages: {} });
 
 /** Each view over the page's one read of the process's orders, the real hook's. */
 function Financials() {
@@ -84,7 +78,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
     beforeEach(() => {
         cleanup();
         // The agreement store is one per page load; each case is a fresh load.
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+        freshAgreementStores();
         coreLogs.logs = { OrderCommitted: committed() };
         agreements.clear();
         agreements.set(agreement1.checkoutHash, agreement1.agreement);

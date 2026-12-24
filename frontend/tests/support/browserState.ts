@@ -1,4 +1,4 @@
-/** What a test puts in, or reads from, the browser's own state: the clipboard and localStorage. */
+/** What a test puts in, reads from, or clears of the browser's own state: the clipboard, localStorage and the page's agreement stores. */
 import { vi } from "vitest";
 
 /** A clipboard that records each write. */
@@ -16,4 +16,9 @@ export function designerStorage(): Record<string, string | null> {
         if (key.startsWith("figaro:designer:")) out[key] = window.localStorage.getItem(key);
     }
     return out;
+}
+
+/** Drops the agreement stores the page keeps on `window`, one per wallet, so the next read starts with none. */
+export function freshAgreementStores() {
+    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
 }

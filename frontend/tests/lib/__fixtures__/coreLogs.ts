@@ -2,8 +2,8 @@
  * Encoded Core order-event logs for the order-reader tests: the bytes a node
  * returns, decoded by the SDK's own parsers in the code under test.
  */
-import { encodeAbiParameters, encodeEventTopics, toEventSelector, type Hex } from "viem";
-import { EV_ATTESTATION, EV_ORDER_COMMITTED, EV_ORDER_RESOLVED, EV_PROCESS_RESOLVED } from "@figaro-protocol/sdk";
+import { decodeEventLog, encodeAbiParameters, encodeEventTopics, toEventSelector, type Hex } from "viem";
+import { EV_ATTESTATION, EV_ORDER_COMMITTED, EV_ORDER_RESOLVED, EV_ORDER_SELLER, EV_PROCESS_RESOLVED } from "@figaro-protocol/sdk";
 
 export interface FixtureLog {
     /** The decoded arguments the event cache attaches to each row it returns. */
@@ -60,6 +60,28 @@ export function orderCommittedLog(args: {
         data,
         blockNumber: args.blockNumber,
         logIndex: 0,
+        transactionHash: args.orderHash,
+        blockHash: word(Number(args.blockNumber)),
+    };
+}
+
+/** A row as the event cache returns it: the node's log with the arguments its
+ *  bytes decode to under `event`, so the args cannot differ from the bytes. */
+export function withArgs<L extends { topics: readonly Hex[]; data: Hex }>(log: L, event: unknown) {
+    return {
+        ...log,
+        args: decodeEventLog({ abi: [event as typeof EV_ORDER_COMMITTED], topics: log.topics as [Hex, ...Hex[]], data: log.data }).args as unknown as Record<string, unknown>,
+    };
+}
+
+/** The `OrderSeller` log an emitter writes beside an order's `OrderCommitted`. */
+export function orderSellerLog(args: { address: string; blockNumber: bigint; orderHash: Hex; seller: `0x${string}` }): FixtureLog {
+    return {
+        address: args.address,
+        topics: encodeEventTopics({ abi: [EV_ORDER_SELLER], eventName: "OrderSeller", args: { orderHash: args.orderHash, seller: args.seller } }) as Hex[],
+        data: "0x",
+        blockNumber: args.blockNumber,
+        logIndex: 1,
         transactionHash: args.orderHash,
         blockHash: word(Number(args.blockNumber)),
     };

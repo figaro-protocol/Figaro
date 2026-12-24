@@ -44,8 +44,8 @@ import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFina
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
-import { OrderState, orderFromSdk } from "@/lib/core/store";
-import type { Order as SdkOrder } from "@figaro-protocol/sdk";
+import { OrderState } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
 
@@ -108,10 +108,8 @@ describe("/audit/view — every row names what backs it", () => {
     it("the financial statements: every line and every entry is protocol-enforced, derived from the order events", async () => {
         // Two orders as the event fold builds them: the second is a sub-order, so its
         // running total differs from its payment.
-        const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) => orderFromSdk({
-            orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal,
-            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber,
-        } as unknown as SdkOrder);
+        const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) =>
+            madeUpOrder({ orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
         ordersRead.current = present([
             order(`0x${"01".repeat(32)}`, SELLER, 100n, 100n, OrderState.Resolved, 4),
             order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),

@@ -43,6 +43,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
+import { clauseBlock } from "../support/termClause";
 
 const spec = pinSpec({
     clauseId: "figaro-test-evidence-stage",
@@ -51,11 +52,7 @@ const spec = pinSpec({
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": [{ name: "note", type: "string", required: true, minLength: 1, maxLength: 140, label: "Note" }] },
-    block: {
-        design: { article: "test-article", scope: "process", nestsUnder: null, fills: ["designNote"], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null },
-    },
+    block: clauseBlock("test-article", "process", ["designNote"]),
 });
 
 beforeAll(async () => {

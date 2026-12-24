@@ -8,7 +8,7 @@
  * seller's bond is twice the running total (10), never twice the payment (4).
  * A formula that doubles the payment for the seller fails here.
  *
- * The orders enter through `orderFromSdk` (lib/core/store.ts), the one mapping
+ * The orders enter through `orderFromSdk` (lib/core/store.ts, by `madeUpOrder`), the one mapping
  * every order read shares, from the SDK's order shape the event fold builds.
  * `/audit/view` draws the statements through its real `ProcessFinancialsView`
  * and `DocumentView`; the evidence file's documents come from the real
@@ -18,7 +18,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { BUYER, PROCESS, TOKEN } from "../support/parties";
 import { render, waitFor, within } from "@testing-library/react";
-import { calculateBonds, calculateResolution, OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
+import { calculateBonds, calculateResolution, OrderState } from "@figaro-protocol/sdk";
 
 const m = vi.hoisted(() => ({ orders: [] as unknown[], fees: (async () => ({ byOrder: new Map(), missing: [] })) as () => Promise<unknown> }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
@@ -29,7 +29,8 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
 }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
-import { orderFromSdk, type Order } from "@/lib/core/store";
+import type { Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
@@ -41,10 +42,8 @@ const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
 
 /** The two orders of one process, as the event fold builds them. */
 function orders(state: OrderState): Order[] {
-    const at = (orderHash: string, seller: string, payment: bigint, runningTotal: bigint, blockNumber: number) => orderFromSdk({
-        orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal,
-        checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber,
-    } as unknown as SdkOrder);
+    const at = (orderHash: string, seller: string, payment: bigint, runningTotal: bigint, blockNumber: number) =>
+        madeUpOrder({ orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
     return [
         at(`0x${"01".repeat(32)}`, ROOT_SELLER, 3n, 3n, 4),
         at(`0x${"02".repeat(32)}`, SUB_SELLER, 2n, 5n, 5),

@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { flush } from "../support/readStates";
+import { cartLine } from "../support/checkoutPageMock";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
 const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
@@ -42,36 +43,18 @@ const CLIENT = vi.hoisted(() => ({ chain: { id: 31337 } }));
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
-    useRegisteredCatalogs: () => ({
-        read: {
-            status: "present",
-            value: [{
-                address: SELLER,
-                name: "Seller",
-                defaultTokenAddress: "0x00000000000000000000000000000000000000b1",
-                acceptedTokens: m.accepted,
-                items: [],
-            }],
-        },
-    }),
-}));
-const BOUND_LIST = vi.hoisted(() => [{
-    slug: "one",
-    name: "One",
-    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } },
-}]);
-const BOUND = { status: "present", value: BOUND_LIST };
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => BOUND,
-    withBoundCoSellers: (a: unknown) => a,
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    // The designer pinned the denomination: every price listed in LISTED is translated.
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({}),
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { kitchen } = await import("../support/checkoutPageMock");
+    return {
+        useRegisteredCatalogs: () => ({
+            read: { status: "present", value: [kitchen({ name: "Seller", defaultTokenAddress: "0x00000000000000000000000000000000000000b1", acceptedTokens: m.accepted })] },
+        }),
+    };
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).heldDesignMock("one", "One", [{ id: "agreement-0" }]));
+// The designer pinned the denomination: every price listed in LISTED is translated.
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 vi.mock("@/lib/composability/useSwapComposition", () => ({
     useSwapComposition: () => (m.contracts ? { status: "present", value: m.contracts } : { status: "absent" }),
 }));
@@ -81,16 +64,8 @@ vi.mock("@/lib/composability/swapFunding", () => ({
         return m.quote();
     },
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: m.buyer }),
-    useCheckout: () => ({
-        decimals: 18, balance: m.balance, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
-const CART = { items: [{ sellerId: SELLER, catalogItemId: "i1", name: "Widget", price: "5", quantity: 1 }] };
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ balance: m.balance })));
+const CART = { items: [cartLine({ catalogItemId: "i1", name: "Widget" })] };
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({

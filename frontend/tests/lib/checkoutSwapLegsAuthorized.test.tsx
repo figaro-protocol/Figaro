@@ -15,7 +15,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/orderFlowQuiet";
 import { renderHook, waitFor } from "@testing-library/react";
-import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 
 const INPUT_TOKEN = "0x00000000000000000000000000000000000000f1" as const;
 
@@ -52,7 +52,7 @@ import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
@@ -75,23 +75,14 @@ let params: AssemblyCheckoutParams & { salt: (nodeId: string) => bigint; deadlin
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
     await loadPinnedBesideFiles({ "mem://swap-legs-service": SERVICE });
-    const root = { [keyOf("figaro-commerce")]: {} };
     const sub = { [SERVICE.clauseKey]: {} };
-    const rootHash = agreementHashOf({ clauses: root });
-    const subHash = agreementHashOf({ clauses: sub });
-    hydrated = {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-                { id: "agreement-2", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash.toLowerCase() as Hex]: { clauses: root },
-            [subHash.toLowerCase() as Hex]: { clauses: sub },
-        },
-    };
+    hydrated = hydrateAuthored({
+        agreements: [
+            { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
+            { id: "agreement-1", clauses: sub, follows: ["agreement-0"] },
+            { id: "agreement-2", clauses: sub, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
     params = {
         buyer: BUYER,
         leadSellerAddress: LEAD,

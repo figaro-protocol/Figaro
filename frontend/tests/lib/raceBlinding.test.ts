@@ -6,12 +6,12 @@
  * struct the winner countersigned.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { privateGradeClause } from "../support/privateGradeClause";
@@ -87,21 +87,13 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
     const BOTH_HOLD = (): HydratedProcessDesign => {
         return rootAndSubDesign({ [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} }, { [PRIVATE.clauseKey]: {} });
     };
-    const ASSEMBLY_SCOPE = (): HydratedProcessDesign => {
-        const root = { [keyOf("figaro-commerce")]: {} };
-        const sub = { [keyOf("figaro-commerce")]: {} };
-        const rootHash = agreementHashOf({ clauses: root });
-        return {
-            assembly: {
-                processClauses: { [PRIVATE.clauseKey]: {} },
-                agreements: [
-                    { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                    { id: "agreement-1", agreementHash: rootHash, clauses: {}, follows: ["agreement-0"] },
-                ],
-            },
-            agreements: { [rootHash.toLowerCase() as Hex]: { clauses: sub } },
-        };
-    };
+    const ASSEMBLY_SCOPE = (): HydratedProcessDesign => hydrateAuthored({
+        processClauses: { [PRIVATE.clauseKey]: {} },
+        agreements: [
+            { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
+            { id: "agreement-1", clauses: { [keyOf("figaro-commerce")]: {} }, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
 
     async function raceFailRetry(design: HydratedProcessDesign, buyerFills: CheckoutFills) {
         // The page's store: the checkout draws each order's values once.

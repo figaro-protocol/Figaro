@@ -138,10 +138,8 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     fetchHydratedAssemblyByHash: async () => null,
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000000c1" }, getKeyRegistry: () => "0x00000000000000000000000000000000000000c1" };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000000c1"));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     cachedGetContractEvents: async () => m.registryRows,

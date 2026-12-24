@@ -1,7 +1,8 @@
 /**
- * What the dispatch race's tests draft from: a design of a root order and one
- * raced sub-order, the buyer's checkout of one coffee under it, and what a
- * candidate charges for the raced order.
+ * What the dispatch race's tests draft from, and the checkout walk's tests
+ * walk: a design of a root order and one raced sub-order, the buyer's checkout
+ * of one coffee under a design, and what a candidate charges for the raced
+ * order.
  */
 import type { agreementHashOf, Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
@@ -21,8 +22,8 @@ export function rootAndSubDesign(root: Clauses, sub: Clauses): HydratedProcessDe
     }, { compose: false });
 }
 
-/** The buyer's checkout of one coffee, 1 unit of a 6-decimal token, under `design`, with the clause values `clauseFills`. */
-export function coffeeCheckout<F>(design: HydratedProcessDesign, clauseFills: F) {
+/** The buyer's checkout of one coffee, 1 unit of a 6-decimal token, under `design`, with the clause values `clauseFills` when a test has any. */
+export function coffeeCheckout<F = undefined>(design: HydratedProcessDesign, clauseFills?: F) {
     return {
         buyer: BUYER as Hex,
         leadSellerAddress: SELLER as Hex,

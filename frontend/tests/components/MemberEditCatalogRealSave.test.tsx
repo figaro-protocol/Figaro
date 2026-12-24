@@ -47,25 +47,17 @@ const page = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: (to: string) => { page.replaced.push(to); }, push: () => undefined }),
 }));
-vi.mock("wagmi", () => {
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
     const client = {
         chain: { id: 31337 },
         simulateContract: async (call: Call) => { page.simulated.push(call); },
         waitForTransactionReceipt: async () => ({ status: "success" }),
     };
-    return {
-        useAccount: () => ({ address: SELLER, isConnected: true }),
-        useChainId: () => 31337,
-        usePublicClient: () => client,
-        useWriteContract: () => ({
-            writeContractAsync: async (call: Call) => {
-                page.written.push(call);
-                return `0x${"7a".repeat(32)}`;
-            },
-            data: undefined, isPending: false, error: null,
-        }),
-        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-    };
+    return wagmiMock({ address: () => SELLER, client: () => client }, writeHooks(() => async (call: Call) => {
+        page.written.push(call);
+        return `0x${"7a".repeat(32)}`;
+    }));
 });
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),

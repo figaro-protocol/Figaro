@@ -21,6 +21,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/designerCanvasPage";
+import { canvasProps, mountCanvas } from "../support/designerCanvasKept";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { designerStorage } from "../support/browserState";
 import type { Order } from "@/lib/core/store";
@@ -65,18 +66,7 @@ vi.mock("next/navigation", () => ({
 // No public client: the gas ceilings are not read, so no order cap applies.
 // `useAccount` is here only so a test can connect a wallet between two mounts.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => h.wallet }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    fetchRegisteredAgreement: async () => undefined,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => undefined,
-    useRegisteredAgreementsVersion: () => 0,
-}));
-vi.mock("@/components/runtime/TopologyCanvas", () => ({
-    TopologyCanvas: (props: NonNullable<Handlers["canvas"]>) => {
-        h.handlers.canvas = props;
-        return <div data-testid="topology-canvas" data-orders={props.orders.length} />;
-    },
-}));
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).noRegisteredAgreementsMock());
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({
     AgreementDrawer: (props: NonNullable<Handlers["drawer"]>) => {
         h.handlers.drawer = props;
@@ -115,19 +105,9 @@ const CLAUSE_B = `0x${"b2".repeat(32)}`;
 const TERM = `0x${"c3".repeat(32)}`;
 const BOUND = `0x${"d4".repeat(32)}` as `0x${string}`;
 
-const canvas = () => h.handlers.canvas!;
+const canvas = () => canvasProps<NonNullable<Handlers["canvas"]>>();
 const drawer = () => h.handlers.drawer!;
 const terms = () => h.handlers.terms!;
-
-/** Mount a route's client as a page load does, and wait for the canvas. */
-async function mount(route: React.ReactElement) {
-    h.handlers.canvas = null;
-    const view = render(route);
-    await screen.findByTestId("topology-canvas");
-    // The seed is applied in a mount effect; let it and the first autosave run.
-    await act(async () => {});
-    return view;
-}
 
 /** Type into an editorial input, one change per character, with no blur. */
 function typeInto(testId: string, text: string) {
@@ -223,7 +203,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
     it("a reload: every kind of work is back, exactly, with no Save", async () => {
         // The person opens a blank canvas; the client strips ?fresh=1 from the URL.
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const before = await readWork();
         expectBuiltWork(before, ids);
@@ -233,7 +213,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
         // Reload: the page unloads and loads /processes/designer/new again.
         first.unmount();
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         const after = await readWork();
         expect(after).toEqual(before);
         expectBuiltWork(after, ids);
@@ -246,7 +226,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
 
     it("leaving for another route and coming back with the back button: every kind of work is back, exactly", async () => {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const before = await readWork();
 
@@ -258,7 +238,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
 
         // Back: the history entry is /processes/designer/new, with no seed.
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         const after = await readWork();
         expect(after).toEqual(before);
         expectBuiltWork(after, ids);
@@ -266,7 +246,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
 
     it("a draft made with no wallet connected is still there after a wallet connects", async () => {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const before = await readWork();
         first.unmount();
@@ -274,7 +254,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
         // The wallet signs; it is never a login. Connecting one keys nothing.
         h.wallet = { address: ANVIL_ACCOUNTS[1], isConnected: true };
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         const after = await readWork();
         expect(after).toEqual(before);
         expectBuiltWork(after, ids);
@@ -285,7 +265,7 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
     it("each named draft opens on /processes/designer/edit with its own work only", async () => {
         // Draft one: the full work, saved.
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const one = await readWork();
         fireEvent.click(screen.getByTestId("designer-save"));
@@ -294,7 +274,7 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
 
         // Draft two: a blank canvas with a name only, saved.
         h.search = new URLSearchParams("fresh=1");
-        const second = await mount(<NewAssemblyClient />);
+        const second = await mountCanvas(<NewAssemblyClient />);
         typeInto("designer-name-input", "Second");
         await act(async () => {});
         const two = await readWork();
@@ -303,12 +283,12 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
         const slugTwo = listNamedDrafts().map((d) => d.slug).find((s) => s !== slugOne)!;
         expect(slugTwo).toBeTruthy();
 
-        const editOne = await mount(<EditAssemblyClient slug={slugOne} />);
+        const editOne = await mountCanvas(<EditAssemblyClient slug={slugOne} />);
         expectBuiltWork(await readWork(), ids);
         expect(await readWork()).toEqual(one);
         editOne.unmount();
 
-        await mount(<EditAssemblyClient slug={slugTwo} />);
+        await mountCanvas(<EditAssemblyClient slug={slugTwo} />);
         const readTwo = await readWork();
         expect(readTwo).toEqual(two);
         expect(readTwo.orders).toHaveLength(1);
@@ -322,12 +302,12 @@ describe("DesignerCanvas — unsaved work on a named draft at /processes/designe
     /** Save the built work as a named draft, and open it in the editor. */
     async function openSavedDraft() {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         await buildWork();
         fireEvent.click(screen.getByTestId("designer-save"));
         const [slug] = listNamedDrafts().map((d) => d.slug);
         first.unmount();
-        const view = await mount(<EditAssemblyClient slug={slug} />);
+        const view = await mountCanvas(<EditAssemblyClient slug={slug} />);
         return { slug, view };
     }
 
@@ -343,7 +323,7 @@ describe("DesignerCanvas — unsaved work on a named draft at /processes/designe
         const { slug, view } = await openSavedDraft();
         await editUnsaved();
         view.unmount();
-        await mount(<EditAssemblyClient slug={slug} />);
+        await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(canvas().orders).toHaveLength(4);
         expect((screen.getByTestId("designer-name-input") as HTMLInputElement).value).toBe("Port run, edited");
     });
@@ -353,7 +333,7 @@ describe("DesignerCanvas — unsaved work on a named draft at /processes/designe
         await editUnsaved();
         view.unmount();
         render(<p>Orders</p>).unmount();
-        await mount(<EditAssemblyClient slug={slug} />);
+        await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(canvas().orders).toHaveLength(4);
         expect((screen.getByTestId("designer-name-input") as HTMLInputElement).value).toBe("Port run, edited");
     });
@@ -363,7 +343,7 @@ describe("DesignerCanvas — opening a saved draft does not overwrite unsaved wo
     it("unsaved work on /new is still there after another draft is opened and the person goes back", async () => {
         // A saved draft, blank but for its name.
         h.search = new URLSearchParams("fresh=1");
-        const saved = await mount(<NewAssemblyClient />);
+        const saved = await mountCanvas(<NewAssemblyClient />);
         typeInto("designer-name-input", "Other draft");
         await act(async () => {});
         fireEvent.click(screen.getByTestId("designer-save"));
@@ -372,16 +352,16 @@ describe("DesignerCanvas — opening a saved draft does not overwrite unsaved wo
 
         // Unsaved work on a fresh canvas.
         h.search = new URLSearchParams("fresh=1");
-        const fresh = await mount(<NewAssemblyClient />);
+        const fresh = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const before = await readWork();
         fresh.unmount();
 
         // The person opens the other draft from the drafts list, then goes back.
-        const other = await mount(<EditAssemblyClient slug={otherSlug} />);
+        const other = await mountCanvas(<EditAssemblyClient slug={otherSlug} />);
         other.unmount();
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         const after = await readWork();
         expect(after).toEqual(before);
         expectBuiltWork(after, ids);
@@ -396,7 +376,7 @@ const nameValue = () => (screen.getByTestId("designer-name-input") as HTMLInputE
 async function saveNamed(name: string): Promise<string> {
     const before = new Set(listNamedDrafts().map((d) => d.slug));
     h.search = new URLSearchParams("fresh=1");
-    const view = await mount(<NewAssemblyClient />);
+    const view = await mountCanvas(<NewAssemblyClient />);
     typeInto("designer-name-input", name);
     await act(async () => {});
     fireEvent.click(screen.getByTestId("designer-save"));
@@ -409,24 +389,24 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
         const one = await saveNamed("One");
         const two = await saveNamed("Two");
 
-        const editOne = await mount(<EditAssemblyClient slug={one} />);
+        const editOne = await mountCanvas(<EditAssemblyClient slug={one} />);
         await act(async () => { canvas().onAddSubOrder(canvas().orders[0].orderHash); });
         fireEvent.change(screen.getByTestId("designer-name-input"), { target: { value: "One, edited" } });
         await act(async () => {});
         editOne.unmount();
 
-        const editTwo = await mount(<EditAssemblyClient slug={two} />);
+        const editTwo = await mountCanvas(<EditAssemblyClient slug={two} />);
         expect(nameValue(), "the second draft opens with its own name").toBe("Two");
         fireEvent.change(screen.getByTestId("designer-name-input"), { target: { value: "Two, edited" } });
         await act(async () => {});
         editTwo.unmount();
 
-        const backOne = await mount(<EditAssemblyClient slug={one} />);
+        const backOne = await mountCanvas(<EditAssemblyClient slug={one} />);
         expect(nameValue()).toBe("One, edited");
         expect(canvas().orders).toHaveLength(2);
         backOne.unmount();
 
-        await mount(<EditAssemblyClient slug={two} />);
+        await mountCanvas(<EditAssemblyClient slug={two} />);
         expect(nameValue()).toBe("Two, edited");
         expect(canvas().orders).toHaveLength(1);
     });
@@ -436,18 +416,18 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
         const saved = loadNamedDraft(slug)!;
 
         saveAutosave(slug, { ...saved, name: "Newer", updatedAt: saved.updatedAt + 1 });
-        const newer = await mount(<EditAssemblyClient slug={slug} />);
+        const newer = await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(nameValue(), "a newer autosave opens").toBe("Newer");
         newer.unmount();
 
         saveAutosave(slug, { ...saved, name: "Older", updatedAt: saved.updatedAt - 1 });
-        await mount(<EditAssemblyClient slug={slug} />);
+        await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(nameValue(), "an autosave older than the saved draft does not override it").toBe("Saved");
     });
 
     it("an autosave under figaro:designer:current opens once on /new and moves to the new design's key", async () => {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         const ids = await buildWork();
         const before = await readWork();
         first.unmount();
@@ -460,7 +440,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
         window.localStorage.setItem("figaro:designer:current", bytes!);
 
         h.search = new URLSearchParams();
-        const migrated = await mount(<NewAssemblyClient />);
+        const migrated = await mountCanvas(<NewAssemblyClient />);
         expectBuiltWork(await readWork(), ids);
         expect(
             Object.keys(designerStorage()),
@@ -468,13 +448,13 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
         ).toEqual([NEW_DESIGN_AUTOSAVE]);
         migrated.unmount();
 
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         expect(await readWork()).toEqual(before);
     });
 
     it("Save writes the named draft and clears that draft's autosave", async () => {
         const slug = await saveNamed("Port run");
-        await mount(<EditAssemblyClient slug={slug} />);
+        await mountCanvas(<EditAssemblyClient slug={slug} />);
         fireEvent.change(screen.getByTestId("designer-name-input"), { target: { value: "Port run, edited" } });
         await act(async () => {});
         expect(Object.keys(designerStorage()), "the unsaved edit is autosaved under the draft's key").toContain(draftAutosave(slug));
@@ -490,7 +470,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
 
     it("a draft deleted from the drafts list leaves nothing behind, its unsaved work included", async () => {
         const slug = await saveNamed("Doomed");
-        const edit = await mount(<EditAssemblyClient slug={slug} />);
+        const edit = await mountCanvas(<EditAssemblyClient slug={slug} />);
         fireEvent.change(screen.getByTestId("designer-name-input"), { target: { value: "Doomed, edited" } });
         await act(async () => {});
         edit.unmount();
@@ -504,7 +484,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
 
     it("Reset clears every kind of work, and a reload brings none of it back", async () => {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         await buildWork();
         fireEvent.click(screen.getByTestId("designer-reset"));
         await act(async () => {});
@@ -522,7 +502,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
         first.unmount();
 
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         expectBlank(await readWork());
     });
 });
@@ -531,7 +511,7 @@ describe("DesignerCanvas — on a named draft, the autosave follows what the can
     it("an imported assembly replaces the design: it autosaves as the new design, and the draft is untouched", async () => {
         const slug = await saveNamed("Open draft");
         const imported = { ...loadNamedDraft(slug)!, slug: "", name: "Imported" };
-        const edit = await mount(<EditAssemblyClient slug={slug} />);
+        const edit = await mountCanvas(<EditAssemblyClient slug={slug} />);
         let replaced = false;
         await act(async () => {
             replaced = h.handlers.assist!.onImportAssembly({ draft: imported, assembly: { name: "Imported" } }, new Set());
@@ -543,25 +523,25 @@ describe("DesignerCanvas — on a named draft, the autosave follows what the can
         edit.unmount();
 
         // A reload of the draft shows the draft.
-        const reloaded = await mount(<EditAssemblyClient slug={slug} />);
+        const reloaded = await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(nameValue()).toBe("Open draft");
         reloaded.unmount();
         // The new design's route shows the imported work.
         h.search = new URLSearchParams();
-        await mount(<NewAssemblyClient />);
+        await mountCanvas(<NewAssemblyClient />);
         expect(nameValue()).toBe("Imported");
     });
 
     it("Reset clears the canvas to a new blank design: the draft's saved state is what a reload shows", async () => {
         const slug = await saveNamed("Kept draft");
-        const edit = await mount(<EditAssemblyClient slug={slug} />);
+        const edit = await mountCanvas(<EditAssemblyClient slug={slug} />);
         fireEvent.click(screen.getByTestId("designer-reset"));
         await act(async () => {});
         expect(nameValue()).toBe("");
         expect(Object.keys(designerStorage()), "no blank autosave is written over the draft").not.toContain(draftAutosave(slug));
         edit.unmount();
 
-        await mount(<EditAssemblyClient slug={slug} />);
+        await mountCanvas(<EditAssemblyClient slug={slug} />);
         expect(nameValue()).toBe("Kept draft");
         expect(loadNamedDraft(slug)!.name).toBe("Kept draft");
     });
@@ -573,7 +553,7 @@ describe("DesignerCanvas — on a named draft, the autosave follows what the can
 describe("DesignerCanvas — the pages with no wallet connected", () => {
     it("/processes/designer/new — no wallet, read present: the canvas, its editorial inputs and Save show, and no prompt to connect stands in for them", async () => {
         h.search = new URLSearchParams("fresh=1");
-        await mount(<NewAssemblyPage />);
+        await mountCanvas(<NewAssemblyPage />);
         expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("1");
         expect(screen.getByTestId("designer-name-input")).toBeTruthy();
         expect(screen.getByTestId("designer-save")).toBeTruthy();
@@ -582,7 +562,7 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
 
     it("/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them", async () => {
         h.search = new URLSearchParams("fresh=1");
-        const first = await mount(<NewAssemblyClient />);
+        const first = await mountCanvas(<NewAssemblyClient />);
         await act(async () => { canvas().onAddSubOrder(canvas().orders[0].orderHash); });
         typeInto("designer-name-input", "No wallet draft");
         await act(async () => {});
@@ -591,7 +571,7 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
         first.unmount();
 
         h.search = new URLSearchParams(`slug=${slug}`);
-        await mount(<EditAssemblyPage />);
+        await mountCanvas(<EditAssemblyPage />);
         expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("2");
         expect((screen.getByTestId("designer-name-input") as HTMLInputElement).value).toBe("No wallet draft");
         expect(screen.queryByText(CONNECT_PROMPT)).toBeNull();

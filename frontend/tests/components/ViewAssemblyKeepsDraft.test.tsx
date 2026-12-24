@@ -5,35 +5,22 @@
  * draft opened there for review renders from its named draft; neither writes
  * any autosave of the canvas or any named draft, byte for byte.
  *
- * The harness is the one `ViewAssemblyClientFailedRead.test.tsx` uses.
+ * The harness is `support/designerViewPage.ts`, which `ViewAssemblyClientFailedRead.test.tsx` uses too.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { SLUG, publishedBy } from "../support/designerViewPage";
+import { AUTHOR, SLUG } from "../support/designerViewPage";
 import { render, screen, waitFor } from "@testing-library/react";
 import { designerStorage } from "../support/browserState";
-
-const DESIGNER = ANVIL_ACCOUNTS[1];
 
 const mocks = vi.hoisted(() => ({ readContract: vi.fn() }));
 const CLIENT = { chain: { id: 31337 }, readContract: (...a: unknown[]) => mocks.readContract(...a) };
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER, client: () => CLIENT }));
-const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    usePublishedAssemblies: () => PUBLISHED.value,
-    fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [] }, agreements: {} }),
-}));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: vi.fn() }) }));
-vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
-    (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => AUTHOR, client: () => CLIENT }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({
     TopologyCanvas: ({ orders }: { orders: unknown[] }) => <div data-testid="view-canvas" data-orders={orders.length} />,
 }));
-
-PUBLISHED.value = publishedBy(DESIGNER);
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import {
@@ -42,7 +29,6 @@ import {
     type DesignSnapshot,
 } from "@/lib/designer/syntheticDesignStore";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
-import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** A draft as the canvas writes it: orders from the canvas's own builders. */
 function draft(slug: string, name: string): DesignSnapshot {
@@ -65,7 +51,7 @@ beforeEach(() => {
 
 describe("ViewAssemblyClient — reading an assembly leaves the drafts as they were", () => {
     it("a published assembly opened for viewing writes no draft and no autosave", async () => {
-        mocks.readContract.mockResolvedValue([DESIGNER, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
         const before = designerStorage();
         expect(Object.keys(before).sort()).toEqual([
             "figaro:designer:autosave:drafts:asm-draft-0000beef",

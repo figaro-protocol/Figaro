@@ -39,41 +39,21 @@ const m = vi.hoisted(() => ({
     approvalOwners: [] as Array<string | undefined>,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }, {
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address }, {
     ...(await import("../support/chainTimeMock")).chainTimeMock(() => m.block),
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
-    usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
-    useCommitmentPayloadInbox: () => ({ entries: [], status: "listening", error: null, unopenedSealed: [] }),
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock({
+    commitOrder: (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => {
+        m.calls.push({ payload, opts });
+        return m.commitOrder(payload, opts);
+    },
 }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({
-        acceptOrder: vi.fn(),
-        commitOrder: (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => {
-            m.calls.push({ payload, opts });
-            return m.commitOrder(payload, opts);
-        },
-        error: null,
-        reset: () => undefined,
-        step: "idle",
-    }),
-    commitBroadcastCall: () => null,
-}));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: { owner?: string }) => (m.approvalOwners.push(args.owner), {
-        needsApproval: () => false,
-        approve: vi.fn(),
-        approveCall: () => null,
-        isApprovePending: false,
-        isApproveConfirming: false,
-        isApproveSuccess: false,
-        isApproveError: false,
-    }),
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(
+    (args) => { m.approvalOwners.push(args.owner); },
+    () => ({ approveCall: () => null }),
+));
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));

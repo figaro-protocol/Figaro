@@ -37,25 +37,20 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock, termClause } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
-const spec = pinSpec({
+const spec = termClause({
     clauseId: "figaro-test-held-stage",
-    version: 1,
     title: "Held stage",
     description: "A made-up clause with a private stage-1 witness.",
-    fields: [{ name: "term", type: "string", required: true }],
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
             BLINDING_FIELD,
         ],
     },
-    block: {
-        design: { article: "test-article", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null },
-    },
+    block: clauseBlock("test-article"),
 });
 
 // A private committed value: its content is withheld from the public form of

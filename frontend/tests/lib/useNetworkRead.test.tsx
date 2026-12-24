@@ -9,13 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
-
-function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (cause: unknown) => void;
-    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-    return { promise, resolve, reject };
-}
+import { deferred } from "../support/readStates";
 
 describe("useNetworkRead", () => {
     it("is pending until the load answers, then present with its value", async () => {

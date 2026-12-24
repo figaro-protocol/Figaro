@@ -42,6 +42,7 @@ import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock, termClause } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** The wallet and chain every keep and read below is made for. */
@@ -319,11 +320,6 @@ describe("the attester keeps its own private witness content", () => {
  */
 describe("privacy is judged by the set the content was encoded from", () => {
     const ORDER = `0x${"1d".repeat(32)}` as Hex;
-    const BLOCK = (article: string) => ({
-        design: { article, scope: "agreement", nestsUnder: null, fills: [], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null },
-    });
     // A private ladder (top-level set) that also declares a public stages[1].
     const LADDER = pinSpec({
         clauseId: "test-private-ladder",
@@ -335,32 +331,28 @@ describe("privacy is judged by the set the content was encoded from", () => {
             BLINDING_FIELD,
         ],
         stages: { "1": [{ name: "note", type: "string", required: true }] },
-        block: BLOCK("attestations"),
+        block: clauseBlock("attestations"),
     });
     // A public top-level set with a private stages[1].
-    const MIRROR = pinSpec({
+    const MIRROR = termClause({
         clauseId: "test-private-stage",
-        version: 1,
         title: "Private stage",
         description: "A public term whose stage-1 witness is private.",
-        fields: [{ name: "term", type: "string", required: true }],
         stages: {
             "1": [
                 { name: "reading", type: "string", required: true, disposition: "private" },
                 BLINDING_FIELD,
             ],
         },
-        block: BLOCK("test-article"),
+        block: clauseBlock("test-article"),
     });
     // Every set public.
-    const PUBLIC = pinSpec({
+    const PUBLIC = termClause({
         clauseId: "test-public-stage",
-        version: 1,
         title: "Public stage",
         description: "A public term with a public stage-1 witness.",
-        fields: [{ name: "term", type: "string", required: true }],
         stages: { "1": [{ name: "reading", type: "string", required: true }] },
-        block: BLOCK("test-article"),
+        block: clauseBlock("test-article"),
     });
 
     beforeAll(async () => {

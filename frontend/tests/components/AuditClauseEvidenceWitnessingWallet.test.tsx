@@ -60,16 +60,12 @@ import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClau
 import { saveAgreementUri } from "@/lib/core/agreementFetch";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { freshAgreementStores } from "../support/browserState";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { termClause } from "../support/termClause";
 
-const clause = (clauseId: string, title: string) => pinSpec({
-    clauseId,
-    version: 1,
-    title,
-    description: "A made-up clause with one public committed value.",
-    fields: [{ name: "term", type: "string", required: true }],
-});
+const clause = (clauseId: string, title: string) =>
+    termClause({ clauseId, title, description: "A made-up clause with one public committed value." });
 const ITEM = clause("figaro-test-item-terms", "Item terms");
 const DELIVERY = clause("figaro-test-delivery-terms", "Delivery terms");
 
@@ -92,7 +88,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
     window.localStorage.clear();
-    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+    freshAgreementStores();
     // The buyer signed both orders; the courier received its own.
     saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutA, "ipfs://QmItem");
     saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutB, "ipfs://QmDelivery");

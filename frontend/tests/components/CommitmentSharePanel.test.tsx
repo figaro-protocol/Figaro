@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BUYER, SELLER } from "../support/sharePanelPage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { clipboard } from "../support/browserState";
+import { deferred } from "../support/readStates";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
 const SELLER_KEY = generateOrderKeypair();
@@ -63,13 +64,6 @@ import { markedOrder } from "../support/signedOrder";
 
 const PAYLOAD = markedOrder({ processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER });
 
-function deferred() {
-    let resolve!: (v: string) => void;
-    let reject!: (e: unknown) => void;
-    const promise = new Promise<string>((res, rej) => { resolve = res; reject = rej; });
-    return { promise, resolve, reject };
-}
-
 function renderPanel() {
     render(<CommitmentSharePanel payload={PAYLOAD} step="awaiting-seller" tokenDecimals={6} />);
 }
@@ -97,7 +91,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
     });
 
     it("between the click and the channel's answer, names the recipient and closes Send; the answer replaces the line", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         await renderSealed();
 
@@ -131,7 +125,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
     });
 
     it("a failed send drops the pending line, states the failure and reopens Send", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         await renderSealed();
 
@@ -164,7 +158,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
 
 describe("CommitmentSharePanel — no carrier is named", () => {
     it("at rest, sending and sent, the panel's text names no transport: the factory picks the carrier, and the panel says what happens", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         const { container } = render(<CommitmentSharePanel payload={PAYLOAD} step="awaiting-seller" tokenDecimals={6} />);
         await screen.findByTestId("commitment-sealing-sealed");

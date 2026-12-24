@@ -69,24 +69,21 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x3333333333333333333333333333333333333333" }, batchVerifier: () => "0x3333333333333333333333333333333333333333" }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: unknown) => (approval.args.push(args), {
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(
+    (args) => { approval.args.push(args); },
+    (args) => ({
         needsApproval: () => !approval.covered,
         approve: (amount: bigint) => approval.approve(amount),
         // The approval call as the hook sends it: the order's token, to the spender handed in.
         approveCall: (amount: bigint) => ({
-            address: (args as { tokenAddress: string }).tokenAddress,
+            address: args.tokenAddress,
             abi: [],
             functionName: "approve",
-            args: [(args as { spender: string }).spender, amount],
-            account: (args as { owner: string }).owner,
+            args: [args.spender, amount],
+            account: args.owner,
         }),
-        isApprovePending: false,
-        isApproveConfirming: false,
-        isApproveSuccess: false,
-        isApproveError: false,
     }),
-}));
+));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { markedOrder } from "../support/signedOrder";

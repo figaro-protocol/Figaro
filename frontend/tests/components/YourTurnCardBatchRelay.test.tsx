@@ -62,16 +62,7 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 // No party's profile names a relay: the one candidate is this browser's setting.
 vi.mock("@/lib/registries/profileFetcher", () => ({ profileReaderForChain: () => async () => null }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: { tokenAddress?: string; owner?: string; spender?: string }) => (approval.args.push(args), {
-        needsApproval: () => false,
-        approve: vi.fn(),
-        isApprovePending: false,
-        isApproveConfirming: false,
-        isApproveSuccess: false,
-        isApproveError: false,
-    }),
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock((args) => { approval.args.push(args); }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { markedOrder, signCommitment } from "../support/signedOrder";

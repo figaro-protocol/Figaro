@@ -46,8 +46,9 @@ import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { clearNet, keyWithdrawn, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
 import { registerReferenceDesign } from "../support/registeredReferenceDesign";
+import { cartLine } from "../support/checkoutPageMock";
 
-const CART_LINE = { sellerId: SELLER.toLowerCase(), catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 };
+const CART_LINE = cartLine({ sellerId: SELLER.toLowerCase() });
 
 describe("CheckoutView — the seller's catalog and bound process design, read from the registries", () => {
     let designHash: Hex;

@@ -8,9 +8,8 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { WALLET } from "../support/parties";
+import { DRAFT_TOKEN, wizardDraft } from "../support/onboardingDraft";
 import { render } from "@testing-library/react";
-
-const TOKEN = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
 
 // The failed read: wagmi's query errored. Its error is whatever the transport
 // or the node said — an unreachable RPC, a revert — and neither is a verdict.
@@ -24,20 +23,17 @@ vi.mock("@/components/members/commonTokens", () => ({ getCommonTokens: () => [] 
 const STATE = {
     profile: {
         name: "Seller",
-        acceptedTokens: [{ address: TOKEN, symbol: "" }] as { address: string; symbol: string }[],
-        defaultTokenAddress: TOKEN,
+        acceptedTokens: [{ address: DRAFT_TOKEN, symbol: "" }] as { address: string; symbol: string }[],
+        defaultTokenAddress: DRAFT_TOKEN,
     },
 };
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update: vi.fn() }),
-    onboardingNextHref: () => "/members/next",
-}));
+vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => wizardDraft(STATE), "/members/next"));
 
 import { OnboardingProfileForm } from "@/components/members/OnboardingProfileForm";
 
 /** The line a token row shows under its address input, or null when it shows none. */
 function hintOf(container: HTMLElement): string | null {
-    const row = container.querySelector(`input[value="${TOKEN}"]`)!.closest("div.space-y-1")!;
+    const row = container.querySelector(`input[value="${DRAFT_TOKEN}"]`)!.closest("div.space-y-1")!;
     return row.querySelector(":scope > p")?.textContent ?? null;
 }
 
@@ -57,7 +53,7 @@ describe("OnboardingProfileForm — a failed symbol() read gives no verdict", ()
         read.symbol = undefined;
         const { container } = render(<OnboardingProfileForm />);
         // The row is rendered: its address input holds the token.
-        expect(container.querySelector(`input[value="${TOKEN}"]`)).not.toBeNull();
+        expect(container.querySelector(`input[value="${DRAFT_TOKEN}"]`)).not.toBeNull();
         // The row says nothing at all under its input, whatever the wording.
         expect(hintOf(container)).toBeNull();
         const text = container.textContent ?? "";
@@ -81,14 +77,14 @@ describe("OnboardingProfileForm — the default pricing token is offered among t
         [...container.querySelectorAll<HTMLInputElement>('input[name="defaultTokenAddress"]')].map((r) => r.value);
 
     it.each([
-        ["a second row of the same token", { address: TOKEN, symbol: "TKN" }],
+        ["a second row of the same token", { address: DRAFT_TOKEN, symbol: "TKN" }],
         ["the zero address", { address: ZERO, symbol: "ZERO" }],
         ["an address whose checksum is wrong", { address: BAD_CHECKSUM, symbol: "BAD" }],
     ])("%s is not offered", (_label, row) => {
         read.error = new Error("unanswered");
         read.symbol = undefined;
-        STATE.profile.acceptedTokens = [{ address: TOKEN, symbol: "TKN" }, row];
+        STATE.profile.acceptedTokens = [{ address: DRAFT_TOKEN, symbol: "TKN" }, row];
         const { container } = render(<OnboardingProfileForm />);
-        expect(offered(container)).toEqual([TOKEN]);
+        expect(offered(container)).toEqual([DRAFT_TOKEN]);
     });
 });

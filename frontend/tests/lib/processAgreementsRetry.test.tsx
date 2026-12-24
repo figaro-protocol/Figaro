@@ -18,11 +18,13 @@ const fetchAgreement = vi.fn();
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (...a: unknown[]) => fetchAgreement(...a) }));
 
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
+import { freshAgreementStores } from "../support/browserState";
+import { deferred } from "../support/readStates";
 
 describe("useProcessAgreements — a failed read is read again", () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+        freshAgreementStores();
         fetchAgreement.mockReset();
     });
     afterEach(() => vi.useRealTimers());
@@ -50,9 +52,9 @@ describe("useProcessAgreements — a failed read is read again", () => {
         // The first consumer's read is in flight when a second consumer mounts,
         // so the second asks for nothing; the first then unmounts, and its read
         // fails. The second must still see the agreement once it lands.
-        let answer!: (value: unknown) => void;
+        const inFlight = deferred<unknown>();
         fetchAgreement
-            .mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }))
+            .mockImplementationOnce(() => inFlight.promise)
             .mockResolvedValueOnce(present(AGREEMENT));
         const first = renderHook(() => useProcessAgreements([CHECKOUT]));
         await act(async () => { await Promise.resolve(); });
@@ -60,7 +62,7 @@ describe("useProcessAgreements — a failed read is read again", () => {
         await act(async () => { await Promise.resolve(); });
         expect(fetchAgreement).toHaveBeenCalledTimes(1);
         first.unmount();
-        await act(async () => { answer(ABSENT); await Promise.resolve(); });
+        await act(async () => { inFlight.resolve(ABSENT); await Promise.resolve(); });
         await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
         expect(fetchAgreement).toHaveBeenCalledTimes(2);
         expect(second.result.current.get(CHECKOUT)).toEqual(AGREEMENT);

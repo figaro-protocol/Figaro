@@ -14,14 +14,14 @@
  * added, served by key: no clause is named as a rule.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buyerAuthoredFields, deriveAgreementGroups, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
+import { buyerAuthoredFields, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
 import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { groupsOf, rowOf } from "../support/agreementGroups";
 
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
 const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 
 const withField = (spec: Record<string, unknown>, field: Record<string, unknown>) =>
@@ -39,14 +39,7 @@ const PROFILE_MECHANICAL_PLUS = pinSpec(withField(authoredSpec("figaro-dimweight
  *  buyer field. */
 const DESIGN_PLUS = pinSpec(withField(authoredSpec("figaro-utility-token"), { name: "memo", type: "string", required: true, description: "The buyer's memo." }));
 
-const groupsFor = (authored: Record<string, unknown>) =>
-    deriveAgreementGroups({
-        pickedAssembly: { hydratedAssembly: hydrateAuthored(authored, { compose: false }), coSellerBindings: [] },
-        leadAddress: LEAD,
-        sellerCatalogs: [] as never,
-    });
-const rowOf = (groups: ReturnType<typeof groupsFor>, key: string, clauseKey: string) =>
-    groups.find((g) => g.key === key)?.clauses.find((c) => c.clauseKey === clauseKey);
+const groupsFor = (authored: Record<string, unknown>) => groupsOf(hydrateAuthored(authored, { compose: false }));
 const names = (fields: readonly { name: string }[]) => fields.map((f) => f.name);
 
 describe("buyerAuthoredFields — the complement of every fills list", () => {

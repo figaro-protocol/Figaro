@@ -20,6 +20,7 @@ const fetchAgreement = vi.fn();
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (...a: unknown[]) => fetchAgreement(...a) }));
 
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
+import { freshAgreementStores } from "../support/browserState";
 
 type Store = { cache: Map<string, unknown>; subscribers: Set<() => void>; revision?: number };
 /** The store of no wallet: the default wagmi mock connects none. */
@@ -45,7 +46,7 @@ function LandsBeforeSubscribe() {
 
 describe("useProcessAgreements — an agreement that lands before a consumer subscribes", () => {
     beforeEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+        freshAgreementStores();
         fetchAgreement.mockReset();
         fetchAgreement.mockReturnValue(new Promise(() => {})); // never answers: no other notify rescues the consumer
     });

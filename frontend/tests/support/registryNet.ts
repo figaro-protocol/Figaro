@@ -77,6 +77,12 @@ export function registryContracts(actual: Contracts) {
     };
 }
 
+/** The real module with the list of keys at `keyRegistry`, for a test that
+ *  stands in for nothing else of the registries. */
+export function keyRegistryAt(actual: Contracts, keyRegistry: Hex) {
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry }, getKeyRegistry: () => keyRegistry };
+}
+
 /** The public client that reads the list of keys' rows. */
 export function bindingsClient() {
     return {

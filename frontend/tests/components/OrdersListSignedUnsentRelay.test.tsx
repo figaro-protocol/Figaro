@@ -48,10 +48,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, m.sellerKey) }),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address, client: () => m.client }, {
     // The row of an order signed by both reads the chain's latest block for
     // its deadline, and the bond allowance of the connected party.
     ...(await import("../support/chainTimeMock")).chainTimeMock(),
@@ -61,15 +58,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 // The pending predicates and the chain read are the real ones; the channel
 // hands this wallet nothing back of what it sent, and the inbox holds what a
 // test puts in it.
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
-    usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
-    useCommitmentPayloadInbox: () => ({ entries: m.inbox, status: "listening", error: null, unopenedSealed: [] }),
-}));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-    commitBroadcastCall: () => null,
-}));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>(), () => m.inbox));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 // The channel accepts and records what it is handed.
 vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({

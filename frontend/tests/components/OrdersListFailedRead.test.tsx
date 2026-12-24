@@ -54,11 +54,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     }),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
-    // The token's decimals, which a row reads: unanswered here.
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
     useConnectors: () => mocks.wallets,
 }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({
@@ -74,9 +70,7 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     useIsUncommitted: () => ({ isUncommitted: () => true, known: mocks.uncommittedKnown }),
     useCommitmentPayloadInbox: () => ({ entries: [], status: "listening", error: null, unopenedSealed: [] }),
 }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-}));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => unsent.entries,
     forgetSignedUnsent: vi.fn(),

@@ -21,6 +21,7 @@ import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModel
 import { activeProcessCommitments, createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { coreResolveCall } from "@/lib/core/useFigaroActions";
 import { OrderState, type Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
 
@@ -38,22 +39,18 @@ const PROCESS = `0x${"ab".repeat(32)}`;
 const OTHER_PROCESS = `0x${"ac".repeat(32)}`;
 
 function order(n: number, over: Partial<Order> = {}): Order {
-    return {
+    return madeUpOrder({
         orderHash: `0x${n.toString(16).padStart(2, "0").repeat(32)}`,
         processId: PROCESS,
         buyer: BUYER,
         seller: SELLER,
         token: `0x${"44".repeat(20)}`,
         runningTotal: BigInt(n),
-        payment: 1n,
-        state: OrderState.Active,
-        sellerBond: 2n * BigInt(n),
-        buyerBond: 2n,
         salt: BigInt(n),
         commitDeadline: 0n,
         checkoutHash: `0x${"ef".repeat(32)}`,
         ...over,
-    };
+    });
 }
 
 const summary: ProcessSummary = { processId: PROCESS, orderCount: 2, hasActive: true, createdAt: 0, orders: [] };

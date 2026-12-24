@@ -11,18 +11,17 @@ import { render, screen, within } from "@testing-library/react";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { FINANCIAL_STATEMENT_LEGEND, projectFinancialStatements } from "@figaro-protocol/sdk/derive";
-import { OrderState, orderFromSdk } from "@/lib/core/store";
-import type { Order as SdkOrder } from "@figaro-protocol/sdk";
+import { OrderState } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 
 const BACKING = { boundary: "protocol-enforced", source: "derived at read time from the order events" } as const;
 
 // A sub-order as the event fold builds it: its running total differs from its payment.
-const orderIn = (state: OrderState) => orderFromSdk({
+const orderIn = (state: OrderState) => madeUpOrder({
     orderHash: `0x${"0a".repeat(32)}`, processId: PROCESS,
     buyer: "0x00000000000000000000000000000000000000b1", seller: "0x00000000000000000000000000000000000000a1",
-    token: "0x00000000000000000000000000000000000000c1", payment: 60n, runningTotal: 160n,
-    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber: 4,
-} as unknown as SdkOrder);
+    token: "0x00000000000000000000000000000000000000c1", payment: 60n, runningTotal: 160n, state, blockNumber: 4,
+});
 const ORDER = orderIn(OrderState.Active);
 
 describe("DocumentView legend", () => {

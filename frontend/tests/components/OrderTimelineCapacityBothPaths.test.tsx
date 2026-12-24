@@ -22,14 +22,14 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PROCESS, SELLER } from "../support/parties";
+import { BUYER, CORE, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { emitsFrom } from "../support/historyViewMock";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
-const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT, BUYER } = vi.hoisted(() => {
+const { cachedGetLogsMock, chainLogs, coreState, account, CLIENT } = vi.hoisted(() => {
     const chainLogs: { address: string; topics: string[]; blockNumber: bigint }[] = [];
     const coreState = new Map<string, readonly [string, string, bigint, bigint]>();
     return {
@@ -37,9 +37,6 @@ const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT
         chainLogs,
         coreState,
         account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
-        CORE: "0x1111111111111111111111111111111111111111",
-        VERIFIER: "0x2222222222222222222222222222222222222222",
-        BUYER: "0x00000000000000000000000000000000000000b1" as const,
         // The public client the capacity hook reads through: the Core's getter
         // from a table (an unknown id reads as the zero struct, as the mapping
         // does), the block's gas limit, and the logs under the queried address,
@@ -58,27 +55,20 @@ const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT
     };
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useSignTypedData: () => ({ signTypedDataAsync: vi.fn() }),
-}));
+vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT));
 // No new head arrives: the order watcher scans once, at mount.
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)),
     deploymentBlock: () => 0n,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, batchVerifier: () => VERIFIER }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, batchVerifier: () => VERIFIER });
+});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: async () => [] }));
-vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
-}));
-
 import "../support/orderPageNoActs";
+import "../support/orderPageNothingFiled";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
 

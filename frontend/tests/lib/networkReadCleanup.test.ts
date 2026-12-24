@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { ABSENT, PENDING, applyUntilCleanup, present, presentValue } from "@/lib/shared/networkRead";
+import { deferred } from "../support/readStates";
 
 describe("applyUntilCleanup", () => {
     it("applies an answer that lands before the cleanup", async () => {
@@ -21,10 +22,10 @@ describe("applyUntilCleanup", () => {
 
     it("drops an answer that lands after the cleanup", async () => {
         const applied: number[] = [];
-        let answer!: (v: number) => void;
-        const cleanup = applyUntilCleanup(new Promise<number>((resolve) => { answer = resolve; }), (v) => applied.push(v));
+        const late = deferred<number>();
+        const cleanup = applyUntilCleanup(late.promise, (v) => applied.push(v));
         cleanup();
-        answer(2);
+        late.resolve(2);
         await Promise.resolve();
         await Promise.resolve();
         expect(applied).toEqual([]);

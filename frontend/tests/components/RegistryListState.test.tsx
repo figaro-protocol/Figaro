@@ -28,13 +28,7 @@ vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../suppo
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => mocks.scan }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: () => mocks.scan,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => undefined,
-    useRegisteredAgreementsVersion: () => 0,
-}));
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => mocks.scan, () => undefined));
 
 import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
 import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";

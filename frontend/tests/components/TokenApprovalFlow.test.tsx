@@ -30,9 +30,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     },
 }));
 
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    __esModule: true,
-    default: (args: unknown) => (mocks.approvalArgs.push(args), {
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(
+    (args) => { mocks.approvalArgs.push(args); },
+    () => ({
         allowance: mocks.allowance,
         needsApproval: mocks.needsApproval,
         approve: mocks.approve,
@@ -41,7 +41,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
         isApproveConfirming: mocks.isApproveConfirming,
         isApproveError: mocks.isApproveError,
     }),
-}));
+));
 
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => mocks.decimals));
 

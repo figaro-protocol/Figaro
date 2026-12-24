@@ -15,6 +15,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
+import { MEMBER_DRAFT_PROFILE, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 
@@ -27,15 +28,9 @@ vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
 /** The published designs the step reads, and the member's bindings to them: none unless a test adds one. */
 const CHOICES: { processDesignHash: string; clauses: string[] }[] = [];
 const BINDINGS: { processDesignHash: string }[] = [];
-const TOKEN = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
-const STATE = {
-    profile: { name: "Member", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
-    assemblies: BINDINGS,
-};
-vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update: vi.fn() }),
-}));
+const STATE = { profile: MEMBER_DRAFT_PROFILE, assemblies: BINDINGS };
+vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
+    (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => wizardDraft(STATE)));
 
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";

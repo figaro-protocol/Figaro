@@ -1,7 +1,8 @@
 /**
  * What the read-state tests of the pages share: the words a page uses only
  * for a read that failed, a registered member's registration, the wait
- * for the reads a render started, and what a hook's call threw. Constants
+ * for the reads a render started, a promise a test settles by hand, and what
+ * a hook's call threw. Constants
  * and helpers only: importing it registers no stand-in.
  */
 import { act } from "@testing-library/react";
@@ -31,4 +32,12 @@ export async function caught(run: () => Promise<unknown>): Promise<Error | undef
     let out: Error | undefined;
     await act(async () => { try { await run(); } catch (e) { out = e as Error; } });
     return out;
+}
+
+/** A promise the test settles by hand: a read still in flight until `resolve` or `reject` is called. */
+export function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (cause: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
 }

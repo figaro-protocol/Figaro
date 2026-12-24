@@ -23,12 +23,12 @@ import { act, renderHook } from "@testing-library/react";
 import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, agreementHashOf, maxOrdersResolvableForGasLimit, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 import { caught } from "../support/readStates";
+import { TX } from "../support/writeSiteMock";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
 const KEY_REGISTRY = "0x00000000000000000000000000000000000a5501";
 const DESIGNER = "0x1111111111111111111111111111111111111111";
 const STAKE = 7n * 10n ** 16n;
-const TX = `0x${"77".repeat(32)}` as Hex;
 
 const s = vi.hoisted(() => ({
     calls: [] as string[],
@@ -40,10 +40,10 @@ const s = vi.hoisted(() => ({
     write: undefined as unknown as ReturnType<typeof import("vitest").vi.fn>,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER, client: () => s.client }, {
-    useWriteContract: () => ({ writeContractAsync: s.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => DESIGNER, client: () => s.client }, writeHooks(() => s.write));
+});
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
     return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a5501" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a5501" };

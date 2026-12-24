@@ -34,7 +34,8 @@ const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
 
 vi.mock("wagmi", async () => {
     const { gasPricedClient } = await import("../support/gasClient");
-    return (await import("../support/wagmiMock")).wagmiMock({
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({
         address: () => w.address,
         client: () => gasPricedClient({
             chain: undefined,
@@ -49,8 +50,7 @@ vi.mock("wagmi", async () => {
         useReadContract: ({ functionName }: { functionName: string }) => ({
             data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
         }),
-        useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
-        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
+        ...writeHooks(() => (call: unknown) => w.send(call)),
     });
 });
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({

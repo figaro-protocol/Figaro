@@ -41,16 +41,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: (registeredBy: `0x${string}` | undefined) => {
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(
+    (registeredBy: `0x${string}` | undefined) => {
         mocks.scopedTo.push(registeredBy);
         return mocks.scan;
     },
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: (key: string) => mocks.docs.get(key.toLowerCase()),
-    useRegisteredAgreementsVersion: () => 0,
-}));
+    (key) => mocks.docs.get(key.toLowerCase()),
+));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({
     useWithdrawAgreement: () => ({ withdraw: mocks.withdraw, isPending: false }),
 }));

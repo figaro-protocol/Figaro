@@ -35,32 +35,26 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ORDER, PROCESS, SELLER } from "../support/parties";
+import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CORE, VERIFIER, CLIENT, BUYER } = vi.hoisted(() => ({
+const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CLIENT } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
     attestations: [] as unknown[],
     routeTokenPayoutMock: vi.fn(async () => `0x${"ab".repeat(32)}` as `0x${string}`),
     account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
     CLIENT: { chain: { id: 31337 } },
-    BUYER: "0x00000000000000000000000000000000000000b1" as const,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useSignTypedData: () => ({ signTypedDataAsync: vi.fn() }),
-}));
+vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT));
 // No new head arrives: the order watcher scans once, at mount.
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
+});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 
 // The attestation log is empty unless a test fills it.

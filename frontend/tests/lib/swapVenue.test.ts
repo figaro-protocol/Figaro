@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { poolQuote, swapRouter02Client } from "../support/uniswapVenue";
 import { decodeFunctionData, encodeFunctionData, getAddress } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { mockSwapVenueSwapAbi } from "../support/mockSwapVenueAbi";
 
 // The pool arithmetic is the SDK's, tested against QuoterV2 there
 // (sdk/tests/uniswapV3Quote.test.ts); here the venue's use of it.
-const poolQuote = vi.fn();
-vi.mock("@figaro-protocol/sdk/uniswap-v3", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk/uniswap-v3")>()),
-    quoteExactOutputFromPools: (...args: unknown[]) => poolQuote(...args),
-}));
 
 import { _resetSwapVenueCache_TESTING_ONLY, capWithSlippage, MAX_SLIPPAGE_BPS, detectSwapVenue, formatSlippagePercent, parseSlippagePercent } from "@/lib/composability/swapVenue";
 
@@ -19,16 +15,6 @@ const USDC = ("0x" + "22".repeat(20)) as `0x${string}`;
 const COORD = getAddress("0x" + "c0".repeat(20));
 const MOCK_ABI = mockSwapVenueSwapAbi();
 
-/** A publicClient whose router answers as SwapRouter02: factory() answers,
- *  rateNumerator() reverts. */
-function uniswapClient() {
-    return {
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
-            if (functionName === "factory") return ("0x" + "f0".repeat(20));
-            throw new Error(`no such function ${functionName}`);
-        }),
-    } as never;
-}
 function mockClient(num: bigint, den: bigint) {
     return {
         readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
@@ -45,7 +31,7 @@ describe("swapVenue — the venue is DERIVED from the router; two siblings behin
 
     it("Uniswap v3: prices from the pools the router's factory names, at the tier they answer, and routes exactOutputSingle with the signed cap as amountInMaximum", async () => {
         poolQuote.mockResolvedValue({ fee: 100, pool: "0x" + "9a".repeat(20), amountIn: 1_242n, blockNumber: 7n });
-        const client = uniswapClient();
+        const client = swapRouter02Client();
         const venue = (await detectSwapVenue(client, ROUTER))!;
         expect(venue.kind).toBe("uniswap-v3");
         expect(venue.slippageBps).toBe(100);
@@ -81,13 +67,13 @@ describe("swapVenue — the venue is DERIVED from the router; two siblings behin
     });
 
     it("Uniswap v3 needs no quoter: the venue is found from the router alone", async () => {
-        const venue = await detectSwapVenue(uniswapClient(), ROUTER);
+        const venue = await detectSwapVenue(swapRouter02Client(), ROUTER);
         expect(venue?.kind).toBe("uniswap-v3");
     });
 
     it("Uniswap v3 with no price for the pair gives no quote, never an error", async () => {
         poolQuote.mockResolvedValue(null);
-        const venue = (await detectSwapVenue(uniswapClient(), ROUTER))!;
+        const venue = (await detectSwapVenue(swapRouter02Client(), ROUTER))!;
         await expect(venue.quote(WETH, USDC, 1n)).resolves.toBeNull();
     });
 

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
-import { REGISTERED_MEMBER, withdrawalStatus } from "../support/memberLandingReads";
+import { REGISTERED_MEMBER, leaveRegistry, sellerProfile, withdrawalStatus } from "../support/memberLandingReads";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const TX = `0x${"ab".repeat(32)}` as const;
@@ -16,17 +16,9 @@ const TX = `0x${"ab".repeat(32)}` as const;
 const mocks = vi.hoisted(() => ({
     unpin: vi.fn(),
     withdraw: vi.fn(),
-    // Stable references: the component's effects key on these reads' identity.
-    profile: {
-        read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } },
-        refetch: () => Promise.resolve(),
-    } as { read: unknown; refetch: () => Promise<void> },
-    withdrawal: {
-        pending: { status: "present", value: 0n },
-        releaseAt: { status: "pending" },
-        withdrawable: { status: "present", value: false },
-        refetch: () => {},
-    } as Record<string, unknown>,
+    // Stable references, set before each test: the component's effects key on these reads' identity.
+    profile: undefined as unknown as { read: unknown; refetch: () => Promise<void> },
+    withdrawal: {} as Record<string, unknown>,
     router: { push: () => {}, replace: vi.fn() },
     fetchProfile: vi.fn(),
     account: {} as { address?: string; isConnected: boolean; status: string },
@@ -77,10 +69,7 @@ import { MemberLanding } from "@/components/members/MemberLanding";
 
 async function leave() {
     render(<MemberLanding />);
-    await screen.findByRole("heading", { name: "Seller" });
-    fireEvent.click(screen.getByRole("button", { name: "Begin" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
-    await screen.findByText("You have left the registry.");
+    await leaveRegistry();
 }
 
 
@@ -94,7 +83,7 @@ beforeEach(() => {
     mocks.withdraw.mockReset();
     mocks.withdraw.mockResolvedValue(TX);
     mocks.fetchProfile.mockReset();
-    mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: WALLET });
+    mocks.fetchProfile.mockResolvedValue(sellerProfile(WALLET));
 });
 
 describe("MemberLanding — a failed read says so, shows no record and takes no action", () => {
@@ -161,12 +150,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     });
 
     it("a releaseAt read with nothing to read never says 'Released 1/1/1970'", async () => {
-        mocks.withdrawal = {
-            pending: { status: "present", value: 10n ** 16n },
-            releaseAt: { status: "absent" },
-            withdrawable: { status: "present", value: false },
-            refetch: () => {},
-        };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: 10n ** 16n }, releaseAt: { status: "absent" } });
         render(<MemberLanding />);
         await screen.findByText(/0\.01 tokens held for you/);
         expect(document.body.textContent).not.toMatch(/Released/);

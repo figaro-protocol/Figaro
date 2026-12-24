@@ -23,10 +23,9 @@ import "../support/clauseSpecsLoaded";
 import { CORE } from "../support/parties";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { encodeEventTopics } from "viem";
-import { EV_ORDER_SELLER, type Hex } from "@figaro-protocol/sdk";
+import { type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
+import { orderCommittedLog, orderResolvedLog, orderSellerLog, word } from "../lib/__fixtures__/coreLogs";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
@@ -79,8 +78,7 @@ function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; pa
     emit(CORE, "OrderCommitted", orderCommittedLog({
         address: CORE, blockNumber: order.block, orderHash, processId: order.process, buyer: order.buyer, seller: order.seller, payment: order.payment,
     }));
-    const topics = encodeEventTopics({ abi: [EV_ORDER_SELLER], eventName: "OrderSeller", args: { orderHash, seller: order.seller } }) as Hex[];
-    emit(CORE, "OrderSeller", { address: CORE, topics, data: "0x", blockNumber: order.block, logIndex: 1, transactionHash: orderHash, blockHash: word(Number(order.block)) });
+    emit(CORE, "OrderSeller", orderSellerLog({ address: CORE, blockNumber: order.block, orderHash, seller: order.seller }));
     return orderHash;
 }
 

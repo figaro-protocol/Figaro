@@ -10,19 +10,11 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import useTokenApproval from "@/lib/core/useTokenApproval";
+import { approvalWagmi, mined, resetApprovalWagmi } from "../support/tokenApprovalWagmi";
 
 // The wagmi surface `useTokenApproval` reads, driven per test: the allowance
 // read, the approve mutation, and the approve's receipt query.
-const wagmiState = vi.hoisted(() => ({
-    approveHash: undefined as `0x${string}` | undefined,
-    receipt: { data: undefined as { status: "success" | "reverted" } | undefined, isLoading: false, isSuccess: false, isError: false },
-    writeContract: (() => {}) as (args: unknown) => void,
-}));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({ simulateContract: async () => ({}) }) }, {
-    useReadContract: () => ({ data: 0n, isFetched: true, isRefetching: false, refetch: vi.fn() }),
-    useWriteContract: () => ({ writeContract: wagmiState.writeContract, data: wagmiState.approveHash, isPending: false, isError: false }),
-    useWaitForTransactionReceipt: () => wagmiState.receipt,
-}));
+vi.mock("wagmi", async () => (await import("../support/tokenApprovalWagmi")).approvalWagmiMock());
 
 type Props = { isApproveSuccess: boolean; isApproveError: boolean };
 
@@ -145,20 +137,19 @@ describe("useTokenApproval → useApproveThenAct — a reverted approve", () => 
         });
     }
 
-    function mined(status: "success" | "reverted") {
-        wagmiState.approveHash = "0x01";
-        wagmiState.receipt = { data: { status }, isLoading: false, isSuccess: true, isError: false };
+    /** Nothing sent yet, and an allowance read as none: every amount needs the approval. */
+    function unapproved() {
+        resetApprovalWagmi();
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 0n, isFetched: true };
     }
 
     it("a receipt with status reverted is the error, not the success, and the action never fires", async () => {
-        wagmiState.approveHash = undefined;
-        wagmiState.receipt = { data: undefined, isLoading: false, isSuccess: false, isError: false };
-        wagmiState.writeContract = vi.fn();
+        unapproved();
         const act = vi.fn();
         const { result, rerender } = composed();
         result.current.runWithApproval(5n, act);
         // The approve is simulated before it is sent, so the send lands a tick later.
-        await waitFor(() => expect(wagmiState.writeContract).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(approvalWagmi.writeContract).toHaveBeenCalledTimes(1));
 
         mined("reverted");
         rerender();
@@ -173,13 +164,11 @@ describe("useTokenApproval → useApproveThenAct — a reverted approve", () => 
     });
 
     it("a receipt with status success is the success, and the pended action fires", async () => {
-        wagmiState.approveHash = undefined;
-        wagmiState.receipt = { data: undefined, isLoading: false, isSuccess: false, isError: false };
-        wagmiState.writeContract = vi.fn();
+        unapproved();
         const act = vi.fn();
         const { result, rerender } = composed();
         result.current.runWithApproval(5n, act);
-        await waitFor(() => expect(wagmiState.writeContract).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(approvalWagmi.writeContract).toHaveBeenCalledTimes(1));
 
         mined("success");
         rerender();

@@ -10,6 +10,7 @@ import { renderHook } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 import { caught } from "../support/readStates";
+import { TX, membersRegistryClient } from "../support/writeSiteMock";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -21,10 +22,10 @@ const w = vi.hoisted(() => {
     };
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.wallet, client: () => w.client }, {
-    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => w.wallet, client: () => w.client }, writeHooks(() => w.write));
+});
 vi.mock("@/lib/registries/catalogPublisher", () => ({
     publishMemberCatalog: async () => ({ uri: "ipfs://bafycatalog" }),
 }));
@@ -52,13 +53,8 @@ function publishCaught(): Promise<Error | undefined> {
 }
 
 beforeEach(() => {
-    w.client = {
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) =>
-            functionName === "registered" ? w.registered : 10n ** 16n),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
-    w.write = vi.fn(async () => `0x${"77".repeat(32)}`);
+    w.client = membersRegistryClient(() => w.registered, 10n ** 16n);
+    w.write = vi.fn(async () => TX);
 });
 
 describe("usePublishMemberProfile — reverts by error name", () => {

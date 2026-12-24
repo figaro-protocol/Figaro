@@ -19,7 +19,6 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { DENOM } from "../support/checkoutPageMock";
 import { QUOTE_DAO, payingWallet, quoteBody, statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 
 const m = vi.hoisted(() => ({
@@ -77,13 +76,8 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("
     coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
     ...(m.paths ? { paths: m.paths } : {}),
 })));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    processDesignHashOf: () => `0x${"00".repeat(32)}`,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => [],
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => [] }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000bb", (_token, spender) => {
     m.useCheckoutSpender.push(spender);
     return {};

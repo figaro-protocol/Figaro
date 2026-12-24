@@ -45,18 +45,11 @@ vi.mock("@/lib/core/useTokenContractRead", () => ({
 }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn(), runWithApproval: vi.fn() }) }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({
-        step: "idle", error: null,
-        acceptOrder: () => { m.signs.push("accept"); },
-        counterSignAndReturn: () => { m.signs.push("counter-sign"); },
-        quoteAndReturn: () => { m.signs.push("quote"); },
-        commitOrder: () => { m.signs.push("commit"); },
-        reset: vi.fn(),
-    }),
-    readSigningInputs: async () => null,
-    readFollowedOrders: async () => [],
-    readSellerBinding: async () => ({ ok: true }),
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock({
+    acceptOrder: () => { m.signs.push("accept"); },
+    counterSignAndReturn: () => { m.signs.push("counter-sign"); },
+    quoteAndReturn: () => { m.signs.push("quote"); },
+    commitOrder: () => { m.signs.push("commit"); },
 }));
 
 // /s/checkout
@@ -65,23 +58,13 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
     return catalogsMock(kitchen({ items: [MEAL] }));
 });
 vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }]));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
-    processDesignHashOf: () => `0x${"00".repeat(32)}`,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => [],
-}));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: m.address }),
-    useCheckout: () => ({
-        decimals: 18, decimalsReady: true, balance: 10n ** 30n, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: () => { m.signs.push("sign-root"); },
-        signAndShare: () => { m.signs.push("sign-and-share"); },
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => [] }));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.address, () => ({
+    balance: 10n ** 30n,
+    signRoot: () => { m.signs.push("sign-root"); },
+    signAndShare: () => { m.signs.push("sign-and-share"); },
+})));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));

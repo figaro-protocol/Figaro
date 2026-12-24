@@ -7,15 +7,15 @@
  * fillable exactly when its own spec leaves the buyer a field.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buyerAuthoredFields, deriveAgreementGroups, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
+import { buyerAuthoredFields, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
     getClauseSpec,
 } from "@/lib/shared/clauseSpecSource";
 import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { groupsOf, rowOf } from "../support/agreementGroups";
 
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
 const v1 = authoredSpec("figaro-consent");
 const v99 = { ...v1, version: 99, block: { ...v1.block, design: { ...v1.block.design, article: "mandatory", fills: [] } } };
 const SPEC_V1 = pinSpec(v1);
@@ -23,16 +23,9 @@ const V99 = pinSpec(v99);
 const DOCUMENTS = { documents: [] };
 const UNLOADED = `0x${"ee".repeat(32)}`;
 
-const groupsFor = (authored: Record<string, unknown>) =>
-    deriveAgreementGroups({
-        pickedAssembly: { hydratedAssembly: hydrateAuthored(authored, { compose: false }), coSellerBindings: [] },
-        leadAddress: LEAD,
-        sellerCatalogs: [] as never,
-    });
+const groupsFor = (authored: Record<string, unknown>) => groupsOf(hydrateAuthored(authored, { compose: false }));
 const reviewed = (groups: ReturnType<typeof groupsFor>, key: string) =>
     groups.find((g) => g.key === key)?.clauses.map((c) => c.clauseKey) ?? [];
-const rowOf = (groups: ReturnType<typeof groupsFor>, key: string, clauseKey: string) =>
-    groups.find((g) => g.key === key)?.clauses.find((c) => c.clauseKey === clauseKey);
 
 describe("deriveAgreementGroups — spec reads by key", () => {
     beforeAll(async () => {

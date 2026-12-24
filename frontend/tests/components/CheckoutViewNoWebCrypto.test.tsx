@@ -14,13 +14,12 @@ import { render, screen } from "@testing-library/react";
 // The private clause's key, set once its spec is pinned (the sdk mock reads it lazily).
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 
-// The item the seller named for the courier, when it named one. Each test sets it.
-const PLAN = vi.hoisted(() => ({ itemId: undefined as string | undefined }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
-    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), () => PLAN.itemId, () => ({ [PRIVATE_KEY.key]: {} })));
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), () => ({ [PRIVATE_KEY.key]: {} })));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 
-import { courierCheckout } from "../support/checkoutPageCourier";
+import "../support/checkoutPageCourier";
+import { SHORT_RIDE, resetCourierCheckout } from "../support/checkoutPageMock";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { loadPinned } from "../support/pinnedSpec";
 
@@ -31,11 +30,7 @@ beforeAll(async () => {
     await loadPinned(PRIVATE, "mem://checkout-private");
 });
 
-beforeEach(() => {
-    courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
-    PLAN.itemId = undefined;
-    courierCheckout.measureRefusals = [];
-});
+beforeEach(() => { resetCourierCheckout(SHORT_RIDE); });
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

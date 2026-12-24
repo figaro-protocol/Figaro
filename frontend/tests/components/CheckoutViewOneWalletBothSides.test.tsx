@@ -11,7 +11,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
+import { CO_SELLER } from "../support/checkoutPageMock";
 
 const STRANGER = "0x00000000000000000000000000000000000000bb";
 
@@ -25,13 +25,11 @@ const m = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.buyer }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).mealAndRideCatalogsMock());
 vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => m.agreements));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    processDesignHashOf: () => `0x${"00".repeat(32)}`,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => m.bound.map(({ nodeId, seller }) => ({ node: { nodeId, clauses: {} }, seller, itemId: null })),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), {
+        designHash: `0x${"00".repeat(32)}`,
+        plan: () => m.bound.map(({ nodeId, seller }) => ({ node: { nodeId, clauses: {} }, seller, itemId: null })),
+    }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));

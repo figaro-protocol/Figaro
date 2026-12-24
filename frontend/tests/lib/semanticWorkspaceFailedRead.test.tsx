@@ -8,11 +8,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageNoActs";
 import { renderHook, waitFor } from "@testing-library/react";
-import { OrderState, type Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 
 const PROCESS = `0x${"ab".repeat(32)}`;
 // One active order as the store folds it from OrderCommitted.
-const ORDER: Order = {
+const ORDER = madeUpOrder({
     orderHash: `0x${"01".repeat(32)}`,
     processId: PROCESS,
     buyer: ANVIL_ACCOUNTS[1],
@@ -20,13 +20,8 @@ const ORDER: Order = {
     token: "0x0000000000000000000000000000000000000001",
     payment: 100n,
     runningTotal: 100n,
-    buyerBond: 200n,
-    sellerBond: 200n,
-    salt: 1n,
     commitDeadline: 0n,
-    checkoutHash: `0x${"cd".repeat(32)}`,
-    state: OrderState.Active,
-};
+});
 
 const mocks = vi.hoisted(() => ({
     attestations: vi.fn(),

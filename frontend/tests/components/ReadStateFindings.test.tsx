@@ -24,19 +24,13 @@ import { flush } from "../support/readStates";
 import { buildOrderAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { termClause } from "../support/termClause";
 
 
 // One committed clause puts an order's evidence block on the page: the agreement
 // is the one the SDK builds over a pinned spec, and the page reads it through its
 // real extraction.
-const spec = pinSpec({
-    clauseId: "figaro-test-read-state",
-    version: 1,
-    title: "A committed clause",
-    description: "A made-up clause with one committed field.",
-    fields: [{ name: "term", type: "string", required: true }],
-});
+const spec = termClause({ clauseId: "figaro-test-read-state", title: "A committed clause", description: "A made-up clause with one committed field." });
 let AGREEMENT: Agreement;
 beforeAll(async () => {
     await loadPinned(spec, "mem://spec");

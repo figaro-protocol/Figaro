@@ -78,15 +78,7 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => m.bound,
     withBoundCoSellers: (a: unknown) => a,
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: m.buyer }),
-    useCheckout: () => ({
-        decimals: m.decimals, balance: undefined, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ decimals: m.decimals })));
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: m.cart }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
@@ -94,15 +86,7 @@ vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 
 // /sign
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({
-        step: "idle", error: null, acceptOrder: vi.fn(), reset: vi.fn(),
-        counterSignAndReturn: vi.fn(), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
-    }),
-    readSigningInputs: async () => null,
-    readFollowedOrders: async () => [],
-    readSellerBinding: async () => ({ ok: true }),
-}));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.registration }) }));
 vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => m.profile() }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => null }));
@@ -113,6 +97,7 @@ import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { signedOrder } from "../support/signedOrder";
+import { MEAL, cartLine, kitchen } from "../support/checkoutPageMock";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 
@@ -120,14 +105,8 @@ import { signedOrder } from "../support/signedOrder";
 // ── /s/checkout ─────────────────────────────────────────────────────────────
 
 /** The seller's registered catalog: one item, listed in the denomination. */
-const CATALOG = {
-    address: SELLER.toLowerCase(),
-    name: "Kitchen",
-    defaultTokenAddress: CURRENCY,
-    acceptedTokens: [{ address: CURRENCY }],
-    items: [{ id: "meal", name: "Meal", price: "5", available: true }],
-};
-const CART_LINE = { sellerId: SELLER.toLowerCase(), catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 };
+const CATALOG = kitchen({ address: SELLER.toLowerCase(), defaultTokenAddress: CURRENCY, acceptedTokens: [{ address: CURRENCY }], items: [MEAL] });
+const CART_LINE = cartLine({ sellerId: SELLER.toLowerCase() });
 /** Whatever row a bound assembly would put on the page: the method, its terms. */
 const FROM_BOUND = ["method-static", "select-method", "checkout-agreement-terms"];
 /** Figures priced from the denomination's decimals. */

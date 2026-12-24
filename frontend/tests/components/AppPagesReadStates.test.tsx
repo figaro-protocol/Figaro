@@ -95,8 +95,7 @@ import DataExplorePage from "@/app/(app)/data/explore/page";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
 import { emptyCorpus } from "../support/emptyCorpus";
-import { OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
-import { orderFromSdk } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
@@ -161,12 +160,11 @@ interface PageRow {
 }
 
 /** One committed order of PROCESS, as the event fold builds it: payment 7, running total 7. */
-const ORDER = orderFromSdk({
+const ORDER = madeUpOrder({
     orderHash: `0x${"0d".repeat(32)}`, processId: PROCESS, buyer: "0x00000000000000000000000000000000000000b1",
     seller: "0x00000000000000000000000000000000000000a1", token: "0x00000000000000000000000000000000000000c1",
-    payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-    state: OrderState.Active, blockNumber: 4,
-} as unknown as SdkOrder);
+    payment: 7n, runningTotal: 7n, blockNumber: 4,
+});
 
 /** The timeline of PROCESS with that order's commit on it. */
 const ONE_EVENT_TIMELINE = {

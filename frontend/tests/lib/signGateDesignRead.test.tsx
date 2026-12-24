@@ -47,10 +47,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmi
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), KEY_REGISTRY));
 
 // The chain: the list's `bindings(kind, key)` → the contentURI the key is
 // pinned at, or unregistered; and the list of keys' `Registered` events of the clause kind
@@ -115,7 +113,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
     profileReaderForChain: () => async () => ({
         name: "Seller",
-        processBindings: designed.map((processDesignHash, i) => ({ bindingId: `b-${i}`, subjectAddress: SELLER, processDesignHash })),
+        processBindings: (await import("../support/memberLandingReads")).processBindingsOf(SELLER, designed),
     }),
 }));
 

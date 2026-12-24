@@ -28,11 +28,6 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useMemberProfile: () => ({ read: { status: "pending" } }),
-    useRegistrationDeposit: () => ({ status: "pending" }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 // The registry's published process designs: the read is the transport.
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: m.choices, refetch: vi.fn() }),
@@ -64,6 +59,8 @@ describe("/members/review — the accepted tokens", () => {
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
     beforeEach(() => {
+        // The stake is not yet read.
+        review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
             assemblies: [{ processDesignHash: BOUND, bindingId: "b" }],

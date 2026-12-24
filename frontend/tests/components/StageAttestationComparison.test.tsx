@@ -34,6 +34,7 @@ import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const COURIER = "0x3333333333333333333333333333333333333333";
@@ -63,12 +64,6 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const blockOf = (scope: "process" | "agreement") => ({
-    design: { article: "test-article", scope, nestsUnder: null, fills: ["designNote"], composes: null },
-    checkout: { catalogueFills: [], profileFills: [] },
-    runtime: { interaction: null },
-});
-
 const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     clauseId,
     version: 1,
@@ -76,7 +71,7 @@ const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
-    block: blockOf(scope),
+    block: clauseBlock("test-article", scope, ["designNote"]),
 });
 
 const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));

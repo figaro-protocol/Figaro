@@ -44,14 +44,11 @@ const VERIFIER = "0x00000000000000000000000000000000000000b0" as Hex;
 
 // A stable devnet core and batch verifier so the signature gate has both
 // domains (partial mock — other modules import MEMBERS_REGISTRY_ABI etc. from here).
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
-    return {
-        ...actual,
-        CONTRACTS: { ...actual.CONTRACTS, core: "0x00000000000000000000000000000000000000c0" },
-        getBatchVerifier: () => "0x00000000000000000000000000000000000000b0",
-    };
-});
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        core: "0x00000000000000000000000000000000000000c0",
+        batchVerifier: () => "0x00000000000000000000000000000000000000b0",
+    }));
 
 // The pin — the side effect the gate must protect. We assert on its calls.
 vi.mock("@/lib/data/agreementPublish", () => ({

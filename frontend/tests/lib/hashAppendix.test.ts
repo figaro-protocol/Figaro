@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 import { agreementLeaves, computeCheckoutHash, computeProvenanceLeaf, computeTopologyLeaf, discloseClauseField, verifyClauseFieldInAgreement, withholdClauseContent, type Agreement } from "@figaro-protocol/sdk";
 import { concat, keccak256, type Hex } from "viem";
 import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
-import { OrderState, type Order } from "@/lib/core/store";
+import type { Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 
 const BUYER = "0x1111111111111111111111111111111111111111";
@@ -23,15 +24,8 @@ const SELLER = "0x2222222222222222222222222222222222222222";
 const COMPOSITION = `0x${"9a".repeat(32)}` as `0x${string}`;
 const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as `0x${string}`;
 
-function orderFor(agreement: Agreement): Order {
-    return {
-        orderHash: `0x${"cd".repeat(32)}`, processId: `0x${"ab".repeat(32)}`,
-        buyer: BUYER, seller: SELLER, token: `0x${"33".repeat(20)}`,
-        runningTotal: 1n, payment: 1n, state: OrderState.Active,
-        sellerBond: 2n, buyerBond: 2n, salt: 1n, commitDeadline: 0n,
-        checkoutHash: computeCheckoutHash(agreement),
-    };
-}
+const orderFor = (agreement: Agreement): Order =>
+    madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(agreement) });
 
 const base: Agreement = {
     version: "a1", buyer: BUYER, seller: SELLER,

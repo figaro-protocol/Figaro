@@ -14,8 +14,8 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { BUYER_ACCOUNT, SELLER_ACCOUNT, connect, resetCeremony } from "../support/ceremonyPanels";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, connect, resetCeremony, sellerAsksBuyerSends } from "../support/ceremonyPanels";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { Hex } from "viem";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "@figaro-protocol/sdk/handoff";
 
@@ -129,22 +129,7 @@ describe("a ceremony over a transport registered by role name", () => {
     const panel = () => <AddressDetailPanel processId="0xab" orderHash={order} clauseKey={addressKey} buyer={BUYER} seller={SELLER} />;
 
     it("every message of the ceremony crosses the registered mailbox, and none the site's transports", async () => {
-        connect(SELLER_ACCOUNT);
-        render(panel());
-        const ask = await screen.findByTestId("interaction-address-request");
-        await waitFor(() => expect((ask as HTMLButtonElement).disabled).toBe(false));
-        await act(async () => { fireEvent.click(ask); });
-        await waitFor(() => expect(screen.getByTestId("interaction-address-request").textContent).toMatch(/waiting for the buyer/i));
-        cleanup();
-
-        connect(BUYER_ACCOUNT);
-        render(panel());
-        const send = await screen.findByTestId("interaction-address-send", undefined, { timeout: 5000 });
-        fireEvent.change(screen.getByTestId("interaction-address-name"), { target: { value: "Ada Door" } });
-        fireEvent.change(screen.getByTestId("interaction-address-street"), { target: { value: "12 Canal Street" } });
-        await act(async () => { fireEvent.click(send); });
-        await screen.findByTestId("interaction-address-sent", undefined, { timeout: 5000 });
-        cleanup();
+        await sellerAsksBuyerSends(panel);
 
         connect(SELLER_ACCOUNT);
         render(panel());

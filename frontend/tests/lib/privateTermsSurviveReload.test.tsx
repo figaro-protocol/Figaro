@@ -23,6 +23,7 @@ import { act, renderHook } from "@testing-library/react";
 import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { freshAgreementStores } from "../support/browserState";
 import { privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
@@ -34,11 +35,11 @@ const CHAIN_ID = 31337;
 const PRIVATE = privateGradeClause("test-reload-private");
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
-    CONTRACTS: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
-    getBatchVerifier: () => "0x00000000000000000000000000000000000000b7",
-}));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        contracts: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
+        batchVerifier: () => "0x00000000000000000000000000000000000000b7",
+    }));
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: async () => true,
@@ -68,7 +69,7 @@ async function loadSpec(): Promise<void> {
 async function reload(): Promise<void> {
     vi.resetModules();
     window.sessionStorage.clear();
-    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+    freshAgreementStores();
     await loadSpec();
 }
 

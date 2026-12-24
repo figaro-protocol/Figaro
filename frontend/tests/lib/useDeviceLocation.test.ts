@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
 import { useDeviceLocation } from "@/app/(app)/discover/_components/useDeviceLocation";
+import { deferred } from "../support/readStates";
 
 const m = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@/lib/shared/deviceLocation", () => ({ readDeviceLocation: m.read }));
@@ -20,9 +21,9 @@ const NOTHING = { geohash: null, latitude: null, longitude: null };
 
 /** A read the test answers when it chooses. */
 function pendingRead() {
-    let answer: (read: unknown) => void = () => undefined;
-    m.read.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
-    return (read: unknown) => act(async () => { answer(read); });
+    const inFlight = deferred<unknown>();
+    m.read.mockReturnValue(inFlight.promise);
+    return (read: unknown) => act(async () => { inFlight.resolve(read); });
 }
 
 beforeEach(() => {

@@ -1,7 +1,8 @@
 /**
  * A clause spec of a test's own in the spec cache, as the registry read puts
  * it there: the fetcher answers the spec's pinned bytes and the spec is
- * loaded under its clause key. One spec: `loadPinned` or `serveSpec`. Several:
+ * loaded under its clause key. `pinMinimalSpec` pins the least a spec holds.
+ * One spec: `loadPinned` or `serveSpec`. Several:
  * `loadPinnedSpecs`. Beside the authored files of `clauses/`:
  * `loadPinnedBesideFiles`. None of them empties the cache: a test that wants
  * it empty first calls `_resetClauseSpecCache_TESTING_ONLY()` itself.
@@ -10,6 +11,14 @@ import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSou
 import { canonicalFileBytes, pinSpec } from "../lib/primeClauseSpecs";
 
 type Pinned = ReturnType<typeof pinSpec>;
+
+/** The least a clause spec holds, pinned: version 1, one required string field `x`, and its design article when one is given. */
+export function pinMinimalSpec(clauseId: string, title: string, article?: string): Pinned {
+    return pinSpec({
+        clauseId, version: 1, title, description: "d", fields: [{ name: "x", type: "string", required: true }],
+        ...(article ? { block: { design: { article } } } : {}),
+    });
+}
 
 /** Load `pinned` (`pinSpec`'s answer) from `uri`. The fetcher stays set to its bytes. */
 export async function loadPinned(pinned: Pinned, uri: string): Promise<void> {

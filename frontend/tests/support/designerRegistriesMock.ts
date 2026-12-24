@@ -20,6 +20,16 @@ export function noPublishedAgreements<M extends { getRegisteredAgreement: (key: 
     };
 }
 
+/** The agreement registry holding nothing at all: no agreement is registered, fetched or warmed. */
+export function noRegisteredAgreementsMock() {
+    return {
+        fetchRegisteredAgreement: async () => undefined,
+        warmRegisteredAgreement: () => undefined,
+        getRegisteredAgreement: () => undefined,
+        useRegisteredAgreementsVersion: () => 0,
+    };
+}
+
 /** Every primed clause as a registration, read on each call; `withdrawn` says
  *  which clause keys have had their stake reclaimed (none by default). */
 export function knownClausesMock(withdrawn: (clauseKey: string) => boolean = () => false) {
@@ -39,13 +49,13 @@ export function openWithdrawGate<M extends object>(actual: M) {
     return { ...actual, useWithdrawGate: () => ({ gate }) };
 }
 
-/** The agreement registry as the designer's lists read it: `usePublishedAgreements` is the test's, and every registered agreement is one named "Courier leg". */
-export function listedAgreementsMock(usePublishedAgreements: unknown) {
+/** The agreement registry as the designer's lists read it: `usePublishedAgreements` is the test's, and every registered agreement is one named "Courier leg" unless `registered` answers the document a key holds. */
+export function listedAgreementsMock(usePublishedAgreements: unknown, registered: (key: string) => unknown = () => ({ name: "Courier leg", clauses: {} })) {
     return {
         usePublishedAgreements,
         fetchRegisteredAgreement: async () => null,
         warmRegisteredAgreement: () => undefined,
-        getRegisteredAgreement: () => ({ name: "Courier leg", clauses: {} }),
+        getRegisteredAgreement: registered,
         useRegisteredAgreementsVersion: () => 0,
     };
 }

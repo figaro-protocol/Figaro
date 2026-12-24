@@ -86,3 +86,19 @@ export function idleContractsWagmiMock(address: () => string | undefined) {
         useWaitForTransactionReceipt: () => ({}),
     });
 }
+
+/**
+ * The two write hooks for `extra`, as wagmi answers them before anything is
+ * sent: no hash, nothing pending, no receipt. `write` is read on every call
+ * and answers the wallet's send (`writeContractAsync`), so a test that
+ * replaces its spy before each case (a hoisted `w.write`) is sent through
+ * the new one:
+ *
+ *     wagmiMock({ address: () => w.address, client: () => w.client }, writeHooks(() => w.write))
+ */
+export function writeHooks(write: () => unknown) {
+    return {
+        useWriteContract: () => ({ writeContractAsync: write(), data: undefined, isPending: false, error: null }),
+        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
+    };
+}

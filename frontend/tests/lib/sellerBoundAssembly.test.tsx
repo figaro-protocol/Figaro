@@ -37,6 +37,7 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { processBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
@@ -105,7 +106,7 @@ function design() {
 function profileBinding(...processDesignHashes: Hex[]): MemberProfileMetadata {
     return {
         name: "Seller",
-        processBindings: processDesignHashes.map((processDesignHash, i) => ({ bindingId: `b-${i}`, subjectAddress: SELLER, processDesignHash })),
+        processBindings: processBindingsOf(SELLER, processDesignHashes),
     };
 }
 
