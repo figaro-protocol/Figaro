@@ -353,7 +353,7 @@ export function startSequencer(
             // the PREVIOUS run's (dead) contract addresses' root, and the relay
             // would refuse to start against this run's verifier.
             STATE_PATH: relay.statePath,
-            LISTEN_ADDR: `0.0.0.0:${relay.port}`,
+            LISTEN_ADDR: `127.0.0.1:${relay.port}`,
             BATCH_INTERVAL_SECS: "2",
             MAX_BATCH_OPS: "50",
             // Both targets: the library's modules and the binary's own lines
