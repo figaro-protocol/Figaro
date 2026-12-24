@@ -95,7 +95,6 @@ vi.mock("@/lib/checkout", () => ({
     },
 }));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({
     useApproveThenAct: () => ({
@@ -104,10 +103,10 @@ vi.mock("@/hooks/useApproveThenAct", () => ({
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const E18 = 10n ** 18n;

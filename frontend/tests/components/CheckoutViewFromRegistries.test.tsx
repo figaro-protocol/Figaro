@@ -36,14 +36,12 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 // The rest of the page's reads, as `CheckoutSignReadStates.test.tsx` stands them in.
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false }) }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: page.cart }) }));
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
+import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { clearNet, keyWithdrawn, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";

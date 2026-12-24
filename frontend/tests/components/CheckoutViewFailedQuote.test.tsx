@@ -92,11 +92,7 @@ vi.mock("@/lib/checkout", () => ({
 }));
 const CART = { items: [{ sellerId: SELLER, catalogItemId: "i1", name: "Widget", price: "5", quantity: 1 }] };
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/useFundingMargin")>()),
     useFundingMargin: () => ({
@@ -109,6 +105,8 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({
 }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
+import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
