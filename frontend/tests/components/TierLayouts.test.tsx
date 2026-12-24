@@ -13,10 +13,11 @@ import { render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { THEME_INIT_SCRIPT } from "@/lib/shared/theme";
-import { NAV_LINKS_MARKETING_DRAWER } from "@/components/shared/navLinks";
+import { NAV_LINKS_APP_DRAWER, NAV_LINKS_MARKETING_DRAWER } from "@/components/shared/navLinks";
 
 const m = vi.hoisted(() => ({
     walletConnected: false,
+    pathname: "/orders/",
     headerShell: [] as { right: unknown; mobileLinks?: unknown }[],
     wagmiConfigs: [] as unknown[],
     mounted: [] as string[],
@@ -48,7 +49,7 @@ vi.mock("@/components/runtime/ActiveNetworkLine", () => ({ ActiveNetworkLine: ma
 vi.mock("@/components/runtime/PageDeployment", () => ({ PageDeploymentNotice: marker("deployment-notice"), PageDeploymentUrl: marker("deployment-url") }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => { m.mounted.push("clause specs"); return { version: 0 }; } }));
 vi.mock("@/lib/data/handoff/useHandoffCleanup", () => ({ useHandoffCleanup: () => { m.mounted.push("handoff cleanup"); } }));
-vi.mock("@/components/shared/Header", () => ({ Header: marker("app-header") }));
+vi.mock("next/navigation", () => ({ usePathname: () => m.pathname }));
 vi.mock("@/components/shared/WalletTierFooter", () => ({ WalletTierFooter: marker("wallet-footer") }));
 vi.mock("@/components/shared/Footer", () => ({ Footer: marker("footer") }));
 vi.mock("@/components/shared/PublishTargetNotice", () => ({ PublishTargetNotice: marker("publish-target") }));
@@ -67,6 +68,7 @@ const page = <p>the page</p>;
 
 beforeEach(() => {
     m.walletConnected = false;
+    m.pathname = "/orders/";
     m.headerShell = [];
     m.wagmiConfigs = [];
     m.mounted = [];
@@ -131,9 +133,10 @@ describe("ThemeScript", () => {
 });
 
 describe.each([
-    ["(app)", () => import("@/app/(app)/layout"), "app-header"],
-    ["(tools)", () => import("@/app/(tools)/layout"), "header-shell"],
-])("the %s layout", (_tier, load, header) => {
+    ["(app)", () => import("@/app/(app)/layout")],
+    ["(tools)", () => import("@/app/(tools)/layout")],
+])("the %s layout", (_tier, load) => {
+    const header = "header-shell";
     it("puts the theme script before the providers, so the prerendered page carries it", async () => {
         const { default: Layout } = await load();
         const markup = renderToStaticMarkup(<Layout>{page}</Layout>);
@@ -156,36 +159,51 @@ describe.each([
 });
 
 describe("the (app) and (tools) headers", () => {
-    it("(app) carries the two-row app header, (tools) the one-row tools header", async () => {
+    it("(app) and (tools) carry the one wallet header, whose mobile drawer has the doors and the wallet's pages", async () => {
         const app = (await import("@/app/(app)/layout")).default;
         const tools = (await import("@/app/(tools)/layout")).default;
         const [AppLayout, ToolsLayout] = [app, tools];
         const first = render(<AppLayout>{page}</AppLayout>);
-        expect(screen.getByTestId("app-header")).toBeInTheDocument();
-        expect(screen.queryByTestId("header-shell")).toBeNull();
+        expect(within(screen.getByTestId("header-shell")).getByTestId("connect-wallet")).toBeInTheDocument();
+        expect(m.headerShell.at(-1)?.mobileLinks).toBe(NAV_LINKS_APP_DRAWER);
         first.unmount();
+        m.headerShell = [];
+        m.pathname = "/processes/designer/";
         render(<ToolsLayout>{page}</ToolsLayout>);
-        expect(screen.getByTestId("header-shell")).toBeInTheDocument();
-        expect(screen.queryByTestId("app-header")).toBeNull();
+        expect(within(screen.getByTestId("header-shell")).getByTestId("connect-wallet")).toBeInTheDocument();
+        // The desktop row shows the "Your wallet" menu on a designer page; the drawer shows the same group.
+        expect(m.headerShell.at(-1)?.mobileLinks).toBe(NAV_LINKS_APP_DRAWER);
+    });
+
+    it("the tools layout's main fills the column, so the designer's canvas can take the height left", async () => {
+        const { default: ToolsLayout } = await import("@/app/(tools)/layout");
+        const { default: AppLayout } = await import("@/app/(app)/layout");
+        const tools = render(<ToolsLayout>{page}</ToolsLayout>);
+        expect(screen.getByRole("main").className).toBe("flex-1 min-h-0 flex flex-col");
+        tools.unmount();
+        render(<AppLayout>{page}</AppLayout>);
+        expect(screen.getByRole("main").className).toBe("flex-1");
     });
 });
 
-describe("ToolsHeader", () => {
-    it("carries the theme control and the wallet's connect control, and the desktop row's default links", async () => {
-        const { ToolsHeader } = await import("@/components/shared/ToolsHeader");
-        render(<ToolsHeader />);
+describe("Header on a tools route", () => {
+    it("carries the theme control and the wallet's connect control, and the drawer's doors and wallet group", async () => {
+        m.pathname = "/processes/designer/";
+        const { Header } = await import("@/components/shared/Header");
+        render(<Header />);
         const header = within(screen.getByTestId("header-shell"));
         expect(header.getByTestId("theme-control")).toBeInTheDocument();
         expect(header.getByTestId("connect-wallet")).toBeInTheDocument();
-        expect(m.headerShell.at(-1)?.mobileLinks).toBeUndefined();
+        expect(m.headerShell.at(-1)?.mobileLinks).toBe(NAV_LINKS_APP_DRAWER);
     });
 
     it("shows the your-turn badge only while a wallet is connected", async () => {
-        const { ToolsHeader } = await import("@/components/shared/ToolsHeader");
-        const { rerender } = render(<ToolsHeader />);
+        m.pathname = "/clauses/register/";
+        const { Header } = await import("@/components/shared/Header");
+        const { rerender } = render(<Header />);
         expect(screen.queryByTestId("your-turn")).toBeNull();
         m.walletConnected = true;
-        rerender(<ToolsHeader />);
+        rerender(<Header />);
         expect(screen.getByTestId("your-turn")).toBeInTheDocument();
     });
 });

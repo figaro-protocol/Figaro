@@ -1,7 +1,4 @@
-import { Providers } from "../providers";
-import { ThemeScript } from "@/components/ui/ThemeScript";
-import { Header } from "@/components/shared/Header";
-import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
+import { WalletTierShell } from "@/components/shared/WalletTierShell";
 
 // The whole site is statically exported (`output: 'export'` in
 // next.config.mjs) — no server runtime. Wallet-dependent pages in this group
@@ -16,8 +13,8 @@ import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 // middleware).
 
 /**
- * Layout for the (app) tier — wallet-aware routes that mount the full
- * `<Providers>` stack (WagmiProvider, QueryClient, ChainGuard,
+ * Layout for the (app) tier — wallet-aware routes. `WalletTierShell` mounts
+ * the full `<Providers>` stack (WagmiProvider, QueryClient, ChainGuard,
  * CommerceProvider, HandoffCleanupProvider, CommitmentSignPreviewProvider,
  * ConfigurationBanner, ClientInit, Toaster, RpcBanner) and the
  * wallet-aware `<Header>` (with ConnectWallet + YourTurnBadge).
@@ -37,18 +34,5 @@ import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
  * here reads without a wallet.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-    return (
-        <>
-            {/* The stored theme on <html> before first paint (lib/shared/theme.ts),
-                outside the providers so the prerendered page carries it. */}
-            <ThemeScript />
-            <Providers>
-                <div className="min-h-screen flex flex-col">
-                    <Header />
-                    <main id="main-content" className="flex-1">{children}</main>
-                    <WalletTierFooter />
-                </div>
-            </Providers>
-        </>
-    );
+    return <WalletTierShell>{children}</WalletTierShell>;
 }

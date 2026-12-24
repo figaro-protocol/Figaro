@@ -9,8 +9,9 @@ import { useWalletConnected } from "@/hooks/useWalletConnected";
 import { usePathname } from "next/navigation";
 
 /**
- * Wagmi-aware header for `(app)` routes. Same shell chrome as
- * `MarketingHeader`, with two divergences:
+ * Wagmi-aware header for the `(app)` and `(tools)` routes
+ * (`WalletTierShell`). Same shell chrome as `MarketingHeader`, with two
+ * divergences:
  *
  *  1. Right cluster is `<ThemeControl>`, then `<YourTurnBadge>` (when
  *     connected) + `<ConnectWallet>`. Discover is intentionally absent.

@@ -54,10 +54,12 @@ describe("/endpoints — the visitor's own endpoints, outside the member pages",
 
     it("both layouts that load a wallet pass the flag, and the marketing layout does not", () => {
         const layout = (group: string) => readFileSync(path.resolve(process.cwd(), `app/(${group})/layout.tsx`), "utf8");
-        // The two wallet layouts render the footer through a wrapper of their
-        // own, so the marketing layout shares no client reference with them.
-        expect(layout("app")).toMatch(/<WalletTierFooter \/>/);
-        expect(layout("tools")).toMatch(/<WalletTierFooter \/>/);
+        // The two wallet layouts render the one shell, which renders the footer
+        // through a wrapper of its own, so the marketing layout shares no
+        // client reference with them.
+        expect(layout("app")).toMatch(/<WalletTierShell>/);
+        expect(layout("tools")).toMatch(/<WalletTierShell /);
+        expect(readFileSync(path.resolve(process.cwd(), "components/shared/WalletTierShell.tsx"), "utf8")).toMatch(/<WalletTierFooter \/>/);
         expect(layout("marketing")).not.toMatch(/ownEndpoints|WalletTierFooter/);
         render(<WalletTierFooter />);
         expect(screen.getByTestId("footer-own-endpoints")).toBeTruthy();
