@@ -1,6 +1,7 @@
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
+import { TextLines } from "@/components/figures/TextLines";
 
 export type RegistryLifecycleFigureProps = BaseFigureProps;
 
@@ -173,7 +174,7 @@ export function RegistryLifecycleFigure({
             className={className}
             svgProps={svgProps}
             viewBox={`0 0 400 ${viewHeight}`}
-            frameClassName="w-full max-w-2xl mx-auto"
+            wide
             title="What a withdrawal leaves behind, by registry family"
             desc={
                 <>
@@ -215,11 +216,7 @@ export function RegistryLifecycleFigure({
                             <text x={x} y="20" fontSize="10.5" fontWeight="600" className="fill-ink-heading">
                                 {machine.heading}
                             </text>
-                            {machine.subheading.map((line, i) => (
-                                <text key={line} x={x} y={SUB_TOP + i * SUB_LEADING} fontSize="7.5" className="fill-ink-muted">
-                                    {line}
-                                </text>
-                            ))}
+                            <TextLines lines={machine.subheading} x={x} y={SUB_TOP} leading={SUB_LEADING} fontSize="7.5" className="fill-ink-muted" />
                             <line
                                 x1={x}
                                 y1={HEADER_RULE_Y}
@@ -282,17 +279,7 @@ export function RegistryLifecycleFigure({
                                         <circle r="6" className="fill-paper stroke-ink-faint" strokeWidth="1.25" />
                                         <line x1="-4" y1="4" x2="4" y2="-4" className="stroke-ink-faint" strokeWidth="1.25" />
                                     </g>
-                                    {machine.nonTransition.map((line, i) => (
-                                        <text
-                                            key={line}
-                                            x={x + 27}
-                                            y={lastStateBottom + 9 + i * 9}
-                                            fontSize="7"
-                                            className="fill-ink-muted"
-                                        >
-                                            {line}
-                                        </text>
-                                    ))}
+                                    <TextLines lines={machine.nonTransition} x={x + 27} y={lastStateBottom + 9} leading={9} fontSize="7" className="fill-ink-muted" />
                                 </g>
                             )}
 
@@ -304,11 +291,7 @@ export function RegistryLifecycleFigure({
                                 className="stroke-default"
                                 strokeWidth="1"
                             />
-                            {machine.closing.map((line, i) => (
-                                <text key={line} x={x} y={closingTop + i * 10} fontSize="7.5" className="fill-ink-body">
-                                    {line}
-                                </text>
-                            ))}
+                            <TextLines lines={machine.closing} x={x} y={closingTop} leading={10} fontSize="7.5" className="fill-ink-body" />
                         </g>
                     );
                 })}

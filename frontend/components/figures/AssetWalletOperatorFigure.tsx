@@ -1,4 +1,5 @@
 import { cn } from "@/lib/shared/utils";
+import { FIGCAPTION, FIGURE_MEASURE } from "@/components/figures/FigureFrame";
 
 export interface AssetWalletOperatorFigureProps {
     /** Merged onto the outer <figure>. */
@@ -33,7 +34,7 @@ const TRIAD = [
 
 export function AssetWalletOperatorFigure({ className }: AssetWalletOperatorFigureProps) {
     return (
-        <figure className={cn("w-full max-w-xl mx-auto", className)}>
+        <figure className={cn(FIGURE_MEASURE, className)}>
             <ol className="space-y-0" aria-label="The triad: an operator signs for a wallet; the wallet represents an asset">
                 {TRIAD.map((row) => (
                     <li key={row.name}>
@@ -68,7 +69,7 @@ export function AssetWalletOperatorFigure({ className }: AssetWalletOperatorFigu
                     </li>
                 ))}
             </ol>
-            <figcaption className="mt-3 text-center text-sm text-ink-muted">
+            <figcaption className={FIGCAPTION}>
                 FigaroCore&apos;s resolution ends at the wallet: whether the operator is a person
                 or software is invisible to resolution, and the asset never leaves its
                 owner&apos;s books.
