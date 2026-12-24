@@ -6,7 +6,7 @@ import {
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
 } from "../src/derive/withdraw.js";
-import type { CoreEvents } from "../src/state.js";
+import { coreEvents } from "./coreLogs.js";
 import type { Agreement } from "../src/agreement.js";
 import type {
     Hex,
@@ -39,15 +39,6 @@ function committed(overrides: Partial<OrderCommittedEvent> = {}): OrderCommitted
         commitDeadline: 0n,
         blockNumber: 1,
         transactionHash: null,
-        ...overrides,
-    };
-}
-
-function coreEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
-    return {
-        orderCommitted: [],
-        orderResolved: [],
-        processResolved: [],
         ...overrides,
     };
 }
