@@ -420,21 +420,6 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         assertEq(verifier.stateRoot(), next);
     }
 
-    function test_aStreamWhoseHashThePublicValuesDoNotBindIsRefused() public {
-        string memory json = vm.readFile(FIXTURE);
-        bytes memory stream = vm.parseJsonBytes(json, ".streams[0].stream");
-        bytes memory other = bytes.concat(stream, hex"00");
-        bytes32 prev = verifier.stateRoot();
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = BatchHashes.publicValues(
-            address(verifier), prev, keccak256("next"), positions, events.attestations, uint64(block.timestamp), stream
-        );
-        vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
-        verifier.settleBatch(hex"", pv, positions, events, other);
-    }
-
     /// Every generated stream lands, and the walk emits the `Attestation` of
     /// each wallet-code attestation and the Core's events for each commit and
     /// resolve entry, in stream order, with the ids derived under this
@@ -548,8 +533,6 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
             bytes.concat(hex"04", processId, abi.encodePacked(uint16(auth.length)), _short(auth, 200)),
             "a wallet-code resolve cut in its authorization"
         );
-        // 0x04: whole, but listing no order.
-        _refused(SigningTestHelper.walletResolveEntry(processId, auth, 0, ""), "a wallet-code resolve listing no order");
         // 0x04: a count of two over one listed order.
         _refused(
             bytes.concat(

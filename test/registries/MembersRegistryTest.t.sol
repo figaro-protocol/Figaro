@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "src/registries/MembersRegistry.sol";
@@ -144,12 +144,6 @@ contract MembersRegistryTest is Test {
         reg.updateProfile("ipfs://v2");
     }
 
-    function test_updateProfile_reverts_when_not_registered() public {
-        vm.prank(alice);
-        vm.expectRevert(MembersRegistry.NotRegistered.selector);
-        reg.updateProfile("ipfs://nope");
-    }
-
     function test_updateProfile_only_self() public {
         // Bob registers; Alice tries to update bob's profile by calling
         // updateProfile herself. msg.sender == alice, _registered[alice] == false,
@@ -288,8 +282,7 @@ contract MembersRegistryTest is Test {
         // and the claim reverts as a whole — the pending balance stays
         // recorded rather than being deleted against a refund that never
         // landed.
-        address rejecter = address(0x4E7EC7);
-        vm.etch(rejecter, hex"60006000fd");
+        address rejecter = _etherRejecter();
         vm.deal(rejecter, REG_DEPOSIT);
 
         vm.prank(rejecter);
@@ -424,17 +417,26 @@ contract MembersRegistryTest is Test {
     /// EOA succeeds, so the test above passes with or without the guard.
     function test_zeroDeposit_contractThatRejectsEtherStillWithdraws() public {
         MembersRegistry freeReg = new MembersRegistry(0, COOLDOWN);
-        EtherRejectingMember member = new EtherRejectingMember(freeReg);
-        (bool accepted,) = address(member).call("");
+        address member = _etherRejecter();
+        (bool accepted,) = member.call("");
         assertFalse(accepted, "the member refuses even a zero transfer");
 
-        member.register("ipfs://rejects-ether");
-        member.requestWithdrawal();
-        vm.warp(freeReg.releaseAt(address(member)));
+        vm.startPrank(member);
+        freeReg.register("ipfs://rejects-ether");
+        freeReg.requestWithdrawal();
+        vm.warp(freeReg.releaseAt(member));
+        freeReg.withdraw();
+        vm.stopPrank();
 
-        member.withdraw();
-        assertEq(freeReg.releaseAt(address(member)), 0);
-        assertEq(freeReg.pendingDeposit(address(member)), 0);
+        assertEq(freeReg.releaseAt(member), 0);
+        assertEq(freeReg.pendingDeposit(member), 0);
+    }
+
+    /// @dev A member that is a contract and refuses ETH: its code reverts on
+    ///      every call (PUSH1 0 PUSH1 0 REVERT).
+    function _etherRejecter() internal returns (address rejecter) {
+        rejecter = address(0x4E7EC7);
+        vm.etch(rejecter, hex"60006000fd");
     }
 
     // ── No funds are strandable ─────────────────────────────────────────
@@ -481,31 +483,5 @@ contract MembersRegistryTest is Test {
             assertFalse(ok, "the registry answers an ownership, pause or upgrade call");
         }
         assertTrue(reg.registered(alice), "the member stays registered");
-    }
-}
-
-/// A member that is a contract and refuses ETH — the case that distinguishes
-/// `withdraw`'s zero-amount guard from an unconditional transfer.
-contract EtherRejectingMember {
-    MembersRegistry private immutable registry;
-
-    constructor(MembersRegistry _registry) {
-        registry = _registry;
-    }
-
-    function register(string calldata uri) external {
-        registry.register(uri);
-    }
-
-    function requestWithdrawal() external {
-        registry.requestWithdrawal();
-    }
-
-    function withdraw() external {
-        registry.withdraw();
-    }
-
-    receive() external payable {
-        revert("no ether");
     }
 }

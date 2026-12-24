@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
@@ -267,15 +267,6 @@ contract KeyRegistryTest is Test {
         emit KeyRegistry.DepositWithdrawn(KIND, KEY, alice, DEPOSIT);
         vm.prank(alice);
         registry.withdrawDeposit(KIND, KEY);
-    }
-
-    function test_withdrawDeposit_inTheSameBlock() public {
-        vm.prank(alice);
-        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
-        uint256 before = alice.balance;
-        vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
-        assertEq(alice.balance - before, DEPOSIT);
     }
 
     function test_withdrawDeposit_onlyOnce() public {

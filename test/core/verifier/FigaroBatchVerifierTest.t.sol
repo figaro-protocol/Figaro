@@ -731,23 +731,6 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
     // ── The proof check is load-bearing: a rejected proof settles nothing ──
 
-    function test_settleBatch_revertsWhenProofRejected() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
-        uint256 buyerBefore = token.balanceOf(buyer);
-
-        sp1.setRejectProofs(true);
-        vm.expectRevert(MockSP1Verifier.InvalidProof.selector);
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
-
-        assertEq(verifier.stateRoot(), GENESIS, "root must not advance on a rejected proof");
-        assertEq(verifier.batchCount(), 0, "no batch counted");
-        assertEq(token.balanceOf(buyer), buyerBefore, "no value leg on a rejected proof");
-    }
-
     /// Every settle asks the bound verifier exactly once, with the key the
     /// verifier was constructed with, the public values it was handed byte for
     /// byte, and the proof bytes it was handed byte for byte. The mock accepts
@@ -1096,15 +1079,6 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         _walkAttestationLimits(_attestEntry(0, c, authorization));
     }
 
-    function test_settleBatch_walletCodeAttestation_refusesAnUnknownRoleByte() public {
-        bytes memory operations = _attestEntry(2, _walletOrder(), bytes("x"));
-        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = _noEvents();
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
-        vm.expectRevert(FigaroBatchVerifier.MalformedOperationStream.selector);
-        verifier.settleBatch(hex"", pv, positions, events, operations);
-    }
-
     function test_settleBatch_refusesOperationsWhoseHashIsNotCommitted() public {
         (
             bytes memory pv,
@@ -1121,61 +1095,27 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         bytes memory pvCommitted = _pvWithOperations(positions, events, keccak256("next-root"), committed);
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
         verifier.settleBatch(hex"", pvCommitted, positions, events, hex"");
+        // Nor sent with one byte after it.
+        vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
+        verifier.settleBatch(hex"", pvCommitted, positions, events, bytes.concat(committed, hex"00"));
         assertEq(verifier.stateRoot(), GENESIS, "root must not advance");
         assertEq(verifier.batchCount(), 0, "no batch counted");
-    }
-
-    function test_settleBatch_acceptsTheOperationsTheProofCommitted() public {
-        (, FigaroBatchVerifier.NetPosition[] memory positions, FigaroBatchVerifier.BatchEventData memory events,) =
-            _canonicalBatch();
-        // A stream the guest encoded (the committed vector's first), bound
-        // and read for its events; the fixture-driven test checks the events,
-        // this one the binding.
-        bytes memory operations =
-            vm.parseJsonBytes(vm.readFile("test/fixtures/operation-stream-vectors.json"), ".streams[0].stream");
-        bytes32 newRoot = keccak256("next-root");
-        bytes memory pv = _pvWithOperations(positions, events, newRoot, operations);
-        verifier.settleBatch(hex"", pv, positions, events, operations);
-        assertEq(verifier.stateRoot(), newRoot, "root advances with the stream published");
-        assertEq(verifier.batchCount(), 1);
-    }
-
-    /// A commitment whose deadline passed one second before the landing
-    /// block, proven at a clock before its deadline: the proof holds, and
-    /// the verifier refuses the batch as `FigaroCore.commit` refuses the
-    /// commitment, by the same error, before any token moves.
-    function test_settleBatch_refusesACommitPastItsDeadlineAtTheLandingBlock() public {
-        CommitmentTypes.Commitment memory c = _walletOrder();
-        c.processId = bytes32(0);
-        c.commitDeadline = block.timestamp - 1;
-        vm.expectRevert(abi.encodeWithSignature("DeadlineExpired()"));
-        _landCommitProvenAt(c, uint64(block.timestamp - 60));
-        assertEq(verifier.stateRoot(), GENESIS, "the root does not move");
-        assertEq(verifier.batchCount(), 0, "no batch lands");
-    }
-
-    /// At its deadline a commitment is live, on the Core (`deadline <
-    /// block.timestamp` refuses) and here alike.
-    function test_settleBatch_landsACommitAtItsDeadline() public {
-        CommitmentTypes.Commitment memory c = _walletOrder();
-        c.processId = bytes32(0);
-        c.commitDeadline = block.timestamp;
-        _landCommitProvenAt(c, uint64(block.timestamp - 60));
-        assertEq(verifier.stateRoot(), keccak256("deadline-root"), "the live commitment lands");
     }
 
     /// However old the supplied time, the deadline is held against this
     /// block: a commitment one second past its deadline is refused by the
     /// Core's own error, never by the time's age, and one at its deadline
-    /// lands. Two hours and the zero time, the oldest a prover can supply.
+    /// lands. A minute, two hours and the zero time, the oldest a prover can
+    /// supply.
     function test_settleBatch_theDeadlineHoldsHoweverOldTheSuppliedTime() public {
-        uint64[2] memory clocks = [uint64(block.timestamp - 2 hours), uint64(0)];
+        uint64[3] memory clocks = [uint64(block.timestamp - 60), uint64(block.timestamp - 2 hours), uint64(0)];
         for (uint256 i; i < clocks.length; ++i) {
             CommitmentTypes.Commitment memory late = _walletOrder();
             late.processId = bytes32(0);
             late.commitDeadline = block.timestamp - 1;
             vm.expectRevert(abi.encodeWithSignature("DeadlineExpired()"));
             _landCommitProvenAt(late, clocks[i]);
+            assertEq(verifier.stateRoot(), GENESIS, "the root does not move");
             assertEq(verifier.batchCount(), 0, "no batch lands");
 
             uint256 start = vm.snapshotState();

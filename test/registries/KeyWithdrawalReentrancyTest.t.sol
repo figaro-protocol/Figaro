@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: BUSL-1.1
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
-import {MockKeyBurner} from "src/mocks/MockKeyBurner.sol";
 
 /// @notice A registrant whose receive hook calls `withdrawDeposit` again,
 ///         from inside the stake's transfer. It records what the inner call
@@ -83,34 +82,5 @@ contract KeyWithdrawalReentrancyTest is Test {
         vm.prank(address(attacker));
         vm.expectRevert(KeyRegistry.AlreadyWithdrawn.selector);
         registry.withdrawDeposit(KIND, KEY);
-    }
-
-    // ── A key burned for the price of gas (docs/DESIGN_DECISIONS.md § 41) ──
-
-    /// A rival registers `KEY` and withdraws in one transaction: its stake
-    /// comes back whole, the key stays bound for good and no one can register
-    /// it again, and the designer escapes only by registering other bytes.
-    function test_aKeyRegisteredAndWithdrawnInOneTransactionIsBurnedForEveryone() public {
-        MockKeyBurner rival = new MockKeyBurner();
-        address sender = makeAddr("rival's sender");
-        vm.deal(sender, STAKE);
-        vm.prank(sender);
-        rival.burn{value: STAKE}(registry, KIND, KEY);
-        assertEq(sender.balance, STAKE, "the rival ends with its stake back");
-        assertEq(address(registry).balance, 0, "the registry holds nothing for the burned key");
-
-        address designer = makeAddr("designer");
-        vm.deal(designer, 2 * STAKE);
-        vm.prank(designer);
-        vm.expectRevert(abi.encodeWithSelector(KeyRegistry.AlreadyRegistered.selector, KIND, KEY));
-        registry.register{value: STAKE}(KIND, KEY, "ipfs://designer");
-
-        vm.prank(address(rival));
-        vm.expectRevert(KeyRegistry.AlreadyWithdrawn.selector);
-        registry.withdrawDeposit(KIND, KEY);
-
-        vm.prank(designer);
-        registry.register{value: STAKE}(KIND, OTHER_KEY, "ipfs://designer");
-        assertEq(address(registry).balance, STAKE, "the designer's stake for the changed bytes is held");
     }
 }

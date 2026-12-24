@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
@@ -119,19 +119,38 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         view
         returns (WitnessSwapAndCommitCoordinator.SwapFunding memory)
     {
-        bytes memory swapData = _swapData(input, amountIn, address(coord));
+        return _leg(c, role, input, amountIn, _swapData(input, amountIn, address(coord)), partyKey);
+    }
+
+    /// @dev The same leg over any route: the party signs for at most
+    ///      `maxInput` of `input` and for `swapData`, whatever it swaps.
+    function _leg(
+        CommitmentTypes.Commitment memory c,
+        uint8 role,
+        MockERC20 input,
+        uint256 maxInput,
+        bytes memory swapData,
+        uint256 partyKey
+    ) internal view returns (WitnessSwapAndCommitCoordinator.SwapFunding memory) {
         uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = _permitDigest(c, role, address(input), amountIn, 0, deadline, swapData);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(partyKey, digest);
+        bytes32 digest = _permitDigest(c, role, address(input), maxInput, 0, deadline, swapData);
         return WitnessSwapAndCommitCoordinator.SwapFunding({
             enabled: true,
             inputToken: address(input),
-            maxInput: amountIn,
+            maxInput: maxInput,
             permitNonce: 0,
             permitDeadline: deadline,
-            permitSignature: abi.encodePacked(r, s, v),
+            permitSignature: SigningTestHelper.sign(partyKey, digest),
             swapData: swapData
         });
+    }
+
+    /// @dev The order's two signatures, the buyer's and the seller's.
+    function _signBoth(CommitmentTypes.Commitment memory c) internal view returns (bytes memory, bytes memory) {
+        return (
+            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY)
+        );
     }
 
     // ── A second order: the seller's bond differs from the buyer's ──
@@ -179,8 +198,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _fundInput(seller, sellerInput, 4 * P);
 
         CommitmentTypes.Commitment memory c = _subCommitment(processId, 50);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
         WitnessSwapAndCommitCoordinator.SwapFunding memory bLeg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
         WitnessSwapAndCommitCoordinator.SwapFunding memory sLeg = _leg(c, SELLER, sellerInput, 4 * P, SELLER_KEY);
 
@@ -205,8 +223,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _fundInput(seller, sellerInput, 3 * P);
 
         CommitmentTypes.Commitment memory c = _subCommitment(processId, 51);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, SELLER, sellerInput, 3 * P, SELLER_KEY);
         WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
 
@@ -224,8 +241,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 4 * P);
 
         CommitmentTypes.Commitment memory c = _subCommitment(processId, 52);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
 
         vm.prank(relayer);
@@ -259,8 +275,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P); // seller self-funds its 2P bond in USDC
 
         CommitmentTypes.Commitment memory c = _rootCommitment(1);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY), _disabled());
@@ -276,8 +291,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _fundInput(seller, sellerInput, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(2);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, _disabled(), _leg(c, SELLER, sellerInput, 2 * P, SELLER_KEY));
@@ -292,8 +306,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _fundInput(seller, sellerInput, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(3);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.prank(relayer);
         coord.swapAndCommit(
@@ -316,8 +329,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(4);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY), _disabled());
@@ -333,25 +345,13 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(5);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         // maxInput pulls 3P, but the SIGNED swapData only swaps 2P -> 1P input
         // residual refunded. The route is witness-bound, so the 2P-route
         // signature is what the buyer authorized.
-        bytes memory swapData = _swapData(buyerInput, 2 * P, address(coord));
-        uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = _permitDigest(c, BUYER, address(buyerInput), 3 * P, 0, deadline, swapData);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(BUYER_KEY, digest);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = WitnessSwapAndCommitCoordinator.SwapFunding({
-            enabled: true,
-            inputToken: address(buyerInput),
-            maxInput: 3 * P,
-            permitNonce: 0,
-            permitDeadline: deadline,
-            permitSignature: abi.encodePacked(r, s, v),
-            swapData: swapData
-        });
+        WitnessSwapAndCommitCoordinator.SwapFunding memory leg =
+            _leg(c, BUYER, buyerInput, 3 * P, _swapData(buyerInput, 2 * P, address(coord)), BUYER_KEY);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
@@ -380,8 +380,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(12);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.mockCallRevert(
             address(buyerInput), abi.encodeWithSelector(IERC20.transfer.selector, buyer, 0), "zero-value transfer"
@@ -398,8 +397,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(6);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         // Build the leg first: `_leg` calls `coord.swapWitness`, and that call
         // would otherwise consume the `expectRevert` armed just below.
@@ -420,8 +418,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
         CommitmentTypes.Commitment memory c = _rootCommitment(11);
         c.commitDeadline = block.timestamp + 2 hours; // outlives the permit's hour
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
         WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
 
@@ -441,26 +438,14 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(9);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         // A route the venue cannot execute: the selector matches no function
         // on the router and it has no fallback, so the forwarded call returns
         // false. The buyer's witness is signed over THIS route, so Permit2
         // accepts the leg and the coordinator reaches the router call itself.
-        bytes memory swapData = abi.encodeWithSignature("noSuchRoute()");
-        uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = _permitDigest(c, BUYER, address(buyerInput), 2 * P, 0, deadline, swapData);
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(BUYER_KEY, digest);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = WitnessSwapAndCommitCoordinator.SwapFunding({
-            enabled: true,
-            inputToken: address(buyerInput),
-            maxInput: 2 * P,
-            permitNonce: 0,
-            permitDeadline: deadline,
-            permitSignature: abi.encodePacked(r, s, v),
-            swapData: swapData
-        });
+        WitnessSwapAndCommitCoordinator.SwapFunding memory leg =
+            _leg(c, BUYER, buyerInput, 2 * P, abi.encodeWithSignature("noSuchRoute()"), BUYER_KEY);
         WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
 
         vm.prank(relayer);
@@ -470,8 +455,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
     function test_RevertWhen_NothingToFund() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(7);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.prank(relayer);
         vm.expectRevert(WitnessSwapAndCommitCoordinator.NothingToFund.selector);
@@ -494,8 +478,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(8);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         // Buyer authorizes (and signs the witness for) the honest route.
         WitnessSwapAndCommitCoordinator.SwapFunding memory honest = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
@@ -552,8 +535,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
     function test_aCommitmentNamingTheCoordinatorAsBuyerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(20);
         c.buyer = address(coord);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.expectRevert(FigaroCore.InvalidBuyerSignature.selector);
         core.commit(c, bSig, sSig);
@@ -568,8 +550,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
     function test_aCommitmentNamingTheCoordinatorAsSellerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(21);
         c.seller = address(coord);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
         vm.expectRevert(FigaroCore.InvalidSellerSignature.selector);
         core.commit(c, bSig, sSig);
@@ -642,8 +623,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         _selfFundBond(seller, 2 * P);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(31);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, input, 2 * P, BUYER_KEY);
 
         hostile.arm(address(coord), abi.encodeCall(coord.swapAndCommit, (c, bSig, sSig, leg, _disabled())));
@@ -681,8 +661,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         CommitmentTypes.Commitment memory signedFor = _rootCommitment(30); // never commits
         CommitmentTypes.Commitment memory other = _rootCommitment(31);
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(signedFor, BUYER, buyerInput, 2 * P, BUYER_KEY);
-        bytes memory bSig = SigningTestHelper.signCommitment(coreDomain, other, BUYER_KEY);
-        bytes memory sSig = SigningTestHelper.signCommitment(coreDomain, other, SELLER_KEY);
+        (bytes memory bSig, bytes memory sSig) = _signBoth(other);
         WitnessSwapAndCommitCoordinator.SwapFunding memory disabled = _disabled();
 
         vm.prank(address(0xA77AC4));
@@ -730,8 +709,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         coord = new WitnessSwapAndCommitCoordinator(core_, permit2_, router_);
         _selfFundBond(seller, 2 * P);
         c = _rootCommitment(900);
-        bSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        sSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER_KEY);
+        (bSig, sSig) = _signBoth(c);
         leg = _leg(c, BUYER, MockERC20(input), 2 * P, BUYER_KEY);
     }
 

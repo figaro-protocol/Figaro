@@ -1551,7 +1551,8 @@ act, by its own choice, so nothing shows before the transaction reaches the
 mempool, and a private mempool hides the transaction itself.
 
 **Tests**: the list of keys' suite (`test/registries/KeyRegistryTest.t.sol`:
-`test_withdrawDeposit_inTheSameBlock`, `test_withdrawDeposit_onlyOnce`,
+`test_withdrawDeposit_returnsTheStakeAndKeepsTheBinding`,
+`test_withdrawDeposit_onlyOnce`,
 `test_withdrawDeposit_onlyTheRegistrant`) holds the one-call withdrawal by the
 registrant, once; `test/registries/KeyBurnInOneTransactionTest.t.sol` holds
 the burn; the members registry's withdrawal is the two-step one of § 14. The
