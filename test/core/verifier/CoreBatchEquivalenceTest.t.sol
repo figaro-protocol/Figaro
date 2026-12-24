@@ -760,16 +760,16 @@ contract CoreBatchEquivalenceTest is Test {
     function _normalize(uint256 t, uint256 path, Vm.Log memory l) internal view returns (bool, uint256, bytes memory) {
         bytes32 sig = l.topics[0];
         address token = path == DIRECT ? address(tokenD) : address(tokenB);
-        if (sig == FigaroCore.OrderCommitted.selector) {
+        if (sig == OrderEvents.OrderCommitted.selector) {
             return (true, E_COMMITTED, _committedRecord(t, path, l, token));
         }
-        if (sig == FigaroCore.OrderSeller.selector) {
+        if (sig == OrderEvents.OrderSeller.selector) {
             return (true, E_SELLER, abi.encode(_oid(t, l.topics[1]), l.topics[2]));
         }
-        if (sig == FigaroCore.OrderResolved.selector) {
+        if (sig == OrderEvents.OrderResolved.selector) {
             return (true, E_RESOLVED, abi.encode(_oid(t, l.topics[1]), _pid(t, l.topics[2]), l.data));
         }
-        if (sig == FigaroCore.ProcessResolved.selector) {
+        if (sig == OrderEvents.ProcessResolved.selector) {
             return (true, E_PROCESS, abi.encode(_pid(t, l.topics[1]), l.topics[2], l.data));
         }
         if (sig == AttestationCoordinator.Attestation.selector) {

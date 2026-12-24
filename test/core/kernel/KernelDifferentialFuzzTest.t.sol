@@ -468,8 +468,8 @@ contract KernelDifferentialFuzzTest is Test {
     /// the entry's ProcessResolved, then the sentinel's ProcessResolved last,
     /// which only an offset that stopped exactly past the entry reaches.
     function _recordPublished(string memory key, bytes32 processId, uint256 n, Vm.Log[] memory logs) internal {
-        bytes32 resolvedSig = FigaroBatchVerifier.OrderResolved.selector;
-        bytes32 processSig = FigaroBatchVerifier.ProcessResolved.selector;
+        bytes32 resolvedSig = OrderEvents.OrderResolved.selector;
+        bytes32 processSig = OrderEvents.ProcessResolved.selector;
         assertEq(logs.length, n + 2, "the reader publishes each order, the process and the sentinel");
         bytes32[] memory hashes = new bytes32[](n);
         for (uint256 k = 0; k < n; k++) {

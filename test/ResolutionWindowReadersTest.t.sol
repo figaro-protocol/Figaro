@@ -266,7 +266,7 @@ contract ResolutionWindowReadersTest is Test {
     /// `OrderResolved`; `ProcessResolved` is last.
     function _expectEventSequence(Vm.Log[] memory logs, bytes32[] memory h, bytes32 pid) internal view {
         bytes32 attestation = AttestationCoordinator.Attestation.selector;
-        bytes32 orderResolved = FigaroCore.OrderResolved.selector;
+        bytes32 orderResolved = OrderEvents.OrderResolved.selector;
         uint256[2] memory resolvedAt = [type(uint256).max, type(uint256).max];
         uint256[2] memory attestations;
         for (uint256 j = 0; j < logs.length; j++) {
@@ -284,7 +284,7 @@ contract ResolutionWindowReadersTest is Test {
         assertEq(attestations[1], 4, "order 1: attested at every callback");
         assertLt(resolvedAt[0], resolvedAt[1], "order 0's OrderResolved precedes order 1's");
         Vm.Log memory last = logs[logs.length - 1];
-        assertEq(last.topics[0], FigaroCore.ProcessResolved.selector, "ProcessResolved is last");
+        assertEq(last.topics[0], OrderEvents.ProcessResolved.selector, "ProcessResolved is last");
         assertEq(last.topics[1], pid, "ProcessResolved names the process");
     }
 
