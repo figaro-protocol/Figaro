@@ -20,12 +20,13 @@
  * A read in flight offers no value either.
  */
 
-import { useEffect, useState } from "react";
 import { useChainId, usePublicClient } from "wagmi";
 import { readHeldValues, type HeldValues, type HeldValuesContractRead } from "@figaro-protocol/sdk";
 import { getClauseSpec, type ClauseSpecWithBlock } from "@/lib/shared/clauseSpecSource";
 import { fetchCappedContent, resolveContentUri } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
+import { presentValue, readNetwork } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 /** One `block.checkout.heldValues` entry, as the spec loader parses it
  *  (`HeldValuesHint`, `frontend/lib/shared/clauseBlockBinding.ts`). */
@@ -71,24 +72,23 @@ export function useHeldValues(clauseKeys: readonly string[], specsLoaded: boolea
     // The clause keys as one string, so the read reruns only when the set changes.
     const keysText = specsLoaded ? [...new Set(clauseKeys)].sort().join(KEY_SEPARATOR) : "";
     const keysOf = (text: string) => (text === "" ? [] : text.split(KEY_SEPARATOR));
-    const requestKey = `${chainId}|${hintedFields(keysOf(keysText), chainId).map((h) => h.key).join(",")}`;
-    const [read, setRead] = useState<{ key: string; held: ReadonlyMap<string, HeldValues> } | null>(null);
-
-    useEffect(() => {
-        const hinted = hintedFields(keysText === "" ? [] : keysText.split(KEY_SEPARATOR), chainId);
-        if (hinted.length === 0) return;
-        let canceled = false;
-        const readContract: HeldValuesContractRead = (args) => {
-            if (!publicClient) return Promise.reject(new Error("no chain client"));
-            return publicClient.readContract(args as Parameters<typeof publicClient.readContract>[0]);
-        };
-        const key = requestKey;
-        void Promise.all(hinted.map(async (h) => [h.key, await readHeldValues(h.hint, chainId, { readContract, fetchJson: fetchJsonDocument })] as const))
-            .then((entries) => { if (!canceled) setRead({ key, held: new Map(entries) }); });
-        return () => { canceled = true; };
-    }, [requestKey, keysText, chainId, publicClient]);
-
-    const held = read?.key === requestKey ? read.held : null;
+    const hinted = hintedFields(keysOf(keysText), chainId);
+    const requestKey = `${chainId}|${hinted.map((h) => h.key).join(",")}`;
+    // A read that fails offers none of a hinted field's values, as one in
+    // flight does: a value is offered only once the chain said it is held.
+    const read = useNetworkRead(
+        hinted.length > 0 ? [requestKey, keysText, chainId, !!publicClient] : null,
+        () => readNetwork("held values", async () => {
+            const readContract: HeldValuesContractRead = (args) => {
+                if (!publicClient) return Promise.reject(new Error("no chain client"));
+                return publicClient.readContract(args as Parameters<typeof publicClient.readContract>[0]);
+            };
+            return new Map(await Promise.all(
+                hinted.map(async (h) => [h.key, await readHeldValues(h.hint, chainId, { readContract, fetchJson: fetchJsonDocument })] as const),
+            ));
+        }),
+    );
+    const held = presentValue(read);
     return {
         offered: (clauseKey, field, values) => {
             const hint = getClauseSpec(clauseKey)?.block?.checkout.heldValues[field];
