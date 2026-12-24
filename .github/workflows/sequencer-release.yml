@@ -41,12 +41,12 @@ permissions:
 env:
     # Host toolchain that compiles the sequencer itself. The version is read
     # at runtime from the committed `prover/rust-toolchain.toml` (single
-    # source of truth — see "Pinned Rust toolchain" below) rather than
-    # duplicated here; RUST_TOOLCHAIN is populated into $GITHUB_ENV by that
-    # step, not hardcoded.
+    # source of truth — see "Pinned Rust toolchain, pinned SP1 release,
+    # protoc" below) rather than duplicated here; RUST_TOOLCHAIN is populated
+    # into $GITHUB_ENV by that step, not hardcoded.
     # The SP1 release that supplies `cargo prove` and the `succinct` toolchain
-    # is READ from prover/Cargo.lock (the sp1-sdk version) by the "Pinned SP1
-    # release and its toolchain" step, never written here: the toolchain and the library
+    # is READ from prover/Cargo.lock (the sp1-sdk version) by the same step,
+    # never written here: the toolchain and the library
     # the guest compiles against must be one release, or the guest ELF — and
     # therefore the vkey — silently changes. One source of truth, the lock.
     # Emitted by prover/sequencer/build.rs via sp1_build::build_program.
@@ -128,8 +128,12 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
+            # The pinned Rust toolchain, the SP1 release prover/Cargo.lock
+            # names and protoc, by the action every job that builds the guest
+            # or the relay calls. Its sp1 action fetches the sp1up installer
+            # at the locked release's tag and never pipes one into bash.
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             - name: Check the host triple
               run: |
@@ -142,20 +146,6 @@ jobs:
                       echo "host triple '$host' != matrix target '${{ matrix.target }}'"
                       exit 1
                   fi
-
-            # sp1up bootstrap fetched directly rather than piping
-            # https://sp1up.succinct.xyz into bash: that installer detects the
-            # user's interactive shell to edit a profile file and `exit 1`s when
-            # it cannot, which is exactly the CI case. We only need the binary
-            # plus $GITHUB_PATH. GITHUB_TOKEN is passed because sp1up calls the
-            # GitHub API to resolve the release and is rate-limited without it.
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            # sp1-prover-types generates gRPC bindings at build time and needs
-            # the protobuf compiler on PATH (absent from both runner images).
-            - name: Install protoc
-              uses: ./.github/actions/protoc
 
             # The canonical guest and the relay over it, by the one recipe:
             # scripts/prover-box/build-guest.sh, which the prover box and the
