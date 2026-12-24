@@ -26,7 +26,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
-import { PROCESS_CLAUSES_LEAF_KEY, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
+import { PROCESS_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -213,6 +213,8 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
         const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [PIN]: { currency: T2 } } };
         const { design, read } = over(registered);
         await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
+        // A refusal, told apart from a design that could not be read.
+        await expect(hydrateProcessDesign(design, read)).rejects.toBeInstanceOf(ProcessDesignRefusedError);
     });
 
     it("refuses it when the agreement composes the clause with no value, and when the entry fills it", async () => {

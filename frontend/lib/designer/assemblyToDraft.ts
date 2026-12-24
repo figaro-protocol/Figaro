@@ -25,6 +25,7 @@ import {
     type RegisteredAgreement,
     type Hex,
     type HydratedProcessDesign,
+    ProcessDesignRefusedError,
 } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { processDesignHashOf, type ProcessDesign } from "@/lib/shared/assembly";
@@ -190,7 +191,8 @@ export async function hydrateImportedAssembly(
             }
             return fetchRegisteredAgreement(agreementHash);
         });
-    } catch {
+    } catch (err) {
+        if (err instanceof ProcessDesignRefusedError) return { error: `The pasted composition was not loaded: ${err.message}.` };
         return { error: "The network could not be read for an agreement the pasted composition names only by key, so it was not loaded." };
     }
     if (!hydrated) {

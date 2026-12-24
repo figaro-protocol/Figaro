@@ -199,6 +199,15 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
     return out;
 }
 
+/** A process design refused for what it holds, as distinct from one that
+ *  could not be read: a surface words the two differently. */
+export class ProcessDesignRefusedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "ProcessDesignRefusedError";
+    }
+}
+
 /** Clauses are assembled into an agreement, and agreements into a process
  *  design: a clause key stands at one level only. Throws when a key of the
  *  design's `processClauses` also stands among the clauses of an agreement
@@ -215,7 +224,7 @@ export function assertClauseKeysAtOneLevel(hydrated: HydratedProcessDesign): voi
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry))) {
             const key = designLevel.get(clauseKey.toLowerCase());
             if (key !== undefined) {
-                throw new Error(
+                throw new ProcessDesignRefusedError(
                     `clause ${key} is composed for the whole process design and also in agreement ${entry.id} (${entry.agreementHash}): a clause key stands at one level only`,
                 );
             }

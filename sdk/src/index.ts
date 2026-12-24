@@ -518,6 +518,7 @@ export {
     processDesignHashOf,
     deriveProcessDesignSlug,
     processDesignFollows,
+    ProcessDesignRefusedError,
     rootAgreementOf,
     processDesignComposedClauseKeys,
     agreementHashOf,
