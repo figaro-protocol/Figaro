@@ -326,41 +326,28 @@ jobs:
             - name: Verify vkey agreement across targets
               id: facts
               run: |
-                  keys=$(cat staging/*.facts | grep '^vkey=' | sort -u)
-                  count=$(printf '%s\n' "$keys" | wc -l | tr -d ' ')
-                  if [ "$count" -ne 1 ]; then
-                      echo "guest vkey differs across targets — refusing to publish:"
-                      printf '%s\n' "$keys"
-                      exit 1
-                  fi
-                  echo "vkey=${keys#vkey=}" >> "$GITHUB_OUTPUT"
-                  served=$(cat staging/*.facts | grep '^served=' | sort -u)
-                  if [ "$(printf '%s\n' "$served" | wc -l | tr -d ' ')" -ne 1 ]; then
-                      echo "the deployments served differ across targets — refusing to publish:"
-                      printf '%s\n' "$served"
-                      exit 1
-                  fi
-                  echo "served=${served#served=}" >> "$GITHUB_OUTPUT"
-                  sp1=$(cat staging/*.facts | grep '^sp1=' | sort -u)
-                  if [ "$(printf '%s\n' "$sp1" | wc -l | tr -d ' ')" -ne 1 ]; then
-                      echo "SP1 release differs across targets — refusing to publish:"
-                      printf '%s\n' "$sp1"
-                      exit 1
-                  fi
-                  echo "sp1=${sp1#sp1=}" >> "$GITHUB_OUTPUT"
+                  # one <key> <what differs>: the one value every target's
+                  # facts file gives the key, written as the step's output of
+                  # that name. Two values stop the release.
+                  one() {
+                      local values
+                      values=$(cat staging/*.facts | grep "^$1=" | sort -u)
+                      if [ "$(printf '%s\n' "$values" | wc -l | tr -d ' ')" -ne 1 ]; then
+                          echo "$2 across targets — refusing to publish:"
+                          printf '%s\n' "$values"
+                          exit 1
+                      fi
+                      echo "$1=${values#"$1"=}" >> "$GITHUB_OUTPUT"
+                  }
+                  one vkey "guest vkey differs"
+                  one served "the deployments served differ"
+                  one sp1 "SP1 release differs"
                   rust=$(cat staging/*.facts | grep '^rust=' | sort -u | head -n 1)
                   echo "rust=${rust#rust=}" >> "$GITHUB_OUTPUT"
                   # The pinned channel (prover/rust-toolchain.toml) must also
                   # agree across targets — a leg on a different pin would mean
                   # the matrix built against different sources of truth.
-                  pins=$(cat staging/*.facts | grep '^rust_pin=' | sort -u)
-                  pin_count=$(printf '%s\n' "$pins" | wc -l | tr -d ' ')
-                  if [ "$pin_count" -ne 1 ]; then
-                      echo "pinned Rust toolchain differs across targets — refusing to publish:"
-                      printf '%s\n' "$pins"
-                      exit 1
-                  fi
-                  echo "rust_pin=${pins#rust_pin=}" >> "$GITHUB_OUTPUT"
+                  one rust_pin "pinned Rust toolchain differs"
 
             # The template lives in this workflow so it ships with every release and
             # cannot drift from the job that publishes it. Placeholders are
