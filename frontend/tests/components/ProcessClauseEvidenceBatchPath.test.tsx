@@ -11,7 +11,7 @@
  * own path line, and an attestation of another order is left out.
  */
 import React from "react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/auditPageQuiet";
 import { render, screen } from "@testing-library/react";
@@ -26,10 +26,12 @@ const { logs, COORD, VERIFIER } = vi.hoisted(() => ({
 }));
 const ORDER = `0x${"0a".repeat(32)}`;
 const PROCESS = `0x${"ab".repeat(32)}`;
-const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" }] };
+const orderOf = (orderHash: string) => ({ orderHash, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" });
+/** The process's orders as the page reads them; a test may change them between renders. */
+const read = vi.hoisted(() => ({ orders: { status: "present", value: [] as unknown[] } }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
+vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => read.orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => new Map() }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
@@ -67,6 +69,8 @@ const BATCH_REF = `0x${"ba".repeat(32)}` as Hex;
 const emitted = (address: string, blockNumber: bigint, orderHash: string, contentRef: Hex) =>
     attestationLog({ address, blockNumber, orderHash: orderHash as Hex, processId: PROCESS as Hex, attester: ATTESTER, clauseId: spec.clauseKey as Hex, stage: 1, contentRef });
 
+beforeEach(() => { read.orders = { status: "present", value: [orderOf(ORDER)] }; });
+
 describe("ProcessClauseEvidence on both paths", () => {
     it("renders the batched attestation beside the direct one, each naming its path", async () => {
         // The verifier also emitted an attestation of another order: it is no evidence of this one.
@@ -81,6 +85,27 @@ describe("ProcessClauseEvidence on both paths", () => {
         const paths = screen.getAllByTestId(`audit-attestation-path-${spec.clauseKey}-1`);
         expect(paths.map((p) => p.getAttribute("data-universe"))).toEqual(["direct", "batch"]);
         expect(paths[1].textContent).toBe("Batch path — emitted by the batch verifier");
+    });
+
+    it("when the orders change, shows the loading line until their own attestations are read, never the earlier orders' answer", async () => {
+        logs.read = async () => [];
+        const view = render(<ProcessClauseEvidence processId={PROCESS} />);
+        await screen.findByText("No clause evidence recorded for this process yet.");
+
+        // Another order is read into the process; its attestations are in flight.
+        let release = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const LATER = `0x${"0c".repeat(32)}`;
+        logs.read = async (address) => {
+            await held;
+            return address === COORD ? [emitted(COORD, 9n, LATER, DIRECT_REF)] : [];
+        };
+        read.orders = { status: "present", value: [orderOf(ORDER), orderOf(LATER)] };
+        view.rerender(<ProcessClauseEvidence processId={PROCESS} />);
+        expect(screen.getByText("Loading…")).toBeTruthy();
+        expect(screen.queryByText("No clause evidence recorded for this process yet.")).toBeNull();
+        release();
+        expect((await screen.findByTestId(`audit-content-ref-${spec.clauseKey}-1`)).textContent).toContain(DIRECT_REF);
     });
 
     it("names the attestations as missing when their read fails, and nothing when it succeeds", async () => {

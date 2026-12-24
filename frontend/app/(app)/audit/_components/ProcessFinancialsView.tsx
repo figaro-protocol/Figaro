@@ -20,9 +20,10 @@
  * Used by `/audit/view?process=<processId>`.
  */
 
-import { useEffect, useState } from "react";
 import { useChainId } from "wagmi";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
+import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { readOrderFeesPaid, withOrderFees, type OrderFeesPaid } from "@/lib/data/audit/orderFeesPaid";
 import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
@@ -56,30 +57,21 @@ const STATEMENT_BACKING: DocumentBacking = {
     source: "derived at read time from the order events and the commit transactions",
 };
 
-/** The order fees the commits paid: in flight, read, or a read that failed. */
-type FeesRead = { status: "pending" } | { status: "read"; value: OrderFeesPaid } | { status: "failed" };
-
-function useOrderFeesPaid(orders: readonly Order[]): FeesRead {
+/** The order fees the commits paid, read for these orders on this chain. */
+function useOrderFeesPaid(orders: readonly Order[]): NetworkRead<OrderFeesPaid> {
     const chainId = useChainId();
     const hashes = orders.map((o) => o.orderHash).join(",");
-    const [read, setRead] = useState<FeesRead & { of?: string }>({ status: "pending" });
-    useEffect(() => {
-        let live = true;
-        const of = `${chainId}:${hashes}`;
-        readOrderFeesPaid(chainId, hashes ? hashes.split(",") : [])
-            .then((value) => { if (live) setRead({ status: "read", value, of }); })
-            .catch(() => { if (live) setRead({ status: "failed", of }); });
-        return () => { live = false; };
-    }, [chainId, hashes]);
-    // A read made for other orders is not these orders' answer.
-    return read.of === `${chainId}:${hashes}` ? read : { status: "pending" };
+    return useNetworkRead(
+        [chainId, hashes],
+        () => readNetwork("ProcessFinancialsView.orderFees", () => readOrderFeesPaid(chainId, hashes ? hashes.split(",") : [])),
+    );
 }
 
 function ProcessFinancials({ processId, orders }: { processId: string; orders: Order[] }) {
     const fees = useOrderFeesPaid(orders);
     const statements = fees.status === "pending"
         ? []
-        : projectAllFinancialStatements(fees.status === "read" ? withOrderFees(orders, fees.value.byOrder) : orders, processId).map(statementsDocument);
+        : projectAllFinancialStatements(fees.status === "present" ? withOrderFees(orders, fees.value.byOrder) : orders, processId).map(statementsDocument);
     const buyer = orders[0]?.buyer;
 
     return (
@@ -133,7 +125,7 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     {fees.status === "failed" && (
                         <NetworkReadFailedNotice what="the order fees the commits paid" testId="financials-fees-read-failed" />
                     )}
-                    {fees.status === "read" && fees.value.missing.length > 0 && (
+                    {fees.status === "present" && fees.value.missing.length > 0 && (
                         <ul className="text-xs text-ink-muted space-y-1" data-testid="financials-fees-unread">
                             {fees.value.missing.map((m) => (
                                 <li key={`${m.part}-${m.reason}`}>{m.part}: {m.reason}.</li>

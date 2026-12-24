@@ -59,7 +59,8 @@ import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFun
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
-import { presentValue } from "@/lib/shared/networkRead";
+import { present, presentValue } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
@@ -385,23 +386,22 @@ function SignPageContent() {
     // Where an answer to a draft or a quote request goes, read before the
     // seller signs it. Only a sealed destination lets the answer go.
     const answersBuyer = !!parsed && (isDraft || isQuoteRequest);
-    const [answerDest, setAnswerDest] = useState<AnswerDestination | "pending">("pending");
     const [answerReadRound, setAnswerReadRound] = useState(0);
-    const answerInputsChanged = useDepsChanged([parsed, chainId, answerReadRound]);
-    if (answerInputsChanged) setAnswerDest("pending");
-    useEffect(() => {
-        if (!parsed || !answersBuyer) return;
-        let canceled = false;
-        void answerDestination({
-            orderId: commitmentOrderHash(parsed.commitment, chainId),
-            counterparty: parsed.commitment.buyer,
+    // Read for the order on screen, the chain and the round (a retry asks
+    // again and is pending until it answers); publicClient is read once per
+    // round. A read that rejects is the destination `failed`.
+    const answerRead = useNetworkRead<AnswerDestination>(
+        parsed && answersBuyer ? [parsed, chainId, answerReadRound] : null,
+        async () => present(await answerDestination({
+            orderId: commitmentOrderHash((parsed as CommitmentPayload).commitment, chainId),
+            counterparty: (parsed as CommitmentPayload).commitment.buyer,
             readKey: sealingKeyReaderFor(publicClient, chainId),
             chainId,
-        }).then((d) => { if (!canceled) setAnswerDest(d); }, () => { if (!canceled) setAnswerDest("failed"); });
-        return () => { canceled = true; };
-        // publicClient is read once per round.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [parsed, answersBuyer, chainId, answerReadRound]);
+        })),
+    );
+    const answerDest: AnswerDestination | "pending" = answerRead.status === "present"
+        ? answerRead.value
+        : answerRead.status === "failed" ? "failed" : "pending";
     const answerCanGo = answerDest === "reply-key" || answerDest === "profile-key";
 
     // The signature this page can add. One wallet on both sides of a
@@ -513,22 +513,20 @@ function SignPageContent() {
     // specs through the registry, then the design it names. The check waits
     // for both, and runs again once they have landed, so a spec that loads is
     // never reported as unloaded.
-    const [designRead, setDesignRead] = useState<{ agreement: unknown; design: HydratedProcessDesign | null; followed: FollowedOrderRead[] } | null>(null);
-    useEffect(() => {
-        const agreement = parsed?.agreement;
-        if (!parsed || !agreement) return;
-        let live = true;
-        void Promise.all([
-            readSigningInputs(agreement, chainId),
-            readFollowedOrders(parsed, chainId, address ? { address, chainId } : null),
-        ]).then(([design, followed]) => {
-            if (live) setDesignRead({ agreement, design, followed });
-        });
-        return () => { live = false; };
-    }, [parsed, chainId, address]);
+    const designRead = useNetworkRead<{ design: HydratedProcessDesign | null; followed: FollowedOrderRead[] }>(
+        parsed?.agreement ? [parsed, chainId, address] : null,
+        async () => {
+            const order = parsed as CommitmentPayload;
+            const [design, followed] = await Promise.all([
+                readSigningInputs(order.agreement, chainId),
+                readFollowedOrders(order, chainId, address ? { address, chainId } : null),
+            ]);
+            return present({ design, followed });
+        },
+    );
     const agreementCheck = useMemo(() => {
         if (!parsed?.agreement || !commitment) return null;
-        if (designRead?.agreement !== parsed.agreement) return null;
+        if (designRead.status !== "present") return null;
         // A design the agreement names that could not be read is the
         // validator's own refusal (its verdict names the unread assembly), and
         // the review shows it before any signature: the gate refuses what it
@@ -536,14 +534,14 @@ function SignPageContent() {
         // A public form is checked for what a candidate can read of it
         // (`validatePublicFormAgreement`): it is answered, never signed.
         const check = (isPublicForm ? validatePublicFormAgreement : validateCommitmentAgreement)(
-            parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.design,
+            parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.value.design,
         );
         // The design read resolved empty: the review says which design was
         // not read, apart from the other issues. With no design in hand, the
         // validator's one `(provenance) processDesignHash` issue is that unread
         // assembly (`designIssues`), so it is the heading and not an item; a
         // malformed provenance raises no such issue and is not called unread.
-        const unreadIssue = designRead.design === null
+        const unreadIssue = designRead.value.design === null
             ? check.issues.find((issue) => issue.clause === "(provenance)" && issue.path === "processDesignHash")
             : undefined;
         const unreadDesign = unreadIssue ? parsed.agreement.provenance?.processDesignHash ?? null : null;
@@ -551,7 +549,7 @@ function SignPageContent() {
         // against the design, as its accept does (`followedOrderIssues`); a
         // draft is countersigned before those orders commit, so it is not.
         const followedIssues = isSeller && parsed.buyerSig
-            ? followedOrderIssues(parsed.agreement, commitment, designRead.design, designRead.followed)
+            ? followedOrderIssues(parsed.agreement, commitment, designRead.value.design, designRead.value.followed)
             : [];
         const issues = [...check.issues.filter((issue) => issue !== unreadIssue), ...followedIssues];
         // The validator compares the merkle root only when no other issue
@@ -569,22 +567,17 @@ function SignPageContent() {
     // never asked to approve.
     const bindingPath: ResolutionUniverse | undefined = parsed?.buyerSig ? orderPath ?? undefined : undefined;
     const bindingReadable = !!parsed && !!commitment && isSeller && (!parsed.buyerSig || orderPath !== null);
-    const [bindingRead, setBindingRead] = useState<{ parsed: CommitmentPayload; path: ResolutionUniverse | undefined; result: Awaited<ReturnType<typeof readSellerBinding>> } | null>(null);
-    useEffect(() => {
-        if (!bindingReadable || !parsed || !commitment) return;
-        let live = true;
-        void readSellerBinding(parsed.agreement, commitment.seller as `0x${string}`, chainId, bindingPath).then((result) => {
-            if (live) setBindingRead({ parsed, path: bindingPath, result });
-        });
-        return () => { live = false; };
-    }, [bindingReadable, parsed, commitment, chainId, bindingPath]);
-    const sellerBinding = bindingRead && bindingRead.parsed === parsed && bindingRead.path === bindingPath ? bindingRead.result : null;
+    const bindingRead = useNetworkRead<Awaited<ReturnType<typeof readSellerBinding>>>(
+        bindingReadable && parsed && commitment ? [parsed, commitment, chainId, bindingPath] : null,
+        async () => present(await readSellerBinding((parsed as CommitmentPayload).agreement, (commitment as CommitmentPayload["commitment"]).seller as `0x${string}`, chainId, bindingPath)),
+    );
+    const sellerBinding = bindingRead.status === "present" ? bindingRead.value : null;
     // What the approval waits on: the terms check, and for a seller its binding.
     // A credential presentation the agreement asks for: checked once the terms
     // check has read the specs, for the contract the order is signed for. The
     // connected wallet checks what the other party presents; one wallet on
     // both sides checks nothing against itself.
-    const termsRead = !!parsed?.agreement && designRead?.agreement === parsed.agreement;
+    const termsRead = !!parsed?.agreement && designRead.status === "present";
     const signedContract = orderPath ? namedPathContract(orderPath) : undefined;
     const presentedBy = isSeller && !isBuyer ? "buyer" as const : isBuyer && !isSeller ? "seller" as const : null;
     // This wallet's own side, whose requests it presents with its answer.

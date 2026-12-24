@@ -20,6 +20,7 @@ import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId, usePublicClient } from "wagmi";
 import { maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
@@ -321,9 +322,6 @@ export function CheckoutView({ sellerAddress }: Props) {
         fundingToken,
         fundingSymbol: fundingCandidates.find((t) => hexEqual(t.address, fundingToken))?.symbol ?? "",
     });
-    const [translationQuotes, setTranslationQuotes] = useState<
-        { key: string; byPrice: Record<string, { result: ListedPriceTranslation | null; failed: boolean }> } | null
-    >(null);
     // The buyer's own amounts, per listed price, in the denomination — a
     // decimal string as typed; absent = the venue quote stands.
     const [translationEdits, setTranslationEdits] = useState<Record<string, string>>({});
@@ -544,43 +542,39 @@ export function CheckoutView({ sellerAddress }: Props) {
     const translationKey = translated.length > 0 && swapFundingContracts && currency
         ? `${currency}|${translated.map((l) => `${l.key}:${l.listedToken}:${l.listedPrice}`).join(",")}`
         : null;
-    // The quotes are reset during render, on the render their key changes
-    // (`useDepsChanged`); the effect asks the venue only.
-    // Keyed on the client's chain: the wallet library keeps one client per
-    // chain, so a new chain is a new client.
-    const translationInputsChanged = useDepsChanged([translationKey, publicClient?.chain?.id]);
-    if (translationInputsChanged) {
-        setTranslationQuotes(
-            !translationKey || !publicClient || !swapFundingContracts || !currency
-                ? null
-                : { key: translationKey, byPrice: {} },
-        );
-    }
-    useEffect(() => {
-        if (!translationKey || !publicClient || !swapFundingContracts || !currency) return;
-        let canceled = false;
-        void Promise.all(translated.map(async (l) => {
-            try {
-                const result = await translateListedPrice(publicClient, swapFundingContracts.router, {
-                    denomination: currency,
-                    listedToken: l.listedToken!,
-                    listedPrice: l.listedPrice,
-                });
-                // No venue, no price from it, or nothing quoted for a price
-                // above zero: no price, the same as a failed quote.
-                if (!result || (result.amount === 0n && result.listedAmount > 0n)) return [l.key, { result: null, failed: true }] as const;
-                return [l.key, { result, failed: false }] as const;
-            } catch (e) {
-                // A failed quote shows nothing; the buyer may state the amount.
-                console.warn("[CheckoutView] venue quote failed:", e);
-                return [l.key, { result: null, failed: true }] as const;
-            }
-        })).then((entries) => { if (!canceled) setTranslationQuotes({ key: translationKey, byPrice: Object.fromEntries(entries) }); });
-        return () => { canceled = true; };
-        // The key carries every input the quotes read.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [translationKey, publicClient]);
-    const currentTranslations = translationQuotes && translationQuotes.key === translationKey ? translationQuotes.byPrice : null;
+    // The venue's quotes, read for the key (`useNetworkRead`): from the render
+    // the key changes in until its quotes land there is none, and an answer
+    // to an earlier key is never shown. The key carries every input the
+    // quotes read. Keyed on the client's chain: the wallet library keeps one
+    // client per chain, so a new chain is a new client.
+    const translationRead = useNetworkRead<Record<string, { result: ListedPriceTranslation | null; failed: boolean }>>(
+        translationKey && publicClient && swapFundingContracts && currency ? [translationKey, publicClient.chain?.id] : null,
+        async () => {
+            if (!publicClient || !swapFundingContracts || !currency) return PENDING;
+            return present(Object.fromEntries(await Promise.all(translated.map(async (l) => {
+                try {
+                    const result = await translateListedPrice(publicClient, swapFundingContracts.router, {
+                        denomination: currency,
+                        listedToken: l.listedToken!,
+                        listedPrice: l.listedPrice,
+                    });
+                    // No venue, no price from it, or nothing quoted for a price
+                    // above zero: no price, the same as a failed quote.
+                    if (!result || (result.amount === 0n && result.listedAmount > 0n)) return [l.key, { result: null, failed: true }] as const;
+                    return [l.key, { result, failed: false }] as const;
+                } catch (e) {
+                    // A failed quote shows nothing; the buyer may state the amount.
+                    console.warn("[CheckoutView] venue quote failed:", e);
+                    return [l.key, { result: null, failed: true }] as const;
+                }
+            }))));
+        },
+    );
+    // With no key there is nothing to translate; with one, no quote stands
+    // until the read answers.
+    const currentTranslations: Record<string, { result: ListedPriceTranslation | null; failed: boolean }> | null = !translationKey || !publicClient
+        ? null
+        : translationRead.status === "present" ? translationRead.value : {};
     // The buyer's amount for one translated price: what the buyer typed, else
     // the venue quote; null while neither stands (the order is held).
     const editedAmount = (key: string): bigint | null => {

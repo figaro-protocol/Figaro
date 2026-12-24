@@ -24,11 +24,23 @@ import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 
 const m = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
-    return { params: new URLSearchParams(), timeline: null as unknown as ProcessTimeline };
+    return {
+        params: new URLSearchParams(), timeline: null as unknown as ProcessTimeline,
+        /** What the read of a link does in place of answering: nothing, a throw, or a wait on `held`. */
+        read: "answers" as "answers" | "fails" | "held",
+        held: Promise.resolve(),
+    };
 });
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/evidence-display", () => m.params));
-vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: async () => m.timeline }));
+vi.mock("@/lib/data/audit/processTimeline", () => ({
+    buildProcessTimeline: async () => {
+        if (m.read === "fails") throw new Error("the node did not answer");
+        const answer = m.timeline;
+        if (m.read === "held") await m.held;
+        return answer;
+    },
+}));
 
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
 import { CONTRACTS } from "@/lib/core/contracts";
@@ -106,6 +118,60 @@ describe("/evidence-display names what its link chose", () => {
         await rendered();
         expect(screen.getByText("The link names chain 7, but its RPC answers for chain 5.")).toBeInTheDocument();
         expect(screen.queryByText("Figaro Process Timeline")).toBeNull();
+    });
+});
+
+// The page is one mount inside a forum's frame, and the forum may point it at
+// another link: each link's state is its own read's, never the one before.
+describe("/evidence-display reads each link it is given afresh", () => {
+    const OTHER = `0x${"0b".repeat(32)}`;
+    beforeEach(() => {
+        m.timeline = timeline();
+        m.read = "answers";
+    });
+
+    it("a link read after one whose read failed shows its timeline, not the first link's failure", async () => {
+        m.read = "fails";
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
+        const view = render(<EvidenceDisplayPage />);
+        await screen.findByTestId("evidence-read-failed");
+
+        m.read = "answers";
+        m.timeline = timeline({ processId: OTHER as `0x${string}` });
+        m.params = new URLSearchParams({ processId: OTHER, arbitrableJsonRpcUrl: pageRpcUrl });
+        view.rerender(<EvidenceDisplayPage />);
+        expect(await screen.findByText(`process: ${OTHER}`)).toBeInTheDocument();
+        expect(screen.queryByTestId("evidence-read-failed")).toBeNull();
+    });
+
+    it("a link read after one that was refused for its chain shows its timeline, not the refusal", async () => {
+        m.timeline = timeline({ chainId: 5 });
+        link({ arbitrableJsonRpcUrl: OUTSIDE_RPC, chainID: "7" });
+        const view = render(<EvidenceDisplayPage />);
+        await screen.findByText("The link names chain 7, but its RPC answers for chain 5.");
+
+        m.timeline = timeline({ chainId: 7 });
+        m.params = new URLSearchParams({ processId: OTHER, arbitrableJsonRpcUrl: OUTSIDE_RPC, chainID: "7" });
+        view.rerender(<EvidenceDisplayPage />);
+        expect(await screen.findByText("Figaro Process Timeline")).toBeInTheDocument();
+        expect(screen.queryByText(/The link names chain 7/)).toBeNull();
+    });
+
+    it("while a second link is read the page is loading, and the first link's timeline is not shown for it", async () => {
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
+        const view = render(<EvidenceDisplayPage />);
+        await screen.findByText(`process: ${PROCESS}`);
+
+        let release = () => {};
+        m.held = new Promise<void>((resolve) => { release = resolve; });
+        m.read = "held";
+        m.timeline = timeline({ processId: OTHER as `0x${string}` });
+        m.params = new URLSearchParams({ processId: OTHER, arbitrableJsonRpcUrl: pageRpcUrl });
+        view.rerender(<EvidenceDisplayPage />);
+        expect(screen.getByText(/Loading process timeline/)).toBeInTheDocument();
+        expect(screen.queryByText(`process: ${PROCESS}`)).toBeNull();
+        release();
+        expect(await screen.findByText(`process: ${OTHER}`)).toBeInTheDocument();
     });
 });
 

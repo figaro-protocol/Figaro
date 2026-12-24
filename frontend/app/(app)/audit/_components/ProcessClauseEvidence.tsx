@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId } from "wagmi";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
@@ -26,7 +27,7 @@ import { UnreadParts } from "./UnreadParts";
 import { PresentationRecheck } from "./PresentationRecheck";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { PENDING, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
 
 /**
@@ -189,25 +190,22 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // (the same indexer read the PDF builder uses). Keyed by order id.
     const ordersKey = useMemo(() => orders.map((o) => o.orderHash).join(","), [orders]);
     // A failed attestation read is `failed` — never `[]`, which would read as
-    // "no evidence recorded".
-    const [attestationsRead, setAttestationsRead] = useState<NetworkRead<Map<string, AttestationRecord[]>>>(PENDING);
-    // With no chain the reads are reset during render, on the render the
-    // inputs change (`useDepsChanged`); the effects below fetch only.
-    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId]);
-    if (evidenceInputsChanged && !chainId) setAttestationsRead(PENDING);
-    useEffect(() => {
-        if (!chainId) return;
-        let canceled = false;
-        void readNetwork("ProcessClauseEvidence.attestations", async () => {
+    // "no evidence recorded". The read is these orders' on this chain
+    // (`useNetworkRead`): from the render the orders change in until their own
+    // attestations land it is pending, so another set's are never shown.
+    const attestationsRead = useNetworkRead<Map<string, AttestationRecord[]>>(
+        chainId ? [ordersKey, chainId] : null,
+        () => readNetwork("ProcessClauseEvidence.attestations", async () => {
             const next = new Map<string, AttestationRecord[]>();
             await Promise.all(orders.map(async (order) => {
                 next.set(order.orderHash, await getAttestationsByOrder(chainId, order.orderHash));
             }));
             return next;
-        }).then((next) => { if (!canceled) setAttestationsRead(next); });
-        return () => { canceled = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ordersKey, chainId]);
+        }),
+    );
+    // With no chain the signature verdicts are reset during render, on the
+    // render the inputs change (`useDepsChanged`); the effect below fetches only.
+    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId]);
     const attestationsByOrder = useMemo(
         () => (attestationsRead.status === "present" ? attestationsRead.value : new Map<string, AttestationRecord[]>()),
         [attestationsRead],
