@@ -28,8 +28,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Log } from "viem";
-import { parseMembersRegistryLogs, reconstructDiscovery } from "@figaro-protocol/sdk";
+import { parseMembersRegistryLogs } from "@figaro-protocol/sdk";
+import { foldMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
@@ -38,17 +38,6 @@ import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, FAILED, PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
-
-/** One registration the members registry holds, as its events fold it. */
-interface MemberRegistration {
-    address: `0x${string}`;
-    /** The live profile pointer (a profile update moves it), or the latest
-     *  registration's pointer once the stake is withdrawn. */
-    metadataURI: string;
-    /** The block of the member's LATEST registration event. */
-    blockNumber: bigint;
-    stakeWithdrawn: boolean;
-}
 
 export interface RegisteredMemberRow extends MemberRegistration {
     /** The pinned profile, once read; null while its first read is in flight,
@@ -63,40 +52,6 @@ export interface RegisteredMemberRow extends MemberRegistration {
     catalog: NetworkRead<MemberCatalogMetadata | null>;
 }
 
-/** Fold the members registry's streams into one row per address that ever
- *  registered. The SDK's fold decides liveness and the live profile pointer;
- *  the block is the address's latest `MemberRegistered`. */
-function membersFromLogs(registeredLogs: Log[], withdrawnLogs: Log[]): MemberRegistration[] {
-    const registered = parseMembersRegistryLogs(registeredLogs).registered;
-    const withdrawn = parseMembersRegistryLogs(withdrawnLogs).withdrawn;
-    const graph = reconstructDiscovery({
-        clauseRegistered: [],
-        clauseWithdrawn: [],
-        memberRegistered: registered,
-        memberWithdrawn: withdrawn,
-        assemblyRegistered: [],
-        assemblyWithdrawn: [],
-        agreementRegistered: [],
-        agreementWithdrawn: [],
-    });
-    const liveUri = new Map(graph.getMembers().map((m) => [m.member.toLowerCase(), m.metadataURI]));
-    const latest = new Map<string, { address: `0x${string}`; metadataURI: string; blockNumber: number; logIndex: number }>();
-    for (const r of registered) {
-        if (r.updated) continue;
-        const key = r.member.toLowerCase();
-        const prev = latest.get(key);
-        if (!prev || r.blockNumber > prev.blockNumber || (r.blockNumber === prev.blockNumber && r.logIndex > prev.logIndex)) {
-            latest.set(key, { address: r.member, metadataURI: r.metadataURI, blockNumber: r.blockNumber, logIndex: r.logIndex });
-        }
-    }
-    return Array.from(latest.entries()).map(([key, r]) => ({
-        address: r.address,
-        metadataURI: liveUri.get(key) ?? r.metadataURI,
-        blockNumber: BigInt(r.blockNumber),
-        stakeWithdrawn: !liveUri.has(key),
-    }));
-}
-
 const useMembersRegistryScan = createRegistryEventScan<MemberRegistration>({
     getRegistry: getMembersRegistry,
     abi: MEMBERS_REGISTRY_ABI,
@@ -106,7 +61,10 @@ const useMembersRegistryScan = createRegistryEventScan<MemberRegistration>({
     // live stake at once, and the claim can land a cooldown later.
     withdrawnEventName: "MemberWithdrawalRequested",
     label: "useRegisteredMembers",
-    toRows: (registeredLogs, withdrawnLogs) => membersFromLogs(registeredLogs, withdrawnLogs),
+    toRows: (registeredLogs, withdrawnLogs) => foldMemberRegistrations({
+        registered: parseMembersRegistryLogs(registeredLogs).registered,
+        withdrawn: parseMembersRegistryLogs(withdrawnLogs).withdrawn,
+    }),
 });
 
 type DocumentReads<T> = Readonly<Record<string, NetworkRead<T | null>>>;
