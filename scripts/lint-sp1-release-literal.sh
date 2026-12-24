@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # lint-sp1-release-literal.sh — the SP1 release has ONE owner: prover/Cargo.lock.
-# Every installer, workflow and doc DERIVES the version from the lock (the awk
-# line in the composite action .github/actions/sp1/action.yml, which the
-# workflows call); a hardcoded literal is a
+# Every installer, workflow and doc DERIVES the version from the lock
+# (scripts/prover-box/sp1-version.sh, which the composite action
+# .github/actions/sp1/action.yml and the box's scripts call); a hardcoded literal is a
 # second owner that drifts, and a drifted SP1 release builds a guest with a
 # different verification key. This guard fails any version literal in
 # the installer / image-tag / env positions under scripts/, .github/workflows/,

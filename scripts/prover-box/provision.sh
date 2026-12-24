@@ -40,8 +40,7 @@ bash "$(dirname "${BASH_SOURCE[0]}")/checkout-release.sh" "$RELEASE_COMMIT" "$FI
 # SP1 (cargo prove + the succinct toolchain), at the release the lock names:
 # the verification key is a function of the toolchain release, and a bare
 # `sp1up` installs whatever is newest that day.
-SP1_TAG=v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' "$FIGARO_DIR/prover/Cargo.lock")
-[ "$SP1_TAG" != "v" ] || { echo "could not read the sp1-sdk version from Cargo.lock"; exit 1; }
+SP1_TAG=$(bash "$(dirname "${BASH_SOURCE[0]}")/sp1-version.sh" "$FIGARO_DIR/prover/Cargo.lock")
 curl -L https://sp1up.succinct.xyz | bash
 "$HOME/.sp1/bin/sp1up" --version "$SP1_TAG"
 
