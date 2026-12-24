@@ -406,6 +406,7 @@ jobs:
                       scripts/test-deploy-swap-coordinator.mjs
                   node --test scripts/test-deploy-signer.mjs
                   bash scripts/prover-box/test-checkout-release.sh
+                  bash scripts/seed/test-seed-signer.sh
 
             # The treasury Safe's on-chain paths: scripts/safe-treasury.mjs's
             # address, ensure and check, and a transfer the vault path builds,
