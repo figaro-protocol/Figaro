@@ -15,6 +15,23 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK: a clause key stands at one level of a process design
+
+- **A design with one clause key at both levels is refused.** Clauses are assembled into an agreement
+  and agreements into a process design, so a clause stands in the design's `processClauses` or in an
+  agreement, never both. The builders refused it for a clause composed in the build, by the clause's
+  declared scope. Nothing refused it in a design that was read: a hand-written design document, or a
+  design binding an agreement registered elsewhere, could carry the key twice, and the readers then
+  disagreed. The order plan and the agent's root agreement let the agreement's clause replace the
+  design's whole, the site's checkout laid the design's fields over the agreement's, and the pin readers
+  read one set or both, so with the `figaro-utility-token` clause an order could be signed in a token
+  other than the one shown. `hydrateProcessDesign` (`sdk/src/anchored.ts`) now throws for such a design,
+  naming the key and the agreement, keys compared without regard to letter case
+  (`assertClauseKeysAtOneLevel` in `sdk/src/process.ts`). `buildProcessDesign` and
+  `composeAuthoredProcessDesign` call the same function, so a registered agreement bound as is cannot
+  bring the key in either. `hydrateProcessDesign` also throws for an entry that fills a clause its
+  registered agreement does not compose, which each reader refused later (`agreementClauses`).
+
 ### SDK, site library, agent runtime and scripts: each repeated piece of logic stands once
 
 - **The analyst runtime reports a design's pinned token.** The runtime folded each registered process

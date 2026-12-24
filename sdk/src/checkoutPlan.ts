@@ -221,9 +221,9 @@ export function readUtilityTokenPin(
 /** The composed clause sets of a hydrated process design, each keyed by clause
  *  key: its design-scoped clauses, where a denomination pin composes once,
  *  then each agreement's own (`agreementClauses`: the registered agreement's
- *  clauses with the entry's fills merged over them field by field). The
- *  design-scoped set stands alone, so a clause an agreement also composes
- *  never hides the design's own values. */
+ *  clauses with the entry's fills merged over them field by field). No key
+ *  stands in the design-scoped set and in an agreement's: hydration refuses
+ *  such a design (`assertClauseKeysAtOneLevel`). */
 export function designClauseSets(hydrated: HydratedProcessDesign): ClauseFields[] {
     return [
         ...(hydrated.assembly.processClauses ? [hydrated.assembly.processClauses] : []),

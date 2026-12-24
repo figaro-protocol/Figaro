@@ -380,7 +380,7 @@ definition) constant is a **root** export.
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
 | `decodeContentFromSpec` | `/clauses` | Canonical ABI bytes back to JSON content — the exact inverse of `encodeContentFromSpec`. |
-| `designClauseSets` | root | The composed clause sets of a hydrated process design, each keyed by clause key: its design-scoped clauses, then each agreement's (`agreementClauses`). The design-scoped set stands alone, so a clause an agreement also composes never hides the design's own values. |
+| `designClauseSets` | root | The composed clause sets of a hydrated process design, each keyed by clause key: its design-scoped clauses, then each agreement's (`agreementClauses`). No clause key stands in both: `hydrateProcessDesign` refuses such a design. |
 | `depthsOverParents` | root | Depth per node over in-set parent edges — root = 0, child = max(parent depths) + 1. |
 | `deriveAnchored` | root | What is read out of an `Anchored` document, typed `Anchored` too; a rejecting parse throws through. |
 | `deriveAgreementWithdrawGate` | `/derive` | Whether a registered agreement's stake is withdrawable: in-flight processes whose provenance names its key. |
@@ -424,7 +424,7 @@ definition) constant is a **root** export.
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
-| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
+| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |

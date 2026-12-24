@@ -785,6 +785,23 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
             specs: base,
         })).toThrow(/choose one/);
     });
+
+    it("refuses a registered agreement that composes a clause the design composes for the whole process design", () => {
+        const LAW = keyOf("figaro-applicable-law");
+        const build = (registered: { clauses: Record<string, Record<string, unknown>> }) => () => buildProcessDesign({
+            orders: ORDERS,
+            clausesByOrderId: { "synthetic-root": COMMERCE },
+            registeredByOrderId: { "synthetic-child": registered },
+            processClauses: { [LAW]: {} },
+            specs: base,
+        });
+        const registered = { clauses: { ...COMMERCE, [LAW]: {} } };
+        expect(build(registered)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(registered)}`, "i"));
+        // The same key in another letter case is the same clause.
+        const shouted = { clauses: { ...COMMERCE, [`0x${LAW.slice(2).toUpperCase()}`]: {} } };
+        expect(build(shouted)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(shouted)}`, "i"));
+        expect(build({ clauses: { ...COMMERCE } })).not.toThrow();
+    });
 });
 
 describe("buildOrderAgreement — every clause reads the spec its key names", () => {

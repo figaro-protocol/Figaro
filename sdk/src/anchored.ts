@@ -29,6 +29,7 @@ import { computeCheckoutHash, type Agreement } from "./agreement.js";
 import { strippingReviver } from "./safeJson.js";
 import {
     agreementHashOf,
+    assertClauseKeysAtOneLevel,
     assertNotReservedKey,
     processDesignHashOf,
     type ProcessDesign,
@@ -119,6 +120,12 @@ export function anchorRegisteredAgreement(
  * against its key (`anchorRegisteredAgreement`). Any agreement whose agreement
  * is unread or does not verify makes the whole assembly ABSENT (null): an
  * assembly is offered only when every agreement can be read.
+ *
+ * Throws when the design is read whole and is refused: a clause key of its
+ * `processClauses` also stands in an agreement it binds
+ * (`assertClauseKeysAtOneLevel`), or an entry fills a clause its registered
+ * agreement does not compose (`agreementClauses`). Every reader of a design
+ * takes what this returns, so none reads such a design.
  */
 export async function hydrateProcessDesign(
     assembly: Anchored<ProcessDesign> | ProcessDesign,
@@ -139,7 +146,9 @@ export async function hydrateProcessDesign(
         if (composed === null) return null;
         agreements[key] = composed;
     }
-    return { assembly, agreements };
+    const hydrated: HydratedProcessDesign = { assembly, agreements };
+    assertClauseKeysAtOneLevel(hydrated);
+    return hydrated;
 }
 
 /** An assembly, verified against the list of keys under the process design kind's

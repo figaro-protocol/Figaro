@@ -311,6 +311,26 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });
 
+    it("refuses a named agreement that composes a clause the design composes for the whole process design", () => {
+        // An agreement handed over as registered, written by hand: it never
+        // went through `composeAuthoredAgreement`, which refuses the scope.
+        const LAW = keyOf("figaro-applicable-law");
+        const compose = (clauseKey: string) => {
+            const stray = { clauses: { ...base.clauses, [clauseKey]: {} } };
+            return {
+                stray,
+                run: () => composeAuthoredProcessDesign({
+                    processClauses: { "figaro-applicable-law": {} },
+                    agreements: [{ id: "agreement-0", agreement: "bare" }, { id: "agreement-1", agreement: "stray", follows: ["agreement-0"] }],
+                }, { bare: base, stray }, specs),
+            };
+        };
+        for (const clauseKey of [LAW, `0x${LAW.slice(2).toUpperCase()}`]) {
+            const { stray, run } = compose(clauseKey);
+            expect(run).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(stray)}`, "i"));
+        }
+    });
+
     it("refuses a entry that names no agreement, an unknown one, or inline clauses", () => {
         const bare = base;
         expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o" }] }, { bare }, specs)).toThrow(/names no agreement/);
