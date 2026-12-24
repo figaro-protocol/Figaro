@@ -151,16 +151,10 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Setup Node.js
-              uses: ./.github/actions/node
-
             # The runtime depends on the local SDK (file:../../sdk), so the
-            # SDK builds first.
-            - name: Build SDK + install runtime dependencies
-              run: |
-                  npm ci --workspace sdk
-                  npm run build --workspace sdk
-                  cd ecosystem-agents/runtime && npm ci
+            # SDK builds first: the install sdk-ci.yml's runtime jobs make.
+            - name: Setup Node.js, build the SDK, install the runtime
+              uses: ./.github/actions/runtime-install
 
             # The platform-independent half of the sandbox tests runs on the
             # runner as-is: the egress-proxy decisions and the rendered
