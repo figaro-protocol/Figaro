@@ -34,7 +34,6 @@ import {
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    calculateBonds,
     checkSellerBindsProcess,
     computeCheckoutHash,
     followedOrderIssues,
@@ -205,10 +204,10 @@ function carriedSwapDetails(payload: CommitmentPayload): SwapConfirmationDetails
 
 /** Quote one party's swap-funded bond leg for `commitment`: the venue quote
  *  and exact route for the party's FigaroCore pull, no signature yet.
- *  calculateBonds(runningTotal, payment) — the buyer bond is 2×payment,
- *  the seller bond 2×runningTotal; on a SUB-ORDER ecv ≠ payment,
- *  so the arg order is load-bearing (a swap here mis-quotes the FigaroCore's
- *  pull and swapAndCommit reverts at simulate). */
+ *  The bond is the party's own (`bondOfRole`): the buyer's is 2×payment,
+ *  the seller's 2×runningTotal, and on a sub-order the two differ, so a
+ *  swap quoted for the other's mis-quotes FigaroCore's pull and
+ *  swapAndCommit reverts at simulate. */
 function quoteBondFundingLeg(
     publicClient: QuoteFundingLegArgs["publicClient"] | undefined,
     chainId: number,
