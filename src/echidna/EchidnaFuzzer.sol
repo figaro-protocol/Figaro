@@ -32,10 +32,7 @@ contract EchidnaApproveToken is EchidnaToken {
 /// @notice Fuzz-tests FigaroCore via HEVM-signed commitments.
 ///
 ///         The properties are the `echidna_*` functions below, each stated
-///         at its declaration. Those declarations are the one list:
-///         `echidna.yaml`, `scripts/test-echidna.sh` and
-///         `scripts/test-medusa.sh` repeat the names for a reader, and
-///         `EchidnaHarnessesLiveTest` holds each of the three to them.
+///         at its declaration. Those declarations are the one list.
 contract EchidnaFuzzer {
     using CommitmentTypes for CommitmentTypes.Commitment;
 

@@ -19,7 +19,9 @@ on:
       # docs-site/scripts/verification-counts.mjs imports it.
       - "scripts/run-as-program.mjs"
       - ".nvmrc"
-      - ".github/actions/node/**"
+      # Every local action: a change to one starts the workflow, whichever
+      # of them its jobs call.
+      - ".github/actions/**"
       - ".github/workflows/docs-site-ci.yml"
   pull_request:
     branches: [main, develop]

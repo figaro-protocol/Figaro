@@ -18,12 +18,16 @@ on:
             - "formal/MC.tla"
             - "formal/MC.cfg"
             - "scripts/export-tlc-traces.sh"
+            # Which export-tlc-traces.sh sources for the TLC jar.
+            - "scripts/bench-common.sh"
             - "tool-versions"
             - "scripts/tool-version.sh"
             - "scripts/fetch-tlc.sh"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
-            - ".github/actions/node/**"
+            # Every local action: a change to one starts the workflow, whichever
+            # of them its jobs call.
+            - ".github/actions/**"
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -296,10 +300,19 @@ jobs:
             - name: Build with build-info for Slither
               run: forge build --build-info --skip '*/test/**' '*/script/**' --force
 
+            # Slither's release (the one the audit handover triaged) and
+            # Semgrep's, each stated once, in tool-versions.
+            - name: Read the linters' releases from tool-versions
+              id: pins
+              run: |
+                  set -euo pipefail
+                  echo "slither=$(bash scripts/tool-version.sh slither)" >> "$GITHUB_OUTPUT"
+                  echo "semgrep=$(bash scripts/tool-version.sh semgrep)" >> "$GITHUB_OUTPUT"
+
             - name: Run Slither
               uses: crytic/slither-action@b52cc1cbfee9ca3e8722dd5224299d16c9a6b80f # v0.4.2
               with:
-                  slither-version: 0.11.3
+                  slither-version: ${{ steps.pins.outputs.slither }}
                   ignore-compile: true
                   fail-on: none
                   slither-args: --filter-paths "src/mocks|src/echidna|test/|lib/|script/" --exclude-dependencies --json slither.json
@@ -341,7 +354,9 @@ jobs:
             # p/smart-contracts returns only INFO gas-style rules on this tree;
             # any WARNING or ERROR fails the job (--error).
             - name: Install Semgrep
-              run: pipx install semgrep==1.176.1
+              env:
+                  SEMGREP_VERSION: ${{ steps.pins.outputs.semgrep }}
+              run: pipx install "semgrep==$SEMGREP_VERSION"
 
             - name: Run Semgrep
               run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING src/core src/registries src/composability
@@ -360,7 +375,7 @@ jobs:
             - name: Run Slither over script
               uses: crytic/slither-action@b52cc1cbfee9ca3e8722dd5224299d16c9a6b80f # v0.4.2
               with:
-                  slither-version: 0.11.3
+                  slither-version: ${{ steps.pins.outputs.slither }}
                   ignore-compile: true
                   fail-on: none
                   slither-args: --filter-paths "src/|test/|lib/" --exclude-dependencies --json slither-script.json

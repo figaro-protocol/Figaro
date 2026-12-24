@@ -85,6 +85,32 @@ fn a_third_leaf_beside_a_pair_leaves_the_pair_below_and_rises_alone() {
 
 // ── The witness and the one descent ─────────────────────────────────────
 
+/// A batch's writes as the leaves its witness carries: each path with its
+/// value in `prev` and its value after, a path read and not written keeping
+/// the value it had.
+fn witnessed(
+    prev: &BTreeMap<B256, B256>,
+    writes: &BTreeMap<B256, Option<B256>>,
+) -> Vec<WitnessedLeaf> {
+    writes
+        .iter()
+        .map(|(p, after)| WitnessedLeaf {
+            path: *p,
+            before: prev.get(p).copied(),
+            after: after.or(prev.get(p).copied()),
+        })
+        .collect()
+}
+
+/// `state` after a batch's `writes`.
+fn apply_writes(state: &mut BTreeMap<B256, B256>, writes: &BTreeMap<B256, Option<B256>>) {
+    for (p, w) in writes {
+        if let Some(v) = w {
+            state.insert(*p, *v);
+        }
+    }
+}
+
 /// Run a batch's touched leaves through the witness: build it from the full
 /// previous set, check it, hold the previous root it reaches to the root of
 /// the previous set (the root the chain keeps), and return the new root.
@@ -94,14 +120,7 @@ fn step(
 ) -> Result<B256, TreeError> {
     let paths: Vec<B256> = writes.keys().copied().collect();
     let proof = prove(prev, &paths);
-    let leaves: Vec<WitnessedLeaf> = writes
-        .iter()
-        .map(|(p, after)| WitnessedLeaf {
-            path: *p,
-            before: prev.get(p).copied(),
-            after: after.or(prev.get(p).copied()),
-        })
-        .collect();
+    let leaves = witnessed(prev, writes);
     let (before, after) = roots(&leaves, &proof)?;
     assert_eq!(
         before,
@@ -171,6 +190,34 @@ impl XorShift {
         b[31] = (self.next() % 40) as u8;
         B256::from(b)
     }
+    /// A batch's writes over `state`: from one to `max` paths, each a path
+    /// the state holds or a new one, read only (one draw in `read_odds`) or
+    /// written with a drawn value.
+    fn writes(
+        &mut self,
+        state: &BTreeMap<B256, B256>,
+        max: u64,
+        read_odds: u64,
+    ) -> BTreeMap<B256, Option<B256>> {
+        let mut writes = BTreeMap::new();
+        for _ in 0..(1 + self.next() % max) {
+            let p = if !state.is_empty() && self.next() % 2 == 0 {
+                *state
+                    .keys()
+                    .nth((self.next() as usize) % state.len())
+                    .unwrap()
+            } else {
+                self.path()
+            };
+            let write = if self.next() % read_odds == 0 {
+                None
+            } else {
+                Some(vh((self.next() % 250) as u8))
+            };
+            writes.insert(p, write);
+        }
+        writes
+    }
 }
 
 #[test]
@@ -179,29 +226,9 @@ fn the_descent_reaches_the_root_of_the_true_post_state_on_random_histories() {
         let mut rng = XorShift(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut state: BTreeMap<B256, B256> = BTreeMap::new();
         for _ in 0..30 {
-            let mut writes: BTreeMap<B256, Option<B256>> = BTreeMap::new();
-            for _ in 0..(1 + rng.next() % 6) {
-                let p = if !state.is_empty() && rng.next() % 2 == 0 {
-                    *state
-                        .keys()
-                        .nth((rng.next() as usize) % state.len())
-                        .unwrap()
-                } else {
-                    rng.path()
-                };
-                let write = if rng.next() % 4 == 0 {
-                    None
-                } else {
-                    Some(vh((rng.next() % 250) as u8))
-                };
-                writes.insert(p, write);
-            }
+            let writes = rng.writes(&state, 6, 4);
             let new = step(&state, &writes).expect("an honest witness is accepted");
-            for (p, w) in &writes {
-                if let Some(v) = w {
-                    state.insert(*p, *v);
-                }
-            }
+            apply_writes(&mut state, &writes);
             assert_eq!(new, root(&state), "seed {seed}");
         }
     }
@@ -401,8 +428,8 @@ fn a_leaf_removed_is_refused() {
 }
 
 /// An entry present before and absent after is refused as a removal before
-/// the descent reads the proof: whatever the proof shows at its position (an
-/// empty position, another leaf), the refusal names the removal.
+/// the descent reads the proof: whatever the proof shows at its position (the
+/// leaf itself, an empty position, another leaf), the refusal names the removal.
 #[test]
 fn a_leaf_removed_is_refused_whatever_the_proof_shows() {
     let (a, b) = (path(0x00, 1), path(0x20, 2));
@@ -412,6 +439,7 @@ fn a_leaf_removed_is_refused_whatever_the_proof_shows() {
         after: None,
     }];
     for proof in [
+        prove(&BTreeMap::from([(a, vh(1))]), &[a]),
         prove(&BTreeMap::new(), &[a]),
         prove(&BTreeMap::from([(b, vh(2))]), &[a]),
     ] {
@@ -520,40 +548,11 @@ fn a_mutated_proof_is_refused_or_reaches_the_true_root() {
         for _ in 0..(rng.next() % 12) {
             state.insert(rng.path(), vh((rng.next() % 250) as u8));
         }
-        let mut writes: BTreeMap<B256, Option<B256>> = BTreeMap::new();
-        for _ in 0..(1 + rng.next() % 4) {
-            let p = if !state.is_empty() && rng.next() % 2 == 0 {
-                *state
-                    .keys()
-                    .nth((rng.next() as usize) % state.len())
-                    .unwrap()
-            } else {
-                rng.path()
-            };
-            writes.insert(
-                p,
-                if rng.next() % 3 == 0 {
-                    None
-                } else {
-                    Some(vh((rng.next() % 250) as u8))
-                },
-            );
-        }
+        let writes = rng.writes(&state, 4, 3);
         let paths: Vec<B256> = writes.keys().copied().collect();
-        let leaves: Vec<WitnessedLeaf> = writes
-            .iter()
-            .map(|(p, w)| WitnessedLeaf {
-                path: *p,
-                before: state.get(p).copied(),
-                after: w.or(state.get(p).copied()),
-            })
-            .collect();
+        let leaves = witnessed(&state, &writes);
         let mut post = state.clone();
-        for (p, w) in &writes {
-            if let Some(v) = w {
-                post.insert(*p, *v);
-            }
-        }
+        apply_writes(&mut post, &writes);
         let honest = prove(&state, &paths);
         // The honest proof itself, as the control: accepted on the true
         // previous root, it reaches the true new root.
@@ -649,8 +648,6 @@ fn a_descend_where_no_path_is_witnessed_is_refused() {
 
 // ── What the guest does with the previous root ──────────────────────────
 
-mod common;
-
 /// The guest compares the previous root with nothing: `apply_guest` commits
 /// the root its witness descends to as public value 0, and the chain holds
 /// that word to the root it keeps (`FigaroBatchVerifier.settleBatch`,
@@ -662,27 +659,21 @@ mod common;
 fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
     use alloy_primitives::U256;
     use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, guest_input};
-    use figaro_kernel::types::{Commitment, KernelOp, KernelStateSnapshot};
+    use figaro_kernel::types::{KernelOp, KernelStateSnapshot};
 
     let commit = |salt: u64| {
-        let c = Commitment {
-            process_id: B256::ZERO,
-            buyer: figaro_test_support::BUYER,
-            seller: figaro_test_support::SELLER1,
-            token: figaro_test_support::TOKEN,
-            payment: U256::from(10u64),
-            running_total: U256::from(10u64),
-            checkout_hash: keccak256(salt.to_be_bytes()),
-            salt: U256::from(salt),
-            commit_deadline: U256::from(2000u64),
-        };
         figaro_test_support::signed_commit(
-            &c,
+            &figaro_test_support::root_order(
+                U256::from(10u64),
+                keccak256(salt.to_be_bytes()),
+                salt,
+            ),
             figaro_test_support::BUYER_KEY,
             figaro_test_support::SELLER1_KEY,
         )
     };
-    let batch = |op: KernelOp, prev: KernelStateSnapshot| common::batch_on(vec![op], prev);
+    let batch =
+        |op: KernelOp, prev: KernelStateSnapshot| figaro_test_support::batch_on(vec![op], prev);
     // A stored state of six leaves (three orders and their processes), so
     // the next batch's witness names leaves beside its own.
     let mut stored_state = figaro_test_support::empty_snapshot();

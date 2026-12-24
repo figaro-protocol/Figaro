@@ -38,8 +38,11 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".nvmrc"
-      - ".github/actions/node/**"
-      - ".github/actions/tectonic/**"
+      - "tool-versions"
+      - "scripts/tool-version.sh"
+      # Every local action: a change to one starts the workflow, whichever
+      # of them its jobs call.
+      - ".github/actions/**"
       - ".github/workflows/site-export.yml"
   pull_request:
     branches: [main, develop]
@@ -85,15 +88,10 @@ jobs:
       - name: Self-test of the digest script
         run: node scripts/site-export-digest.mjs --self-test
 
-      - name: Install workspace root
-        run: npm ci
-
-      - name: Build SDK
-        run: npm ci --workspace sdk && npm run build --workspace sdk
-
-      - name: Install frontend dependencies
-        working-directory: ./frontend
-        run: npm ci
+      # The SDK workspace installed and built, then the frontend's packages,
+      # as frontend-ci.yml and the devnet jobs install them.
+      - name: Build SDK and install frontend dependencies
+        uses: ./.github/actions/sdk-frontend-install
 
       - name: Install docs-site dependencies
         working-directory: ./docs-site
@@ -125,13 +123,13 @@ jobs:
           rm -rf frontend/out/docs
           cp -R docs-site/out frontend/out/docs
 
-      # The script reads each PDF's text layer with pypdf, in a virtual
-      # environment of its own, pinned as in frontend-ci.yml.
+      # The script reads each PDF's text layer with pypdf, which the action
+      # frontend-ci.yml calls too installs in a virtual environment of its own.
+      - name: Install pypdf
+        uses: ./.github/actions/pypdf
+
       - name: Check the export carries no personal information
         run: |
-          python3 -m venv "$RUNNER_TEMP/pdf-text"
-          "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet pypdf==6.16.2
-          export PATH="$RUNNER_TEMP/pdf-text/bin:$PATH"
           node scripts/check-export-no-personal-info.mjs frontend/out
 
       # Plain files, read over HTTP as a visitor's host would serve them.

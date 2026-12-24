@@ -1,0 +1,126 @@
+name: Run mewt over one source file
+description: >-
+    Installs mewt (Trail of Bits) at the revision tool-versions states, runs it over one
+    source file with one test command, keeps mewt's database, status and results in the
+    folder mewt under the runner's temp folder, checks that the checkout is as it was,
+    writes the job's summary and uploads the folder. Gives mewt's exit code as the output
+    code and fails on no outcome of the run: the caller reads the verdict with
+    scripts/mewt-verdict.sh. The one owner of these steps for mewt-dispatch.yml and
+    mewt-rust-sdk-dispatch.yml. Called after the checkout and after whatever the test
+    command needs is installed; cargo must be on the path.
+inputs:
+    commit:
+        description: The full sha the checkout is at, for the summary.
+        required: true
+    target:
+        description: The source file to mutate, from the repository root.
+        required: true
+    group:
+        description: The mutation types of this job, separated by commas. Left empty, mewt runs every type.
+        default: ""
+    test-cmd:
+        description: The command a mutant is tested with, run from the repository root.
+        required: true
+    test-timeout:
+        description: Seconds one run of the test command may take.
+        required: true
+    tree-paths:
+        description: The paths, separated by spaces, that must be unchanged after the run.
+        required: true
+    artifact:
+        description: The name of the uploaded artifact.
+        required: true
+outputs:
+    code:
+        description: mewt's exit code, or timeout's when the run was ended.
+        value: ${{ steps.run.outputs.code }}
+runs:
+    using: composite
+    steps:
+        - name: Install mewt at its pinned revision
+          shell: bash
+          run: |
+              MEWT_REV=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" mewt)
+              echo "MEWT_REV=$MEWT_REV" >> "$GITHUB_ENV"
+              cargo install --locked --git https://github.com/trailofbits/mewt --rev "$MEWT_REV" mewt
+              mewt --version
+
+        # mewt runs the unmutated suite first and stops when it fails.
+        - name: mewt run
+          id: run
+          shell: bash
+          env:
+              TARGET: ${{ inputs.target }}
+              GROUP: ${{ inputs.group }}
+              TEST_CMD: ${{ inputs.test-cmd }}
+              TEST_TIMEOUT: ${{ inputs.test-timeout }}
+          run: |
+              # A step's shell is bash -e: without +e a non-zero exit ends the step
+              # before `code` records it, and every step that reads `code` is lost.
+              set +e -uo pipefail
+              out="$RUNNER_TEMP/mewt"
+              mkdir -p "$out"
+              types=()
+              if [ -n "$GROUP" ]; then types=(--mutations "$GROUP"); fi
+              # 330 minutes: the step ends before the 355 minutes of the job, and the
+              # steps below still write and upload what the run reached.
+              timeout --signal=INT --kill-after=120 330m \
+                  mewt run --db "$out/mewt.sqlite" --comprehensive "${types[@]}" \
+                  --test.timeout "$TEST_TIMEOUT" --test.cmd "$TEST_CMD" "$TARGET" > "$out/console.log" 2>&1
+              code=$?
+              tail -40 "$out/console.log"
+              mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
+              mewt results --db "$out/mewt.sqlite" --target "$TARGET" --all --format json > "$out/all.json" 2>/dev/null || true
+              mewt results --db "$out/mewt.sqlite" --target "$TARGET" > "$out/uncaught.txt" 2>&1 || true
+              echo "code=$code" >> "$GITHUB_OUTPUT"
+              exit 0
+
+        # mewt writes each mutant into the source file and restores it.
+        # A file left mutated would mean a result read against other code.
+        - name: Check that the checkout is as it was
+          shell: bash
+          env:
+              TREE_PATHS: ${{ inputs.tree-paths }}
+          run: |
+              read -ra paths <<< "$TREE_PATHS"
+              git status --porcelain -- "${paths[@]}" > "$RUNNER_TEMP/mewt/tree.txt"
+              [ ! -s "$RUNNER_TEMP/mewt/tree.txt" ] || { echo "::error::the run left the checkout changed"; cat "$RUNNER_TEMP/mewt/tree.txt"; exit 1; }
+
+        - name: Job summary
+          if: always()
+          shell: bash
+          env:
+              COMMIT: ${{ inputs.commit }}
+              TARGET: ${{ inputs.target }}
+              GROUP: ${{ inputs.group }}
+              TEST_CMD: ${{ inputs.test-cmd }}
+              CODE: ${{ steps.run.outputs.code }}
+          run: |
+              out="$RUNNER_TEMP/mewt"
+              {
+                  echo "## mewt $TARGET${GROUP:+, types $GROUP}"
+                  echo ""
+                  echo "- Commit: \`$COMMIT\`"
+                  echo "- mewt at \`${MEWT_REV:-no revision read}\`, exit ${CODE:-none}"
+                  echo "- Test command: \`$TEST_CMD\`"
+                  echo ""
+                  echo '```'
+                  if [ -f "$out/status.txt" ]; then tail -8 "$out/status.txt"; fi
+                  echo '```'
+                  if ! grep -q ' 0 uncaught, 0 timeout' "$out/status.txt" 2>/dev/null; then
+                      echo ""
+                      echo "Uncaught or timed out:"
+                      echo '```'
+                      cat "$out/uncaught.txt" 2>/dev/null || true
+                      echo '```'
+                  fi
+              } >> "$GITHUB_STEP_SUMMARY"
+
+        - name: Upload the results
+          if: always()
+          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          with:
+              name: ${{ inputs.artifact }}
+              path: ${{ runner.temp }}/mewt
+              retention-days: 90
+              if-no-files-found: warn

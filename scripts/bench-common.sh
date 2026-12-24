@@ -27,6 +27,26 @@ need_certora() {
     fi
 }
 
+# need_tlc — java is on the path and tla2tools.jar stands at TLA2TOOLS (default:
+# formal/tla2tools.jar of this checkout), or the script ends with 127 after
+# saying how to get it. Sets TLA2TOOLS to the jar's absolute path, so TLC is
+# found from any folder. The one place the jar is looked for by the shell
+# scripts that run TLC (scripts/test-tla.sh, scripts/export-tlc-traces.sh).
+need_tlc() {
+    need_tool java "Install a JDK (11+ recommended)."
+    TLA2TOOLS="${TLA2TOOLS:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/formal/tla2tools.jar}"
+    if [ ! -f "$TLA2TOOLS" ]; then
+        echo "❌ tla2tools.jar not found at '$TLA2TOOLS'"
+        echo ""
+        echo "   Download once, at the release CI runs, with:"
+        echo "     ./scripts/fetch-tlc.sh"
+        echo ""
+        echo "   Or set TLA2TOOLS=/path/to/tla2tools.jar to use a different location."
+        exit 127
+    fi
+    case "$TLA2TOOLS" in /*) ;; *) TLA2TOOLS="$PWD/$TLA2TOOLS" ;; esac
+}
+
 # certora_failed_results <output file> — the rule result lines in one spec's
 # output that report a failure, one per line: every result that is not SUCCESS
 # and is not a met satisfy's line. Empty when every result is SUCCESS or a met

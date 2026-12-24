@@ -4,16 +4,8 @@
 #
 # Requires HEVM cheatcodes: sign, addr, prank (Echidna 2.0+)
 #
-# Properties tested: the `echidna_*` functions of src/echidna/EchidnaFuzzer.sol,
-# each stated at its declaration. EchidnaHarnessesLiveTest holds this list to them.
-#   echidna_solvency                 — core balance >= outstanding bonds
-#   echidna_active_count_consistent  — activeOrderCount == actual
-#   echidna_cumulative_accounting    — accumulator == sum(payments)
-#   echidna_state_monotonicity       — orderStatus only moves forward
-#   echidna_token_conservation       — the Core holds exactly the open orders' bonds
-#   echidna_valid_calls_land         — a call the Core must accept was accepted
-#   echidna_buyer_dominance          — non-buyer resolve always reverts
-#   echidna_atomic_resolution        — incomplete list always reverts
+# The properties tested are the `echidna_` functions of
+# src/echidna/EchidnaFuzzer.sol, each with its statement above it.
 
 testMode: property
 testLimit: 50000

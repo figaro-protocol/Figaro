@@ -52,6 +52,15 @@ fn env_address(key: &str) -> Address {
     env_parsed(key, "0x0000000000000000000000000000000000000000")
 }
 
+/// The value, or the relay's refusal to start: the reason is logged and the
+/// process exits with status 2.
+fn or_refuse<T>(result: Result<T, String>) -> T {
+    result.unwrap_or_else(|reason| {
+        error!(%reason, "refusing to start");
+        std::process::exit(2);
+    })
+}
+
 #[tokio::main]
 async fn main() {
     // `sequencer --vkey`: print the fingerprint of the guest this binary
@@ -95,28 +104,16 @@ async fn main() {
     };
     let verifier_addr: Address = env_address("BATCH_VERIFIER_ADDRESS");
     let verifying_contract: Address = env_address("FIGARO_CORE_ADDRESS");
-    let verifying_contract =
-        match submitter::verifying_contract_for(verifier_addr, verifying_contract) {
-            Ok(address) => address,
-            Err(reason) => {
-                error!(%reason, "refusing to start");
-                std::process::exit(2);
-            }
-        };
-    let private_key =
-        match submitter::signing_key_from_env(std::env::var("SEQUENCER_PRIVATE_KEY").ok()) {
-            Ok(key) => key,
-            Err(reason) => {
-                error!(%reason, "refusing to start");
-                std::process::exit(2);
-            }
-        };
+    let verifying_contract = or_refuse(submitter::verifying_contract_for(
+        verifier_addr,
+        verifying_contract,
+    ));
+    let private_key = or_refuse(submitter::signing_key_from_env(
+        std::env::var("SEQUENCER_PRIVATE_KEY").ok(),
+    ));
     // Read here so that a misspelled name stops the relay before it takes an
     // operation, not at its first batch.
-    if let Err(reason) = prover::prover_backend().and(prover::proof_mode().map(|_| ())) {
-        error!(%reason, "refusing to start");
-        std::process::exit(2);
-    }
+    or_refuse(prover::prover_backend().and(prover::proof_mode()));
     let listen_addr = env_or("LISTEN_ADDR", "0.0.0.0:3001");
     let batch_interval: u64 = env_parsed("BATCH_INTERVAL_SECS", "10");
     let max_ops: usize = env_parsed("MAX_BATCH_OPS", "100");
@@ -133,7 +130,10 @@ async fn main() {
         std::process::exit(2);
     }
     // Public-endpoint bounds: queue caps + per-request body cap.
-    let mempool_max_ops: usize = env_parsed("MEMPOOL_MAX_OPS", "10000");
+    let mempool_max_ops: usize = env_parsed(
+        "MEMPOOL_MAX_OPS",
+        &figaro_sequencer::mempool::DEFAULT_MAX_PENDING_OPS.to_string(),
+    );
     // How long an operation batch formation deferred waits, from its first
     // deferral, before it is dead-lettered (`mempool::DEFAULT_DEFER_WINDOW`).
     let defer_window_secs: u64 = env_parsed(
@@ -142,20 +142,23 @@ async fn main() {
             .as_secs()
             .to_string(),
     );
-    let max_body_bytes: usize = env_parsed("MAX_BODY_BYTES", "1048576");
-    let request_timeout_secs: u64 = env_parsed("REQUEST_TIMEOUT_SECS", "10");
-    let max_in_flight: usize = env_parsed("MAX_IN_FLIGHT", "256");
-    let submits_per_minute_per_ip: u32 = env_parsed("SUBMITS_PER_MINUTE_PER_IP", "60");
+    // Unset, each is `ApiConfig`'s default.
+    let api_defaults = api::ApiConfig::default();
+    let max_body_bytes: usize =
+        env_parsed("MAX_BODY_BYTES", &api_defaults.max_body_bytes.to_string());
+    let request_timeout_secs: u64 = env_parsed(
+        "REQUEST_TIMEOUT_SECS",
+        &api_defaults.request_timeout.as_secs().to_string(),
+    );
+    let max_in_flight: usize = env_parsed("MAX_IN_FLIGHT", &api_defaults.max_in_flight.to_string());
+    let submits_per_minute_per_ip: u32 = env_parsed(
+        "SUBMITS_PER_MINUTE_PER_IP",
+        &api_defaults.submits_per_minute_per_ip.to_string(),
+    );
     // The page origins allowed to submit from a browser; none by default.
-    let browser_submit_origins = match api::parse_browser_submit_origins(
+    let browser_submit_origins = or_refuse(api::parse_browser_submit_origins(
         std::env::var("BROWSER_SUBMIT_ORIGINS").ok().as_deref(),
-    ) {
-        Ok(origins) => origins,
-        Err(reason) => {
-            error!(%reason, "refusing to start");
-            std::process::exit(2);
-        }
-    };
+    ));
     // The state behind the verifier's root, kept across restarts. The
     // default names the chain and the verifier, so two deployments never
     // share a file. `STATE_PATH=` (empty) keeps it in memory only: a restart
@@ -171,14 +174,9 @@ async fn main() {
     // ── Initialize components ─────────────────────────────────────
     let mempool = Mempool::with_cap(chain_id, verifying_contract, mempool_max_ops)
         .with_defer_window(Duration::from_secs(defer_window_secs));
-    let (state_store, kept_state) =
-        match StateStore::open((!state_path.is_empty()).then(|| state_path.clone().into())).await {
-            Ok(opened) => opened,
-            Err(reason) => {
-                error!(%reason, "refusing to start");
-                std::process::exit(2);
-            }
-        };
+    let (state_store, kept_state) = or_refuse(
+        StateStore::open((!state_path.is_empty()).then(|| state_path.clone().into())).await,
+    );
     let mut state_mirror = match kept_state {
         Some(snapshot) => StateMirror::from_snapshot(snapshot),
         None => StateMirror::genesis(),
@@ -232,18 +230,16 @@ async fn main() {
     // whose limit later falls below the cap holds such a batch until the
     // limit returns.
     let settle_gas_cap_checked = match submitter::read_block_gas_limit(&rpc_url).await {
-        Ok(block_gas_limit)
-            if settle_gas_cap > gas::settle_gas_budget(block_gas_limit, u64::MAX) =>
-        {
-            error!(
-                %settle_gas_cap,
-                %block_gas_limit,
-                most = gas::settle_gas_budget(block_gas_limit, u64::MAX),
-                "refusing to start: SETTLE_GAS_CAP is not below 95 percent of the chain's block gas limit"
-            );
-            std::process::exit(2);
-        }
         Ok(block_gas_limit) => {
+            if let Err(reason) = gas::refuse_settle_cap(settle_gas_cap, block_gas_limit) {
+                error!(
+                    %settle_gas_cap,
+                    %block_gas_limit,
+                    most = gas::settle_gas_budget(block_gas_limit, u64::MAX),
+                    "refusing to start: {reason}"
+                );
+                std::process::exit(2);
+            }
             info!(%settle_gas_cap, %block_gas_limit, "The settle cap sits under the chain's block gas limit with headroom");
             true
         }
@@ -370,13 +366,7 @@ async fn main() {
         );
         std::process::exit(2);
     }
-    let operator = match submitter::operator_of(&submitter_config.private_key) {
-        Ok(operator) => operator,
-        Err(reason) => {
-            error!(%reason, "refusing to start");
-            std::process::exit(2);
-        }
-    };
+    let operator = or_refuse(submitter::operator_of(&submitter_config.private_key));
     let payments = (funding.is_some() && set == recipients.len()).then(|| PaymentGate {
         rpc_url: rpc_url.clone(),
         operator,
@@ -385,8 +375,11 @@ async fn main() {
         key_registry: recipients[2].1,
         delegation_manager: payment::DELEGATION_MANAGER,
         balance_enforcer: payment::NATIVE_BALANCE_CHANGE_ENFORCER,
-        base_fee_headroom_pct: env_parsed("BASE_FEE_HEADROOM_PCT", "100"),
-        landing_secs: env_parsed("LANDING_SECS", "3600"),
+        base_fee_headroom_pct: env_parsed(
+            "BASE_FEE_HEADROOM_PCT",
+            &payment::DEFAULT_BASE_FEE_HEADROOM_PCT.to_string(),
+        ),
+        landing_secs: env_parsed("LANDING_SECS", &payment::DEFAULT_LANDING_SECS.to_string()),
     });
     match &payments {
         // The operator's account draws the allowances and lands the batch

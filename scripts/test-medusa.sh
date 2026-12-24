@@ -2,11 +2,8 @@
 # test-medusa.sh — Coverage-guided fuzzing with Medusa over the Echidna harness.
 #
 # Runs the same harness and the same properties as scripts/test-echidna.sh:
-#   FigaroCore (src/echidna/EchidnaFuzzer.sol) — 8 invariants
-#        echidna_solvency                  echidna_token_conservation
-#        echidna_active_count_consistent   echidna_buyer_dominance
-#        echidna_cumulative_accounting     echidna_atomic_resolution
-#        echidna_state_monotonicity        echidna_valid_calls_land
+#   FigaroCore (src/echidna/EchidnaFuzzer.sol): every `echidna_` property the
+#   harness declares. The harness is the one list of them.
 #
 # medusa.json mirrors echidna.yaml: property mode on the `echidna_` prefix,
 # sequences of 30 calls, deployer 0x30000, senders 0x10000/0x20000/0x30000,

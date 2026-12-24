@@ -216,19 +216,6 @@ guard_program_vkey
 # ── The device holds the deployer, as the expectations file states where it names one ──
 confirm_signer
 
-# ── The guest fingerprint the verifier pins, read back from the chain ───────
-# Recorded beside the addresses: a relay's guest must hash to exactly this
-# value (`sequencer --vkey`), and the sequencer refuses to start otherwise.
-# Sets PROGRAM_VKEY_ONCHAIN.
-check_pinned_vkey() {
-  PROGRAM_VKEY_ONCHAIN=$(cast call --rpc-url "$RPC_URL" "$BATCH_VERIFIER_ADDR" 'programVKey()(bytes32)')
-  if ! same_hex "$PROGRAM_VKEY_ONCHAIN" "$SP1_PROGRAM_VKEY"; then
-    echo "❌ The verifier pins $PROGRAM_VKEY_ONCHAIN, not the SP1_PROGRAM_VKEY given ($SP1_PROGRAM_VKEY)."
-    exit 1
-  fi
-  echo "   programVKey pinned = $PROGRAM_VKEY_ONCHAIN"
-}
-
 # ── VERIFIER_ONLY: redeploy the batch verifier beside the live stack ───────
 if [ "${VERIFIER_ONLY:-}" = "1" ]; then
   RECORD_PATH="$DEPLOY_DIR/${DEPLOY_CHAIN_ID}.json"
@@ -257,21 +244,12 @@ if [ "${VERIFIER_ONLY:-}" = "1" ]; then
     exit 1
   fi
 
-  check_pinned_vkey
   read_back_verifier_wiring
 
   # Update the record in place: only the verifier and the key it pins change.
-  # A FORK REHEARSAL must never clobber the real record.
-  select_record_dir
-  mkdir -p "$DEPLOY_DIR"
-  OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-  echo ""
-  echo "✍️  Updating $OUT_RECORD ..."
-  jq --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
-     '.batchVerifier = $bv | .programVKey = $vk' \
-     "$RECORD_PATH" > "$OUT_RECORD.tmp"
-  mv "$OUT_RECORD.tmp" "$OUT_RECORD"
-  write_signer_policy "$OUT_RECORD"
+  # A FORK REHEARSAL must never clobber the real record (update_record).
+  update_record "$RECORD_PATH" --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
+     '.batchVerifier = $bv | .programVKey = $vk'
 
   echo ""
   echo "✅ Verifier redeploy complete!"
@@ -304,8 +282,6 @@ run_forge_script script/DeploySepolia.s.sol:DeploySepolia
 parse_stack_addresses
 # Sepolia's script also prints the treasury it read (DeploySepolia.s.sol).
 DAO_TREASURY_ADDR=$(printed_address 'NEXT_PUBLIC_DAO_TREASURY=')
-
-check_pinned_vkey
 
 # ── Guard 5: read the wiring back from the chain ────────────────────────────
 # The guard mainnet runs, and one check of Sepolia's own: the treasury the
