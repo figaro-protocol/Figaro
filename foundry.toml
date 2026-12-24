@@ -26,12 +26,9 @@ fs_permissions = [
 build_info = false
 extra_output = []
 
-remappings = [
-    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-    "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
-    "solady/=lib/solady/src/",
-    "forge-std/=lib/forge-std/src/",
-]
+# The import remappings are remappings.txt's, which forge reads beside this
+# file: the one list, read too by the scripts that call solc themselves
+# (scripts/foundry-settings.sh). None is stated here.
 
 # Fast development testing
 [fuzz]

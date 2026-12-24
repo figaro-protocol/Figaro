@@ -86,7 +86,8 @@ test modules.
 
 | File | What it decides |
 |---|---|
-| `foundry.toml` | Compiler version (0.8.39), EVM version (cancun), optimizer (200 runs), remappings, the files a test may read and write |
+| `foundry.toml` | Compiler version (0.8.39), EVM version (cancun), optimizer (200 runs), the files a test may read and write |
+| `remappings.txt` | The import remappings, for forge and for the scripts that call solc themselves |
 | `scripts/deploy-mainnet.sh`, `scripts/deploy-common.sh` | The mainnet deploy's guards, the ones it shares with the Sepolia deploy kept in `deploy-common.sh`, and `--via-ir`, the pipeline the deployed bytecode is compiled with |
 | `scripts/check-sp1-gateway-route.sh` | The deploy-time lookup of the SP1 verifier Succinct's gateway routes, which the batch verifier binds (never the gateway) |
 | `prover/Cargo.toml` | The workspace; `[patch.crates-io]` routes the guest's signature recovery through SP1's patched `k256` |

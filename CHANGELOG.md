@@ -37,6 +37,8 @@ A caller meets these changes:
   `scripts/setup-local.sh` is gone: `devup.sh` is the one way to bring up the devnet.
 - **Coverage** leaves out the tests `scripts/coverage.sh` names, and `foundry.toml`'s coverage
   profile names none.
+- **Import remappings** are `remappings.txt`'s alone; `foundry.toml` states none, and forge resolves
+  the same eight as before.
 - `scripts/test-tla.sh` finds a `TLA2TOOLS` given as an absolute path.
 
 ### The data explorer ranks nothing
