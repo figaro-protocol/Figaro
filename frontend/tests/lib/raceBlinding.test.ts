@@ -11,17 +11,14 @@ import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/c
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
 const CANDIDATE_A = "0x4444444444444444444444444444444444444444" as const;
 const CANDIDATE_B = "0x5555555555555555555555555555555555555555" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const PRIVATE = pinSpec({
     clauseId: "test-race-private",
@@ -40,22 +37,7 @@ beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
     setClauseSpecFetcher(async (uri) => (uri === "mem://race-private" ? PRIVATE.bytes : canonicalFileBytes(uri)));
     await loadClauseSpec(PRIVATE.clauseKey, "mem://race-private");
-    const root = { [keyOf("figaro-commerce")]: {} };
-    const sub = { [PRIVATE.clauseKey]: {} };
-    const rootHash = agreementHashOf({ clauses: root });
-    const subHash = agreementHashOf({ clauses: sub });
-    hydrated = {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash.toLowerCase() as Hex]: { clauses: root },
-            [subHash.toLowerCase() as Hex]: { clauses: sub },
-        },
-    };
+    hydrated = rootAndSubDesign({ [keyOf("figaro-commerce")]: {} }, { [PRIVATE.clauseKey]: {} });
 });
 
 const pricing = (price: bigint) => ({
@@ -69,17 +51,7 @@ describe("the dispatch race draws a blinding value per candidate's draft", () =>
     it("two candidates' drafts carry different values; the signed order carries the winner's", async () => {
         const kept: CheckoutFills = {};
         const fills = withCheckoutBlinding(hydrated, { "agreement-1": { [PRIVATE.clauseKey]: { grade: "b" } } }, specSource(), kept);
-        const checkout = {
-            buyer: BUYER as Hex,
-            leadSellerAddress: LEAD as Hex,
-            currency: TOKEN as Hex,
-            payment: 1_000_000n,
-            lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-            assembly: { slug: "asm-race", name: "Race", hydratedAssembly: hydrated, coSellerBindings: [] } as BoundAssembly,
-            sellerCatalogs: [],
-            tokenDecimals: 6,
-            clauseFills: fills,
-        };
+        const checkout = coffeeCheckout(hydrated, fills);
         const salt = () => 7n;
         const deadline = 4_000_000_000n;
         const drafts = await draftRaceCandidates({
@@ -128,22 +100,7 @@ describe("the dispatch race draws a blinding value per candidate's draft", () =>
  */
 describe("a retry after a failed raced attempt rebuilds the struct the winner countersigned", () => {
     const BOTH_HOLD = (): HydratedProcessDesign => {
-        const root = { [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} };
-        const sub = { [PRIVATE.clauseKey]: {} };
-        const rootHash = agreementHashOf({ clauses: root });
-        const subHash = agreementHashOf({ clauses: sub });
-        return {
-            assembly: {
-                agreements: [
-                    { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                    { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-                ],
-            },
-            agreements: {
-                [rootHash.toLowerCase() as Hex]: { clauses: root },
-                [subHash.toLowerCase() as Hex]: { clauses: sub },
-            },
-        };
+        return rootAndSubDesign({ [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} }, { [PRIVATE.clauseKey]: {} });
     };
     const ASSEMBLY_SCOPE = (): HydratedProcessDesign => {
         const root = { [keyOf("figaro-commerce")]: {} };
@@ -165,17 +122,7 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
         // The page's store: the checkout draws each order's values once.
         let kept: CheckoutFills = {};
         const fills = withCheckoutBlinding(design, buyerFills, specSource(), kept);
-        const checkout = {
-            buyer: BUYER as Hex,
-            leadSellerAddress: LEAD as Hex,
-            currency: TOKEN as Hex,
-            payment: 1_000_000n,
-            lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-            assembly: { slug: "asm-race", name: "Race", hydratedAssembly: design, coSellerBindings: [] } as BoundAssembly,
-            sellerCatalogs: [],
-            tokenDecimals: 6,
-            clauseFills: fills,
-        };
+        const checkout = coffeeCheckout(design, fills);
         const salts: Record<string, bigint> = { "agreement-0": 11n, "agreement-1": 12n };
         const salt = (nodeId: string) => salts[nodeId];
         const deadline = 4_000_000_000n;

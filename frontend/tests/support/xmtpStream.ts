@@ -3,6 +3,8 @@
  * `conversations.streamAllMessages`: the real channel's pump reads it as it
  * reads the network's stream.
  */
+import { vi } from "vitest";
+
 export type XmtpWireMessage = { id: string; content: string; senderInboxId: string };
 
 export function controllableStream() {
@@ -22,3 +24,38 @@ export function controllableStream() {
         },
     };
 }
+
+/**
+ * The stand-in for `@xmtp/browser-sdk`: a client whose one stream of all
+ * messages is `stream()`, with nothing to sync, list or revoke. With
+ * `ownInbox`, the client names its own inbox, `OWN_INBOX`, for a test that
+ * tells its own echo apart. From an async factory, as Vitest hoists `vi.mock`:
+ *
+ *     vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream));
+ */
+/** The inbox of the client `xmtpSdkMock` creates with `ownInbox`. */
+export const OWN_INBOX = "own-inbox";
+
+export function xmtpSdkMock(stream: () => ReturnType<typeof controllableStream>, options: { ownInbox?: boolean } = {}) {
+    return {
+        IdentifierKind: { Ethereum: "Ethereum" },
+        generateInboxId: vi.fn(),
+        Client: {
+            create: vi.fn(async () => ({
+                ...(options.ownInbox ? { inboxId: OWN_INBOX } : {}),
+                installationId: "inst",
+                preferences: { inboxState: async () => ({ installations: [] }) },
+                revokeInstallations: vi.fn(),
+                close: vi.fn(),
+                conversations: {
+                    streamAllMessages: async () => stream().iterate(),
+                    syncAll: async () => undefined,
+                    list: async () => [],
+                },
+            })),
+        },
+    };
+}
+
+/** A wallet's `signMessage` that answers one fixed signature. */
+export const signMessage = async () => `0x${"11".repeat(65)}` as `0x${string}`;

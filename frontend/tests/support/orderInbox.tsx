@@ -1,9 +1,12 @@
 /**
  * The inbox of relayed orders a test delivers into: the messaging service that
  * keeps each subscription's callback, and the provider that hands it to the
- * hooks under test.
+ * hooks under test. Around it, the wallet the hooks see, which a test sets,
+ * and a chain that holds no order yet and on which no new event arrives.
+ * Import it above the hooks under test.
  */
 import type { ReactNode } from "react";
+import { vi } from "vitest";
 import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
 
@@ -33,3 +36,21 @@ export function wrapper(services: RuntimeServices) {
         return <RuntimeServicesProvider services={services}>{children}</RuntimeServicesProvider>;
     };
 }
+
+/** What `useAccount` and `useWalletClient` answer; each test sets them. */
+export const useAccountMock = vi.fn();
+export const useWalletClientMock = vi.fn();
+const CLIENT = { chain: { id: 31337 } };
+
+vi.mock("wagmi", () => ({
+    useAccount: () => useAccountMock(),
+    useWalletClient: () => useWalletClientMock(),
+    useChainId: () => 31337,
+    usePublicClient: () => CLIENT,
+}));
+// The order history the committed-order filter reads: no order is on-chain yet.
+vi.mock("@/lib/core/indexer", () => ({
+    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
+}));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
+vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));

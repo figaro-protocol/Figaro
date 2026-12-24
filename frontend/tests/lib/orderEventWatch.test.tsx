@@ -24,6 +24,7 @@ import { createPublicClient, type Chain, type Transport } from "viem";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { matchingLogs, rpcHex, type LogFilter } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -41,51 +42,29 @@ const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoist
     wallet: { methods: [] as string[] },
 }));
 
-const hex = (n: bigint | number) => `0x${BigInt(n).toString(16)}`;
 
 /** The page's endpoint: the head, and the logs of `node.logs` that match the
  *  address, first topic and block range asked. */
 async function answerScan(method: string, params: unknown): Promise<unknown> {
-    if (method === "eth_chainId") return hex(31337);
-    if (method === "eth_blockNumber") return hex(node.head);
+    if (method === "eth_chainId") return rpcHex(31337);
+    if (method === "eth_blockNumber") return rpcHex(node.head);
     if (method === "eth_getLogs") {
         if (node.refuseLogs) throw new Error("the endpoint refused eth_getLogs");
-        const [filter] = params as [{ address?: string | string[]; topics?: (string | string[] | null)[]; fromBlock: string; toBlock: string }];
+        const [filter] = params as [LogFilter & { fromBlock: string; toBlock: string }];
         const from = BigInt(filter.fromBlock);
         const to = BigInt(filter.toBlock);
         scan.fromBlocks.push(from);
-        const addresses = (Array.isArray(filter.address) ? filter.address : [filter.address]).map((a) => a?.toLowerCase());
-        const topic0 = filter.topics?.[0];
-        const topics0 = topic0 == null ? null : Array.isArray(topic0) ? topic0 : [topic0];
-        return node.logs
-            .filter((l) => l.blockNumber >= from && l.blockNumber <= to)
-            .filter((l) => addresses.includes(l.address.toLowerCase()) && (topics0 === null || topics0.includes(l.topics[0])))
-            .map((l) => ({
-                address: l.address, topics: l.topics, data: l.data, blockHash: l.blockHash,
-                blockNumber: hex(l.blockNumber), logIndex: hex(l.logIndex), transactionHash: l.transactionHash,
-                transactionIndex: "0x0", removed: false,
-            }));
+        return matchingLogs(node.logs.filter((l) => l.blockNumber >= from && l.blockNumber <= to), filter);
     }
     throw new Error(`unexpected method ${method}`);
 }
 
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
-    const real = await importOriginal<typeof import("@/lib/shared/publicClient")>();
-    const { createPublicClient: create } = await import("viem");
-    // The page's endpoint: an http-keyed transport with an address, so the
-    // event cache names it (`scanService`) and keeps its scans. A short
-    // polling interval, so a new head is seen within the test's wait.
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
-        scan.methods.push(method);
-        return answerScan(method, params);
-    };
-    const transport = (() => ({
-        config: { key: "http", name: "HTTP JSON-RPC", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "http" },
-        request,
-        value: { url: SCAN_URL },
-    })) as unknown as Transport;
-    return { ...real, publicClient: create({ transport, pollingInterval: 20 }) };
-});
+// The page's endpoint, each method it is asked recorded. A short polling
+// interval, so a new head is seen within the test's wait.
+vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
+    publicClient: (await import("../support/scanEndpoint")).endpointClient(SCAN_URL, (method, params) => (scan.methods.push(method), answerScan(method, params)), { pollingInterval: 20 }),
+}));
 
 /** The wallet library's client while a wallet is connected: the wallet's own
  *  provider first, the page's endpoint after it. */

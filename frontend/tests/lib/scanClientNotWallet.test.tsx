@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { createPublicClient, type Chain, type Transport } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { matchingLogs, rpcHex, type LogFilter } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -29,45 +30,21 @@ const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hois
     wallet: { methods: [] as string[] },
 }));
 
-const hex = (n: bigint | number) => `0x${BigInt(n).toString(16)}`;
 
 /** One node's answers: the chain id, the head at block 100, and the logs of
  *  `chain.logs` that match the address and first topic asked. */
 async function answer(method: string, params: unknown): Promise<unknown> {
-    if (method === "eth_chainId") return hex(31337);
-    if (method === "eth_blockNumber") return hex(100);
-    if (method === "eth_getLogs") {
-        const [filter] = params as [{ address?: string | string[]; topics?: (string | string[] | null)[] }];
-        const addresses = (Array.isArray(filter.address) ? filter.address : [filter.address]).map((a) => a?.toLowerCase());
-        const topic0 = filter.topics?.[0];
-        const topics0 = topic0 == null ? null : Array.isArray(topic0) ? topic0 : [topic0];
-        return chain.logs
-            .filter((l) => addresses.includes(l.address.toLowerCase()) && (topics0 === null || topics0.includes(l.topics[0])))
-            .map((l) => ({
-                address: l.address, topics: l.topics, data: l.data, blockHash: l.blockHash,
-                blockNumber: hex(l.blockNumber), logIndex: hex(l.logIndex), transactionHash: l.transactionHash,
-                transactionIndex: "0x0", removed: false,
-            }));
-    }
+    if (method === "eth_chainId") return rpcHex(31337);
+    if (method === "eth_blockNumber") return rpcHex(100);
+    if (method === "eth_getLogs") return matchingLogs(chain.logs, (params as [LogFilter])[0]);
     throw new Error(`unexpected method ${method}`);
 }
 
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
-    const real = await importOriginal<typeof import("@/lib/shared/publicClient")>();
-    const { createPublicClient: create } = await import("viem");
-    // The page's endpoint: an http-keyed transport with an address, so the
-    // event cache names it (`scanService`) and keeps its scans.
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
-        scan.methods.push(method);
-        return answer(method, params);
-    };
-    const transport = (() => ({
-        config: { key: "http", name: "HTTP JSON-RPC", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "http" },
-        request,
-        value: { url: SCAN_URL },
-    })) as unknown as Transport;
-    return { ...real, publicClient: create({ transport }) };
-});
+// The page's endpoint, each method it is asked recorded.
+vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
+    publicClient: (await import("../support/scanEndpoint")).endpointClient(SCAN_URL, (method, params) => (scan.methods.push(method), answer(method, params))),
+}));
 
 /** The wallet library's client while a wallet is connected: the wallet's own
  *  provider first, the page's endpoint after it. */

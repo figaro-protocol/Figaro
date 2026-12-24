@@ -17,21 +17,14 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 
 import { decodeFunctionData, keccak256 } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
-import type { Commitment } from "@figaro-protocol/sdk";
 import { quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { _resetSwapVenueCache_TESTING_ONLY, capWithSlippage } from "@/lib/composability/swapVenue";
 
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"0b".repeat(20)}`,
-    seller: `0x${"05".repeat(20)}`,
-    token: `0x${"22".repeat(20)}`,
-    payment: 2500n,
-    runningTotal: 2500n,
-    checkoutHash: `0x${"c4".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
+const COMMITMENT = madeUpCommitment({
+    buyer: `0x${"0b".repeat(20)}`, seller: `0x${"05".repeat(20)}`, token: `0x${"22".repeat(20)}`,
+    payment: 2500n, runningTotal: 2500n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 9_999_999_999n,
+});
 
 /** A router that answers as SwapRouter02 (factory() answers). */
 const publicClient = {

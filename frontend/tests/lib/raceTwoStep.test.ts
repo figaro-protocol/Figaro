@@ -13,11 +13,19 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedKeyRead } from "../support/signedSealingKey";
 import {
-    COMMITMENT_TYPES, agreementHashOf, assertAgreementSignable, buildDomain, hashCommitmentStruct,
-    type Hex, type HydratedProcessDesign,
+    COMMITMENT_TYPES,
+    assertAgreementSignable,
+    buildDomain,
+    hashCommitmentStruct,
+    type Hex,
+    type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
 import {
-    availabilityAnswer, deserializeCommitmentPayload, serializeCommitmentPayload, startRace, withholdsContent,
+    availabilityAnswer,
+    deserializeCommitmentPayload,
+    serializeCommitmentPayload,
+    startRace,
+    withholdsContent,
     type CommitmentPayload,
 } from "@figaro-protocol/sdk/agent";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
@@ -29,8 +37,8 @@ import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel"
 import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
 import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { BUYER, coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
@@ -38,9 +46,6 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
 const CHAIN_ID = 31337;
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
 const C = privateKeyToAccount(ANVIL_KEYS[3]);
@@ -66,22 +71,7 @@ const PUBLIC = pinSpec({
 
 /** A design whose sub-order (the raced node) composes `clauseKey`. */
 function designWith(clauseKey: Hex): HydratedProcessDesign {
-    const root = { [keyOf("figaro-commerce")]: {} };
-    const sub = { [clauseKey]: {} };
-    const rootHash = agreementHashOf({ clauses: root });
-    const subHash = agreementHashOf({ clauses: sub });
-    return {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash.toLowerCase() as Hex]: { clauses: root },
-            [subHash.toLowerCase() as Hex]: { clauses: sub },
-        },
-    };
+    return rootAndSubDesign({ [keyOf("figaro-commerce")]: {} }, { [clauseKey]: {} });
 }
 
 beforeAll(async () => {
@@ -103,17 +93,7 @@ const pricing = (price: bigint) => ({
 async function draftsFor(design: HydratedProcessDesign, fills: Record<string, Record<string, unknown>>) {
     const clauseFills = withCheckoutBlinding(design, { "agreement-1": fills }, specSource(), {});
     const drafts = await draftRaceCandidates({
-        checkout: {
-            buyer: BUYER as Hex,
-            leadSellerAddress: LEAD as Hex,
-            currency: TOKEN as Hex,
-            payment: 1_000_000n,
-            lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-            assembly: { slug: "asm-race", name: "Race", hydratedAssembly: design, coSellerBindings: [] } as BoundAssembly,
-            sellerCatalogs: [],
-            tokenDecimals: 6,
-            clauseFills,
-        },
+        checkout: coffeeCheckout(design, clauseFills),
         racedNodeId: "agreement-1",
         candidates: [
             { address: A.address, endpoint: undefined, pricing: pricing(3000n) },

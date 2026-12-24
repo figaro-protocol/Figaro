@@ -15,21 +15,15 @@ import { hashCommitmentStruct, type Commitment } from "@figaro-protocol/sdk";
 import { mockSwapVenueSwapAbi } from "../support/mockSwapVenueAbi";
 import { privateKeyToAccount } from "viem/accounts";
 import { carriedLegRefusal, quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { _resetSwapVenueCache_TESTING_ONLY } from "@/lib/composability/swapVenue";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
 /** The one commitment a signed leg funds, in the buyer's place. */
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"0b".repeat(20)}`,
-    seller: `0x${"05".repeat(20)}`,
-    token: `0x${"22".repeat(20)}`,
-    payment: 2500n,
-    runningTotal: 2500n,
-    checkoutHash: `0x${"c4".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
+const COMMITMENT = madeUpCommitment({
+    buyer: `0x${"0b".repeat(20)}`, seller: `0x${"05".repeat(20)}`, token: `0x${"22".repeat(20)}`,
+    payment: 2500n, runningTotal: 2500n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 9_999_999_999n,
+});
 const BINDING = { commitment: COMMITMENT, role: "buyer" as const };
 
 /**
