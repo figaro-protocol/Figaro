@@ -17,12 +17,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    COORDINATOR: "0x3333333333333333333333333333333333333333",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-}));
+const { cachedGetLogsMock } = vi.hoisted(() => ({ cachedGetLogsMock: vi.fn() }));
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
@@ -31,8 +26,10 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER, COORDINATOR } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER });
+});
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
@@ -41,6 +38,8 @@ import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSourc
 import { activeChain } from "@/lib/shared/chains";
 import { pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { emitsFromEach } from "../support/historyViewMock";
+import { BUYER, COORDINATOR, SELLER, VERIFIER } from "../support/parties";
 
 // A process-log clause (article `attestations`), so its attestations are
 // placed in the clause's timeline.
@@ -50,8 +49,6 @@ const LOG = pinSpec({ ...base, version: 77, block: { ...base.block, design: { ..
 const ORDER = word(0x0d);
 const PROCESS = word(0xab);
 const CHECKOUT = word(0xcd);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const DIRECT_REF = word(0xd1);
 const BATCH_REF = word(0xba);
 
@@ -73,8 +70,7 @@ describe("buildAuditBundleData reads both paths", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
         await loadPinnedSpecs(LOG);
-        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            rows[opts.address.toLowerCase()]?.[opts.eventName] ?? []);
+        emitsFromEach(cachedGetLogsMock, rows);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 

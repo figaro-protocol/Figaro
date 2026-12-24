@@ -40,14 +40,16 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
 }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => m.NO_ASSEMBLIES }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => m.CLIENT),
-    scanClient: () => m.CLIENT,
-    cachedGetLogs: async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === m.CORE ? (m.logs[opts.eventName] ?? []) : [],
-    // Every commit receipt answers, carrying no venue transfer: no funding leg.
-    cachedGetReceiptLogs: async () => [],
-}));
+vi.mock("@/lib/core/eventCache", async () => {
+    const { coreLogsCacheMock, historyViewMock } = await import("../support/historyViewMock");
+    return {
+        ...coreLogsCacheMock(m.CORE, () => m.logs),
+        ...historyViewMock(() => m.CLIENT),
+        scanClient: () => m.CLIENT,
+        // Every commit receipt answers, carrying no venue transfer: no funding leg.
+        cachedGetReceiptLogs: async () => [],
+    };
+});
 vi.mock("@/lib/core/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
     CONTRACTS: { core: m.CORE },
@@ -56,11 +58,8 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: m.CLIENT }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => m.attestations }));
 // No attestation's content is recovered.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/data/explore",
-    useRouter: () => ({ replace: () => undefined, push: () => undefined }),
-    useSearchParams: () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore",
+    () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" })));
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";

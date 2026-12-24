@@ -23,8 +23,10 @@ const { BUYER, SELLER, PROCESS, CLIENT, NO_ASSEMBLIES, getCoreEventsMock } = vi.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER, client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" } }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
+});
 // The one reader answers; the low-level per-event readers refuse, so a
 // consumer that bypasses the one reader reads nothing.
 vi.mock("@/lib/core/indexer", async (importOriginal) => {

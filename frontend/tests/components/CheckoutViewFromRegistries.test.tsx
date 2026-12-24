@@ -22,7 +22,6 @@ import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { present } from "@/lib/shared/networkRead";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const page = vi.hoisted(() => ({ client: { chain: { id: 31337 } }, cart: [] as unknown[] }));
 
@@ -44,7 +43,7 @@ import "../support/checkoutNoRace";
 import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, keyWithdrawn, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
+import { clearNet, keyWithdrawn, net, registerKitchen } from "../support/registryNet";
 import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 import { cartLine } from "../support/checkoutPageMock";
 
@@ -66,14 +65,7 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         designHash = registerReferenceDesign("pos.json");
 
         // The seller's registration: a profile that binds the design and names a catalog.
-        const catalogURI = pinMealCatalog(SELLER);
-        memberRegistered(SELLER, pin({
-            name: "Kitchen",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 18 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: designHash, coSellerBindings: [] }],
-            catalogURI,
-        }), 50n);
+        registerKitchen(SELLER, designHash, 18);
     });
 
     it("names the seller from its profile and offers the process design its profile binds", async () => {

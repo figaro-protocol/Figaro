@@ -35,6 +35,7 @@ import { computeOrderHash } from "@figaro-protocol/sdk";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
 import { flushMicrotasks } from "../support/readStates";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { noCoreEventsRead } from "../support/withdrawGateNet";
 
 const PAYLOAD = {
     commitment: madeUpCommitment({
@@ -45,7 +46,7 @@ const PAYLOAD = {
     agreement: { clauses: [] },
     buyerSig: "0xdeadbeef",
 } as unknown as CommitmentPayload;
-const EMPTY = { events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] };
+const EMPTY = noCoreEventsRead();
 
 describe("useIsUncommitted — a failed read is unknown, retried on the schedule, then known", () => {
     beforeEach(() => {

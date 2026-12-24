@@ -41,6 +41,7 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { storageEntries } from "../support/browserState";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { clauseBlock, termClause } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
@@ -418,14 +419,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
 });
 
 /** Every stored value under the kept prefix, by storage key. */
-function keptEntries(): Array<[string, string]> {
-    const out: Array<[string, string]> = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i)!;
-        if (key.startsWith(KEPT_WITNESS_STORAGE_KEY)) out.push([key, window.localStorage.getItem(key)!]);
-    }
-    return out;
-}
+const keptEntries = () => storageEntries(KEPT_WITNESS_STORAGE_KEY);
 
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;

@@ -20,12 +20,10 @@
  *   and stands at "error".
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    buildOrderAgreement,
-    computeCheckoutHash,
     hashCommitmentStruct,
     type Commitment,
     type Hex,
@@ -37,9 +35,10 @@ import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY, useSentOrders, useSignedUnsentOrders } from "@/lib/checkout/signedUnsentOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -71,17 +70,11 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmi
 // answer goes: no profile (so no sealing key), a profile publishing `key`, or
 // a read that fails.
 const buyerProfile = vi.hoisted(() => ({ read: "absent" as "absent" | "with-key" | "failed", key: "" }));
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (buyerProfile.read === "failed") throw new Error("the node did not answer");
-        return buyerProfile.read === "with-key" ? "ipfs://buyer-profile" : null;
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", buyerProfile.key) }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => buyerProfile.read, "ipfs://buyer-profile"));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", name: "Buyer", key: buyerProfile.key })));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 // The counterparty's signature and the seller's binding are each pinned by
@@ -137,26 +130,10 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** A sub-order's preview: runningTotal (300) ≠ payment (100), so a
  *  bond computed from the wrong one of the two is a different figure. */
 function preview(payment = 100n, runningTotal = 300n) {
-    const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: payment.toString() }],
-        },
-    }, specSource());
-    const checkoutHash = computeCheckoutHash(agreement);
-    const commitment: Commitment = {
-        processId: `0x${"0f".repeat(32)}` as Hex,
-        buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment, runningTotal, checkoutHash, salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, checkoutHash, commitment };
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
+    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, {
+        processId: `0x${"0f".repeat(32)}` as Hex, token: CURRENCY, payment, runningTotal, salt: 9n,
     });
-    return out;
+    return { agreement, checkoutHash: commitment.checkoutHash, commitment };
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });

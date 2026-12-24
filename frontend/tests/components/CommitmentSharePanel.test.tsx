@@ -13,37 +13,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUYER, SELLER } from "../support/sharePanelPage";
+import { BUYER, SELLER, sharePanel } from "../support/sharePanelPage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { clipboard } from "../support/browserState";
 import { deferred } from "../support/readStates";
-import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-
-const SELLER_KEY = generateOrderKeypair();
-
-
-
-
-/** What the seller's profile read answers. */
-let profile: "with-key" | "no-key" | "failed" = "with-key";
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (profile === "failed") throw new Error("the node did not answer");
-        return "ipfs://bafyprofile";
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({
-        name: "Seller A1",
-        ...(profile === "with-key" ? { handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, SELLER_KEY.publicKeyHex) } : {}),
-    }),
-}));
-
-/** The QR encoder: records what it encodes. */
-const encoded: string[] = [];
-vi.mock("qrcode", () => ({ toDataURL: async (text: string) => { encoded.push(text); return "data:image/png;base64,"; } }));
 
 // A plain function, not a spy: the channel's answer is a promise the test
 // settles by hand, and the calls are recorded for the double-click check.
@@ -77,8 +50,8 @@ async function renderSealed() {
 
 beforeEach(() => {
     shareCalls.length = 0;
-    encoded.length = 0;
-    profile = "with-key";
+    sharePanel.encoded.length = 0;
+    sharePanel.profile = "with-key";
     vi.mocked(keepSentOrder).mockClear();
 });
 
@@ -196,33 +169,33 @@ describe("CommitmentSharePanel — the counterparty's sealing key", () => {
         expect(copied).not.toContain("AGREEMENT-TEXT-MARKER");
         expect(copied).not.toContain(SELLER.slice(2));
         // Whatever the QR code encoded is the same sealed text, never the order.
-        for (const text of encoded) expect(text).not.toContain("AGREEMENT-TEXT-MARKER");
+        for (const text of sharePanel.encoded) expect(text).not.toContain("AGREEMENT-TEXT-MARKER");
     });
 
     it("with no key published: the order is not sent, the seller must publish its key first, nothing can be sent or copied, and a retry reads again", async () => {
-        profile = "no-key";
+        sharePanel.profile = "no-key";
         renderPanel();
         const absent = await screen.findByTestId("commitment-sealing-absent");
         expect(absent.textContent).toContain("This order is not sent: 0x3c44…93bc must publish its sealing key in its member profile first.");
         expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
         expect(screen.queryByRole("checkbox")).toBeNull();
-        expect(encoded).toEqual([]);
+        expect(sharePanel.encoded).toEqual([]);
         expect(shareCalls).toHaveLength(0);
-        profile = "with-key";
+        sharePanel.profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));
         await screen.findByTestId("commitment-sealing-sealed");
         await waitFor(() => expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled());
     });
 
     it("a failed read of the profile is never no key: nothing sent or copied, and a retry reads again", async () => {
-        profile = "failed";
+        sharePanel.profile = "failed";
         renderPanel();
         const failed = await screen.findByTestId("commitment-sealing-failed");
         expect(failed.textContent).toContain("0x3c44…93bc's member profile could not be read");
         expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
-        profile = "with-key";
+        sharePanel.profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));
         await screen.findByTestId("commitment-sealing-sealed");
     });

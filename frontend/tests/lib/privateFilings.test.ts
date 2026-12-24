@@ -12,7 +12,6 @@
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import {
     PRIVATE_FILINGS_MAX_BLOB_CHARS,
@@ -41,16 +40,12 @@ import {
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
-import { channelSigner, recordingChannel } from "../support/recordingChannel";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const sellerSign = channelSigner(SELLER_ACCOUNT);
-const buyerSign = channelSigner(BUYER_ACCOUNT);
 const ORDER = `0x${"cd".repeat(32)}` as Hex;
 const OTHER_ORDER = `0x${"ce".repeat(32)}` as Hex;
 /** The two wallets as holders of kept copies, on the devnet chain. */

@@ -29,6 +29,7 @@ import {
     type DesignSnapshot,
 } from "@/lib/designer/syntheticDesignStore";
 import { buildSyntheticOrder, syntheticAddress } from "@/lib/designer/syntheticProcess";
+import { designerStorage } from "../support/browserState";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import {
     snapshotAssemblyIdentity,
@@ -241,14 +242,7 @@ describe("syntheticDesignStore — publishing a draft removes its autosaves", ()
         return snapshotOf(drawCanvas(1), { slug, name, clausesByOrderId: {}, createdAt: updatedAt, updatedAt });
     }
 
-    function designerKeys(): string[] {
-        const out: string[] = [];
-        for (let i = 0; i < window.localStorage.length; i++) {
-            const key = window.localStorage.key(i)!;
-            if (key.startsWith("figaro:designer:")) out.push(key);
-        }
-        return out.sort();
-    }
+    const designerKeys = (): string[] => Object.keys(designerStorage()).sort();
 
     it("the published draft, its own autosave, and the new design's autosave of the same composition go", () => {
         const published = design("asm-draft-0000beef", "Published", 2);

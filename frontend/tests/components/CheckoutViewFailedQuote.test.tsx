@@ -20,7 +20,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
-import { flush } from "../support/readStates";
+import { ERROR_TEXT, flush } from "../support/readStates";
 import { cartLine } from "../support/checkoutPageMock";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
@@ -85,7 +85,7 @@ import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable|insufficient|no pool/i;
+const QUOTE_ERROR_TEXT = new RegExp(`${ERROR_TEXT.source}|insufficient|no pool`, "i");
 const LINE = "line:i1";
 const WEI = 10n ** 18n;
 
@@ -128,7 +128,7 @@ describe("CheckoutView — the venue quote", () => {
         expect(screen.queryByText("Payment to seller")).toBeNull();
         const text = container.textContent ?? "";
         expect(text).not.toMatch(/Reading a quote/);
-        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("answers a price: the quote and the amount stand (the read reaches the page)", async () => {
@@ -149,7 +149,7 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.balance = 0n;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId("swap-funding-panel")).toBeInTheDocument();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("no swap composition in the deployment: no funding panel, no quote read, no error text", async () => {
@@ -160,7 +160,7 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         await flush();
         expect(m.quoteAsked).toBe(0);
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("the seller accepts no token but the denomination: no funding candidate, no funding panel, no error text", async () => {
@@ -170,6 +170,6 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         expect(await screen.findByTestId(`payment-translation-quote-${LINE}`)).toBeInTheDocument();
         await flush();
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 });

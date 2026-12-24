@@ -28,9 +28,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
+import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { assemblyChoice, loadedDesign } from "../support/assemblyChoice";
+import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
 
 const { CHOICES, params } = vi.hoisted(() => ({
     CHOICES: { current: null as unknown },
@@ -60,20 +60,7 @@ function designLoaded() {
     CHOICES.current = {
         read: {
             status: "present" as const,
-            value: [{
-                processDesignHash: DESIGN, name: "Fan-out", state: "loaded",
-                hydratedAssembly: {
-                    assembly: {
-                        agreements: [
-                            { id: "a", agreementHash: AGREEMENT, clauses: {}, follows: ["r"] },
-                            { id: "r", agreementHash: AGREEMENT, clauses: {}, follows: [] },
-                            { id: "b", agreementHash: AGREEMENT, clauses: {}, follows: ["r"] },
-                            { id: "c", agreementHash: AGREEMENT, clauses: {}, follows: ["a"] },
-                        ],
-                    },
-                    agreements: { [AGREEMENT]: { clauses: {} } },
-                },
-            }],
+            value: [assemblyChoice({ processDesignHash: DESIGN, name: "Fan-out", hydratedAssembly: loadedDesign(AGREEMENT, designEntries) })],
         },
         refetch: () => undefined,
     };
@@ -88,9 +75,9 @@ function commits(address: string, block: (i: number) => bigint): FixtureLog[] {
     }));
 }
 
-const provenanceAt = (address: string) => attestationLog({
+const provenanceAt = (address: string) => provenanceAttestation({
     address, blockNumber: 5n, orderHash: R, processId: PROCESS, attester: BUYER,
-    clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, DESIGN),
+    agreementHash: AGREEMENT, processDesignHash: DESIGN,
 });
 const provenance = provenanceAt(COORDINATOR);
 
@@ -192,9 +179,9 @@ describe("/data/explore — a process with no link", () => {
  */
 describe("/data/explore — attribution: contested", () => {
     const OTHER = word(0xb55);
-    const otherProvenance = attestationLog({
+    const otherProvenance = provenanceAttestation({
         address: COORDINATOR, blockNumber: 7n, orderHash: A, processId: PROCESS, attester: SELLER,
-        clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, OTHER),
+        agreementHash: AGREEMENT, processDesignHash: OTHER,
     });
     beforeEach(() => {
         designLoaded();

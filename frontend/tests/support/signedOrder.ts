@@ -1,5 +1,5 @@
 import type { PrivateKeyAccount } from "viem/accounts";
-import { COMMITMENT_TYPES, buildDomain, buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { COMMITMENT_TYPES, buildDomain, buildOrderAgreement, computeCheckoutHash, type Agreement, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
@@ -20,6 +20,37 @@ export function signCommitment(
     });
 }
 
+/**
+ * A commerce order of one item between `buyer` and `seller`: the agreement,
+ * and the commitment whose checkout hash it merkles into, so the sign gate
+ * passes it. The item's price is the commitment's payment (1000 base units
+ * unless `over` names one), and `over` replaces any other member of the
+ * commitment. `terms.clauses` are composed beside the commerce clause, and
+ * `terms.agreement` reshapes the built agreement before it is hashed (its
+ * provenance, what it follows). Prime `figaro-commerce` first.
+ */
+export function oneItemOrder(
+    buyer: Hex,
+    seller: Hex,
+    over: Partial<Commitment> = {},
+    terms: { clauses?: Readonly<Record<Hex, Record<string, unknown>>>; agreement?: (built: Agreement) => Agreement } = {},
+): { agreement: Agreement; commitment: Commitment } {
+    const payment = over.payment ?? 1000n;
+    const { agreement: built } = buildOrderAgreement(buyer, seller, {
+        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: payment.toString() }] },
+        ...terms.clauses,
+    }, specSource());
+    const agreement = terms.agreement ? terms.agreement(built) : built;
+    const commitment = madeUpCommitment({
+        buyer, seller, token: `0x${"ab".repeat(20)}`,
+        payment, runningTotal: payment,
+        checkoutHash: computeCheckoutHash(agreement),
+        commitDeadline: 9_999_999_999n,
+        ...over,
+    });
+    return { agreement, commitment };
+}
+
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
  *  carrying a stand-in for each signature named; `over` replaces any member
  *  of the commitment. Prime `figaro-commerce` first. */
@@ -30,18 +61,9 @@ export function signedOrder(
     runningTotal = 1000n,
     over: Partial<Commitment> = {},
 ): CommitmentPayload {
-    const { agreement } = buildOrderAgreement(buyer, seller, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
-    }, specSource());
-    const commitment = madeUpCommitment({
-        buyer, seller, token: `0x${"ab".repeat(20)}`,
-        payment: 1000n, runningTotal,
-        checkoutHash: computeCheckoutHash(agreement),
-        commitDeadline: 9_999_999_999n,
-        ...over,
-    });
+    const order = oneItemOrder(buyer, seller, { runningTotal });
     return {
-        commitment, agreement,
+        commitment: { ...order.commitment, ...over }, agreement: order.agreement,
         ...(signatures.buyer ? { buyerSig: `0x${"22".repeat(65)}` as Hex } : {}),
         ...(signatures.seller ? { sellerSig: `0x${"33".repeat(65)}` as Hex } : {}),
     };

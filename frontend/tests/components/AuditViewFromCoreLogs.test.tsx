@@ -17,8 +17,8 @@ import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/auditPageQuiet";
-import { coreLogs } from "../support/auditCoreLogsNet";
-import { BUYER, CORE, PROCESS, SELLER_2 } from "../support/parties";
+import { coreLogs, FIRST_ORDER, firstOrderLog, OTHER_ORDER, strangerOrderLog } from "../support/auditCoreLogsNet";
+import { BUYER, CORE, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { buildOrderAgreement, type Agreement, type Hex } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -40,11 +40,7 @@ import { freshAgreementStores } from "../support/browserState";
 import { loadPinned } from "../support/pinnedSpec";
 import { termClause } from "../support/termClause";
 
-const OTHER_PROCESS = word(0xba7d);
-const ORDER_1 = word(0x0bd1);
 const ORDER_2 = word(0x0bd2);
-const OTHER_ORDER = word(0x0bd9);
-const SELLER_1 = "0x00000000000000000000000000000000000000a1" as const;
 
 const spec = termClause({ clauseId: "figaro-test-audit-from-logs", title: "Audit from logs", description: "A made-up clause with one committed field.", stages: {} });
 
@@ -61,16 +57,16 @@ let agreement2: { agreement: Agreement; checkoutHash: Hex };
 
 beforeAll(async () => {
     await loadPinned(spec, "mem://spec");
-    agreement1 = buildOrderAgreement(BUYER, SELLER_1, { [spec.clauseKey]: { term: "first order's term" } }, specSource());
+    agreement1 = buildOrderAgreement(BUYER, SELLER, { [spec.clauseKey]: { term: "first order's term" } }, specSource());
     agreement2 = buildOrderAgreement(BUYER, SELLER_2, { [spec.clauseKey]: { term: "second order's term" } }, specSource());
 });
 
 /** The Core's commits: the process's two orders and one order of another process. */
 function committed(): FixtureLog[] {
     return [
-        orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER_1, processId: PROCESS, buyer: BUYER, seller: SELLER_1, payment: 300n, checkoutHash: agreement1.checkoutHash }),
+        firstOrderLog(agreement1.checkoutHash),
         orderCommittedLog({ address: CORE, blockNumber: 5n, orderHash: ORDER_2, processId: PROCESS, buyer: BUYER, seller: SELLER_2, payment: 200n, runningTotal: 500n, checkoutHash: agreement2.checkoutHash }),
-        orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: OTHER_ORDER, processId: OTHER_PROCESS, buyer: BUYER, seller: SELLER_1, payment: 7n, checkoutHash: word(0xdead) }),
+        strangerOrderLog(word(0xdead)),
     ];
 }
 
@@ -100,7 +96,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
 
     it("the statements of a resolved process: each order's payout and refund", async () => {
         coreLogs.logs.OrderResolved = [
-            orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: ORDER_1, processId: PROCESS, sellerPayout: 900n, buyerPayout: 300n }),
+            orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: FIRST_ORDER, processId: PROCESS, sellerPayout: 900n, buyerPayout: 300n }),
             orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: ORDER_2, processId: PROCESS, sellerPayout: 1200n, buyerPayout: 200n }),
         ];
         coreLogs.logs.ProcessResolved = [processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER })];
@@ -109,12 +105,12 @@ describe("/audit/view reads its orders from the Core's logs", () => {
         // The second seller: its bond of 1000 back and its payment of 200.
         expect(shownLine(consolidated, "resolve-seller-payout", ORDER_2)).toBe("1200");
         expect(shownLine(consolidated, "resolve-buyer-refund", ORDER_2)).toBe("200");
-        expect(shownLine(consolidated, "resolve-seller-payout", ORDER_1)).toBe("900");
+        expect(shownLine(consolidated, "resolve-seller-payout", FIRST_ORDER)).toBe("900");
     });
 
     it("the clause evidence shows each order the field its own agreement signed", async () => {
         render(<Evidence />);
-        const first = await screen.findByTestId(`audit-order-${ORDER_1}`);
+        const first = await screen.findByTestId(`audit-order-${FIRST_ORDER}`);
         const second = await screen.findByTestId(`audit-order-${ORDER_2}`);
         expect((await within(first).findByTestId(`audit-field-${spec.clauseKey}-term`)).textContent).toContain("first order's term");
         expect((await within(second).findByTestId(`audit-field-${spec.clauseKey}-term`)).textContent).toContain("second order's term");
@@ -124,11 +120,11 @@ describe("/audit/view reads its orders from the Core's logs", () => {
     it("an order whose agreement no one serves is named as missing, shows no field, and the other order keeps its own", async () => {
         agreements.delete(agreement2.checkoutHash);
         render(<Evidence />);
-        const first = await screen.findByTestId(`audit-order-${ORDER_1}`);
+        const first = await screen.findByTestId(`audit-order-${FIRST_ORDER}`);
         expect((await within(first).findByTestId(`audit-field-${spec.clauseKey}-term`)).textContent).toContain("first order's term");
         const missing = await screen.findByTestId("audit-missing-parts");
         await waitFor(() => expect(missing.textContent).toContain(ORDER_2));
-        expect(missing.textContent).not.toContain(ORDER_1);
+        expect(missing.textContent).not.toContain(FIRST_ORDER);
         expect(screen.queryByTestId(`audit-order-${ORDER_2}`)).toBeNull();
         expect(document.body.textContent).not.toContain("second order's term");
     });

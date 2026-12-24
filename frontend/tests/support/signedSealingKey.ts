@@ -26,6 +26,42 @@ export async function signedKeyFor(member: string, publicKeyHex: string, chainId
     return signedSealingKey({ member: account.address, chainId, publicKeyHex, sign: (td) => account.signTypedData(td) });
 }
 
+/** What a stood-in read of a member's profile answers: no profile at all, a
+ *  profile that publishes no key, a profile that publishes a key, or a read
+ *  that fails. */
+export type ProfileRead = "absent" | "no-key" | "with-key" | "failed";
+
+/** `membersRegistryIndexer` with the member's profile address stood in: none
+ *  for "absent", a thrown "the node did not answer" for "failed", `uri`
+ *  otherwise. For a `vi.mock` factory, reached by `await import`. */
+export function memberProfileUriMock<M extends object>(actual: M, read: () => ProfileRead, uri = "ipfs://bafyprofile") {
+    return {
+        ...actual,
+        getMemberMetadataURI: async () => {
+            if (read() === "failed") throw new Error("the node did not answer");
+            return read() === "absent" ? null : uri;
+        },
+    };
+}
+
+/** `profileFetcher` with the pinned profile stood in: `name`, and `key`
+ *  signed by `member`'s own account unless the read is "no-key". `more`
+ *  replaces further exports. For a `vi.mock` factory, reached by `await import`. */
+export function memberProfileMock<M extends object>(
+    actual: M,
+    profile: () => { member: string; name: string; key: string; read?: ProfileRead },
+    more: Record<string, unknown> = {},
+) {
+    return {
+        ...actual,
+        ...more,
+        fetchMemberProfile: async () => {
+            const { member, name, key, read } = profile();
+            return { name, ...(read === "no-key" ? {} : { handoffSealingKey: await signedKeyFor(member, key) }) };
+        },
+    };
+}
+
 /** A sealing-key read that finds `member`'s signed key. */
 export async function signedKeyRead(member: string, publicKeyHex: string, chainId = CHAIN_ID) {
     return { status: "present" as const, value: await signedKeyFor(member, publicKeyHex, chainId) };

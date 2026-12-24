@@ -164,3 +164,21 @@ export const pinMealCatalog = (member: string) => pin({
     subjectAddress: member, version: "1",
     items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
 });
+
+/** The token the members here price in, "DNM". */
+export const CURRENCY: Hex = `0x${"ab".repeat(20)}`;
+
+/** A member's profile document: priced in `CURRENCY` at `decimals`, bound to
+ *  `design` under "b1", with whatever else `more` states. */
+export const boundProfile = (member: Hex, name: string, design: Hex, decimals: number, more: Record<string, unknown> = {}) => ({
+    name,
+    defaultTokenAddress: CURRENCY,
+    acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals }],
+    processBindings: [{ bindingId: "b1", subjectAddress: member, processDesignHash: design, coSellerBindings: [] }],
+    ...more,
+});
+
+/** The member "Kitchen", registered at block 50: bound to `design`, naming its meal catalog. */
+export function registerKitchen(member: Hex, design: Hex, decimals: number, more: Record<string, unknown> = {}) {
+    memberRegistered(member, pin(boundProfile(member, "Kitchen", design, decimals, { ...more, catalogURI: pinMealCatalog(member) })), 50n);
+}

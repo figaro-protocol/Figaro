@@ -14,6 +14,7 @@
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
+import { leafAgreement } from "../support/leafAgreement";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 
@@ -41,13 +42,8 @@ export async function loadModalitySpec(): Promise<void> {
     await loadPinned(pinned, "mem://test-modality");
 }
 
-const agreementOf = (seller: `0x${string}`, modality: string, follows?: Agreement["follows"]): Agreement => ({
-    version: "a1",
-    buyer: BUYER,
-    seller,
-    clauses: [{ clause: pinned.clauseKey, data: { servedAs: modality } }],
-    ...(follows === undefined ? {} : { follows }),
-});
+const agreementOf = (seller: `0x${string}`, modality: string, follows?: Agreement["follows"]): Agreement =>
+    leafAgreement({ buyer: BUYER, seller }, follows, [{ clause: pinned.clauseKey, data: { servedAs: modality } }]);
 
 export const ROOT_MODALITY = "root-modality";
 export const SUB_MODALITY = "sub-order-modality";
@@ -119,3 +115,11 @@ export const summary: ProcessSummary = {
     createdAt: 0,
     orders: [],
 };
+
+/** The root order committed alone, over a made-up checkout hash: for the
+ *  readers that derive an order's cards from the agreements map they are
+ *  handed and never check an agreement against the order's hash. */
+export const LONE_HASH = `0x${"cd".repeat(32)}`;
+export const LONE_CHECKOUT = `0x${"ef".repeat(32)}`;
+export const loneOrder: Order = { ...rootOrder, orderHash: LONE_HASH, checkoutHash: LONE_CHECKOUT };
+export const loneSummary: ProcessSummary = { ...summary, orderCount: 1 };

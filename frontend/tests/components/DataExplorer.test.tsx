@@ -62,12 +62,44 @@ function expectOwnLabel(row: HTMLElement, boundary: string, source: RegExp) {
     expect(labels[0].parentElement!.querySelector('[data-testid="row-source"]')!.textContent).toMatch(source);
 }
 
-describe("DataExplorer — layers name their truth boundary", () => {
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
+const PROCESS = `0x${"ab".repeat(32)}`;
+const MARKET = `0x${"cd".repeat(32)}`;
+const BUYER = "0x5555555555555555555555555555555555555555";
+const SELLER = "0x6666666666666666666666666666666666666666";
 
+/** The one order of `processId`: `BUYER` pays `SELLER` 9, committed in block 12. */
+const orderOf = (processId: string) => ({
+    orderHash: `0x${"11".repeat(32)}`,
+    processId,
+    buyer: BUYER,
+    seller: SELLER,
+    token: TOKEN,
+    payment: 9n,
+    runningTotal: 9n,
+    checkoutHash: `0x${"99".repeat(32)}`,
+    salt: 0n,
+    commitDeadline: 0n,
+    state: 1,
+    blockNumber: 12,
+});
+
+/** One process as FigaroCore's own reconstruction hands it over. */
+const processOf = (processId: string, over: Record<string, unknown> = {}) => ({
+    processId,
+    rootBuyer: BUYER,
+    token: TOKEN,
+    runningTotal: 9n,
+    resolved: true,
+    orders: new Map([["o1", orderOf(processId)]]),
+    ...over,
+});
+
+beforeEach(() => {
+    analystUrlMock.mockReturnValue(null);
+    statusMock.mockReturnValue(null);
+});
+
+describe("DataExplorer — layers name their truth boundary", () => {
     it("renders the active layer's boundary label from the doc's vocabulary", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({ status: "present", value: corpus() });
@@ -131,11 +163,6 @@ describe("DataExplorer — layers name their truth boundary", () => {
 });
 
 describe("DataExplorer — absence is stated, never fabricated", () => {
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
-
     it("counts unattributed processes and says why they are unattributed", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({
@@ -265,44 +292,6 @@ describe("AnalystPrompt — the box exists only where a reader does", () => {
 });
 
 describe("DataExplorer — a listed process can be carried into the audit view", () => {
-    const PROCESS = `0x${"ab".repeat(32)}`;
-    const MARKET = `0x${"cd".repeat(32)}`;
-    const BUYER = "0x5555555555555555555555555555555555555555";
-
-    /** One process as FigaroCore's own reconstruction hands it over. */
-    const process = (processId: string, over: Record<string, unknown> = {}) => ({
-        processId,
-        rootBuyer: BUYER,
-        token: TOKEN,
-        runningTotal: 9n,
-        resolved: true,
-        orders: new Map([
-            [
-                "o1",
-                {
-                    orderHash: `0x${"11".repeat(32)}`,
-                    processId,
-                    buyer: BUYER,
-                    seller: "0x6666666666666666666666666666666666666666",
-                    token: TOKEN,
-                    payment: 9n,
-                    runningTotal: 9n,
-                    checkoutHash: `0x${"99".repeat(32)}`,
-                    salt: 0n,
-                    commitDeadline: 0n,
-                    state: 1,
-                    blockNumber: 12,
-                },
-            ],
-        ]),
-        ...over,
-    });
-
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
-
     it("the DEFAULT market layer shows each process's id and links it into /audit/view", () => {
         // The default view — no wallet typed, no address known. This is where
         // a reader who has only just arrived actually stands.
@@ -310,7 +299,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as Partial<GraphCorpus>),
         });
@@ -332,11 +321,11 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             process: {
                 boundary: "protocol-enforced",
                 processes: new Map([
-                    [PROCESS, process(PROCESS)],
-                    [OTHER_PROCESS, process(OTHER_PROCESS, {
+                    [PROCESS, processOf(PROCESS)],
+                    [OTHER_PROCESS, processOf(OTHER_PROCESS, {
                         token: OTHER_TOKEN,
                         resolved: false,
-                        orders: new Map([["o1", { ...process(OTHER_PROCESS).orders.get("o1")!, token: OTHER_TOKEN, payment: 4n, state: 0, blockNumber: 3 }]]),
+                        orders: new Map([["o1", { ...orderOf(OTHER_PROCESS), token: OTHER_TOKEN, payment: 4n, state: 0, blockNumber: 3 }]]),
                     })],
                 ]),
             },
@@ -401,7 +390,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map(),
             } as Partial<GraphCorpus>),
         });
@@ -419,7 +408,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
                 assemblyNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
                 designByProcess: new Map([[PROCESS.toLowerCase(), {
@@ -442,7 +431,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
             } as unknown as Partial<GraphCorpus>),
         });
         render(<DataExplorer />);
@@ -461,8 +450,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
 
 describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targets", () => {
     beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
         searchParams = "view=market";
         corpusMock.mockReturnValue({ status: "present", value: corpus() });
     });
@@ -517,37 +504,16 @@ describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targe
 });
 
 describe("DataExplorer — every row of the market, overlays and wallet layers names what backs it", () => {
-    const PROCESS = `0x${"ab".repeat(32)}`;
-    const MARKET = `0x${"cd".repeat(32)}`;
-    const BUYER = "0x5555555555555555555555555555555555555555";
-    const SELLER = "0x6666666666666666666666666666666666666666";
-    const ORDER = {
-        orderHash: `0x${"11".repeat(32)}`,
-        processId: PROCESS,
-        buyer: BUYER,
-        seller: SELLER,
-        token: TOKEN,
-        payment: 9n,
-        runningTotal: 9n,
-        checkoutHash: `0x${"99".repeat(32)}`,
-        salt: 0n,
-        commitDeadline: 0n,
-        state: 1,
-        blockNumber: 12,
-    };
+    const ORDER = orderOf(PROCESS);
     const PROCESS_GRAPH = {
         boundary: "protocol-enforced",
-        processes: new Map([[PROCESS, { processId: PROCESS, rootBuyer: BUYER, token: TOKEN, runningTotal: 9n, resolved: true, orders: new Map([["o1", ORDER]]) }]]),
+        processes: new Map([[PROCESS, processOf(PROCESS, { orders: new Map([["o1", ORDER]]) })]]),
         topology: {
             getProcessesByBuyer: () => [],
             getOrdersBySeller: (w: string) => (w.toLowerCase() === SELLER ? [ORDER] : []),
         },
     };
 
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
 
     it("market: a market row is protocol-derived, grouped by provenance; each of its process rows is protocol-enforced", () => {
         searchParams = "view=market";
@@ -604,8 +570,6 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
     const branding = (cover: Record<string, string>) => ({ branding: cover, assets: {}, name: "Harbor Crane Co" });
 
     beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
         brandingMock.value = null;
         brandingMock.wallets = [];
         searchParams = `view=wallet&wallet=${WALLET}`;
@@ -693,11 +657,6 @@ describe("DataExplorer — the wallet's amounts carry the scope they were read i
         scope,
         process: projectProcessGraph(events(withSecondPayout)),
         resolution: projectResolutionGraph(events(withSecondPayout)),
-    });
-
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
     });
 
     it("states the endpoint, chain, block range and contracts beside the figures", () => {

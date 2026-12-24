@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CompositionAssist } from "@/app/(tools)/processes/designer/_components/CompositionAssist";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
+import { clipboard } from "../support/browserState";
 
 const SNAPSHOT = { name: "Escrowed delivery" } as unknown as DesignSnapshot;
 const BUILT = { assembly: { name: "Escrowed delivery", agreements: [{ agreement: "0x02" }] }, agreements: { "0x02": { clauses: ["b", "a"] } } };
@@ -48,7 +49,7 @@ beforeEach(() => {
     m.hydrate.mockResolvedValue({ hydrated: HYDRATED, composeKeys: COMPOSE_KEYS });
     m.writeText.mockResolvedValue(undefined);
     onImport.mockReturnValue(true);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: m.writeText } });
+    clipboard(m.writeText);
 });
 
 describe("CompositionAssist: the draft handed out", () => {

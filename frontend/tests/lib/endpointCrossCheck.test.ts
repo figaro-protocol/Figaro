@@ -7,45 +7,31 @@
  * endpoint only.
  */
 import { describe, expect, it } from "vitest";
-import { createPublicClient, custom, type Address, type PublicClient } from "viem";
+import type { Address, PublicClient } from "viem";
 import type { ReadScope } from "@figaro-protocol/sdk/derive";
+import { word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { endpointClient, nodeAnswer } from "../support/scanEndpoint";
 import { compareWithSecondEndpoint, crossCheckEmitters } from "@/lib/data/endpointCrossCheck";
 
 const CORE = "0x1111111111111111111111111111111111111111" as Address;
 const BATCH = "0x2222222222222222222222222222222222222222" as Address;
 
-function rpcLog(address: Address, block: number, index: number) {
+/** A log of no named event, at `block` and `index`. */
+function rpcLog(address: Address, block: number, index: number): FixtureLog {
     return {
-        address,
-        blockHash: `0x${"ab".repeat(32)}`,
-        blockNumber: `0x${block.toString(16)}`,
-        data: "0x",
-        logIndex: `0x${index.toString(16)}`,
-        removed: false,
-        topics: [`0x${"cd".repeat(32)}`],
-        transactionHash: `0x${block.toString(16).padStart(64, "0")}`,
-        transactionIndex: "0x0",
+        address, topics: [`0x${"cd".repeat(32)}`], data: "0x", blockNumber: BigInt(block), logIndex: index,
+        transactionHash: word(block), blockHash: `0x${"ab".repeat(32)}`,
     };
 }
 
 /** An endpoint that answers `eth_getLogs` from its own list of logs, on the
- *  chain `chainHex` names. */
-function endpoint(logs: ReturnType<typeof rpcLog>[], fail = false, chainHex = "0x7a69"): PublicClient {
-    return createPublicClient({
-        transport: custom({
-            async request({ method, params }: { method: string; params?: unknown }) {
-                if (fail) throw new Error("endpoint down");
-                if (method === "eth_chainId") return chainHex;
-                if (method === "eth_getLogs") {
-                    const [filter] = params as [{ address: string; fromBlock: string; toBlock: string }];
-                    const from = BigInt(filter.fromBlock);
-                    const to = BigInt(filter.toBlock);
-                    return logs.filter((l) => l.address.toLowerCase() === filter.address.toLowerCase() && BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to);
-                }
-                throw new Error(`unexpected ${method}`);
-            },
-        }),
-    }) as PublicClient;
+ *  chain `chainId` names. */
+function endpoint(logs: FixtureLog[], fail = false, chainId?: number): PublicClient {
+    const answer = nodeAnswer({ head: () => RANGE.toBlock, logs: () => logs, chainId });
+    return endpointClient("https://endpoint.example/rpc", async (method, params) => {
+        if (fail) throw new Error("endpoint down");
+        return answer(method, params);
+    });
 }
 
 const RANGE = { fromBlock: 0n, toBlock: 20n };
@@ -110,7 +96,7 @@ describe("compareWithSecondEndpoint", () => {
     });
 
     it("a second endpoint on another chain is not compared", async () => {
-        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "other.example", client: endpoint(FULL, false, "0x1") });
+        const out = await compareWithSecondEndpoint(SCOPE, endpoint(FULL), { host: "other.example", client: endpoint(FULL, false, 1) });
         expect(out).toEqual({ state: "other-chain", host: "other.example", chainId: 1 });
     });
 

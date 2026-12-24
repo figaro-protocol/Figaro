@@ -15,11 +15,10 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 // The holder holds both witnesses (`evidence.byRef`): a file that read them would carry them.
-import { evidence, witness } from "../support/recourseEvidenceFile";
+import { CHECKOUT, evidence, expectNothingPrivateIn, holdWitnesses, oneOrder } from "../support/recourseEvidenceFile";
 import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Agreement, Hex } from "@figaro-protocol/sdk";
-import type { Order } from "@/lib/core/store";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
 
@@ -32,8 +31,6 @@ vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: async
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
-
-const CHECKOUT = `0x${"cd".repeat(32)}`;
 
 /** A clause no one has seen: a private committed set and a private witness stage. */
 const SPEC = {
@@ -59,10 +56,7 @@ beforeAll(async () => {
     clauseKey = pinned.clauseKey;
     await loadPinned(pinned, "mem://private-reading");
 
-    const kept = witness(KEPT_READING, KEPT_BLINDING);
-    const received = witness(RECEIVED_READING, RECEIVED_BLINDING);
-    evidence.byRef.set(kept.contentRef, { content: kept.content, values: { reading: KEPT_READING, blinding: KEPT_BLINDING }, received: false });
-    evidence.byRef.set(received.contentRef, { content: received.content, values: { reading: RECEIVED_READING, blinding: RECEIVED_BLINDING }, received: true });
+    const { kept, received } = holdWitnesses({ reading: KEPT_READING, blinding: KEPT_BLINDING }, { reading: RECEIVED_READING, blinding: RECEIVED_BLINDING });
     const attestation = (attester: string, contentRef: string, n: number) => ({
         orderHash: ORDER, processId: PROCESS, attester, clauseId: clauseKey, stage: 1, contentRef,
         transactionHash: `0x${String(n).repeat(64)}`, blockNumber: n, universe: "direct",
@@ -77,10 +71,7 @@ beforeAll(async () => {
     chain.agreements = new Map([[CHECKOUT, agreement]]);
 });
 
-const ORDERS = [{
-    orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, checkoutHash: CHECKOUT,
-    runningTotal: 1n, payment: 1n, state: 0, sellerBond: 2n, buyerBond: 2n, salt: 0n, commitDeadline: 0n,
-}] as unknown as Order[];
+const ORDERS = oneOrder({ runningTotal: 1n, payment: 1n, state: 0, sellerBond: 2n, buyerBond: 2n, salt: 0n, commitDeadline: 0n });
 
 describe("RecoursePanel pins an evidence file with private content by its fingerprint only", () => {
     it("the pinned blob holds no private witness content, kept or received, and no blinding value", async () => {
@@ -89,12 +80,7 @@ describe("RecoursePanel pins an evidence file with private content by its finger
         await waitFor(() => expect(evidence.blobs).toHaveLength(1));
         const text = await evidence.blobs[0].text();
 
-        for (const secret of [KEPT_READING, RECEIVED_READING, KEPT_BLINDING, RECEIVED_BLINDING, COMMITTED_BLINDING]) {
-            expect(text.toLowerCase()).not.toContain(secret.toLowerCase().replace(/^0x/, ""));
-        }
-        for (const { content } of evidence.byRef.values()) {
-            expect(text.toLowerCase()).not.toContain(content.toLowerCase().replace(/^0x/, ""));
-        }
+        expectNothingPrivateIn(text, [KEPT_READING, RECEIVED_READING, KEPT_BLINDING, RECEIVED_BLINDING, COMMITTED_BLINDING]);
         // Each private piece is still named, by its fingerprint.
         for (const contentRef of evidence.byRef.keys()) expect(text.toLowerCase()).toContain(contentRef.toLowerCase());
         expect(text).toContain(`Content of private clause ${clauseKey}`);

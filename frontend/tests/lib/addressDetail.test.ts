@@ -20,20 +20,13 @@ import {
     type AddresseeBlock,
 } from "@/lib/data/handoff/addressDetail";
 import { keccak256, toHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
-import { TEST_DEPLOYMENT, asWireMessage, channelSigner, recordingChannel } from "../support/recordingChannel";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, TEST_DEPLOYMENT, asWireMessage, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { narrow } from "../../../test/fixtures/narrow";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-// Deterministic test wallets (anvil #1 / #2) — addresses DERIVED from the
-// keys so the wallet auth in every message is real and verifiable.
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const sellerSign = channelSigner(SELLER_ACCOUNT);
-const buyerSign = channelSigner(BUYER_ACCOUNT);
 const ORDER = "0x" + "ab".repeat(32);
 
 /** Does `msg` pass the receiver's checks, the receiver being the wallet that
@@ -59,19 +52,23 @@ beforeEach(() => {
     window.sessionStorage.clear();
 });
 
+/** The seller asks and the buyer answers with `BLOCK`, over one recording channel. */
+async function exchanged() {
+    const { channel, sent } = recordingChannel();
+    const sellerPub = await requestAddressDetail(channel, {
+        myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
+    });
+    const { blobB64 } = await sendAddressDetail(channel, {
+        myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
+        recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
+    });
+    return { channel, sent, sellerPub, blobB64 };
+}
+
 describe("the private-address ceremony", () => {
     it("request → answer → decrypt round-trips the addressee block", async () => {
-        const { channel, sent } = recordingChannel();
-
-        const sellerPub = await requestAddressDetail(channel, {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
-        });
+        const { sent, sellerPub, blobB64 } = await exchanged();
         expect(sellerPub).toMatch(/^[0-9a-f]{2432}$/);
-
-        const { blobB64 } = await sendAddressDetail(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
-            recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
-        });
         expect(sent.find((m) => m.kind === "blob")!.value).toBe(blobB64);
         // The blob is ciphertext — the plaintext never crosses the channel,
         // the notify party's PII included.
@@ -85,14 +82,7 @@ describe("the private-address ceremony", () => {
     });
 
     it("every channel message carries wallet auth that verifies; a forged sender or tampered body fails", async () => {
-        const { channel, sent } = recordingChannel();
-        const sellerPub = await requestAddressDetail(channel, {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
-        });
-        await sendAddressDetail(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
-            recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
-        });
+        const { sent, sellerPub } = await exchanged();
         expect(sent).toHaveLength(3); // seller pubkey, buyer pubkey, buyer blob
         for (const m of sent) {
             expect(await verifies(asWireMessage(m))).toBe(true);
@@ -116,14 +106,7 @@ describe("the private-address ceremony", () => {
     });
 
     it("the anchored hash binds exactly the transported blob", async () => {
-        const { channel, sent } = recordingChannel();
-        const sellerPub = await requestAddressDetail(channel, {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
-        });
-        const { blobB64 } = await sendAddressDetail(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
-            recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
-        });
+        const { sent, blobB64 } = await exchanged();
         const received = sent.find((m) => m.kind === "blob")!.value;
         expect(addressDetailBlobHash(received)).toBe(addressDetailBlobHash(blobB64));
         // The anchored CONTENT is the 32-byte hash — never the ciphertext —
@@ -136,14 +119,7 @@ describe("the private-address ceremony", () => {
     });
 
     it("a wrong key or corrupted blob decrypts to absence, never an exception", async () => {
-        const { channel } = recordingChannel();
-        const sellerPub = await requestAddressDetail(channel, {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
-        });
-        const { blobB64 } = await sendAddressDetail(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
-            recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
-        });
+        const { blobB64 } = await exchanged();
         // An eavesdropper (fresh keypair, different address) gets nothing.
         const eavesdropper = await decryptAddressDetail({
             myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
@@ -159,15 +135,8 @@ describe("the private-address ceremony", () => {
     });
 
     it("the ceremony is SYMMETRIC — the seller answers the buyer with the same keypairs (private pickup point)", async () => {
-        const { channel, sent } = recordingChannel();
         // Forward: seller requests, buyer answers (establishes both keypairs).
-        const sellerPub = await requestAddressDetail(channel, {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, signAuth: sellerSign,
-        });
-        await sendAddressDetail(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER,
-            recipientPubKeyHex: sellerPub, block: BLOCK, signAuth: buyerSign,
-        });
+        const { channel, sent, sellerPub } = await exchanged();
         const buyerPub = sent.find((m) => m.kind === "pubkey" && m.value !== sellerPub)!.value;
         // Reverse: the SELLER shares its precise pickup point with the buyer.
         const pickup: AddresseeBlock = { name: "Meridian Books", street: "4 Market Lane", unit: "rear door" };

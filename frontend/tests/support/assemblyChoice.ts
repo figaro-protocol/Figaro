@@ -3,7 +3,17 @@
  * loaded, live, on the local network, with no image. A test names what it
  * looks at in `over` (the summary, the clauses, the image).
  */
+import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
+
+/** A loaded design's document in the least a reader of its shape takes: the
+ *  entries, each an order of the one agreement `agreementHash`, with no clause. */
+export function loadedDesign(agreementHash: `0x${string}`, entries: readonly { id: string; follows?: readonly string[] }[], name?: string): HydratedProcessDesign {
+    return {
+        assembly: { ...(name === undefined ? {} : { name }), agreements: entries.map((entry) => ({ ...entry, agreementHash, clauses: {} })) },
+        agreements: { [agreementHash]: { clauses: {} } },
+    } as unknown as HydratedProcessDesign;
+}
 
 export function assemblyChoice(over: Partial<AssemblyChoice> = {}): AssemblyChoice {
     return {

@@ -14,9 +14,10 @@
  * time; a stake that cannot be read sends nothing (no default deposit).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { ContractFunctionRevertedError, encodeErrorResult, keccak256, type Abi } from "viem";
 import { revertOf } from "../support/contractRevert";
+import { caught as invokeCaught } from "../support/readStates";
 import { testCaseTitles } from "../support/testTitles";
 import { TX, WRITE_SITE_COMMITMENT, writeClient } from "../support/writeSiteMock";
 import { existsSync, readFileSync } from "node:fs";
@@ -344,14 +345,6 @@ const SITES: Array<{
         message: "Only the seller of the order can attest as its seller, and only its buyer as its buyer.",
     },
 ];
-
-async function invokeCaught(call: () => Promise<unknown>): Promise<unknown> {
-    let caught: unknown;
-    await act(async () => {
-        try { await call(); } catch (e) { caught = e; }
-    });
-    return caught;
-}
 
 describe("every write site — one simulate → send → verify", () => {
     for (const { site, prepare, writes, errorName, errorArgs, message } of SITES) {

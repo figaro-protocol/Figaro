@@ -21,6 +21,7 @@ import {
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { authoredSpec } from "../lib/primeClauseSpecs";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
+import { deviceAt } from "../support/browserState";
 
 const geohashField: FieldSpec = {
     name: "origin",
@@ -38,16 +39,6 @@ const originByStandard: FieldSpec = {
     name: "origin", type: "string", required: true, formatFromField: "geocodeStandard",
     pattern: "^[0123456789bcdefghjkmnpqrstuvwxyz]+$",
 };
-
-function stubGeolocation(lat: number, lon: number) {
-    vi.stubGlobal("navigator", {
-        ...navigator,
-        geolocation: {
-            getCurrentPosition: (ok: PositionCallback) =>
-                ok({ coords: { latitude: lat, longitude: lon } } as GeolocationPosition),
-        },
-    });
-}
 
 afterEach(() => {
     cleanup();
@@ -74,13 +65,7 @@ describe("FieldControl format dispatch", () => {
     it("the device affordance encodes the browser geolocation into the field", async () => {
         const lat = 37.7749;
         const lon = -122.4194;
-        vi.stubGlobal("navigator", {
-            ...navigator,
-            geolocation: {
-                getCurrentPosition: (ok: PositionCallback) =>
-                    ok({ coords: { latitude: lat, longitude: lon } } as GeolocationPosition),
-            },
-        });
+        deviceAt({ lat, lon });
         const onChange = vi.fn();
         render(
             <FieldControl field={geohashField} value={undefined} onChange={onChange} testId="f-geo" />,
@@ -158,7 +143,7 @@ describe("FieldControl value-driven format + disposition grain cap", () => {
 
     it("PUBLIC geo device-fill is coarse; PRIVATE geo device-fill is fine", async () => {
         const lat = 37.7749, lon = -122.4194;
-        stubGeolocation(lat, lon);
+        deviceAt({ lat, lon });
 
         const pub = vi.fn();
         const { unmount } = render(

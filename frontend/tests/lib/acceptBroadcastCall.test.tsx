@@ -16,17 +16,14 @@ import { privateKeyToAccount } from "viem/accounts";
 import { encodeFunctionData } from "viem";
 import {
     ZERO_PROCESS_ID,
-    buildOrderAgreement,
-    computeCheckoutHash,
     type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { primeClauseSpecs } from "./primeClauseSpecs";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { signCommitment } from "../support/signedOrder";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
 import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const CHAIN_ID = 31337;
@@ -83,15 +80,9 @@ const calldata = (call: Pick<ContractCall, "abi" | "functionName" | "args">) =>
     encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args });
 
 async function incoming(): Promise<CommitmentPayload> {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "100" }] },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: ZERO_PROCESS_ID as Hex,
-        buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: 100n, runningTotal: 100n,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
+    const { agreement, commitment } = oneItemOrder(buyerAccount.address, sellerAccount.address, {
+        processId: ZERO_PROCESS_ID as Hex, token: CURRENCY, payment: 100n, runningTotal: 100n, salt: 9n,
+    });
     const buyerSig = await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID);
     return { commitment, agreement, buyerSig };
 }

@@ -3,9 +3,10 @@ import type { Agreement } from "@figaro-protocol/sdk";
 import { PROVENANCE_LEAF_KEY, hashClauseData, provenanceContentRef } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseCards, ladderSpec } from "../support/ladderClause";
+import { BUYER, ROOT_SELLER as SELLER, SUB_SELLER as SELLER_B, LONE_HASH as ORDER_HASH, LONE_CHECKOUT as CHECKOUT_HASH, loneOrder as order, loneSummary as summary } from "./twoOrderProcess";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { OrderState, type Order } from "@/lib/core/store";
-import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import type { CapabilityModel } from "@/lib/semantic/models";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -13,11 +14,6 @@ import { truncateHex } from "@/lib/shared/formatHex";
 // One re-assert card per party per order. The clauses are built from the
 // derivation's own input types — clause keys no spec source has loaded, so
 // nothing here names a clause: a never-seen clause is re-assertable.
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
-const PROCESS = `0x${"ab".repeat(32)}`;
-const ORDER_HASH = `0x${"cd".repeat(32)}`;
-const CHECKOUT_HASH = `0x${"ef".repeat(32)}`;
 const K = 3;
 
 const clauseEntries = Array.from({ length: K }, (_v, i) => ({
@@ -30,30 +26,6 @@ const agreement: Agreement = {
     buyer: BUYER,
     seller: SELLER,
     clauses: clauseEntries,
-};
-
-const order: Order = {
-    orderHash: ORDER_HASH,
-    processId: PROCESS,
-    buyer: BUYER,
-    seller: SELLER,
-    token: `0x${"33".repeat(20)}`,
-    runningTotal: 3n,
-    payment: 3n,
-    state: OrderState.Active,
-    sellerBond: 6n,
-    buyerBond: 6n,
-    salt: 1n,
-    commitDeadline: 0n,
-    checkoutHash: CHECKOUT_HASH,
-};
-
-const summary: ProcessSummary = {
-    processId: PROCESS,
-    orderCount: 1,
-    hasActive: true,
-    createdAt: 0,
-    orders: [],
 };
 
 // A re-assertion's contentRef is the leaf's data hash (docs/DESIGN_DECISIONS.md § 36).
@@ -209,7 +181,6 @@ describe("re-assert committed clauses — the provenance leaf", () => {
 // A second order of the same process, to another seller. Committed second:
 // the Core accepts it at the running cumulative value plus its payment, so
 // its cumulative value is the larger.
-const SELLER_B = "0x5555555555555555555555555555555555555555" as const;
 const ORDER_B = `0x${"0b".repeat(32)}`;
 const AGREEMENT_B = `0x${"0e".repeat(32)}`;
 const orderB: Order = {
@@ -320,20 +291,7 @@ describe("witness-stage cards — several orders in one process", () => {
 // declares no attester, so every party to the order advances its own —
 // never the seller alone.
 describe("process-log ladders — every party advances its own log", () => {
-    const LADDER_SPEC = {
-        clauseId: "test-ladder-log",
-        version: 1,
-        title: "Ladder log",
-        description: "Declares a process-log ladder and no attester.",
-        fields: [{ name: "event", type: "enum", values: ["started", "done"], required: true }],
-        stages: {},
-        block: {
-            design: { article: "attestations", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-            checkout: { catalogueFills: [], profileFills: [] },
-            runtime: { interaction: null, ladder: "event" },
-        },
-    };
-    const pinned = pinSpec(LADDER_SPEC);
+    const pinned = pinSpec(ladderSpec("test-ladder-log", "Declares a process-log ladder and no attester."));
     const agreements = new Map<string, Agreement>([
         [CHECKOUT_HASH, { ...agreement, clauses: [{ clause: pinned.clauseKey, data: {} }] }],
     ]);
@@ -343,10 +301,7 @@ describe("process-log ladders — every party advances its own log", () => {
     });
 
     const ladderCards = (address: string, attestations: RuntimeAttestation[] = []) =>
-        deriveProcessModelFromRuntime(summary, [order], agreements, address, undefined, attestations)
-            .orders.flatMap((o) => o.capabilities)
-            .filter((c) => c.action.executionType === "transaction" && c.action.kind === "submit-clause-attestation"
-                && c.action.clauseKey === pinned.clauseKey);
+        clauseCards(deriveProcessModelFromRuntime(summary, [order], agreements, address, undefined, attestations), pinned.clauseKey);
     const stepBy = (attester: string, stage: number): RuntimeAttestation => ({
         clauseId: pinned.clauseKey, orderHash: ORDER_HASH, stage, attester,
         contentRef: `0x${"00".repeat(32)}`, blockNumber: 1, universe: "direct",
@@ -401,10 +356,7 @@ describe("a process-log clause that marks no ladder offers no ladder step", () =
 
     it("neither party is offered a step of the enum", () => {
         for (const address of [SELLER, BUYER]) {
-            const cards = deriveProcessModelFromRuntime(summary, [order], agreements, address, undefined, [])
-                .orders.flatMap((o) => o.capabilities)
-                .filter((c) => c.action.executionType === "transaction" && c.action.kind === "submit-clause-attestation"
-                    && c.action.clauseKey === pinned.clauseKey);
+            const cards = clauseCards(deriveProcessModelFromRuntime(summary, [order], agreements, address, undefined, []), pinned.clauseKey);
             expect(cards).toEqual([]);
         }
     });
@@ -450,10 +402,7 @@ describe("cards offer no input for a blinding field", () => {
         await loadPinnedSpecs(ladderPin, witnessPin);
     });
 
-    const cards = (clauseKey: string) => deriveProcessModelFromRuntime(summary, [order], agreements, BUYER, undefined, [])
-        .orders.flatMap((o) => o.capabilities)
-        .filter((c) => c.action.executionType === "transaction" && c.action.kind === "submit-clause-attestation"
-            && c.action.clauseKey === clauseKey);
+    const cards = (clauseKey: string) => clauseCards(deriveProcessModelFromRuntime(summary, [order], agreements, BUYER, undefined, []), clauseKey);
 
     it("the witness card's inputs are the stage's fields without the blinding field", () => {
         const witness = cards(witnessPin.clauseKey).find((c) => c.action.executionType === "transaction" && c.action.kind === "submit-clause-attestation" && c.action.stage === 1);
@@ -500,10 +449,7 @@ describe("a process-log ladder at an ordinal that declares a stage set", () => {
     });
 
     const cards = (attestations: RuntimeAttestation[] = []) =>
-        deriveProcessModelFromRuntime(summary, [order], agreements, SELLER, undefined, attestations)
-            .orders.flatMap((o) => o.capabilities)
-            .filter((c) => c.action.executionType === "transaction" && c.action.kind === "submit-clause-attestation"
-                && c.action.clauseKey === pinned.clauseKey);
+        clauseCards(deriveProcessModelFromRuntime(summary, [order], agreements, SELLER, undefined, attestations), pinned.clauseKey);
     const stepBy = (stage: number): RuntimeAttestation => ({
         clauseId: pinned.clauseKey, orderHash: ORDER_HASH, stage, attester: SELLER,
         contentRef: `0x${"00".repeat(32)}`, blockNumber: 1, universe: "direct",

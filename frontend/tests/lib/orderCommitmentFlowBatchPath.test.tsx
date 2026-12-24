@@ -25,14 +25,12 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderFlowQuiet";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { GRANTED, OPERATOR, QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     ZERO_PROCESS_ID,
-    buildOrderAgreement,
-    computeCheckoutHash,
     computeOrderHash,
     orderFee,
     type Commitment,
@@ -40,11 +38,11 @@ import {
 } from "@figaro-protocol/sdk";
 import { SequencerClient, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { encodePresentation } from "@figaro-protocol/sdk/clauses";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
-import { signCommitment } from "../support/signedOrder";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -104,15 +102,9 @@ vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Paramete
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
 function order(processId: Hex): { agreement: CommitmentPayload["agreement"]; commitment: Commitment } {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "100" }] },
-    }, specSource());
-    const commitment: Commitment = {
-        processId, buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, commitment };
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, {
+        processId, token: CURRENCY, payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n, salt: 9n,
+    });
 }
 
 const buyerSignsFor = (contract: Hex, commitment: Commitment) => signCommitment(buyerAccount, commitment, contract);
@@ -130,14 +122,6 @@ function relay(quote: Record<string, unknown> = quoteBody()) {
         }) as typeof globalThis.fetch,
     });
     return { known: { url: "http://relay.test", client }, sent };
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
-    });
-    return out;
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });

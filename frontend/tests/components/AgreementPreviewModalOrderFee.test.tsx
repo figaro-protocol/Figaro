@@ -8,15 +8,13 @@
  * asked for next. With no fee (a sign whose send is the counterparty's), the
  * confirm shows none.
  */
-import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import "../support/previewModalQuiet";
+import { previewModal } from "../support/previewModalQuiet";
 import { render, screen } from "@testing-library/react";
 import { orderFeeShares } from "@figaro-protocol/sdk";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 
-import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
 import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
 const DESIGNER = "0x00000000000000000000000000000000000de501" as const;
@@ -37,13 +35,9 @@ function fee(designer: boolean): OrderFeeConfirmation {
     };
 }
 
-const modal = (intent: "sign" | "commit", orderFee: OrderFeeConfirmation | null) => (
-    <AgreementPreviewModal commitment={{} as never} agreement={null} intent={intent} fee={orderFee} onConfirm={() => {}} onCancel={() => {}} />
-);
-
 describe("the confirm shows the order fee a direct-path commit carries", () => {
     it("shows the total and each recipient's share, address and check", () => {
-        render(modal("commit", fee(true)));
+        render(previewModal("commit", { fee: fee(true) }));
         expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
         const designer = screen.getByTestId("preview-order-fee-designer").textContent ?? "";
         expect(designer).toContain("0.0006 ETH");
@@ -60,7 +54,7 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
     });
 
     it("with no designer, shows the designer's share at its own amount as going to the DAO, the DAO's own beside it, the same total, and no designer address", () => {
-        render(modal("sign", fee(false)));
+        render(previewModal("sign", { fee: fee(false) }));
         expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
         const designer = screen.getByTestId("preview-order-fee-designer").textContent ?? "";
         expect(designer).not.toContain("0x");
@@ -72,7 +66,7 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
 
     it("on the batch path, shows the fee, the gas share and the allowance to the operator, and no send in the same transaction", () => {
         const batch = { operator: OPERATOR as `0x${string}`, gasShareWei: 2n * 10n ** 15n, allowanceWei: 6n * 10n ** 15n, landingSecs: 3600 };
-        render(modal("sign", { ...fee(true), batch }));
+        render(previewModal("sign", { fee: { ...fee(true), batch } }));
         expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
         expect(screen.getByTestId("preview-order-gas-share").textContent).toBe("0.002 ETH");
         expect(screen.getByTestId("preview-order-allowance").textContent).toBe("0.006 ETH");
@@ -84,7 +78,7 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
     });
 
     it("on the batch path, an order the operator is a party of is said to be paid by the operator, with no allowance", () => {
-        render(modal("sign", { ...fee(true), batch: { operator: DAO, gasShareWei: 1n, allowanceWei: null, landingSecs: 3600 } }));
+        render(previewModal("sign", { fee: { ...fee(true), batch: { operator: DAO, gasShareWei: 1n, allowanceWei: null, landingSecs: 3600 } } }));
         expect(screen.queryByTestId("preview-order-allowance")).toBeNull();
         expect(screen.getByTestId("preview-order-gas-share")).toBeTruthy();
         const text = screen.getByTestId("preview-order-fee-operator-pays").textContent ?? "";
@@ -93,7 +87,7 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
     });
 
     it("shows no fee when the send carries none", () => {
-        render(modal("commit", null));
+        render(previewModal("commit", { fee: null }));
         expect(screen.queryByTestId("preview-order-fee")).toBeNull();
     });
 });

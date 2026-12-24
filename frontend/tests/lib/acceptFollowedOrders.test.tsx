@@ -23,12 +23,10 @@ import {
     PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
-    buildOrderAgreement,
     computeCheckoutHash,
     computeOrderHash,
     type Agreement,
     type ProcessDesign,
-    type Commitment,
     type Hex,
     type MemberProfileMetadata,
     type RegisteredAgreement,
@@ -36,9 +34,9 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyRegistered, pin } from "../support/registryNet";
+import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -127,25 +125,21 @@ function anchorDesign(): void {
     keyRegistered(AGREEMENT_KIND, CHILD_HASH, pin(CHILD_REGISTERED), 1n);
 }
 
+/** What an order instantiating `agreementHash` with `follows` adds to the one-item order. */
+const termsOf = (agreementHash: Hex, title: string, follows: Hex[]) => ({
+    clauses: { [keyOf("figaro-consent")]: { documents: docs(title) } },
+    agreement: (built: Agreement): Agreement => ({ ...built, provenance: { agreementHash, processDesignHash }, follows }),
+});
 /** An order's agreement instantiating `agreementHash` with `follows`. */
 function orderAgreement(seller: Hex, agreementHash: Hex, title: string, follows: Hex[]): Agreement {
-    const { agreement } = buildOrderAgreement(BUYER, seller, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
-        [keyOf("figaro-consent")]: { documents: docs(title) },
-    }, specSource());
-    return { ...agreement, provenance: { agreementHash, processDesignHash }, follows };
+    return oneItemOrder(BUYER, seller, {}, termsOf(agreementHash, title, follows)).agreement;
 }
 
 /** The child order the buyer relays: following `follows`, carrying the
  *  agreements in `followed`. */
 function childPayload(follows: Hex[], followed: Agreement[]): CommitmentPayload {
-    const agreement = orderAgreement(SELLER, CHILD_HASH, "Child terms", follows);
-    const commitment: Commitment = {
-        processId: PROCESS, buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: 1000n, runningTotal: 2000n, checkoutHash: computeCheckoutHash(agreement),
-        salt: 2n, commitDeadline: 9_999_999_999n,
-    };
-    return { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
+    const order = oneItemOrder(BUYER, SELLER, { processId: PROCESS, token: CURRENCY, runningTotal: 2000n, salt: 2n }, termsOf(CHILD_HASH, "Child terms", follows));
+    return { ...order, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
 }
 
 describe("acceptOrder checks the orders a sub-order follows against its design", () => {

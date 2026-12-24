@@ -38,7 +38,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
 }));
 
 import { useMemberBoundAssemblies } from "@/lib/registries/useMemberBoundAssemblies";
-import { uriOfText } from "../support/contentAddress";
+import { expectGatewayRead, expectNoRequest, servedBytes, uriOfText } from "../support/contentAddress";
 
 const PROFILE = {
     name: "Seller",
@@ -50,29 +50,22 @@ const PROFILE_TEXT = JSON.stringify(PROFILE);
 describe("useMemberBoundAssemblies", () => {
     beforeEach(() => {
         fetchCappedBinaryMock.mockReset();
-        fetchCappedBinaryMock.mockResolvedValue({ ok: true, status: 200, statusText: "OK", bytes: new TextEncoder().encode(PROFILE_TEXT) });
+        fetchCappedBinaryMock.mockResolvedValue(servedBytes(PROFILE_TEXT));
     });
 
     it("reads an http(s) metadataURI as absent and sends no request", async () => {
         memberProfile.uri = "https://member-chosen.example/profile.json";
-        const direct = vi.fn(async () => new Response(PROFILE_TEXT));
-        vi.stubGlobal("fetch", direct);
-        try {
+        await expectNoRequest(fetchCappedBinaryMock, PROFILE_TEXT, async () => {
             const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
             await waitFor(() => expect(result.current.status).toBe("absent"));
-            expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
-            expect(direct).not.toHaveBeenCalled();
-        } finally {
-            vi.unstubAllGlobals();
-        }
+        });
     });
 
     it("reads an ipfs:// metadataURI through the gateway and matches its bindings", async () => {
         memberProfile.uri = uriOfText(PROFILE_TEXT);
         const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
         await waitFor(() => expect(result.current.status).toBe("present"));
-        expect(fetchCappedBinaryMock).toHaveBeenCalledTimes(1);
-        expect(String(fetchCappedBinaryMock.mock.calls[0][0])).toMatch(new RegExp(`/ipfs/${memberProfile.uri.slice("ipfs://".length)}$`));
+        expectGatewayRead(fetchCappedBinaryMock, memberProfile.uri);
         const r = result.current;
         expect(r.status === "present" && r.value.map((a) => a.slug)).toEqual(["asm-0101010101010101"]);
     });

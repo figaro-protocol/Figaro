@@ -8,13 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import GlobalError from "@/app/global-error";
 import { copyToClipboard } from "@/lib/shared/clipboard";
+import { clipboard } from "../support/browserState";
 
 const unhandled: unknown[] = [];
 const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
-
-function stubClipboard(writeText: (text: string) => Promise<void>) {
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-}
 
 describe("a refused clipboard write", () => {
     beforeEach(() => {
@@ -23,25 +20,25 @@ describe("a refused clipboard write", () => {
     });
     afterEach(() => {
         process.off("unhandledRejection", onUnhandled);
-        Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+        clipboard(null);
     });
 
     it("copyToClipboard resolves true on a write and false on a refusal or a missing API", async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
-        stubClipboard(writeText);
+        clipboard(writeText);
         await expect(copyToClipboard("a")).resolves.toBe(true);
         expect(writeText).toHaveBeenCalledWith("a");
 
-        stubClipboard(() => Promise.reject(new DOMException("Document is not focused.", "NotAllowedError")));
+        clipboard(() => Promise.reject(new DOMException("Document is not focused.", "NotAllowedError")));
         await expect(copyToClipboard("b")).resolves.toBe(false);
 
-        Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+        clipboard(null);
         await expect(copyToClipboard("c")).resolves.toBe(false);
     });
 
     it("the global error page shows Copied after a write that succeeded, and copies the error's text", async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
-        stubClipboard(writeText);
+        clipboard(writeText);
         render(<GlobalError error={new Error("boom")} reset={() => {}} />);
         await act(async () => {
             fireEvent.click(screen.getByText("Copy Error Details"));
@@ -54,7 +51,7 @@ describe("a refused clipboard write", () => {
     });
 
     it("the global error page handles the rejection and never shows Copied", async () => {
-        stubClipboard(() => Promise.reject(new DOMException("Document is not focused.", "NotAllowedError")));
+        clipboard(() => Promise.reject(new DOMException("Document is not focused.", "NotAllowedError")));
         render(<GlobalError error={new Error("boom")} reset={() => {}} />);
         await act(async () => {
             fireEvent.click(screen.getByText("Copy Error Details"));

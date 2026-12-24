@@ -30,6 +30,38 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 
 const DOC_TEXT = "The canonical terms of service text.";
 const DOC_ANCHOR = keccak256(stringToBytes(DOC_TEXT));
+const docFile = () => new File([DOC_TEXT], "tos.txt", { type: "text/plain" });
+/** The node pins the document at `ipfs://bafydoc`. */
+const pinsDocument = () => uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+
+/** A document's two fields, as the specs declare them. */
+const DOCUMENT_FIELDS = [
+    { name: "documentHash", type: "string", required: true, format: "bytes32-hex" },
+    { name: "documentUri", type: "string", required: false, format: "uri" },
+];
+
+/** The `documents` array of items with `itemFields`, rendered through
+ *  `FieldControl` with one empty item; answers the latest value. The
+ *  dispositions of the enclosing field and of the uri sibling reach the input
+ *  from the spec, with no clause name. */
+function renderDocs(itemFields: unknown[], arrayDisposition?: "private") {
+    const docsField = {
+        name: "documents",
+        type: "array",
+        required: true,
+        minItems: 1,
+        ...(arrayDisposition ? { disposition: arrayDisposition } : {}),
+        items: { type: "object", fields: itemFields },
+    } as unknown as FieldSpec;
+    let latest: unknown;
+    function Harness() {
+        const [value, setValue] = useState<unknown>([{}]);
+        latest = value;
+        return <FieldControl field={docsField} value={value} onChange={(next) => { setValue(next); latest = next; }} testId="f-docs" />;
+    }
+    render(<Harness />);
+    return () => latest;
+}
 
 afterEach(() => {
     cleanup();
@@ -38,14 +70,13 @@ afterEach(() => {
 
 describe("ContentAnchorFieldInput", () => {
     it("affixing a file pins it, fills keccak256 of the bytes, and emits the locator companion", async () => {
-        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        pinsDocument();
         const onChange = vi.fn();
         const onCompanion = vi.fn();
         render(
             <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />,
         );
-        const file = new File([DOC_TEXT], "tos.txt", { type: "text/plain" });
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), file);
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
         await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
         expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc");
         expect(uploadFile).toHaveBeenCalledOnce();
@@ -69,10 +100,7 @@ describe("ContentAnchorFieldInput", () => {
         render(
             <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />,
         );
-        await userEvent.upload(
-            screen.getByTestId("f-anchor-affix"),
-            new File([DOC_TEXT], "tos.txt", { type: "text/plain" }),
-        );
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
         await waitFor(() => expect(screen.getByTestId("f-anchor-affix-error").textContent).toMatch(/node unreachable/));
         expect(onChange).not.toHaveBeenCalled();
         expect(onCompanion).not.toHaveBeenCalled();
@@ -94,41 +122,12 @@ describe("ContentAnchorFieldInput", () => {
     });
 
     it("through the repeater, one affix COMPOSES anchor + locator into the same item (stale-closure regression)", async () => {
-        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
-        const docsField = {
-            name: "documents",
-            type: "array",
-            required: true,
-            minItems: 1,
-            items: {
-                type: "object",
-                fields: [
-                    { name: "documentHash", type: "string", required: true, format: "bytes32-hex" },
-                    { name: "documentUri", type: "string", required: false, format: "uri" },
-                ],
-            },
-        } as unknown as FieldSpec;
-        let latest: unknown;
-        function Harness() {
-            const [value, setValue] = useState<unknown>([{}]);
-            latest = value;
-            return (
-                <FieldControl
-                    field={docsField}
-                    value={value}
-                    onChange={(next) => { setValue(next); latest = next; }}
-                    testId="f-docs"
-                />
-            );
-        }
-        render(<Harness />);
-        await userEvent.upload(
-            screen.getByTestId("f-docs-0-documentHash-affix"),
-            new File([DOC_TEXT], "tos.txt", { type: "text/plain" }),
-        );
+        pinsDocument();
+        const latest = renderDocs(DOCUMENT_FIELDS);
+        await userEvent.upload(screen.getByTestId("f-docs-0-documentHash-affix"), docFile());
         // BOTH values survive — the anchor's own fill and the pinned locator
         // companion must compose, not overwrite each other.
-        await waitFor(() => expect(latest).toEqual([
+        await waitFor(() => expect(latest()).toEqual([
             { documentHash: DOC_ANCHOR, documentUri: "ipfs://bafydoc" },
         ]));
     });
@@ -153,7 +152,6 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
     const failIfUploaded = () => uploadFile.mockImplementation(() => {
         throw new Error("uploadFile was called for a withheld field");
     });
-    const docFile = () => new File([DOC_TEXT], "tos.txt", { type: "text/plain" });
 
     it("a private field uploads nothing, fills the fingerprint and emits no locator", async () => {
         failIfUploaded();
@@ -218,7 +216,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
     });
 
     it("an absent disposition is public and publishes as before", async () => {
-        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        pinsDocument();
         const onChange = vi.fn();
         const onCompanion = vi.fn();
         render(<ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />);
@@ -230,7 +228,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
     });
 
     it("an explicitly public field publishes as before", async () => {
-        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        pinsDocument();
         const onCompanion = vi.fn();
         render(<ContentAnchorFieldInput value="" onChange={() => {}} onCompanion={onCompanion} disposition="public" testId="f-anchor" />);
         await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
@@ -249,33 +247,9 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
         expect(onCompanion).not.toHaveBeenCalled();
     });
 
-    // Through FieldControl: the dispositions of the enclosing field and of
-    // the uri sibling reach the input from the spec, with no clause name.
-    function renderDocs(itemFields: unknown[], arrayDisposition?: "private") {
-        const docsField = {
-            name: "documents",
-            type: "array",
-            required: true,
-            minItems: 1,
-            ...(arrayDisposition ? { disposition: arrayDisposition } : {}),
-            items: { type: "object", fields: itemFields },
-        } as unknown as FieldSpec;
-        let latest: unknown;
-        function Harness() {
-            const [value, setValue] = useState<unknown>([{}]);
-            latest = value;
-            return <FieldControl field={docsField} value={value} onChange={(next) => { setValue(next); latest = next; }} testId="f-docs" />;
-        }
-        render(<Harness />);
-        return () => latest;
-    }
-
     it("through FieldControl, a private array withholds its items' documents", async () => {
         failIfUploaded();
-        const latest = renderDocs([
-            { name: "documentHash", type: "string", required: true, format: "bytes32-hex" },
-            { name: "documentUri", type: "string", required: false, format: "uri" },
-        ], "private");
+        const latest = renderDocs(DOCUMENT_FIELDS, "private");
         await userEvent.upload(screen.getByTestId("f-docs-0-documentHash-affix"), docFile());
         await waitFor(() => expect(latest()).toEqual([{ documentHash: DOC_ANCHOR }]));
         expect(uploadFile).not.toHaveBeenCalled();

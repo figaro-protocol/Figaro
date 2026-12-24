@@ -39,20 +39,11 @@ const unsent = vi.hoisted(() => ({
     sealingKey: "",
 }));
 // The seller's member profile, read for its sealing key before a Send.
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (unsent.profile === "failed") throw new Error("the node did not answer");
-        return unsent.profile === "with-key" ? "ipfs://bafyprofile" : null;
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({
-        name: "Seller",
-        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(ANVIL_ACCOUNTS[2], unsent.sealingKey),
-    }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => unsent.profile));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: ANVIL_ACCOUNTS[2], name: "Seller", key: unsent.sealingKey })));
 
 vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
     useConnectors: () => mocks.wallets,

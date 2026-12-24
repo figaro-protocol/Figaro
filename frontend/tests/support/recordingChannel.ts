@@ -3,7 +3,8 @@
  * with the sender and the signature the production channel passes, so a test
  * can rebuild each wire message and verify its authentication. The transport
  * is not under test where it is used; the crypto, the auth and the ceremony
- * scoping are.
+ * scoping are. Beside it, the two wallets of a ceremony between a seller
+ * and a buyer, and each one's channel signer.
  */
 import { vi } from "vitest";
 import { CHAIN_ID, CORE } from "./parties";
@@ -15,6 +16,7 @@ import {
     type HandoffDeployment,
 } from "@figaro-protocol/sdk/handoff";
 import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
+import { MEMBER_ACCOUNTS } from "./signedSealingKey";
 
 /** The deployment the unit tests' orders live in: the chain `wagmiMock`
  *  answers and a stand-in FigaroCore address. */
@@ -28,6 +30,13 @@ export const TEST_DEPLOYMENT: HandoffDeployment = {
 export function channelSigner(account: PrivateKeyAccount, deployment: HandoffDeployment = TEST_DEPLOYMENT): SignChannelAuth {
     return (fields) => account.signTypedData(handoffMessageTypedData(fields, deployment));
 }
+
+/** The seller and the buyer of a ceremony: Anvil accounts 1 and 2, whose
+ *  keys sign, so the wallet auth in every message is real and verifiable. */
+export const SELLER_ACCOUNT = MEMBER_ACCOUNTS[1];
+export const BUYER_ACCOUNT = MEMBER_ACCOUNTS[2];
+export const sellerSign = channelSigner(SELLER_ACCOUNT);
+export const buyerSign = channelSigner(BUYER_ACCOUNT);
 
 export interface SentMessage {
     kind: "pubkey" | "blob";

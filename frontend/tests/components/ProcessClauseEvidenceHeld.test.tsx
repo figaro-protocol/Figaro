@@ -38,7 +38,7 @@ import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { clauseBlock, termClause } from "../support/termClause";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, privateTermClause } from "../support/privateGradeClause";
 
 const spec = termClause({
     clauseId: "figaro-test-held-stage",
@@ -55,16 +55,7 @@ const spec = termClause({
 
 // A private committed value: its content is withheld from the public form of
 // the agreement, which carries only its data hash.
-const privateSpec = pinSpec({
-    clauseId: "figaro-test-withheld-term",
-    version: 1,
-    title: "Withheld term",
-    description: "A made-up clause with a private committed value.",
-    fields: [
-        { name: "grade", type: "string", required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const privateSpec = privateTermClause("figaro-test-withheld-term", "Withheld term");
 
 // A clause that declares no committed field: the parties sign it with none.
 const emptySpec = pinSpec({

@@ -20,12 +20,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { createPublicClient, type Chain, type Transport } from "viem";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { matchingLogs, rpcHex, walletTransport, type LogFilter } from "../support/scanEndpoint";
+import { connectedWalletClient, nodeAnswer, walletTransport } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -46,18 +45,13 @@ const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoist
 
 /** The page's endpoint: the head, and the logs of `node.logs` that match the
  *  address, first topic and block range asked. */
+const answerNode = nodeAnswer({ head: () => node.head, logs: () => node.logs });
 async function answerScan(method: string, params: unknown): Promise<unknown> {
-    if (method === "eth_chainId") return rpcHex(31337);
-    if (method === "eth_blockNumber") return rpcHex(node.head);
     if (method === "eth_getLogs") {
         if (node.refuseLogs) throw new Error("the endpoint refused eth_getLogs");
-        const [filter] = params as [LogFilter & { fromBlock: string; toBlock: string }];
-        const from = BigInt(filter.fromBlock);
-        const to = BigInt(filter.toBlock);
-        scan.fromBlocks.push(from);
-        return matchingLogs(node.logs.filter((l) => l.blockNumber >= from && l.blockNumber <= to), filter);
+        scan.fromBlocks.push(BigInt((params as [{ fromBlock: string }])[0].fromBlock));
     }
-    throw new Error(`unexpected method ${method}`);
+    return answerNode(method, params);
 }
 
 // The page's endpoint, each method it is asked recorded. A short polling
@@ -89,16 +83,6 @@ import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { mapRead, present } from "@/lib/shared/networkRead";
-
-/** The wallet's own provider: it serves filters, and every read it is asked. */
-function fakeWalletTransport(): Transport {
-    return walletTransport(async ({ method, params }: { method: string; params?: unknown }) => {
-        wallet.methods.push(method);
-        if (method === "eth_newFilter") return "0x1";
-        if (method === "eth_getFilterChanges") return [];
-        return answerScan(method, params);
-    });
-}
 
 const PROCESS = word(0x51);
 /** A buyer's signed root commitment, not yet on the chain. */
@@ -142,13 +126,14 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
         scan.fromBlocks.length = 0;
         wallet.methods.length = 0;
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
-        // The wallet client's http leg is never reached: the wallet's
-        // provider answers first.
-        vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("the wallet client's http leg is not reached"); }));
-        walletFirstClient.client = createPublicClient({
-            chain: { id: 31337, name: "Devnet", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [SCAN_URL] } } } as Chain,
-            transport: connectorFirstTransport(SCAN_URL, undefined, fakeWalletTransport()),
-        });
+        // The wallet's own provider answers first: it serves filters, and
+        // every read it is asked. The client's http leg is never reached.
+        walletFirstClient.client = connectedWalletClient(SCAN_URL, connectorFirstTransport(SCAN_URL, undefined, walletTransport(async ({ method, params }) => {
+            wallet.methods.push(method);
+            if (method === "eth_newFilter") return "0x1";
+            if (method === "eth_getFilterChanges") return [];
+            return answerScan(method, params);
+        })));
     });
     afterEach(() => {
         vi.unstubAllGlobals();

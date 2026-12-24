@@ -23,20 +23,14 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderFlowQuiet";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
-import {
-    ZERO_PROCESS_ID,
-    buildOrderAgreement,
-    computeCheckoutHash,
-    type Commitment,
-    type Hex,
-} from "@figaro-protocol/sdk";
+import { ZERO_PROCESS_ID, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { primeClauseSpecs } from "./primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { signCommitment } from "../support/signedOrder";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -76,26 +70,7 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** An order between the two keys, its agreement merkled into the signed
  *  checkoutHash so the sign gate passes it. */
 function order(shape: { processId: Hex; payment: bigint; runningTotal: bigint }) {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: shape.payment.toString() }],
-        },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: shape.processId,
-        buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: shape.payment, runningTotal: shape.runningTotal,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, commitment };
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
-    });
-    return out;
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: CURRENCY, salt: 9n });
 }
 
 const PATHS = [

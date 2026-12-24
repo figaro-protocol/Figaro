@@ -21,12 +21,8 @@ import {
     PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
-    buildOrderAgreement,
-    computeCheckoutHash,
     deriveProcessDesignSlug,
-    type Agreement,
     type ProcessDesign,
-    type Commitment,
     type Hex,
     type MemberProfileMetadata,
     type RegisteredAgreement,
@@ -34,11 +30,11 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { processBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
+import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -111,25 +107,10 @@ function profileBinding(...processDesignHashes: Hex[]): MemberProfileMetadata {
 }
 
 function payloadUnder(d: ReturnType<typeof design> | null, opts: { buyerSig?: boolean; payment?: bigint } = {}): CommitmentPayload {
-    const payment = opts.payment ?? 1000n;
-    const { agreement: built } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: payment.toString() }],
-        },
-        ...(d ? { [keyOf("figaro-consent")]: { documents: d.documents } } : {}),
-    }, specSource());
-    const agreement: Agreement = d ? { ...built, follows: [], provenance: { agreementHash: d.agreementHash, processDesignHash: d.processDesignHash } } : built;
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}` as Hex,
-        buyer: BUYER,
-        seller: SELLER,
-        token: CURRENCY,
-        payment,
-        runningTotal: payment,
-        checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n,
-        commitDeadline: 9_999_999_999n,
-    };
+    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, { token: CURRENCY, payment: opts.payment ?? 1000n }, d ? {
+        clauses: { [keyOf("figaro-consent")]: { documents: d.documents } },
+        agreement: (built) => ({ ...built, follows: [], provenance: { agreementHash: d.agreementHash, processDesignHash: d.processDesignHash } }),
+    } : {});
     return opts.buyerSig === false
         ? { commitment, agreement }
         : { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };

@@ -8,7 +8,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WALLET } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { CatalogItemMetadata, MemberCatalogMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata, MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 
 const ITEM: CatalogItemMetadata = { id: "i1", name: "Bread", description: "", price: "2", available: true };
 
@@ -38,14 +38,8 @@ vi.mock("@/lib/registries/catalogFetcher", () => ({
 }));
 vi.mock("@/lib/registries/catalogPublisher", () => ({ publishMemberCatalog: (catalog: unknown) => m.publish(catalog) }));
 // The form's own validation is its tests'; here it hands the items to onSave.
-vi.mock("@/components/members/OnboardingCatalogForm", () => ({
-    OnboardingCatalogForm: ({ onSave }: { onSave: (items: CatalogItemMetadata[], unitSystem: UnitSystem) => Promise<void> }) => (
-        <div>
-            <button type="button" onClick={() => void onSave([], "metric")}>save no items</button>
-            <button type="button" onClick={() => void onSave([ITEM], "metric")}>save one item</button>
-        </div>
-    ),
-}));
+vi.mock("@/components/members/OnboardingCatalogForm", async () =>
+    (await import("../support/catalogFormStandIn")).catalogFormStandIn("save one item", () => [ITEM]));
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 

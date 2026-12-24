@@ -44,10 +44,8 @@ vi.mock("wagmi", async () => {
     const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
     return wagmiMock({ address: () => DESIGNER, client: () => s.client }, writeHooks(() => s.write));
 });
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a5501" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a5501" };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000a5501"));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();

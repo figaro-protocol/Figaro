@@ -6,8 +6,9 @@
 import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
 import type { GraphCorpus } from "@/lib/data/graphCorpus";
 import { CHAIN_ID } from "./parties";
+import { noCoreEvents } from "./withdrawGateNet";
 
-const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
+const NO_EVENTS = noCoreEvents();
 
 export function emptyCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
     return {

@@ -27,7 +27,6 @@ import {
     computeCheckoutHash,
     presentationChallenge,
     type Agreement,
-    type Commitment,
     type Hex,
     type PresentationAttachment,
 } from "@figaro-protocol/sdk";
@@ -35,7 +34,6 @@ import {
     encodePresentation,
     encodePresentationRequest,
     parsePresentationRequest,
-    presentationFieldsOf,
     PRESENTATION_FORMAT,
     PRESENTATION_REQUEST_FORMAT,
     type PresentationRequestV1,
@@ -46,8 +44,8 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ANVIL_ACCOUNTS[1] }));
 
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
@@ -66,18 +64,12 @@ let payload: CommitmentPayload;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-credential-proof"]);
-    clauseKey = keyOf("figaro-credential-proof") as Hex;
-    const fields = presentationFieldsOf(specSource().get(clauseKey)!);
-    requestField = fields!.request;
-    const agreement: Agreement = {
-        version: "a1", buyer: BUYER, seller: SELLER,
-        clauses: [{ clause: clauseKey, data: { [requestField]: encodePresentationRequest(REQUEST) } }],
-    };
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-        payment: 100n, runningTotal: 100n, checkoutHash: computeCheckoutHash(agreement), salt: 7n, commitDeadline: 2000n,
-    };
-    payload = { commitment, agreement };
+    const made = presentationOrder(REQUEST, {
+        buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n, commitDeadline: 2000n,
+    });
+    clauseKey = made.clauseKey;
+    requestField = made.fields.request;
+    payload = { commitment: made.commitment, agreement: made.agreement };
 });
 
 /** The presentation the holder's own wallet would make for `payload`. */
@@ -85,7 +77,7 @@ const madeFor = (p: CommitmentPayload, over: Record<string, unknown> = {}) => st
 
 /** The payload carrying one attachment for the request, of `presentation`. */
 function carrying(presentation: object): CommitmentPayload {
-    const fields = presentationFieldsOf(specSource().get(clauseKey)!)!;
+    const { fields } = credentialProofClause();
     return {
         ...payload,
         presentations: [{ clause: clauseKey, stage: fields.stage, content: { [fields.presentation]: encodePresentation(presentation as never) } }],

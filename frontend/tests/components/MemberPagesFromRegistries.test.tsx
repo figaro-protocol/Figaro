@@ -32,7 +32,6 @@ const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
 const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const node = vi.hoisted(() => ({
     client: {
@@ -69,7 +68,7 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, emit, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
+import { boundProfile, clearNet, emit, memberRegistered, net, pin, registerKitchen } from "../support/registryNet";
 import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 
 /** One order as the Core logs it at commit: `OrderCommitted` and its `OrderSeller`. */
@@ -99,22 +98,9 @@ describe("the member pages — the registries' members and the Core's history, r
         designHash = registerReferenceDesign("pos.json");
 
         // Two members. The first binds the registered design and names a catalog.
-        const catalogURI = pinMealCatalog(SELLER);
-        memberRegistered(SELLER, pin({
-            name: "Kitchen",
-            description: "Warm meals",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: designHash, coSellerBindings: [] }],
-            catalogURI,
-        }), 50n);
+        registerKitchen(SELLER, designHash, 0, { description: "Warm meals" });
         // The second binds a process design the list of keys does not hold.
-        memberRegistered(UNANCHORED, pin({
-            name: "Ghost",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: UNANCHORED, processDesignHash: word(0x77), coSellerBindings: [] }],
-        }), 51n);
+        memberRegistered(UNANCHORED, pin(boundProfile(UNANCHORED, "Ghost", word(0x77), 0)), 51n);
 
         // The Core's history. The member sold two orders, in two processes, to two buyers.
         const sold1 = committed({ n: 1, process: word(0xa1), buyer: BUYER_1, seller: SELLER, payment: 300n, block: 60n });

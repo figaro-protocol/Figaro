@@ -37,22 +37,26 @@ let kleros: Hex;
 let commerce: Hex;
 let acme: Hex;
 
-beforeAll(async () => {
+/** Loads the authored specs and a second forum beside them: the Kleros spec
+ *  under another id, title and link. Its own article marks it as recourse;
+ *  nothing in code names it. Answers the second forum's clause key. */
+async function loadForums(): Promise<Hex> {
     await primeClauseSpecs(["figaro-arbitration-kleros", "figaro-commerce"]);
-    kleros = keyOf("figaro-arbitration-kleros");
-    commerce = keyOf("figaro-commerce");
-    // A second forum: the Kleros spec under another id, title and link. Its
-    // own article marks it as recourse; nothing in code names it.
     const raw = authoredSpec("figaro-arbitration-kleros") as Record<string, any>;
-    const second = {
+    const pinned = pinSpec({
         ...raw,
         clauseId: "figaro-arbitration-acme-forum",
         title: "Acme forum arbitration",
         block: { ...raw.block, design: { ...raw.block.design, composes: { interface: "dispute-forum", forumUrl: SECOND_FORUM_URL } } },
-    };
-    const pinned = pinSpec(second);
-    acme = pinned.clauseKey;
+    });
     await loadPinnedBesideFiles({ "mem://acme-forum": pinned });
+    return pinned.clauseKey;
+}
+
+beforeAll(async () => {
+    acme = await loadForums();
+    kleros = keyOf("figaro-arbitration-kleros");
+    commerce = keyOf("figaro-commerce");
 });
 
 const orderOf = (checkoutHash: string | undefined) => ({ checkoutHash }) as unknown as Order;
@@ -113,15 +117,7 @@ describe("deriveProcessRecourse — a clause is recourse by its article, read fr
 describe("RecoursePanel — shows each forum from its own spec", () => {
     beforeEach(async () => {
         agreementsState.map = new Map();
-        await primeClauseSpecs(["figaro-arbitration-kleros", "figaro-commerce"]);
-        const raw = authoredSpec("figaro-arbitration-kleros") as Record<string, any>;
-        const second = {
-            ...raw,
-            clauseId: "figaro-arbitration-acme-forum",
-            title: "Acme forum arbitration",
-            block: { ...raw.block, design: { ...raw.block.design, composes: { interface: "dispute-forum", forumUrl: SECOND_FORUM_URL } } },
-        };
-        await loadPinnedBesideFiles({ "mem://acme-forum": pinSpec(second) });
+        await loadForums();
     });
 
     it("shows the Kleros clause's title, its chosen court and the forum link its spec declares", async () => {

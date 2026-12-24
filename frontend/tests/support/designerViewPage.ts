@@ -12,10 +12,8 @@ import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 vi.mock("next/navigation", async () => (await import("./navigationMock")).navigationMock("/processes/designer/view"));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
-}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("./registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
 vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));

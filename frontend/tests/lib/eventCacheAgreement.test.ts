@@ -18,14 +18,7 @@
  * returns, or how a page renders the failed read (`RpcBanner.test.tsx`).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-const page = vi.hoisted(() => ({ client: null as unknown }));
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
-    get publicClient() {
-        return page.client;
-    },
-}));
+import { page } from "../support/pageClient";
 
 import {
     cachedGetLogs,

@@ -6,7 +6,7 @@
  * holds. A browser that refuses the write sends nothing.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
@@ -18,10 +18,10 @@ const w = vi.hoisted(() => ({
     write: vi.fn(),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x2222222222222222222222222222222222222222" }, {
-    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => "0x2222222222222222222222222222222222222222" }, writeHooks(() => w.write));
+});
 // The write: note what this browser held at the moment of sending.
 vi.mock("@/lib/shared/contractWrite", () => ({
     simulateWriteVerify: async ({ args }: { args: unknown[] }) => {
@@ -33,6 +33,7 @@ vi.mock("@/lib/shared/contractWrite", () => ({
 }));
 
 import { filing } from "../support/attestationFiling";
+import { caught as caughtOf } from "../support/readStates";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { KEPT_WITNESS_STORAGE_KEY, readKeptWitnessContent, readKeptWitnessValues } from "@/lib/core/witnessContent";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
@@ -71,17 +72,9 @@ beforeAll(async () => {
 
 const ARTIFACT_HASH = keccak256("0x0102");
 
-async function file(clauseId: Hex, content: Hex): Promise<unknown> {
+function file(clauseId: Hex, content: Hex): Promise<unknown> {
     const { result } = renderHook(() => useAttestationCoordinatorActions());
-    let caught: unknown;
-    await act(async () => {
-        try {
-            await result.current.submitAttestation("seller", { orderHash: ORDER, clauseId, stage: 1, content });
-        } catch (e) {
-            caught = e;
-        }
-    });
-    return caught;
+    return caughtOf(() => result.current.submitAttestation("seller", { orderHash: ORDER, clauseId, stage: 1, content }));
 }
 
 const keptKeys = () => Object.keys(window.localStorage).filter((k) => k.startsWith(KEPT_WITNESS_STORAGE_KEY));

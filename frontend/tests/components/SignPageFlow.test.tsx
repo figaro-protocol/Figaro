@@ -85,13 +85,8 @@ vi.mock("@/lib/data/handoff/sealedOrders", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (m.buyerProfile === "failed") throw new Error("the node did not answer");
-        return m.buyerProfile === "with-key" ? "ipfs://bafybuyer" : null;
-    },
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => m.buyerProfile, "ipfs://bafybuyer"));
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => m.path,
@@ -99,11 +94,9 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" }, batchVerifier: () => "0x2222222222222222222222222222222222222222" }));
 // No relay is named: the batch path's acts wait on one.
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    profileReaderForChain: () => async () => null,
-    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(BUYER, m.buyerKey) }),
-}));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: BUYER, name: "Buyer", key: m.buyerKey }), { profileReaderForChain: () => async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 // One client for every render, as wagmi's hook keeps it.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {

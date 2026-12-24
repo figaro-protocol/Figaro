@@ -39,20 +39,10 @@ import { buildOrderAgreement, computeCheckoutHash, publicForm } from "@figaro-pr
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { present } from "@/lib/shared/networkRead";
-import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { privateTermClause } from "../support/privateGradeClause";
 
-const privateSpec = pinSpec({
-    clauseId: "figaro-test-kept-term",
-    version: 1,
-    title: "Kept term",
-    description: "A made-up clause with a private committed value.",
-    fields: [
-        { name: "grade", type: "string", required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const privateSpec = privateTermClause("figaro-test-kept-term", "Kept term");
 
 beforeAll(async () => {
     await loadPinned(privateSpec, `mem://${privateSpec.clauseKey}`);

@@ -24,6 +24,7 @@ vi.mock("@/lib/data/handoff/xmtpChannel", () => ({
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
 import * as nullChannel from "@/lib/data/handoff/nullChannel";
 import { deferred } from "../support/readStates";
+import { signMessage } from "../support/xmtpStream";
 
 // Read off the namespace, so the suite loads before the error exists and the
 // test fails on it rather than the whole file.
@@ -31,8 +32,6 @@ const { NoPushChannelError, NO_PUSH_CHANNEL_LINE } = nullChannel as unknown as {
     NoPushChannelError: new () => Error;
     NO_PUSH_CHANNEL_LINE: string;
 };
-
-const signMessage = async () => "0xsig" as `0x${string}`;
 
 describe("getHandoffChannel single-flight", () => {
     beforeEach(() => {

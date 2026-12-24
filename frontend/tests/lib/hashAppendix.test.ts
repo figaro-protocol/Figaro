@@ -39,6 +39,13 @@ const leavesOf = (agreement: Agreement) =>
     buildHashAppendix(orderFor(agreement), agreement, []).anchors
         .filter((a) => a.kind === "agreement-clause-leaf" || a.kind === "agreement-provenance-leaf" || a.kind === "agreement-topology-leaf");
 
+/** The seller's attestation of one clause of `order`, as the indexer records it. */
+const attestationOn = (order: Order): AttestationRecord => ({
+    orderHash: order.orderHash, processId: order.processId, attester: SELLER,
+    clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
+    transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
+});
+
 describe("buildHashAppendix — every leaf under the root", () => {
     it("lists the provenance leaf beside the clauses — the listed leaves are the tree's leaves", () => {
         const agreement: Agreement = { ...base, provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: COMPOSITION } };
@@ -115,11 +122,7 @@ describe("buildHashAppendix — a reader rebuilds the signed root from the appen
 
     it("an attestation of another order of the process is not listed under this order", () => {
         const order: Order = { ...orderFor(base), path: "direct" };
-        const mine: AttestationRecord = {
-            orderHash: order.orderHash, processId: order.processId, attester: SELLER,
-            clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
-            transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
-        };
+        const mine = attestationOn(order);
         const other: AttestationRecord = { ...mine, orderHash: `0x${"ef".repeat(32)}`, contentRef: `0x${"cf".repeat(32)}` };
         const refs = buildHashAppendix(order, base, [mine, other]).anchors.filter((a) => a.kind === "attestation-content-ref");
         expect(refs.map((a) => [a.hash, a.transactionHash])).toEqual([[mine.contentRef, mine.transactionHash]]);
@@ -129,11 +132,7 @@ describe("buildHashAppendix — a reader rebuilds the signed root from the appen
 describe("buildHashAppendix — an attestation's contentRef", () => {
     it("says the coordinator holds only the hash and the parties hold the content, never that calldata carries it", () => {
         const order: Order = { ...orderFor(base), path: "direct" };
-        const attestation: AttestationRecord = {
-            orderHash: order.orderHash, processId: order.processId, attester: SELLER,
-            clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
-            transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
-        };
+        const attestation = attestationOn(order);
         const anchor = buildHashAppendix(order, base, [attestation]).anchors.find((a) => a.kind === "attestation-content-ref");
         expect(anchor?.hash).toBe(attestation.contentRef);
         expect(anchor?.sourceLocation).toContain(
@@ -145,11 +144,6 @@ describe("buildHashAppendix — an attestation's contentRef", () => {
 });
 
 describe("buildHashAppendix — each path's own contract as the source", () => {
-    const attestationOn = (order: Order): AttestationRecord => ({
-        orderHash: order.orderHash, processId: order.processId, attester: SELLER,
-        clauseId: `0x${"0a".repeat(32)}`, stage: 1, contentRef: `0x${"ce".repeat(32)}`,
-        transactionHash: `0x${"7a".repeat(32)}`, blockNumber: 9,
-    });
     const sourceOf = (order: Order, kind: string) =>
         buildHashAppendix(order, base, [attestationOn(order)]).anchors.find((a) => a.kind === kind)!.sourceLocation;
 

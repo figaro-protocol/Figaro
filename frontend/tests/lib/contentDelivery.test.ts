@@ -13,7 +13,6 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { keccak256, toHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { computeClauseKey } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec, parseClauseSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding } from "@/lib/shared/clauseBlockBinding";
@@ -31,16 +30,12 @@ import {
 } from "@/lib/data/handoff/contentDelivery";
 import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
 import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
-import { channelSigner, recordingChannel } from "../support/recordingChannel";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { authoredSpec } from "./primeClauseSpecs";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const sellerSign = channelSigner(SELLER_ACCOUNT);
-const buyerSign = channelSigner(BUYER_ACCOUNT);
 const ORDER = "0x" + "cd".repeat(32);
 
 const ARTIFACT = {
@@ -53,13 +48,18 @@ beforeEach(() => {
     window.sessionStorage.clear();
 });
 
+/** The buyer asks for the delivery over a recording channel of its own. */
+async function asked() {
+    const { channel, sent } = recordingChannel();
+    const buyerPub = await requestContentDelivery(channel, {
+        myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
+    });
+    return { channel, sent, buyerPub };
+}
+
 describe("the content-delivery ceremony", () => {
     it("request → deliver → decrypt round-trips the artifact; the rehash IS the completion evidence", async () => {
-        const { channel } = recordingChannel();
-
-        const buyerPub = await requestContentDelivery(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-        });
+        const { channel, buyerPub } = await asked();
         const { blobB64, contentHash } = await sendContentDelivery(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
@@ -83,10 +83,7 @@ describe("the content-delivery ceremony", () => {
     });
 
     it("the ceremony correlates on its OWN scoped id — an address ceremony on the same order never crosses it", async () => {
-        const { channel, sent } = recordingChannel();
-        await requestContentDelivery(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-        });
+        const { channel, sent } = await asked();
         await requestAddressDetail(channel, {
             myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
         });
@@ -100,10 +97,7 @@ describe("the content-delivery ceremony", () => {
     });
 
     it("refuses artifacts over the channel cap — the other modes are the path for large deliverables", async () => {
-        const { channel } = recordingChannel();
-        const buyerPub = await requestContentDelivery(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-        });
+        const { channel, buyerPub } = await asked();
         await expect(sendContentDelivery(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub,
@@ -119,10 +113,7 @@ describe("the content-delivery ceremony", () => {
     });
 
     it("a wrong key or corrupted blob decrypts to absence, never an exception", async () => {
-        const { channel } = recordingChannel();
-        const buyerPub = await requestContentDelivery(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-        });
+        const { channel, buyerPub } = await asked();
         const { blobB64 } = await sendContentDelivery(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
@@ -203,10 +194,7 @@ function publicStageSpec(): ClauseSpecWithBlock {
 /** One delivery end to end: the sender prepares the evidence, seals the
  *  envelope, and the receiver decrypts it. Returns the raw plaintext too. */
 async function deliverWith(spec: ClauseSpecWithBlock) {
-    const { channel } = recordingChannel();
-    const buyerPub = await requestContentDelivery(channel, {
-        myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-    });
+    const { channel, buyerPub } = await asked();
     const evidence = prepareCompletionEvidence(spec, contentHashOfBytes(ARTIFACT.bytes));
     if (!evidence) throw new Error("the spec marks no delivery evidence");
     const { blobB64 } = await sendContentDelivery(channel, {
@@ -248,10 +236,7 @@ describe("the completion evidence the receiver checks", () => {
     });
 
     it("an envelope whose blinding value is not 32 bytes of hex decrypts to absence", async () => {
-        const { channel } = recordingChannel();
-        const buyerPub = await requestContentDelivery(channel, {
-            myAddress: BUYER, recipientAddress: SELLER, orderId: ORDER, signAuth: buyerSign,
-        });
+        const { channel, buyerPub } = await asked();
         const { blobB64 } = await sendCeremonyBlob(channel, {
             myAddress: SELLER, recipientAddress: BUYER, ceremonyId: contentCeremonyId(ORDER),
             recipientPubKeyHex: buyerPub,

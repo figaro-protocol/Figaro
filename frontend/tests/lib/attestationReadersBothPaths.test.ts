@@ -13,22 +13,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, COORD, VERIFIER, state } = vi.hoisted(() => ({
+const { cachedGetLogsMock, state } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
-    COORD: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    state: { verifier: "0x2222222222222222222222222222222222222222" as string | null },
+    /** The batch verifier the deployment names; each case sets it. */
+    state: { verifier: null as string | null },
 }));
 
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x3333333333333333333333333333333333333333", batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => state.verifier }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER, COORDINATOR } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => state.verifier });
+});
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [] }));
 
 import { getAttestationsByOrder, getAttestationsByProcess } from "@/lib/core/attestationIndexer";
+import { emitsFrom, emitsFromEach } from "../support/historyViewMock";
+import { COORDINATOR as COORD, VERIFIER } from "../support/parties";
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
 import { privateFilingAnchors, type ReceivedPrivateFilings } from "@/lib/data/handoff/privateFilings";
 
@@ -49,9 +52,7 @@ describe("the attestation readers fold both paths", () => {
     beforeEach(() => {
         state.verifier = VERIFIER;
         cachedGetLogsMock.mockReset();
-        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string }) =>
-            opts.address === COORD ? [direct] : [batched, elsewhere],
-        );
+        emitsFromEach(cachedGetLogsMock, { [COORD]: { Attestation: [direct] }, [VERIFIER]: { Attestation: [batched, elsewhere] } });
     });
 
     it("getAttestationsByOrder returns the direct row and the batched row, each tagged with its path, in chain order", async () => {
@@ -94,9 +95,7 @@ describe("the attestation readers fold both paths", () => {
         const received: ReceivedPrivateFilings = { filings: [first, second], dropped: 0, refusal: null };
         const bySender = attestationLog({ address: COORD, blockNumber: 8n, orderHash: ORDER, processId: PROCESS, attester: SENDER, clauseId: first.clauseId, stage: first.stage, contentRef: first.contentRef });
         const byAnother = attestationLog({ address: COORD, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, attester: ATTESTER, clauseId: second.clauseId, stage: second.stage, contentRef: second.contentRef });
-        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string }) =>
-            opts.address === COORD ? [bySender, byAnother] : [],
-        );
+        emitsFrom(cachedGetLogsMock, COORD, { Attestation: [bySender, byAnother] });
         const anchoredEach = await Promise.all(
             privateFilingAnchors(received, SENDER).map((place) => attestationAnchorMatches(31337, ORDER, place)),
         );

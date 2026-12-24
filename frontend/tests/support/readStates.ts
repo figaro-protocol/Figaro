@@ -2,7 +2,7 @@
  * What the read-state tests of the pages share: the words a page uses only
  * for a read that failed, a registered member's registration, the wait
  * for the reads a render started, a promise a test settles by hand, and what
- * a hook's call threw. Constants
+ * a hook's call returned or threw. Constants
  * and helpers only: importing it registers no stand-in.
  */
 import { act } from "@testing-library/react";
@@ -27,11 +27,18 @@ export async function flushReads() {
     await new Promise((r) => setTimeout(r, 0));
 }
 
+/** Runs a hook's call inside `act` and answers what it returned, or what it threw. */
+export async function acted<T>(run: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
+    let out: { value?: T; caught?: unknown } = {};
+    await act(async () => {
+        try { out = { value: await run() }; } catch (e) { out = { caught: e }; }
+    });
+    return out;
+}
+
 /** Runs a hook's call inside `act` and answers what it threw, or `undefined` when it threw nothing. */
 export async function caught(run: () => Promise<unknown>): Promise<Error | undefined> {
-    let out: Error | undefined;
-    await act(async () => { try { await run(); } catch (e) { out = e as Error; } });
-    return out;
+    return (await acted(run)).caught as Error | undefined;
 }
 
 /** A promise the test settles by hand: a read still in flight until `resolve` or `reject` is called. */

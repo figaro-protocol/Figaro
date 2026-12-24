@@ -20,10 +20,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
-import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const DESIGN = `0x${"d5".repeat(32)}` as Hex;
 
 const OLD_ITEM: CatalogItemMetadata = { id: "bread", name: "Bread", description: "", price: "2", available: true };
@@ -86,21 +85,12 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     return pinnedDocuments(actual);
 });
 // The form's own validation is its tests'; here it hands the items to onSave.
-vi.mock("@/components/members/OnboardingCatalogForm", () => ({
-    OnboardingCatalogForm: ({ onSave, externalError }: {
-        onSave: (items: CatalogItemMetadata[], unitSystem: UnitSystem) => Promise<void>; externalError?: string | null;
-    }) => (
-        <div data-testid="catalog-form">
-            <button type="button" onClick={() => void onSave([], "metric").catch(() => undefined)}>save no items</button>
-            <button type="button" onClick={() => void onSave(NEW_ITEMS, "metric").catch(() => undefined)}>save two items</button>
-            {externalError && <p data-testid="form-error">{externalError}</p>}
-        </div>
-    ),
-}));
+vi.mock("@/components/members/OnboardingCatalogForm", async () =>
+    (await import("../support/catalogFormStandIn")).catalogFormStandIn("save two items", () => NEW_ITEMS, true));
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { MEMBERS_REGISTRY, clearNet, memberRegistered, net, pin } from "../support/registryNet";
+import { CURRENCY, MEMBERS_REGISTRY, boundProfile, clearNet, memberRegistered, net, pin } from "../support/registryNet";
 
 /** Pins `body` as a registrant did before the page opened. */
 function pinned(body: unknown): { cid: string; uri: string } {
@@ -128,14 +118,7 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
 
         // Each case starts from documents of its own, so no cached read of another case answers.
         oldCatalog = pinned({ subjectAddress: SELLER, version: `1.${seq}.0`, items: [OLD_ITEM] });
-        oldProfile = pinned({
-            name: `Bakery ${seq}`,
-            description: "Bread every morning",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 18 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }],
-            catalogURI: oldCatalog.uri,
-        });
+        oldProfile = pinned(boundProfile(SELLER, `Bakery ${seq}`, DESIGN, 18, { description: "Bread every morning", catalogURI: oldCatalog.uri }));
         memberRegistered(SELLER, oldProfile.uri, 50n);
     });
 

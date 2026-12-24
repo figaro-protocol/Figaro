@@ -38,6 +38,23 @@ const cap = (over: Partial<CapabilityModel> = {}): CapabilityModel => ({
     ...over,
 } as unknown as CapabilityModel);
 
+/** A party's re-assert of one committed clause, labelled by the clause id unless a title is given. */
+const reassertChoice = (party: "buyer" | "seller", clauseId: string, label = clauseId): CapabilityModel => ({
+    id: `p:o:${clauseId}-${party}-reassert`,
+    label,
+    actionKind: "reassert-committed-clause",
+    action: { executionType: "transaction", kind: "submit-clause-attestation", orderHash: "o", clauseKey: clauseId, stage: 0, party, reasserts: true },
+    preconditions: [],
+} as unknown as CapabilityModel);
+/** The party's one card over those choices. */
+const reassertCard = (party: "buyer" | "seller", choices: CapabilityModel[]): CapabilityModel => ({
+    id: `p:o:${party}-reassert-committed-clauses`,
+    label: `Re-assert committed clauses (${choices.length})`,
+    actionKind: "reassert-committed-clauses",
+    action: { executionType: "choice", kind: "choose-capability", choices },
+    preconditions: [],
+} as unknown as CapabilityModel);
+
 // Audit workstream B (finding 11): runtime buttons must show humanized labels
 // and expose a STABLE event-code for targeting (not the label). The rail reads
 // no precondition, so no test of one stands here.
@@ -54,24 +71,9 @@ describe("CapabilityRail — humanized label + stable event-code", () => {
 // One re-assert card per party per order opens a chooser; each choice submits
 // its own single-section capability, and the chooser goes with the card.
 describe("CapabilityRail — a choice card opens a chooser", () => {
-    const choice = (clauseId: string, title: string): CapabilityModel => ({
-        id: `p:o:${clauseId}-seller-reassert`,
-        label: title,
-        actionKind: "reassert-committed-clause",
-        action: { executionType: "transaction", kind: "submit-clause-attestation", orderHash: "o", clauseKey: clauseId, stage: 0, party: "seller", reasserts: true },
-        preconditions: [],
-    } as unknown as CapabilityModel);
-    const card = (choices: CapabilityModel[]): CapabilityModel => ({
-        id: "p:o:seller-reassert-committed-clauses",
-        label: `Re-assert committed clauses (${choices.length})`,
-        actionKind: "reassert-committed-clauses",
-        action: { executionType: "choice", kind: "choose-capability", choices },
-        preconditions: [],
-    } as unknown as CapabilityModel);
-
     it("lists each choice by its title, and a submit executes that choice alone", () => {
-        const choices = [choice("never-seen-a", "Section A"), choice("never-seen-b", "Section B")];
-        const c = card(choices);
+        const choices = [reassertChoice("seller", "never-seen-a", "Section A"), reassertChoice("seller", "never-seen-b", "Section B")];
+        const c = reassertCard("seller", choices);
         const executed: CapabilityModel[] = [];
         render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={(x) => { executed.push(x); }} />);
         expect(screen.getByTestId("capability-reassert-committed-clauses")).toBeInTheDocument();
@@ -90,8 +92,8 @@ describe("CapabilityRail — a choice card opens a chooser", () => {
     });
 
     it("renders each card's order under its label, on the card and in its chooser", () => {
-        const a = { ...card([choice("never-seen-a", "Section A")]), id: "p:a:buyer-reassert-committed-clauses", orderLabel: "Order 1 of 2 · seller 0x2222…2222" };
-        const b = { ...card([choice("never-seen-a", "Section A")]), id: "p:b:buyer-reassert-committed-clauses", orderLabel: "Order 2 of 2 · seller 0x5555…5555" };
+        const a = { ...reassertCard("seller", [reassertChoice("seller", "never-seen-a", "Section A")]), id: "p:a:buyer-reassert-committed-clauses", orderLabel: "Order 1 of 2 · seller 0x2222…2222" };
+        const b = { ...reassertCard("seller", [reassertChoice("seller", "never-seen-a", "Section A")]), id: "p:b:buyer-reassert-committed-clauses", orderLabel: "Order 2 of 2 · seller 0x5555…5555" };
         render(<CapabilityRail capabilities={[a, b]} executableCapabilityIds={new Set([a.id, b.id])} onExecute={() => {}} />);
         expect(screen.getAllByTestId("capability-order-label").map((p) => p.textContent))
             .toEqual(["Order 1 of 2 · seller 0x2222…2222", "Order 2 of 2 · seller 0x5555…5555"]);
@@ -101,14 +103,14 @@ describe("CapabilityRail — a choice card opens a chooser", () => {
     });
 
     it("renders no order line for a card without one", () => {
-        const c = card([choice("never-seen-a", "Section A")]);
+        const c = reassertCard("seller", [reassertChoice("seller", "never-seen-a", "Section A")]);
         render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={() => {}} />);
         expect(screen.queryByTestId("capability-order-label")).not.toBeInTheDocument();
     });
 
     it("a choice in an open chooser stops executing when the card's permission goes", () => {
-        const choices = [choice("never-seen-a", "Section A")];
-        const c = card(choices);
+        const choices = [reassertChoice("seller", "never-seen-a", "Section A")];
+        const c = reassertCard("seller", choices);
         const executed: CapabilityModel[] = [];
         const onExecute = (x: CapabilityModel) => { executed.push(x); };
         const { rerender } = render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={onExecute} />);
@@ -122,7 +124,7 @@ describe("CapabilityRail — a choice card opens a chooser", () => {
     });
 
     it("closes when the card is no longer derived", () => {
-        const c = card([choice("never-seen-a", "Section A")]);
+        const c = reassertCard("seller", [reassertChoice("seller", "never-seen-a", "Section A")]);
         const { rerender } = render(<CapabilityRail capabilities={[c]} executableCapabilityIds={new Set([c.id])} onExecute={() => {}} />);
         fireEvent.click(screen.getByTestId("capability-execute-reassert-committed-clauses"));
         expect(screen.getByTestId("capability-chooser-reassert-committed-clauses")).toBeInTheDocument();
@@ -217,22 +219,9 @@ describe("CapabilityRail — the gas cost beside an act that sends a transaction
 // its gas cost shows beside its own button there, for the call the page hands
 // in, and a failed estimate shows nothing.
 describe("CapabilityRail — the gas cost beside each re-assert in the chooser", () => {
-    const choice = (clauseId: string): CapabilityModel => ({
-        id: `p:o:${clauseId}-buyer-reassert`,
-        label: clauseId,
-        actionKind: "reassert-committed-clause",
-        action: { executionType: "transaction", kind: "submit-clause-attestation", orderHash: "o", clauseKey: clauseId, stage: 0, party: "buyer", reasserts: true },
-        preconditions: [],
-    } as unknown as CapabilityModel);
-    const a = choice("never-seen-a");
-    const b = choice("never-seen-b");
-    const card = {
-        id: "p:o:buyer-reassert-committed-clauses",
-        label: "Re-assert committed clauses (2)",
-        actionKind: "reassert-committed-clauses",
-        action: { executionType: "choice", kind: "choose-capability", choices: [a, b] },
-        preconditions: [],
-    } as unknown as CapabilityModel;
+    const a = reassertChoice("buyer", "never-seen-a");
+    const b = reassertChoice("buyer", "never-seen-b");
+    const card = reassertCard("buyer", [a, b]);
     const callOf = (clauseId: string) => ({
         address: "0x00000000000000000000000000000000000a7701", abi: [], functionName: "attestAsBuyer",
         args: [{}, clauseId, 0, `0x${"cd".repeat(32)}`, [], `0x${"cd".repeat(32)}`], account: "0x1111111111111111111111111111111111111111",
