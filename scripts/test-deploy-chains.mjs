@@ -112,6 +112,48 @@ test("no deploy script writes into a record a contract Figaro did not deploy, or
     }
 });
 
+/** relay_vkey (scripts/deploy-common.sh) on a stand-in relay whose `--vkey`
+ *  prints `lines` and ends with `status`. */
+const relayVkey = (lines, status = 0, mode = 0o755) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "relay-vkey-"));
+    const bin = path.join(dir, "sequencer");
+    if (lines !== null) fs.writeFileSync(bin, `#!/bin/sh\n[ "$1" = --vkey ] || exit 9\ncat <<'OUT'\n${lines.join("\n")}\nOUT\nexit ${status}\n`, { mode });
+    const r = spawnSync("bash", ["-c", `set -euo pipefail; source scripts/deploy-common.sh; relay_vkey "$BIN"`], {
+        cwd: root, encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME, BIN: bin },
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { status: r.status, out: r.stdout };
+};
+
+test("a relay's verification key is read only as 0x and 64 hex digits, from a run that ended well", () => {
+    const key = "0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9";
+    const upper = "0x" + key.slice(2).toUpperCase();
+    assert.deepEqual(relayVkey(["a log line", `SP1_PROGRAM_VKEY=${key}`]), { status: 0, out: `${key}\n` });
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${upper}`]), { status: 0, out: `${upper}\n` }, "upper-case digits are a key");
+    assert.deepEqual(relayVkey(["SP1_PROGRAM_VKEY=0x01", `SP1_PROGRAM_VKEY=${key}`]), { status: 0, out: `${key}\n` }, "the last line is the key");
+    const refused = { status: 1, out: "" };
+    assert.deepEqual(relayVkey(["no key here"]), refused, "no line");
+    assert.deepEqual(relayVkey(["SP1_PROGRAM_VKEY="]), refused, "an empty value");
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${key.slice(0, -2)}`]), refused, "a short value");
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${key.slice(2)}`]), refused, "no 0x");
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${key}zz`]), refused, "digits after the key");
+    assert.deepEqual(relayVkey([`  SP1_PROGRAM_VKEY=${key}`]), refused, "a line that only contains the name");
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${key}`], 3), refused, "a key from a run that failed");
+    assert.deepEqual(relayVkey([`SP1_PROGRAM_VKEY=${key}`], 0, 0o644), refused, "a file that cannot be run");
+    assert.deepEqual(relayVkey(null), refused, "no binary");
+});
+
+test("every script and workflow reads a relay's key through relay_vkey", () => {
+    const files = [
+        ...fs.readdirSync(path.join(root, "scripts"), { recursive: true }).map((f) => path.join("scripts", f)),
+        ...fs.readdirSync(path.join(root, ".github"), { recursive: true }).map((f) => path.join(".github", f)),
+    ].filter((f) => /\.(sh|yml)$/.test(f) && f !== path.join("scripts", "deploy-common.sh"));
+    for (const f of files) {
+        const text = fs.readFileSync(path.join(root, f), "utf8");
+        assert.doesNotMatch(text, /s\/\^SP1_PROGRAM_VKEY=\/\/p'? *\| *tail|--vkey *\|/, `${f} reads the relay's key by its own pipeline`);
+    }
+});
+
 /** guard_swap_venue (scripts/deploy-common.sh) on an expectations file built
  *  from `coordinator`, with SWAP_ROUTER and PERMIT2 as given; no node is asked. */
 const guard = (coordinator, env) => {

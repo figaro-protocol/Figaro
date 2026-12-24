@@ -58,14 +58,18 @@ fi
 # passes its startup check (a relay refuses a verifier that pins a key its
 # guest does not carry — the audit-relay e2e runs one here). With no binary
 # built, Deploy.s.sol pins a dev constant; an explicit SP1_PROGRAM_VKEY wins.
+# The binary's key is read by relay_vkey, which takes only a well-formed key
+# from a run that ended well; scripts/check-deployment.mjs reads it the same way.
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 SEQUENCER_BIN="$REPO_ROOT/prover/target/release/sequencer"
 if [ -z "${SP1_PROGRAM_VKEY:-}" ] && [ -x "$SEQUENCER_BIN" ]; then
     echo "🔑 Reading the built sequencer's guest fingerprint (minutes on a first run)..."
-    SP1_PROGRAM_VKEY=$("$SEQUENCER_BIN" --vkey 2>/dev/null | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
-    if [ -n "$SP1_PROGRAM_VKEY" ]; then
+    if SP1_PROGRAM_VKEY=$(relay_vkey "$SEQUENCER_BIN" 2>/dev/null); then
         export SP1_PROGRAM_VKEY
         echo "   the verifier pins $SP1_PROGRAM_VKEY"
     else
+        unset SP1_PROGRAM_VKEY
         echo "   the binary printed no fingerprint — the verifier pins the dev constant"
     fi
 fi
@@ -110,8 +114,6 @@ fi
 # a self-seeding spec's dedicated wallets). `anvil_setBalance` only funds gas — it
 # does NOT unlock a signer, which is why the launch flag is required. Skipped on
 # non-Anvil RPCs (anvil_setBalance is Anvil-only).
-# shellcheck source=deploy-common.sh
-source "$SCRIPT_DIR/deploy-common.sh"
 if rpc_is_loopback; then
   GAS_ETH=0x21e19e0c9bab2400000  # 10000 ETH, matching anvil's default funding
   for addr in \

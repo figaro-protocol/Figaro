@@ -91,7 +91,8 @@ jobs:
                   out="$RUNNER_TEMP/key"
                   mkdir -p "$out"
                   guest_key=$(sed -n 's/^SP1_PROGRAM_VKEY=//p' "$RUNNER_TEMP/build-guest.log" | tail -n 1)
-                  relay_key=$(prover/target/release/sequencer --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
+                  source scripts/deploy-common.sh
+                  relay_key=$(relay_vkey prover/target/release/sequencer) || relay_key=""
                   elf_sha=$(sha256sum prover/target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover | cut -d' ' -f1)
                   {
                       echo "commit=$COMMIT"
