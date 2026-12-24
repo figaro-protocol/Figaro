@@ -34,7 +34,7 @@
 #
 # Prerequisites (one-time):
 #   brew install z3           # Z3 SMT solver (macOS)
-#   pipx install halmos       # Halmos CLI (Python)
+#   pipx install "halmos==$(scripts/tool-version.sh halmos)"   # Halmos CLI (Python), the release tool-versions states
 #
 # Verify your environment before running:
 #   which z3 halmos

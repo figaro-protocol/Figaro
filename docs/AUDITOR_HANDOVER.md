@@ -143,7 +143,7 @@ new on-chain surface.
 ```bash
 git clone --recurse-submodules https://github.com/figaro-protocol/Figaro.git
 cd Figaro && git checkout <the commit under review>
-foundryup --version v1.5.1
+foundryup --version "$(scripts/tool-version.sh foundry)"   # the release tool-versions states
 forge build --via-ir                 # the pipeline the deployed bytecode is compiled with
 cd prover && cargo build --locked    # Rust at prover/rust-toolchain.toml; SP1's toolchain (sp1up) at the release Cargo.lock names
 ```

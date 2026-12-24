@@ -46,9 +46,10 @@ curl -L https://sp1up.succinct.xyz | bash
 
 # Foundry (anvil for the fork rehearsal, cast for reads)
 curl -L https://foundry.paradigm.xyz | bash
-# The release CI pins (.github/workflows/foundry-ci.yml); a bare foundryup
-# installs whatever is newest that day.
-"$HOME/.foundry/bin/foundryup" --install v1.5.1
+# The release the checkout's tool-versions states, the one CI installs
+# (.github/actions/foundry); a bare foundryup installs whatever is newest
+# that day.
+"$HOME/.foundry/bin/foundryup" --install "$(bash "$FIGARO_DIR/scripts/tool-version.sh" foundry)"
 # A command sent over ssh reads no .bashrc, where foundryup sets the path:
 # the scripts beside this one call `cast` bare (run-sequencer.sh), so the
 # four tools are put where every shell finds them.
@@ -56,9 +57,12 @@ for tool in forge cast anvil chisel; do
     ln -sf "$HOME/.foundry/bin/$tool" "/usr/local/bin/$tool"
 done
 
-# Node 22: the deploy wrapper, the seeding and the live-batch driver run on
-# it when they run from this machine.
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+# Node.js at the major release the checkout's .nvmrc names: the deploy
+# wrapper, the seeding and the live-batch driver run on it when they run from
+# this machine.
+NODE_MAJOR=$(sed -n '1s/^v\{0,1\}\([0-9][0-9]*\).*$/\1/p' "$FIGARO_DIR/.nvmrc")
+[ -n "$NODE_MAJOR" ] || { echo "could not read the Node.js release from .nvmrc"; exit 1; }
+curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
 apt-get install -y nodejs
 
 # What a deploy or a seeding from this checkout reads: the contracts'

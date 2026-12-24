@@ -1,5 +1,5 @@
 name: Install Foundry
-description: Installs the one Foundry release every workflow uses.
+description: Installs the one Foundry release every workflow uses, the one tool-versions states.
 # The install downloads the release's files from GitHub, and that download
 # fails now and then for a reason outside this repository. One failed download
 # then failed the whole job before any test ran. So the install is tried up to
@@ -9,12 +9,18 @@ description: Installs the one Foundry release every workflow uses.
 runs:
     using: composite
     steps:
+        # The checkout this action was read from holds the file: three folders
+        # up from the action's own, wherever the job put its checkout.
+        - name: Read the Foundry release from tool-versions
+          id: release
+          shell: bash
+          run: echo "foundry=$(bash "$GITHUB_ACTION_PATH/../../../scripts/tool-version.sh" foundry)" >> "$GITHUB_OUTPUT"
         - name: Install Foundry
           id: first
           continue-on-error: true
           uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
           with:
-              version: v1.5.1
+              version: ${{ steps.release.outputs.foundry }}
         - name: Pause before the second try
           if: steps.first.outcome == 'failure'
           shell: bash
@@ -25,7 +31,7 @@ runs:
           continue-on-error: true
           uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
           with:
-              version: v1.5.1
+              version: ${{ steps.release.outputs.foundry }}
         - name: Pause before the third try
           if: steps.second.outcome == 'failure'
           shell: bash
@@ -34,7 +40,7 @@ runs:
           if: steps.second.outcome == 'failure'
           uses: foundry-rs/foundry-toolchain@b00af27efadbc7b4ca8b82abbd903b17cc874d2a # v1.9.0
           with:
-              version: v1.5.1
+              version: ${{ steps.release.outputs.foundry }}
         - name: Confirm the installed release
           shell: bash
           run: forge --version

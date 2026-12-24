@@ -95,10 +95,10 @@
 #
 # Prerequisites (one-time):
 #   Java 11+ (most systems already have this: `java -version`)
-#   tla2tools.jar — download once into formal/:
+#   tla2tools.jar — download once into formal/, at the release CI runs
+#   (tool-versions) and checked against its sha256:
 #
-#       curl -L -o formal/tla2tools.jar \
-#           https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
+#       ./scripts/fetch-tlc.sh
 #
 # Override the jar location via TLA2TOOLS env var if you keep it elsewhere.
 #
@@ -126,9 +126,8 @@ fi
 if [ ! -f "$TLA2TOOLS" ]; then
     echo "❌ tla2tools.jar not found at '$TLA2TOOLS'"
     echo ""
-    echo "   Download once with:"
-    echo "     curl -L -o formal/tla2tools.jar \\"
-    echo "         https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar"
+    echo "   Download once, at the release CI runs, with:"
+    echo "     ./scripts/fetch-tlc.sh"
     echo ""
     echo "   Or set TLA2TOOLS=/path/to/tla2tools.jar to use a different location."
     exit 127
