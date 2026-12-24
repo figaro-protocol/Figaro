@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -25,7 +26,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
     useAssemblyChoices: () => ({

@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
@@ -26,9 +27,6 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => state.bound,
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({
-    useClauseSpecs: () => ({ loaded: true, failed: false }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: state.symbols[address.toLowerCase()] }),

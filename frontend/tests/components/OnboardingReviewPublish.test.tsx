@@ -8,6 +8,7 @@
  * pins and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -60,7 +61,6 @@ vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 // The member's own pinning node: each pin answers with the address of what it was handed.

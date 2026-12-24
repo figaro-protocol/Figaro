@@ -12,6 +12,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/designerCanvasPage";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
@@ -27,7 +28,6 @@ h.client = { chain: { id: 31337 }, getBlock: async () => ({ gasLimit: h.gasLimit
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
 // One client for every render, as wagmi's hook keeps it.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => h.client }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,
     warmRegisteredAgreement: () => undefined,

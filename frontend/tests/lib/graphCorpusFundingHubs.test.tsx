@@ -13,6 +13,7 @@
  * commit is a bond, never a coordinator, and is not counted.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { renderHook, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, encodeEventTopics, parseAbi, type Hex } from "viem";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
@@ -49,7 +50,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: m.CORE, batchVerifier: m.VERIFIER } }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: { status: "present" as const, value: [] }, refetch: () => undefined }),
 }));

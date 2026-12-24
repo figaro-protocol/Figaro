@@ -8,6 +8,7 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
@@ -37,9 +38,6 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
 // The registry's published process designs: the read is the transport.
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: m.choices, refetch: vi.fn() }),
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({
-    useClauseSpecs: () => ({ loaded: true, failed: false, version: 0 }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: address.toLowerCase() === TOKEN_B ? "BBB" : undefined }),

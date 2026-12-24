@@ -19,6 +19,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/designerCanvasPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { designerStorage } from "../support/browserState";
@@ -64,7 +65,6 @@ vi.mock("next/navigation", () => ({
 // No public client: the gas ceilings are not read, so no order cap applies.
 // `useAccount` is here only so a test can connect a wallet between two mounts.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => h.wallet }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,
     warmRegisteredAgreement: () => undefined,

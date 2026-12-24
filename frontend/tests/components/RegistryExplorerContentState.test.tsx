@@ -1,5 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, defaultClauseSpecFetcher, getClauseSpecLoadError, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -14,7 +15,6 @@ let searchParams = "family=clauses";
 
 const clauseEventsMock = vi.fn();
 vi.mock("@/lib/registries/useClauseRegistry", () => ({ useAllRegisteredClauses: () => clauseEventsMock() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, loadedCount: 0, total: 0, errors: [], version: 1 }) }));
 const assembliesMock = vi.fn();
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => assembliesMock() }));
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => ({ read: { status: "present", value: [] } }) }));

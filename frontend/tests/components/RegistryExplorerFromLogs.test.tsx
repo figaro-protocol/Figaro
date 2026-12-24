@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog, encodeAbiParameters, encodeEventTopics, getAbiItem, type Abi, type Hex } from "viem";
 import { pinSpec } from "../lib/primeClauseSpecs";
@@ -29,7 +30,6 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
     return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x3333333333333333333333333333333333333333" }, getKeyRegistry: () => "0x3333333333333333333333333333333333333333" };
 });
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, loadedCount: 0, total: 0, errors: [], version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));

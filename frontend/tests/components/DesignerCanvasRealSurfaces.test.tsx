@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/designerCanvasPage";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
@@ -28,7 +29,6 @@ const h = vi.hoisted(() => ({ canvas: null as unknown }));
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1, errors: [] }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
     usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
