@@ -8,6 +8,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
 import { ORDER, PROCESS } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -20,7 +21,6 @@ const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agre
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/lib/core/witnessContent", () => ({
     resolveHeldWitnessContent: async () => null,
     readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement,
@@ -28,7 +28,6 @@ vi.mock("@/lib/core/witnessContent", () => ({
     heldWitnessReader: () => (place: { contentRef: string }) =>
         place.contentRef === HELD_REF ? { content: "0x00", values: { reading: "7" } } : null,
 }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: "0x0000000000000000000000000000000000000002", chainId: 31337 }) }));
 vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 

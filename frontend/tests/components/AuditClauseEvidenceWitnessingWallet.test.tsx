@@ -26,6 +26,7 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
 import { BUYER, CHAIN_ID, PROCESS } from "../support/parties";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -43,8 +44,6 @@ const { wallet, orders, bodies } = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => wallet.address, chainId: 31337 }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 vi.mock("@/lib/core/agreementFetch", async (importOriginal) => {
     const real = await importOriginal<typeof import("@/lib/core/agreementFetch")>();
     return {
