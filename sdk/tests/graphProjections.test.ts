@@ -419,6 +419,9 @@ describe("participation — one reading, asked by market and by wallet", () => {
     const DESIGN_B = `0x${"b2".repeat(32)}`;
     const [A, B] = [DESIGN_A.toLowerCase(), DESIGN_B];
     const [T1, T2] = [TOKEN.toLowerCase(), TOKEN2.toLowerCase()];
+    // The reading holds every wallet lowercased, and lists wallets in address order.
+    const [buyer, seller, seller2] = [BUYER, SELLER, SELLER2].map((w) => w.toLowerCase());
+    const inOrder = (...wallets: string[]) => [...wallets].sort();
     // BUYER buys under design A, sells under design B (both in TOKEN), buys
     // again under design A in TOKEN2, and sells in a process no design is
     // known for. SELLER2 stands in the first process only.
@@ -446,14 +449,14 @@ describe("participation — one reading, asked by market and by wallet", () => {
         expect([...byDesign.keyByProcess]).toEqual([[P(0x21), A], [P(0x22), B], [P(0x23), A]]);
         expect(byDesign.parts.get(A)).toEqual({ design: A, token: null });
         expect(byDesign.participation.get(A)).toEqual({
-            buyers: [BUYER], sellers: [SELLER, SELLER2], wallets: [BUYER, SELLER, SELLER2], designs: [A],
+            buyers: [buyer], sellers: inOrder(seller, seller2), wallets: inOrder(buyer, seller, seller2), designs: [A],
         });
 
         const byToken = participationByMarket(reading, "token");
         expect(byToken.keyByProcess.get(P(0x24))).toBe(T2);
         // Two process designs share one token: one market by token holds both.
         expect(byToken.participation.get(T1)!.designs).toEqual([A, B]);
-        expect(byToken.participation.get(T1)!.sellers).toEqual([BUYER, SELLER, SELLER2]);
+        expect(byToken.participation.get(T1)!.sellers).toEqual(inOrder(buyer, seller, seller2));
         expect(byToken.participation.get(T2)!.designs).toEqual([A]);
 
         const byBoth = participationByMarket(reading, "design-token");
@@ -463,7 +466,7 @@ describe("participation — one reading, asked by market and by wallet", () => {
 
     it("asked by wallet: a buyer under one process design and a seller under another, each counted on its side", () => {
         const wallet = participationOfWallet(reading, BUYER.toUpperCase().replace("0X", "0x"));
-        expect(wallet.wallet).toBe(BUYER);
+        expect(wallet.wallet).toBe(buyer);
         expect(wallet.designs).toEqual([
             { design: A, tokens: [T1, T2], processCount: 2, ordersAsBuyer: 3, ordersAsSeller: 0 },
             { design: B, tokens: [T1], processCount: 1, ordersAsBuyer: 0, ordersAsSeller: 1 },
@@ -484,7 +487,7 @@ describe("participation — one reading, asked by market and by wallet", () => {
         // Every wallet a market by process design names took part under that design, and no other.
         const byDesign = participationByMarket(reading, "design");
         for (const [design, market] of byDesign.participation) {
-            for (const w of [BUYER, SELLER, SELLER2]) {
+            for (const w of [buyer, seller, seller2]) {
                 expect(participationOfWallet(reading, w).designs.some((d) => d.design === design)).toBe(market.wallets.includes(w));
             }
         }
