@@ -3,49 +3,7 @@ pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
-
-/// @notice A member whose receive hook calls the registry again from inside
-///         the stake's transfer: `withdraw` in one mode; in the other,
-///         `register` with the stake just received and then `withdraw`. It
-///         keeps what each inner call returned and lets the outer call finish,
-///         so the test reads both.
-contract ReenteringMember {
-    MembersRegistry public immutable registry;
-    bool public immutable reenterRegister;
-    uint256 public innerCalls;
-    bool public registerSucceeded;
-    bool public withdrawSucceeded;
-    bytes public withdrawRevertData;
-
-    constructor(MembersRegistry registry_, bool reenterRegister_) {
-        registry = registry_;
-        reenterRegister = reenterRegister_;
-    }
-
-    function register() external payable {
-        registry.register{value: msg.value}("ipfs://member");
-    }
-
-    function requestWithdrawal() external {
-        registry.requestWithdrawal();
-    }
-
-    function withdraw() external {
-        registry.withdraw();
-    }
-
-    receive() external payable {
-        innerCalls++;
-        if (reenterRegister) {
-            (registerSucceeded,) = address(registry).call{value: registry.registrationDeposit()}(
-                abi.encodeCall(MembersRegistry.register, ("ipfs://member-again"))
-            );
-        }
-        (bool ok, bytes memory ret) = address(registry).call(abi.encodeCall(MembersRegistry.withdraw, ()));
-        withdrawSucceeded = ok;
-        if (!ok) withdrawRevertData = ret;
-    }
-}
+import {MockReenteringReceiver} from "src/mocks/MockReenteringReceiver.sol";
 
 /// @notice `MembersRegistry.withdraw` pays a pending stake once, even to a
 ///         member that calls back from inside the transfer. It clears
@@ -70,11 +28,22 @@ contract MemberWithdrawalReentrancyTest is Test {
         registry.register{value: STAKE}("ipfs://other");
     }
 
-    /// @dev Registers `member`, requests its withdrawal and waits out the
-    ///      cooldown, so the next `withdraw` pays.
-    function _pending(ReenteringMember member) internal {
-        member.register{value: STAKE}();
-        member.requestWithdrawal();
+    /// @dev A member whose receive hook calls the registry again from inside
+    ///      the stake's transfer: `register` with the stake just received
+    ///      first when `reenterRegister`, then `withdraw`, the last call it
+    ///      is armed with. It is registered, its withdrawal is requested and
+    ///      the cooldown waited out, so its next `withdraw` pays.
+    function _pendingMember(bool reenterRegister) internal returns (MockReenteringReceiver member) {
+        member = new MockReenteringReceiver();
+        if (reenterRegister) {
+            member.arm(address(registry), STAKE, abi.encodeCall(MembersRegistry.register, ("ipfs://member-again")));
+        }
+        member.arm(address(registry), 0, abi.encodeCall(MembersRegistry.withdraw, ()));
+        vm.deal(address(member), STAKE);
+        vm.startPrank(address(member));
+        registry.register{value: STAKE}("ipfs://member");
+        registry.requestWithdrawal();
+        vm.stopPrank();
         vm.warp(block.timestamp + COOLDOWN);
         assertEq(address(registry).balance, 2 * STAKE, "the registry holds both stakes");
     }
@@ -83,15 +52,15 @@ contract MemberWithdrawalReentrancyTest is Test {
     /// refused; the member holds one stake, the other member's stays, and a
     /// later `withdraw` is refused too.
     function test_aWithdrawFromInsideTheTransferIsRefusedAndPaysNothing() public {
-        ReenteringMember member = new ReenteringMember(registry, false);
-        _pending(member);
+        MockReenteringReceiver member = _pendingMember(false);
 
-        member.withdraw();
+        vm.prank(address(member));
+        registry.withdraw();
 
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
-        assertFalse(member.withdrawSucceeded(), "the withdraw from inside the transfer is refused");
+        assertFalse(member.succeeded(0), "the withdraw from inside the transfer is refused");
         assertEq(
-            member.withdrawRevertData(),
+            member.revertData(0),
             abi.encodeWithSelector(MembersRegistry.NothingPending.selector),
             "refused as nothing pending, and for nothing else"
         );
@@ -112,16 +81,16 @@ contract MemberWithdrawalReentrancyTest is Test {
     /// holds the new stake beside the other member's, and the new stake comes
     /// back only through a new request and a new cooldown.
     function test_aRegisterFromInsideTheTransferIsAFreshStakeAndPaysNothingTwice() public {
-        ReenteringMember member = new ReenteringMember(registry, true);
-        _pending(member);
+        MockReenteringReceiver member = _pendingMember(true);
 
-        member.withdraw();
+        vm.prank(address(member));
+        registry.withdraw();
 
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
-        assertTrue(member.registerSucceeded(), "the registration from inside the transfer is taken");
-        assertFalse(member.withdrawSucceeded(), "the withdraw after it is refused");
+        assertTrue(member.succeeded(0), "the registration from inside the transfer is taken");
+        assertFalse(member.succeeded(1), "the withdraw after it is refused");
         assertEq(
-            member.withdrawRevertData(),
+            member.revertData(1),
             abi.encodeWithSelector(MembersRegistry.NothingPending.selector),
             "refused as nothing pending, and for nothing else"
         );
@@ -131,9 +100,14 @@ contract MemberWithdrawalReentrancyTest is Test {
         assertEq(registry.pendingDeposit(address(member)), 0, "nothing pending");
         assertEq(registry.releaseAt(address(member)), 0, "no release time");
 
-        member.requestWithdrawal();
         vm.prank(address(member));
-        vm.expectRevert(abi.encodeWithSelector(MembersRegistry.CooldownActive.selector, block.timestamp + COOLDOWN));
+        registry.requestWithdrawal();
+        vm.prank(address(member));
+        // The warped time is read through the cheatcode: under the IR pipeline
+        // `block.timestamp` may be read once for the whole test.
+        vm.expectRevert(
+            abi.encodeWithSelector(MembersRegistry.CooldownActive.selector, vm.getBlockTimestamp() + COOLDOWN)
+        );
         registry.withdraw();
     }
 }

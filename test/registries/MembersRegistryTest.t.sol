@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import "forge-std/Test.sol";
 import "src/registries/MembersRegistry.sol";
 import {AdminProbes} from "test/helpers/AdminProbes.sol";
+import {MockEtherRejecter} from "src/mocks/MockEtherRejecter.sol";
 
 contract MembersRegistryTest is Test {
     MembersRegistry reg;
@@ -282,7 +283,7 @@ contract MembersRegistryTest is Test {
         // and the claim reverts as a whole — the pending balance stays
         // recorded rather than being deleted against a refund that never
         // landed.
-        address rejecter = _etherRejecter();
+        address rejecter = address(new MockEtherRejecter());
         vm.deal(rejecter, REG_DEPOSIT);
 
         vm.prank(rejecter);
@@ -417,7 +418,7 @@ contract MembersRegistryTest is Test {
     /// EOA succeeds, so the test above passes with or without the guard.
     function test_zeroDeposit_contractThatRejectsEtherStillWithdraws() public {
         MembersRegistry freeReg = new MembersRegistry(0, COOLDOWN);
-        address member = _etherRejecter();
+        address member = address(new MockEtherRejecter());
         (bool accepted,) = member.call("");
         assertFalse(accepted, "the member refuses even a zero transfer");
 
@@ -430,13 +431,6 @@ contract MembersRegistryTest is Test {
 
         assertEq(freeReg.releaseAt(member), 0);
         assertEq(freeReg.pendingDeposit(member), 0);
-    }
-
-    /// @dev A member that is a contract and refuses ETH: its code reverts on
-    ///      every call (PUSH1 0 PUSH1 0 REVERT).
-    function _etherRejecter() internal returns (address rejecter) {
-        rejecter = address(0x4E7EC7);
-        vm.etch(rejecter, hex"60006000fd");
     }
 
     // ── No funds are strandable ─────────────────────────────────────────

@@ -3,38 +3,7 @@ pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
-
-/// @notice A registrant whose receive hook calls `withdrawDeposit` again,
-///         from inside the stake's transfer. It records what the inner call
-///         returned and lets the outer call finish, so the test reads both.
-contract ReenteringRegistrant {
-    KeyRegistry public immutable registry;
-    bytes32 public constant KIND = keccak256("a kind");
-    bytes32 public key;
-    uint256 public innerCalls;
-    bool public innerSucceeded;
-    bytes public innerRevertData;
-
-    constructor(KeyRegistry registry_) {
-        registry = registry_;
-    }
-
-    function register(bytes32 key_) external payable {
-        key = key_;
-        registry.register{value: msg.value}(KIND, key_, "ipfs://spec");
-    }
-
-    function withdraw() external {
-        registry.withdrawDeposit(KIND, key);
-    }
-
-    receive() external payable {
-        innerCalls++;
-        (bool ok, bytes memory ret) = address(registry).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, key)));
-        innerSucceeded = ok;
-        if (!ok) innerRevertData = ret;
-    }
-}
+import {MockReenteringReceiver} from "src/mocks/MockReenteringReceiver.sol";
 
 /// @notice The one-call stake withdrawal of `KeyRegistry` pays a stake once,
 ///         even to a registrant that calls back from inside the transfer: the
@@ -63,16 +32,22 @@ contract KeyWithdrawalReentrancyTest is Test {
         vm.prank(other);
         registry.register{value: STAKE}(KIND, OTHER_KEY, "ipfs://other");
 
-        ReenteringRegistrant attacker = new ReenteringRegistrant(registry);
-        attacker.register{value: STAKE}(KEY);
+        // A registrant whose receive hook calls `withdrawDeposit` again, from
+        // inside the stake's transfer.
+        MockReenteringReceiver attacker = new MockReenteringReceiver();
+        attacker.arm(address(registry), 0, abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, KEY)));
+        vm.deal(address(attacker), STAKE);
+        vm.prank(address(attacker));
+        registry.register{value: STAKE}(KIND, KEY, "ipfs://spec");
         assertEq(address(registry).balance, 2 * STAKE, "the registry holds both stakes");
 
-        attacker.withdraw();
+        vm.prank(address(attacker));
+        registry.withdrawDeposit(KIND, KEY);
 
         assertEq(attacker.innerCalls(), 1, "the receive hook ran once");
-        assertFalse(attacker.innerSucceeded(), "the call from inside the transfer is refused");
+        assertFalse(attacker.succeeded(0), "the call from inside the transfer is refused");
         assertEq(
-            attacker.innerRevertData(),
+            attacker.revertData(0),
             abi.encodeWithSelector(KeyRegistry.AlreadyWithdrawn.selector),
             "refused as already withdrawn, and for nothing else"
         );
