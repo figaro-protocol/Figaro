@@ -92,7 +92,7 @@ describe("OnboardingAssembliesForm — naming a co-seller's item", () => {
         expect(lastBinding()?.addresses).toEqual([COURIER]);
     });
 
-    it("a failed read shows no list, and the binding names no item", async () => {
+    it("a read with nothing to read shows no list, and the binding names no item", async () => {
         mocks.catalogs = { read: { status: "absent" } };
         render(<OnboardingAssembliesForm />);
         await screen.findByTestId(`co-seller-${CLAUSE}-input-0`);

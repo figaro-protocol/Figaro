@@ -79,7 +79,7 @@ describe("/members/review — the accepted tokens", () => {
         expect(screen.getByTestId("review-accepted-tokens").textContent).toBe("AAA, BBB");
     });
 
-    it("a failed registry read adds nothing, and nothing stands in", () => {
+    it("a registry read with nothing to read adds nothing, and nothing stands in", () => {
         m.choices = { status: "absent" };
         render(<OnboardingReview />);
         expect(screen.getByTestId("review-accepted-tokens").textContent).toBe("AAA");

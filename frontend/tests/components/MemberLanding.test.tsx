@@ -134,7 +134,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
         expect(mocks.router.replace).not.toHaveBeenCalled();
     });
 
-    it("a failed releaseAt read never says 'Released 1/1/1970'", async () => {
+    it("a releaseAt read with nothing to read never says 'Released 1/1/1970'", async () => {
         mocks.withdrawal = {
             pending: { status: "present", value: 10n ** 16n },
             releaseAt: { status: "absent" },

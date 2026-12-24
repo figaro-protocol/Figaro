@@ -68,6 +68,7 @@ describe("registration lists through RegistryListState", () => {
         mocks.scan = { ...mocks.scan, read: { status: "absent" } };
         const { container } = render(<List />);
         expect(container.textContent).toBe("");
+        expect(container.querySelector('[data-testid$="-empty"]')).toBeNull();
     });
 
     it.each(LISTS)("%s shows its empty state for a resolved-empty read", (_name, List) => {

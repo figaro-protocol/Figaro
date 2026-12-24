@@ -84,6 +84,12 @@ describe("DesignerCanvas — the order cap is the SDK's, from the block gas limi
         expect(line.textContent).toBe("1 / 1 orders");
         await addOrder();
         expect(canvas().orders).toHaveLength(1);
-        expect(document.body.textContent).toContain("1 orders is the most the SDK plans to fit");
+        // The notice names the cap as the SDK's own estimate, not a chain limit.
+        const notice = screen.getByTestId("designer-merge-notice").textContent;
+        expect(notice).toBe(
+            "1 orders is the most the SDK plans to fit in one atomic resolveProcess on this chain "
+            + "(its own estimate, not a limit the chain enforces). Remove a node to add another, or compose multiple processes.",
+        );
+        expect(notice).not.toMatch(/this chain resolves at most/);
     });
 });

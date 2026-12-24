@@ -170,7 +170,7 @@ describe("MemberSealingKeyPanel", () => {
         expect(await savedKey(save)).toBe(k.publicKeyHex);
     });
 
-    it("a profile that names a key its wallet did not sign, or signed by another wallet: told as unsigned, never as published", async () => {
+    it("a profile that names a key its wallet did not sign: told as unsigned, never as published", async () => {
         const k = newKey();
         keepSealingKey(holder, k);
         renderPanel(profileOf({ scheme: SEALING_KEY_SCHEME, publicKeyHex: k.publicKeyHex }));

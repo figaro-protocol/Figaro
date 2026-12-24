@@ -34,11 +34,13 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
         courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
         PLAN.itemId = "ride-long";
         render(<CheckoutView sellerAddress={SELLER} />);
-        await screen.findByTestId("kit-row-refusal-agreement-1");
+        const sentence = "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.";
+        // The courier's row says so and shows no figure: no payment of zero stands for the order.
+        expect((await screen.findByTestId("kit-row-refusal-agreement-1")).textContent).toBe(sentence);
+        expect(screen.queryByTestId("kit-row-payment-agreement-1")).toBeNull();
+        expect(screen.getByTestId("kit-row-payment-lead")).toBeInTheDocument();
         expect(screen.getByTestId("btn-place-order")).toBeDisabled();
-        expect(screen.getByTestId("checkout-refusals").textContent).toBe(
-            "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.",
-        );
+        expect(screen.getByTestId("checkout-refusals").textContent).toBe(sentence);
         expect(screen.queryByTestId("cart-kit-total")).toBeNull();
         expect(screen.queryByTestId("checkout-locked-total")).toBeNull();
         expect(screen.queryByTestId("checkout-bond-arithmetic")).toBeNull();

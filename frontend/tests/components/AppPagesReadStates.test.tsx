@@ -240,10 +240,12 @@ const PAGES: PageRow[] = [
         ["overlays", /0 overlays in this corpus[\s\S]*No attestation has been recorded on the network this site reads/, ["overlay-count", "overlay-empty"]],
         ["value-flow", /Nothing has resolved on the network this site reads[\s\S]*No commit receipt this site read carries a swap leg/, ["denomination-empty", "venue-posture"]],
         ["trade", /0 processes · 0 order chains · 0 attestations/, []],
+        // The wallet layer, for a typed address the corpus holds nothing of.
+        ["wallet", new RegExp(`No orders for ${WALLET.slice(0, 6)}`), []],
     ] as const).map(([view, emptyState, ids]): PageRow => ({
         route: `/data/explore (${view})`,
         view: () => <DataExplorePage />,
-        params: { view },
+        params: view === "wallet" ? { view, wallet: WALLET } : { view },
         frame: "data-explore-page",
         emptyState,
         loading: /Reading the data and projecting the graphs/,

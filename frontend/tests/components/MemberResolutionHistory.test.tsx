@@ -50,6 +50,8 @@ describe("MemberResolutionHistory", () => {
     it("renders every reconstructed indicator", () => {
         render(<MemberResolutionHistory record={WITH_HISTORY} isLoading={false} />);
         expect(screen.getByTestId("seller-track-record")).toBeInTheDocument();
+        expect(screen.queryByTestId("track-record-empty")).toBeNull();
+        expect(screen.getByTestId("track-stat-completed")).toHaveTextContent("7");
         // The eight stat tiles — distinct values, one per indicator.
         for (const value of ["7", "2", "14", "6", "9", "4", "25"]) {
             expect(screen.getByText(value)).toBeInTheDocument();
