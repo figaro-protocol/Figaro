@@ -39,11 +39,12 @@ import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/regis
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsAssemblyScoped, clauseDesignFills, isLiveRegistration, specSource } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";
 import { FieldControl } from "@/components/runtime/FieldControl";
-import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { RegistryListState } from "@/components/shared/RegistryListState";
+import { mapRead } from "@/lib/shared/networkRead";
 
 interface Props {
     /** Currently-selected order. May be null in `embedded` mode (renders an
@@ -398,8 +399,7 @@ function RegisteredAgreementsPanel({
     composedClauseCount: number;
     readOnly: boolean;
 }) {
-    const [registering, setRegistering] = useState(false);
-    const [registerError, setRegisterError] = useState<string | null>(null);
+    const { busy: registering, error: registerError, run: runRegister } = useBusyAction();
     const { read: agreementsRead, refetch: refetchAgreements } = usePublishedAgreements(undefined);
     const liveAgreements = agreementsRead.status === "present" ? agreementsRead.value : null;
     // Re-renders as each document is read and verified (the labels read the
@@ -463,18 +463,12 @@ function RegisteredAgreementsPanel({
                                 variant="outline"
                                 size="compact"
                                 disabled={registering || composedClauseCount === 0}
-                                onClick={() => {
-                                    setRegistering(true);
-                                    setRegisterError(null);
-                                    onRegisterAgreement()
-                                        // The list is the live registry: re-read it so the
-                                        // registration just made is offered at once.
-                                        .then(() => refetchAgreements())
-                                        .catch((err: unknown) => {
-                                            setRegisterError(extractErrorMessage(err, "The agreement was not registered."));
-                                        })
-                                        .finally(() => setRegistering(false));
-                                }}
+                                onClick={() => runRegister("The agreement was not registered.", async () => {
+                                    await onRegisterAgreement();
+                                    // The list is the live registry: re-read it so the
+                                    // registration just made is offered at once.
+                                    await refetchAgreements();
+                                })}
                                 data-testid="drawer-register-agreement"
                                 className="px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
                             >
@@ -482,7 +476,7 @@ function RegisteredAgreementsPanel({
                             </Button>
                         )}
                         {registerError && (
-                            <p className="text-xs text-danger-fg" role="alert" data-testid="drawer-register-agreement-error">
+                            <p className="text-xs text-error-fg" role="alert" data-testid="drawer-register-agreement-error">
                                 {registerError}
                             </p>
                         )}
@@ -495,45 +489,43 @@ function RegisteredAgreementsPanel({
                         Or bind a registered agreement as is &mdash; read live from the on-chain{" "}
                         the list of keys (agreement kind).
                     </p>
-                    {agreementsRead.status === "failed" ? (
-                        <NetworkReadFailedNotice what="the registered agreements" testId="drawer-agreements-read-failed" />
-                    ) : agreementsRead.status === "absent" ? null : liveAgreements === null ? (
-                        <p className="text-xs text-ink-muted" data-testid="drawer-agreements-loading">
-                            Reading the registry&hellip;
-                        </p>
-                    ) : liveAgreements.length === 0 ? (
-                        <p className="text-xs text-ink-muted" data-testid="drawer-agreements-empty">
-                            No agreements registered on the network this site is reading.
-                        </p>
-                    ) : (
-                        <ul className="space-y-1" data-testid="drawer-agreements-list">
-                            {/* Offered only once its document is read and
-                                verified — never a raw hash standing in for it. */}
-                            {liveAgreements.filter((row) => !!getRegisteredAgreement(row.agreementHash)).map((row) => {
-                                const bound = hexEqual(boundAgreementHash, row.agreementHash);
-                                return (
-                                    <li key={row.agreementHash}>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="compact"
-                                            onClick={() => onBindAgreement?.(row.agreementHash)}
-                                            aria-pressed={bound}
-                                            data-testid={`drawer-agreement-${row.agreementHash}`}
-                                            title={row.agreementHash}
-                                            className={`w-full justify-start text-left text-[11px] font-mono px-2 py-1 rounded break-all ${
-                                                bound
-                                                    ? "border-ink-primary bg-subtle text-ink-primary"
-                                                    : "border-default text-ink-body hover:bg-paper hover:border-default-strong"
-                                            }`}
-                                        >
-                                            {label(row.agreementHash)}
-                                        </Button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
+                    <RegistryListState
+                        read={agreementsRead}
+                        testId="drawer-agreements"
+                        what="the registered agreements"
+                        loading={<>Reading the registry&hellip;</>}
+                        empty="No agreements registered on the network this site is reading."
+                    >
+                        {(rows) => (
+                            <ul className="space-y-1" data-testid="drawer-agreements-list">
+                                {/* Offered only once its document is read and
+                                    verified — never a raw hash standing in for it. */}
+                                {rows.filter((row) => !!getRegisteredAgreement(row.agreementHash)).map((row) => {
+                                    const bound = hexEqual(boundAgreementHash, row.agreementHash);
+                                    return (
+                                        <li key={row.agreementHash}>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="compact"
+                                                onClick={() => onBindAgreement?.(row.agreementHash)}
+                                                aria-pressed={bound}
+                                                data-testid={`drawer-agreement-${row.agreementHash}`}
+                                                title={row.agreementHash}
+                                                className={`w-full justify-start text-left text-[11px] font-mono px-2 py-1 rounded break-all ${
+                                                    bound
+                                                        ? "border-ink-primary bg-subtle text-ink-primary"
+                                                        : "border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                                                }`}
+                                            >
+                                                {label(row.agreementHash)}
+                                            </Button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </RegistryListState>
                 </div>
             )}
         </section>
@@ -614,48 +606,42 @@ function ClauseRegistryPanel({
                                 (like, Merchant, Courier) activate as a whole; their events are
                                 attested at runtime as the work happens for coordination.
                             </p>
-                            {clausesRead.status === "failed" ? (
-                                <NetworkReadFailedNotice what="the registered clauses" testId="drawer-registry-read-failed" />
-                            ) : clausesRead.status === "absent" ? null : registeredClauses === null ? (
-                                <p
-                                    className="text-xs text-ink-muted"
-                                    data-testid="drawer-registry-loading"
-                                >
-                                    Reading the registry&hellip;
-                                </p>
-                            ) : !registryGroups || registryGroups.length === 0 ? (
-                                <p
-                                    className="text-xs text-ink-muted"
-                                    data-testid="drawer-registry-empty"
-                                >
-                                    No clauses registered on the network this site is reading.
-                                </p>
-                            ) : (
-                                <ClausesByArticle
-                                    sections={(registryGroups ?? []).map((g) => ({
-                                        article: g.article,
-                                        items: g.entries.filter(
-                                            (c) => !clauseNestsUnder(c.clauseKey),
-                                        ),
-                                    }))}
-                                    rootTestId="drawer-registry-list"
-                                    rootClassName="space-y-5"
-                                    listClassName="space-y-2"
-                                    headingClassName="text-sm font-medium text-ink-heading mb-2"
-                                    sectionTestId={(article) => `drawer-registry-group-${article}`}
-                                    renderClause={(clause, i) => (
-                                        <li key={`${clause.clauseKey}-${i}`}>
-                                            <ClauseControl
-                                                clause={clause}
-                                                registeredClauses={registeredClauses}
-                                                selectedClauseValues={selectedClauseValues}
-                                                onToggleClause={onToggleClause}
-                                                onSetClauseField={onSetClauseField}
-                                            />
-                                        </li>
-                                    )}
-                                />
-                            )}
+                            <RegistryListState
+                                // The read's rows as the article groups the tab lists: a
+                                // read with no clause offered here is the empty state.
+                                read={mapRead(clausesRead, () => registryGroups ?? [])}
+                                testId="drawer-registry"
+                                what="the registered clauses"
+                                loading={<>Reading the registry&hellip;</>}
+                                empty="No clauses registered on the network this site is reading."
+                            >
+                                {(groups) => (
+                                    <ClausesByArticle
+                                        sections={groups.map((g) => ({
+                                            article: g.article,
+                                            items: g.entries.filter(
+                                                (c) => !clauseNestsUnder(c.clauseKey),
+                                            ),
+                                        }))}
+                                        rootTestId="drawer-registry-list"
+                                        rootClassName="space-y-5"
+                                        listClassName="space-y-2"
+                                        headingClassName="text-sm font-medium text-ink-heading mb-2"
+                                        sectionTestId={(article) => `drawer-registry-group-${article}`}
+                                        renderClause={(clause, i) => (
+                                            <li key={`${clause.clauseKey}-${i}`}>
+                                                <ClauseControl
+                                                    clause={clause}
+                                                    registeredClauses={registeredClauses}
+                                                    selectedClauseValues={selectedClauseValues}
+                                                    onToggleClause={onToggleClause}
+                                                    onSetClauseField={onSetClauseField}
+                                                />
+                                            </li>
+                                        )}
+                                    />
+                                )}
+                            </RegistryListState>
                         </section>
     );
 }
