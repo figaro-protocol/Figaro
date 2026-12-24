@@ -65,7 +65,7 @@
  *   Commitment replay (`DuplicateCommitment`) — each modeled call carries a fresh salt.
  *)
 
-EXTENDS Integers, FiniteSets, Sequences, TLC
+EXTENDS Integers, FiniteSets, Sequences, TLC, Sums
 
 
 \* ── Constants ────────────────────────────────────────────────
@@ -122,14 +122,6 @@ vars ==
 
 
 \* ── Helpers ──────────────────────────────────────────────────
-RECURSIVE SetSum(_,_)
-SetSum(S, f) ==
-  IF S = {} THEN 0
-  ELSE LET x == CHOOSE y \in S : TRUE IN f[x] + SetSum(S \ { x }, f)
-
-RECURSIVE SumSeq(_)
-SumSeq(s) == IF s = <<>> THEN 0 ELSE Head(s) + SumSeq(Tail(s))
-
 \* An ERC-20 transfer. `from` and `to` are always distinct in this model.
 Move(b, t, from, to, amt) ==
   [b EXCEPT ![t][from] = @ - amt, ![t][to] = @ + amt]

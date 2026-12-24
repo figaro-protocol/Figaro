@@ -18,8 +18,8 @@ THE MODEL, and the code each definition stands for:
   uint256 order on-chain and the lowercase-hex order in the SDK alike.
 * `buildMerkleRoot`: layer by layer, adjacent pairs hashed, an odd last
   node carried up, the empty tree's root the zero word —
-  `sdk/src/agreement.ts:365`. The SDK sorts leaves first
-  (`sortLeaves`, `:357`); binding holds for any order, so the sort is not
+  `sdk/src/agreement.ts:694`. The SDK sorts leaves first
+  (`sortLeaves`, `:677`); binding holds for any order, so the sort is not
   modeled. `buildTree` is the same recursion keeping the tree, and
   `rootInputs` lists the input of every `hashPair` the build computes.
 * `verify`: fold the proof into the leaf, compare with the root —
@@ -69,27 +69,31 @@ def pairInput (a b : Word) : List UInt8 :=
 /-- The sorted-pair node digest. -/
 def hashPair (a b : Word) : Word := keccak (pairInput lt a b)
 
-/-- One layer up: adjacent pairs hashed, an odd last node carried up. -/
-def nextLayer : List Word → List Word
-  | a :: b :: t => hashPair keccak lt a b :: nextLayer t
+/-- One layer up: adjacent pairs joined by `f`, an odd last element carried up. -/
+def pairUp {α : Type} (f : α → α → α) : List α → List α
+  | a :: b :: t => f a b :: pairUp f t
   | l => l
 
-theorem nextLayer_length_le (l : List Word) : (nextLayer keccak lt l).length ≤ l.length := by
-  induction l using nextLayer.induct keccak lt with
-  | case1 a b t ih => simp [nextLayer]; omega
-  | case2 l h => rw [nextLayer.eq_2 keccak lt l h]; exact Nat.le_refl _
+theorem pairUp_length_le {α : Type} (f : α → α → α) (l : List α) :
+    (pairUp f l).length ≤ l.length := by
+  induction l using pairUp.induct f with
+  | case1 a b t ih => simp [pairUp]; omega
+  | case2 l h => rw [pairUp.eq_2 f l h]; exact Nat.le_refl _
 
-theorem nextLayer_length_lt (a b : Word) (t : List Word) :
-    (nextLayer keccak lt (a :: b :: t)).length < (a :: b :: t).length := by
-  simp [nextLayer]; have := nextLayer_length_le keccak lt t; omega
+theorem pairUp_length_lt {α : Type} (f : α → α → α) (a b : α) (t : List α) :
+    (pairUp f (a :: b :: t)).length < (a :: b :: t).length := by
+  simp [pairUp]; have := pairUp_length_le f t; omega
 
-/-- `buildMerkleRoot` (`sdk/src/agreement.ts:281`). -/
+/-- One layer up: adjacent pairs hashed, an odd last node carried up. -/
+def nextLayer : List Word → List Word := pairUp (hashPair keccak lt)
+
+/-- `buildMerkleRoot` (`sdk/src/agreement.ts:694`). -/
 def buildMerkleRoot : List Word → Word
   | [] => Word.zero
   | [r] => r
   | a :: b :: t => buildMerkleRoot (nextLayer keccak lt (a :: b :: t))
 termination_by l => l.length
-decreasing_by exact nextLayer_length_lt keccak lt a b t
+decreasing_by exact pairUp_length_lt (hashPair keccak lt) a b t
 
 /-- `MerkleProof.verify`: the proof folded into the leaf equals the root. -/
 def verify (proof : List Word) (root leaf : Word) : Bool :=
@@ -136,16 +140,15 @@ def IsSub (s : MTree) : MTree → Prop
 
 end MTree
 
-def nextLayerT : List MTree → List MTree
-  | a :: b :: t => MTree.node a b :: nextLayerT t
-  | l => l
+def nextLayerT : List MTree → List MTree := pairUp MTree.node
 
 theorem nextLayerT_hash (ts : List MTree) :
     (nextLayerT ts).map (MTree.hash keccak lt) = nextLayer keccak lt (ts.map (MTree.hash keccak lt)) := by
-  induction ts using nextLayerT.induct with
-  | case1 a b t ih => simp [nextLayerT, nextLayer, MTree.hash, ih]
+  unfold nextLayerT nextLayer
+  induction ts using pairUp.induct MTree.node with
+  | case1 a b t ih => simp [pairUp, MTree.hash, ih]
   | case2 l h =>
-    rw [nextLayerT.eq_2 l h]
+    rw [pairUp.eq_2 _ l h]
     cases l with
     | nil => rfl
     | cons x xs =>
@@ -155,18 +158,10 @@ theorem nextLayerT_hash (ts : List MTree) :
 
 theorem nextLayerT_leaves (ts : List MTree) :
     (nextLayerT ts).flatMap MTree.leaves = ts.flatMap MTree.leaves := by
-  induction ts using nextLayerT.induct with
-  | case1 a b t ih => simp [nextLayerT, MTree.leaves, ih]
-  | case2 l h => rw [nextLayerT.eq_2 l h]
-
-theorem nextLayerT_length_le (l : List MTree) : (nextLayerT l).length ≤ l.length := by
-  induction l using nextLayerT.induct with
-  | case1 a b t ih => simp [nextLayerT]; omega
-  | case2 l h => rw [nextLayerT.eq_2 l h]; exact Nat.le_refl _
-
-theorem nextLayerT_length_lt (a b : MTree) (t : List MTree) :
-    (nextLayerT (a :: b :: t)).length < (a :: b :: t).length := by
-  simp [nextLayerT]; have := nextLayerT_length_le t; omega
+  unfold nextLayerT
+  induction ts using pairUp.induct MTree.node with
+  | case1 a b t ih => simp [pairUp, MTree.leaves, ih]
+  | case2 l h => rw [pairUp.eq_2 _ l h]
 
 /-- The tree `buildMerkleRoot` builds, kept whole. -/
 def buildTree : List MTree → MTree
@@ -174,7 +169,7 @@ def buildTree : List MTree → MTree
   | [t] => t
   | a :: b :: t => buildTree (nextLayerT (a :: b :: t))
 termination_by l => l.length
-decreasing_by exact nextLayerT_length_lt a b t
+decreasing_by exact pairUp_length_lt MTree.node a b t
 
 /-- The layers build a tree: the root is that tree's hash, its leaves the
 input leaves in order. -/
@@ -184,14 +179,14 @@ theorem build_is_tree : ∀ ts : List MTree, ts ≠ [] →
   | [], h => absurd rfl h
   | [t], _ => by simp [buildMerkleRoot, buildTree]
   | a :: b :: t, _ => by
-    have hne : nextLayerT (a :: b :: t) ≠ [] := by simp [nextLayerT]
+    have hne : nextLayerT (a :: b :: t) ≠ [] := by simp [nextLayerT, pairUp]
     obtain ⟨hu, hl⟩ := build_is_tree (nextLayerT (a :: b :: t)) hne
     refine ⟨?_, ?_⟩
     · rw [List.map_cons, List.map_cons, buildMerkleRoot, ← List.map_cons, ← List.map_cons,
         ← nextLayerT_hash, hu, buildTree]
     · rw [buildTree, hl, nextLayerT_leaves]
 termination_by ts => ts.length
-decreasing_by exact nextLayerT_length_lt a b t
+decreasing_by exact pairUp_length_lt MTree.node a b t
 
 /-- The input of every `hashPair` that `buildMerkleRoot leaves` computes. -/
 def rootInputs (leaves : List Word) : List (List UInt8) :=

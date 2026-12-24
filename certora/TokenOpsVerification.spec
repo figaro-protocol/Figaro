@@ -153,11 +153,7 @@ function validCommitInputs(env e, CommitmentTypes.Commitment c) returns bool {
         c.seller  != currentContract &&
         c.buyer   != 0 &&
         c.seller  != 0 &&
-        c.payment > 0 &&
-        c.payment < MAX_VALUE() &&
-        c.runningTotal >= c.payment &&
-        c.runningTotal < MAX_VALUE() &&
-        c.commitDeadline >= e.block.timestamp;
+        validAmounts(e, c);
 }
 
 // Rules 6 and 7 take a process whose root buyer is a wallet, and neither the

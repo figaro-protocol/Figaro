@@ -36,21 +36,18 @@
 //                        whole function did not reach within the prover's
 //                        global timeout.
 
+import "BatchVerifierSummaries.spec";
+
 methods {
     function stateRoot() external returns (bytes32) envfree;
     function batchCount() external returns (uint64) envfree;
     function decodedRoots(bytes) external returns (bytes32, bytes32) envfree;
 
-    function _.verifyProof(bytes32, bytes, bytes) external => NONDET;
-
+    // `verifyProof`, the hash helpers, `_emitAttestations` and
+    // `_walkOperations` are summarized in `BatchVerifierSummaries.spec`.
     function SafeERC20.safeTransfer(address, address, uint256) internal => NONDET;
     function SafeERC20.safeTransferFrom(address, address, address, uint256) internal => NONDET;
-
-    function FigaroBatchVerifier._hashPositions(FigaroBatchVerifier.NetPosition[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._hashAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._emitAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal => NONDET;
     function FigaroBatchVerifier._executePositions(FigaroBatchVerifier.NetPosition[] calldata) internal => NONDET;
-    function FigaroBatchVerifier._walkOperations(bytes calldata, bool) internal => NONDET;
 }
 
 // ═══════════════════════════════════════════════════════════════════
