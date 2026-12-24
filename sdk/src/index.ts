@@ -311,7 +311,7 @@ export type { SdJwtVcVerifierOptions } from "./sdJwtVc.js";
 export {
     BLOCKLIST_SIGNATURES,
     UPGRADE_STORAGE_KEYS,
-    codePushesSelector,
+    codePushes,
     readTokenReport,
 } from "./tokenReport.js";
 export type {

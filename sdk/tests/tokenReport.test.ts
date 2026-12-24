@@ -10,7 +10,7 @@ import {
     toFunctionSelector, type Address, type Hex,
 } from "viem";
 import {
-    BLOCKLIST_SIGNATURES, UPGRADE_STORAGE_KEYS, codePushesSelector, readTokenReport, type TokenFinding,
+    BLOCKLIST_SIGNATURES, UPGRADE_STORAGE_KEYS, codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
 
 const TOKEN: Address = "0x1111111111111111111111111111111111111111";
@@ -325,12 +325,33 @@ describe("readTokenReport — blocklist", () => {
     it("reads a selector only where it is pushed, never inside another push's data", () => {
         const sel = toFunctionSelector("function blacklist(address)");
         // PUSH5 whose data carries 0x63 then the selector: no PUSH4 of it.
-        expect(codePushesSelector(`0x6463${sel.slice(2)}00` as Hex, sel)).toBe(false);
-        expect(codePushesSelector(codeWith(sel), sel)).toBe(true);
+        expect(codePushes(`0x6463${sel.slice(2)}00` as Hex, sel)).toBe(false);
+        expect(codePushes(codeWith(sel), sel)).toBe(true);
         // A selector with a leading zero byte is pushed in three bytes.
-        expect(codePushesSelector("0x62000af2a100" as Hex, "0x000af2a1")).toBe(false);
-        expect(codePushesSelector("0x620af2a100" as Hex, "0x000af2a1")).toBe(true);
+        expect(codePushes("0x62000af2a100" as Hex, "0x000af2a1")).toBe(false);
+        expect(codePushes("0x620af2a100" as Hex, "0x000af2a1")).toBe(true);
         expect(BLOCKLIST_SIGNATURES.filter((s) => s.view).every((s) => /^\w+\(address\)$/.test(s.signature))).toBe(true);
+    });
+
+    it("reads a constant of any length, pushed by any PUSH wide enough to hold it", () => {
+        const sel = toFunctionSelector("function blacklist(address)");
+        const topic = keccak256(stringToHex("Registered(bytes32,bytes32)"));
+        // A 32-byte topic is pushed by PUSH32.
+        expect(codePushes(`0x60807f${topic.slice(2)}00` as Hex, topic)).toBe(true);
+        expect(codePushes(`0x60807f${topic.slice(2, 64)}ff00` as Hex, topic)).toBe(false);
+        // A wider push than the constant needs still pushes it: PUSH4 of a
+        // three-byte value, PUSH5 and PUSH32 of a selector.
+        expect(codePushes("0x63000af2a100" as Hex, "0x000af2a1")).toBe(true);
+        expect(codePushes(`0x6400${sel.slice(2)}00` as Hex, sel)).toBe(true);
+        expect(codePushes(`0x7f${"00".repeat(28)}${sel.slice(2)}00` as Hex, sel)).toBe(true);
+        // The opcode and the bytes inside another push's data, or starting at
+        // an odd nibble, are no push of it.
+        expect(codePushes(`0x7f7f${topic.slice(2, 62)}6000` as Hex, topic)).toBe(false);
+        expect(codePushes(`0x7f${"00".repeat(27)}63${sel.slice(2)}00` as Hex, sel)).toBe(false);
+        expect(codePushes(`0x063${sel.slice(2)}0` as Hex, sel)).toBe(false);
+        // A push cut short by the end of the code pushes nothing.
+        expect(codePushes(`0x63${sel.slice(2, 8)}` as Hex, sel)).toBe(false);
+        expect(codePushes("0x" as Hex, sel)).toBe(false);
     });
 });
 
