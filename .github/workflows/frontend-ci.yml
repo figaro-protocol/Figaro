@@ -27,6 +27,7 @@ on:
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
       - ".github/actions/frontend-install/**"
+      - ".github/actions/node/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
@@ -50,12 +51,14 @@ jobs:
         working-directory: ./frontend
 
     steps:
-      - name: Checkout code
+      - &checkout
+        name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Node.js, install the workspace root and the frontend
+      - &install
+        name: Setup Node.js, install the workspace root and the frontend
         uses: ./.github/actions/frontend-install
 
       - name: Build SDK
@@ -186,13 +189,8 @@ jobs:
         working-directory: ./frontend
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js, install the workspace root and the frontend
-        uses: ./.github/actions/frontend-install
+      - *checkout
+      - *install
 
       - name: Run tests with coverage
         run: npm run test:coverage -- --run

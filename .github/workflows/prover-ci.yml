@@ -57,6 +57,8 @@ on:
             - "fuzz/prover/**"
             - "test/fixtures/operation-stream-vectors.json"
             - "test/fixtures/public-values-vectors.json"
+            - ".github/actions/node/**"
+            - ".github/actions/relay-toolchain/**"
             - ".github/workflows/prover-ci.yml"
             # What the `sp1` job's chain step reads: its test files and the
             # harness they share (every file under sdk/tests, since a chain
@@ -181,10 +183,8 @@ jobs:
                       ${{ runner.os }}-prover-cargo-
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: ./.github/actions/node
               with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
                   cache-dependency-path: package-lock.json
 
             - name: Install the SDK
@@ -253,20 +253,8 @@ jobs:
                   persist-credentials: false
                   submodules: recursive
 
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
-
-            # The SP1 release is the lock's sp1-sdk version — the same read
-            # sequencer-release.yml makes, so the toolchain and the library
-            # the guest compiles against are one release.
-            # Same bootstrap as sequencer-release.yml: the sp1up script is
-            # fetched rather than piped into bash because it exits when it
-            # cannot edit an interactive shell profile — the CI case.
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            - name: Install protoc
-              uses: ./.github/actions/protoc
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             - name: Cache cargo registry + target
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -307,10 +295,8 @@ jobs:
               run: forge build
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: ./.github/actions/node
               with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
                   cache-dependency-path: package-lock.json
 
             - name: Install + build the SDK

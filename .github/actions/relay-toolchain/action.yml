@@ -1,0 +1,21 @@
+name: What building the relay needs
+description: >-
+    The pinned Rust toolchain, the SP1 release prover/Cargo.lock names with its toolchain,
+    and protoc, in that order. Leaves RUST_TOOLCHAIN and SP1_VERSION in the job's
+    environment. The one owner of this sequence for the jobs that build the guest or the
+    relay: a job calls it after its checkout.
+runs:
+    using: composite
+    steps:
+        - name: Pinned Rust toolchain
+          uses: ./.github/actions/rust-toolchain
+
+        # The SP1 release is the lock's sp1-sdk version, so the toolchain and
+        # the library the guest compiles against are one release.
+        - name: Pinned SP1 release and its toolchain
+          uses: ./.github/actions/sp1
+
+        # sp1-prover-types generates gRPC bindings at build time and needs the
+        # protobuf compiler on the path.
+        - name: Install protoc
+          uses: ./.github/actions/protoc

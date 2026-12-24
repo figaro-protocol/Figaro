@@ -24,6 +24,7 @@ on:
             - "deployments/**"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            - ".github/actions/node/**"
             - ".github/actions/runtime-install/**"
             - ".github/workflows/sdk-ci.yml"
     pull_request:
@@ -49,10 +50,8 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: ./.github/actions/node
               with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
                   cache-dependency-path: package-lock.json
 
             # sdk/ is an npm workspace of the root package.json with no own

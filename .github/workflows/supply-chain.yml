@@ -94,9 +94,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # The fixture lock pins sp1 one patch below a fixed version; the
             # test asserts the check fails on it and passes at the fix.
@@ -145,9 +143,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Check every license
               run: node scripts/check-licence.mjs
@@ -162,9 +158,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Self-test
               run: node scripts/check-openvex.mjs --self-test

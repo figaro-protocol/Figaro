@@ -19,6 +19,7 @@ on:
             - "scripts/export-tlc-traces.sh"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            - ".github/actions/node/**"
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]
@@ -211,9 +212,7 @@ jobs:
               run: bash scripts/coverage.sh --report lcov --report summary
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # The figure may rise and never fall: scripts/coverage-floor.mjs sums
             # lcov.info and fails below the floor in coverage-floors.json, and
