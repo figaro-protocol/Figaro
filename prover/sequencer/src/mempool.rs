@@ -1313,8 +1313,6 @@ fn commit_key(order_hash: &B256) -> B256 {
     keccak256(&buf)
 }
 
-/// The part of an attestation's dedup key its witness contributes: the
-/// clauseData hash.
 /// The orders a resolve lists, as its dedup key holds them: each one's hash,
 /// in the list's order.
 fn listed_orders_key(buf: &mut Vec<u8>, domain: &B256, commitments: &[Commitment]) {
@@ -1337,6 +1335,8 @@ fn refuse_a_long_authorization(authorization: &[u8], operation: &str) -> Result<
     Ok(())
 }
 
+/// The part of an attestation's dedup key its witness contributes: the
+/// clauseData hash.
 fn witness_key(buf: &mut Vec<u8>, witness: &AttestationWitness) {
     buf.extend_from_slice(witness.clause_data_hash.as_slice());
 }
