@@ -47,7 +47,7 @@ vi.mock("next/navigation", async () => (await import("../support/navigationMock"
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
-import { overlayRows, processRowsForMarket } from "@/lib/data/explorer";
+import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
 import { DataExplorer } from "@/components/data/DataExplorer";
 
 const PROCESS = word(0xa7);
@@ -192,7 +192,7 @@ describe("/data/explore attributes a batched process to its market through the v
     it("the corpus attributes the batched process to the assembly its provenance fingerprint names", async () => {
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.get(BATCHED_PROCESS.toLowerCase())).toBe(MARKET.toLowerCase());
-        expect(corpus.market.unattributedProcessCount).toBe(0);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(0);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, MARKET).map((r) => r.processId)).toEqual([BATCHED_PROCESS]);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, null)).toEqual([]);
     });

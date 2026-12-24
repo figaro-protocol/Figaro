@@ -33,12 +33,14 @@ import {
     type LedgerSide,
     type LedgerTotals,
     type ReadScope,
+    type TruthBoundary,
     type ValueFlowEdge,
 } from "@figaro-protocol/sdk/derive";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import { ProcessAuditOpen } from "@/app/(app)/audit/_components/ProcessAuditOpen";
@@ -52,9 +54,12 @@ import {
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
+    drawMarkets,
     filterRows,
     graphLayer,
     marketRows,
+    MARKET_GROUPINGS,
+    MARKET_SORTS,
     memberCover,
     overlayRows,
     overlaysForMarket,
@@ -62,7 +67,9 @@ import {
     processAuditHref,
     processRowsForMarket,
     PROCESS_ROW_CAP,
+    WALLET_ROW_CAP,
     serializeDataExplorerQuery,
+    sortMarketRows,
     venuePosture,
     venuePostureNote,
     walletOrderRows,
@@ -70,11 +77,15 @@ import {
     type DataExplorerQuery,
     type DesignedEdges,
     type GraphView,
+    type MarketDrawing,
+    type MarketGrouping,
+    type MarketRow,
+    type MarketSort,
     type ProcessRow,
 } from "@/lib/data/explorer";
 import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { formatToken } from "@/lib/shared/utils";
+import { formatToken, plural } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
@@ -207,31 +218,94 @@ function ReadScopeText({ scope }: { scope: ReadScope }) {
 
 // ── Market shape ────────────────────────────────────────────────────────────
 
+/** The groupings and orders the reader picks from, in the words the page uses. */
+const GROUPING_LABEL: Record<MarketGrouping, string> = {
+    design: "process design",
+    token: "token",
+    "design-token": "process design and token",
+};
+const SORT_LABEL: Record<MarketSort, string> = {
+    first: "first commit block, earliest first",
+    name: "name",
+    processes: "number of processes",
+    orders: "number of orders",
+    pairs: "number of buyer→seller pairs",
+};
+
+/** What stands behind a market row's grouping. A market drawn by token alone
+ *  is grouped by a field every commitment signs, so its rows are the process
+ *  graph's own; one drawn with a process design is grouped by a declaration. */
+function marketBacking(corpus: GraphCorpus, drawing: MarketDrawing): { boundary: TruthBoundary; source: string } {
+    if (drawing.grouping === "token") {
+        return { boundary: corpus.process.boundary, source: "derived at read time from the order events, grouped by the token each commitment carries" };
+    }
+    return {
+        boundary: drawing.shape.boundary,
+        source: drawing.grouping === "design"
+            ? "derived at read time from the order events, grouped by the buyer's provenance attestation"
+            : "derived at read time from the order events, grouped by the buyer's provenance attestation and the token each commitment carries",
+    };
+}
+
 function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
+    const drawing = useMemo(
+        () => drawMarkets(corpus.process, corpus.attributionByProcess, state.by),
+        [corpus, state.by],
+    );
     const rows = useMemo(
-        () => marketRows(corpus.market, (key) => corpus.assemblyNames.get(key.toLowerCase())),
-        [corpus],
+        () => sortMarketRows(
+            marketRows(drawing, {
+                designName: (design) => corpus.assemblyNames.get(design.toLowerCase()),
+                tokenSymbol: (token) => corpus.tokenMeta.get(token.toLowerCase())?.symbol,
+                pinsByDesign: corpus.pinsByDesign,
+            }),
+            state.sort,
+        ),
+        [corpus, drawing, state.sort],
     );
     const shown = filterRows(rows, state.q);
+    const unattributed = drawing.shape.unattributedProcessCount;
+    const byDesign = state.by !== "token";
+    const backing = marketBacking(corpus, drawing);
     return (
         <div className="space-y-5">
-            <Input
-                type="search"
-                value={state.q}
-                onChange={(e) => onQuery({ q: e.target.value })}
-                placeholder="Search markets…"
-                aria-label="Search markets"
-                data-testid="market-search"
-                className="max-w-sm"
-            />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <label className="text-xs text-ink-muted space-y-1">
+                    <span className="block">Draw a market by</span>
+                    <Select
+                        value={state.by}
+                        onChange={(e) => onQuery({ by: e.target.value as MarketGrouping })}
+                        data-testid="market-grouping"
+                    >
+                        {MARKET_GROUPINGS.map((g) => <option key={g} value={g}>{GROUPING_LABEL[g]}</option>)}
+                    </Select>
+                </label>
+                <label className="text-xs text-ink-muted space-y-1">
+                    <span className="block">Order the rows by</span>
+                    <Select
+                        value={state.sort}
+                        onChange={(e) => onQuery({ sort: e.target.value as MarketSort })}
+                        data-testid="market-sort"
+                    >
+                        {MARKET_SORTS.map((o) => <option key={o} value={o}>{SORT_LABEL[o]}</option>)}
+                    </Select>
+                </label>
+                <Input
+                    type="search"
+                    value={state.q}
+                    onChange={(e) => onQuery({ q: e.target.value })}
+                    placeholder="Search markets…"
+                    aria-label="Search markets"
+                    data-testid="market-search"
+                    className="max-w-sm"
+                />
+            </div>
             <p className="text-sm text-ink-body" data-testid="market-count">
-                {shown.length} market{shown.length === 1 ? "" : "s"} attributed
-                {corpus.market.unattributedProcessCount > 0
-                    ? `; ${corpus.market.unattributedProcessCount} process${corpus.market.unattributedProcessCount === 1 ? "" : "es"} unattributed`
-                    : ""}
+                {shown.length} market{shown.length === 1 ? "" : "s"}{byDesign ? " attributed" : ", one for each token a process is in"}
+                {unattributed > 0 ? `; ${unattributed} process${unattributed === 1 ? "" : "es"} unattributed` : ""}
                 .
             </p>
-            {corpus.market.unattributedProcessCount > 0 ? (
+            {unattributed > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-unattributed">
                     A process is attributed to a process design when the provenance its agreement
                     carries was attested, by a party to one of its orders or, for an order a batch
@@ -239,10 +313,11 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                     fingerprint names the process design. Where neither is
                     recoverable here, the process is counted and left unattributed: the
                     resolution skeleton is public, the body that says <em>which</em> composition
-                    produced it stays party-private until someone discloses or sells it.
+                    produced it stays party-private until someone discloses or sells it. Drawn by
+                    token alone, every process stands in a market.
                 </p>
             ) : null}
-            {corpus.contestedProcesses.size > 0 ? (
+            {byDesign && corpus.contestedProcesses.size > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-contested">
                     {corpus.contestedProcesses.size} of the unattributed process
                     {corpus.contestedProcesses.size === 1 ? " is" : "es are"} contested: attestations
@@ -252,18 +327,24 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             {/* Unattributed is a POSTURE, not a hiding place: those processes
                 resolved on the same public data, so their ids open the same
                 way an attributed one's does. */}
-            {corpus.market.unattributedProcessCount > 0 ? (
+            {unattributed > 0 ? (
                 <ProcessList
-                    rows={processRowsForMarket(corpus.process, corpus.attributionByProcess, null, corpus.designByProcess)}
+                    rows={processRowsForMarket(corpus.process, drawing.keyByProcess, null, corpus.designByProcess)}
                     corpus={corpus}
                     testId="market-processes-unattributed"
                 />
             ) : null}
             {shown.length === 0 ? (
                 <p className="text-sm text-ink-muted" data-testid="market-empty">
-                    No attributed market on the network this site reads. Absence of an
-                    attribution is not absence of trade &mdash; the process graph above counts what
-                    resolved.
+                    {byDesign ? (
+                        <>
+                            No attributed market on the network this site reads. Absence of an
+                            attribution is not absence of trade &mdash; the process graph above counts what
+                            resolved.
+                        </>
+                    ) : (
+                        <>No process on the network this site reads, so no token carries a market here.</>
+                    )}
                 </p>
             ) : (
                 <ul className="space-y-5">
@@ -271,38 +352,39 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         <li key={r.key} className="space-y-1" data-testid={`market-row-${r.key}`}>
                             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
-                                {r.nameResolved ? (
-                                    <code className="font-mono text-xs text-ink-muted">{truncateHex(r.key)}</code>
-                                ) : (
+                                {r.design !== null && !r.nameResolved ? (
                                     <span className="text-xs text-ink-muted">
-                                        composition not registered on this network &mdash; named by its hash alone
+                                        process design not registered on this network &mdash; named by its hash alone
                                     </span>
+                                ) : (
+                                    <code className="font-mono text-xs text-ink-muted">
+                                        {[r.design, r.token].filter((part): part is string => part !== null).map((part) => truncateHex(part)).join(" · ")}
+                                    </code>
                                 )}
                             </div>
+                            <MarketTokenSourceLine row={r} corpus={corpus} />
                             <p className="text-sm text-ink-body">
                                 {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
                                 {r.orderCount} order{r.orderCount === 1 ? "" : "s"} ·{" "}
                                 {r.distinctPairCount} distinct buyer&rarr;seller pair
                                 {r.distinctPairCount === 1 ? "" : "s"}
                             </p>
-                            <p className="text-sm text-ink-body">
-                                {r.volumes.map((v, i) => (
-                                    <span key={v.token}>
-                                        {i > 0 ? " · " : ""}
-                                        <Amount value={v.settled} token={v.token} corpus={corpus} /> resolved of{" "}
-                                        <Amount value={v.committed} token={v.token} corpus={corpus} /> committed
-                                    </span>
+                            {/* One line per token: amounts in two tokens are never added. */}
+                            <ul className="text-sm text-ink-body">
+                                {r.volumes.map((v) => (
+                                    <li key={v.token} data-testid={`market-value-${r.key}-${v.token}`}>
+                                        <Amount value={v.committed} token={v.token} corpus={corpus} /> committed in payments ·{" "}
+                                        <Amount value={v.settled} token={v.token} corpus={corpus} /> transferred at resolution ·{" "}
+                                        <Amount value={v.open} token={v.token} corpus={corpus} /> committed and not yet resolved
+                                    </li>
                                 ))}
-                            </p>
-                            {/* The figures fold the order events; the grouping is the
-                                buyer's provenance attestation, so the row carries the
-                                market shape's own boundary. */}
-                            <RowBoundary
-                                boundary={corpus.market.boundary}
-                                source="derived at read time from the order events, grouped by the buyer's provenance attestation"
-                            />
-                            <MarketOverlays corpus={corpus} marketKey={r.key} />
-                            <MarketProcesses corpus={corpus} marketKey={r.key} />
+                            </ul>
+                            {/* The figures fold the order events; the row names what
+                                its grouping rests on. */}
+                            <RowBoundary boundary={backing.boundary} source={backing.source} />
+                            <MarketWallets row={r} />
+                            <MarketOverlays corpus={corpus} drawing={drawing} marketKey={r.key} />
+                            <MarketProcesses corpus={corpus} drawing={drawing} marketKey={r.key} />
                             <p className="text-xs text-ink-muted">
                                 {r.cadence.firstBlock !== null
                                     ? `commits from block ${r.cadence.firstBlock} to ${r.cadence.lastBlock}`
@@ -319,6 +401,15 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                     ))}
                 </ul>
             )}
+            <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-value-note">
+                The value flowing through a market is the payments committed in it; the value it
+                captured is the payments transferred to sellers at resolution. Bonds are not
+                counted: each is locked at commit and refunded at resolution. Every amount is in its
+                own token, a token is an asset, and this page holds no price, so no amount is
+                converted, compared across tokens or added to one in another token. The rows stand
+                in the order their first commit landed unless you choose another; no order here
+                is a ranking.
+            </p>
             <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-shapes-note">
                 The order events say in which order the commits landed, by the running total
                 each one carried. They never say that one order follows another, since
@@ -332,13 +423,86 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
     );
 }
 
+/**
+ * How the token of a market's processes was fixed (`MarketTokenSource`), read
+ * from the registered process designs: a designer's token gate, or no gate,
+ * where each process took a token its seller's profile names. The two are
+ * told apart on the row. This page reads no member profile, so it names no
+ * seller's tokens and counts no seller.
+ */
+function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
+    const source = row.tokenSource;
+    const tokenName = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
+    const designName = (design: string) => corpus.assemblyNames.get(design.toLowerCase()) ?? truncateHex(design);
+    if (source.kind === "unknown") return null;
+    const run = row.participation.designs;
+    return (
+        <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid={`market-token-source-${row.key}`} data-token-source={source.kind}>
+            {source.kind === "gated" ? (
+                <>
+                    Token-gated: the designer pinned {source.pins.map(tokenName).join(" and ")} in this process design, so
+                    every payment and bond of a process run from it is in that token. Each party locks its
+                    bond in it, so a wallet that takes part in one signals that it takes part in this market.
+                    {source.tokenMatches ? "" : " The processes of this market are in another token than the one the design pins: the attribution is a party's declaration."}
+                </>
+            ) : source.kind === "at-checkout" ? (
+                <>
+                    No token gate: this process design pins no token. Each process took its token at
+                    checkout, from the tokens its seller&apos;s profile names.
+                </>
+            ) : source.gatedBy.length > 0 ? (
+                <>
+                    {plural(source.gatedBy.length, "registered process design gates", "registered process designs gate")} on this
+                    token: {source.gatedBy.map(designName).join(", ")}. A process of any other design is in
+                    it by the buyer&apos;s pick from the tokens its seller&apos;s profile names. This page reads no
+                    member profile, so it does not show which sellers name this token in theirs.
+                </>
+            ) : (
+                <>
+                    No registered process design gates on this token: a process is in it by the
+                    buyer&apos;s pick from the tokens its seller&apos;s profile names. This page reads no member
+                    profile, so it does not show which sellers name this token in theirs.
+                </>
+            )}
+            {source.kind === "token" && run.length > 0
+                ? ` Processes here are attributed to ${plural(run.length, "process design", "process designs")}: ${run.map(designName).join(", ")}.`
+                : ""}
+        </p>
+    );
+}
+
+/** The wallets that took part in ONE market, as the order events this page
+ *  read name them: a fact of participation, in address order, each opening
+ *  its own public data. No wallet is ranked, none is shown as a member of
+ *  anything, and a wallet not listed is one this page did not read, never
+ *  one that stands outside the market. */
+function MarketWallets({ row }: { row: MarketRow }) {
+    const { buyers, sellers, wallets } = row.participation;
+    const shown = wallets.slice(0, WALLET_ROW_CAP);
+    return (
+        <p className="text-xs text-ink-muted" data-testid={`market-wallets-${row.key}`}>
+            {plural(wallets.length, "wallet", "wallets")} took part in the orders this page read: {buyers.length} as
+            buyer, {sellers.length} as seller.{" "}
+            {shown.map((wallet, i) => (
+                <span key={wallet}>
+                    {i > 0 ? ", " : ""}
+                    <Link href={`/data/explore?view=wallet&wallet=${wallet}`} className="font-mono underline hover:text-ink-heading">
+                        {truncateHex(wallet)}
+                    </Link>
+                </span>
+            ))}
+            {wallets.length > shown.length ? ` (${shown.length} of ${wallets.length}, in address order)` : ""}
+        </p>
+    );
+}
+
 /** The overlays ONE market draws — derived from what its processes actually
  *  attested, so a family this codebase has never seen lists itself here, and a
  *  family whose spec has not resolved lists its key. */
-function MarketOverlays({ corpus, marketKey }: { corpus: GraphCorpus; marketKey: string }) {
+function MarketOverlays({ corpus, drawing, marketKey }: { corpus: GraphCorpus; drawing: MarketDrawing; marketKey: string }) {
     const rows = useMemo(
-        () => overlaysForMarket(corpus.overlays, corpus.attributionByProcess, marketKey),
-        [corpus, marketKey],
+        () => overlaysForMarket(corpus.overlays, drawing.keyByProcess, marketKey),
+        [corpus, drawing, marketKey],
     );
     if (rows.length === 0) {
         return (
@@ -362,13 +526,13 @@ function MarketOverlays({ corpus, marketKey }: { corpus: GraphCorpus; marketKey:
     );
 }
 
-/** The processes ONE market claims, each openable. Derived from the same
- *  attribution map the market counts with, so a row here and the count above
- *  can never disagree. */
-function MarketProcesses({ corpus, marketKey }: { corpus: GraphCorpus; marketKey: string }) {
+/** The processes ONE market holds, each openable. Derived from the same key
+ *  map the market counts with, so a row here and the count above can never
+ *  disagree. */
+function MarketProcesses({ corpus, drawing, marketKey }: { corpus: GraphCorpus; drawing: MarketDrawing; marketKey: string }) {
     const rows = useMemo(
-        () => processRowsForMarket(corpus.process, corpus.attributionByProcess, marketKey, corpus.designByProcess),
-        [corpus, marketKey],
+        () => processRowsForMarket(corpus.process, drawing.keyByProcess, marketKey, corpus.designByProcess),
+        [corpus, drawing, marketKey],
     );
     return <ProcessList rows={rows} corpus={corpus} testId={`market-processes-${marketKey}`} />;
 }

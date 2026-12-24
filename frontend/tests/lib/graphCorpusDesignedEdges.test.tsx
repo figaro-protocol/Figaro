@@ -46,6 +46,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { drawMarkets } from "@/lib/data/explorer";
 
 const DESIGN = word(0xa55);
 const AGREEMENT = word(0xa6e);
@@ -138,7 +139,7 @@ describe("/data/explore — siblings committed out of the design's order, direct
         const corpus = await readCorpus();
         expect(corpus.designByProcess.get(PROCESS.toLowerCase())).toEqual({ processDesignHash: DESIGN, entries: designEntries });
         // No agreement is held, so no order's edges are known: the process takes no shape.
-        const group = corpus.market.groups.get(DESIGN.toLowerCase())!;
+        const group = drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.groups.get(DESIGN.toLowerCase())!;
         expect(group.shapes).toEqual([]);
         expect(group.unshapedProcessCount).toBe(1);
     });
@@ -216,7 +217,7 @@ describe("/data/explore — attribution: contested", () => {
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.has(PROCESS.toLowerCase())).toBe(false);
         expect([...corpus.contestedProcesses]).toEqual([PROCESS.toLowerCase()]);
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect(corpus.designByProcess.has(PROCESS.toLowerCase())).toBe(false);
     });
 

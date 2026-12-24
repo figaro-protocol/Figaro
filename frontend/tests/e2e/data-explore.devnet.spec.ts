@@ -474,7 +474,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             `${plural(marketProcessIds.size, 'process', 'processes')} · ${plural(marketOrders.length, 'order', 'orders')} · ${plural(marketPairs.size, 'distinct buyer→seller pair', 'distinct buyer→seller pairs')}`,
         );
         await expect(marketRow, 'the resolved volume equals the chain fold, in the token contract\'s own denomination').toContainText(
-            `${formatUnits(marketSettled, Number(decimals))} ${symbol} resolved of ${formatUnits(marketCommitted, Number(decimals))} ${symbol} committed`,
+            `${formatUnits(marketCommitted, Number(decimals))} ${symbol} committed in payments · ${formatUnits(marketSettled, Number(decimals))} ${symbol} transferred at resolution`,
         );
         // The overlays THIS market draws — from what its processes attested.
         const marketOverlays = page.getByTestId(`market-overlays-${marketKey}`);

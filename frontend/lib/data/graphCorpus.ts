@@ -37,7 +37,8 @@
  *   each agreement's topology leaf, which no event carries and this reader
  *   does not hold, and FigaroCore fixes no order among sibling orders, so a
  *   commit's position names no edge. Every order's edges are unknown, and the
- *   market shape counts its process as unshaped. A process attributed to a
+ *   market layer (`drawMarkets`, lib/data/explorer.ts) counts its process as
+ *   unshaped. A process attributed to a
  *   registered process design the page loaded carries that design's own
  *   edges between its entries, which name no order.
  */
@@ -53,7 +54,6 @@ import {
 import {
     attributeProcessDesigns,
     extractOverlays,
-    marketShape,
     projectProcessGraph,
     projectResolutionGraph,
     projectValueFlow,
@@ -117,8 +117,6 @@ export interface GraphCorpus {
     overlays: OverlayGraph[];
     /** The fifth-noun projection: denominations, pins, and venue corridors. */
     valueFlow: ValueFlowGraph;
-    /** Per-assembly aggregates, keyed by declared processDesignHash. */
-    market: MarketShape;
     /** How much attested substance this pass recovered, and how much it tried.
      *  `recovering` is true on the projection drawn from the chain alone, before
      *  the gateway has answered for the content (`recovered` is then 0). */
@@ -132,9 +130,14 @@ export interface GraphCorpus {
     assemblyNames: Map<string, string>;
     /** processId (lowercased) → the processDesignHash (lowercased) the SDK's
      *  `attributeProcessDesigns` names for it. A process absent from this map
-     *  is the honest unattributed case, counted in
-     *  `market.unattributedProcessCount`. */
+     *  is the honest unattributed case. The market layer draws its markets
+     *  from this map and the process graph (`drawMarkets`). */
     attributionByProcess: Map<string, string>;
+    /** processDesignHash (lowercased) → the tokens that registered process
+     *  design pins, empty for one that pins none: one entry per design the
+     *  page loaded, read from the design's own clauses
+     *  (`readUtilityTokenPins`), never from a token list. */
+    pinsByDesign: Map<string, readonly string[]>;
     /** processIds (lowercased) two attestations name two designs for:
      *  absent from `attributionByProcess`, so they are
      *  unattributed, with no design in their place. */
@@ -314,11 +317,15 @@ async function corpusProjector(input: {
     const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
+    const pinsByDesign = new Map<string, readonly string[]>();
+    for (const design of deps.assemblies) {
+        pinsByDesign.set(design.processDesignHash.toLowerCase(), readUtilityTokenPins(design.clauseSets, specs).map((pin) => pin.toLowerCase()));
+    }
     const pins = readUtilityTokenPins(deps.assemblies.flatMap((a) => a.clauseSets), specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
+    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
@@ -331,12 +338,13 @@ function projectCorpus(input: {
     specs: ReturnType<typeof specSource>;
     resolution: ResolutionGraph;
     valueFlow: ValueFlowGraph;
+    pinsByDesign: Map<string, readonly string[]>;
     tokenMeta: Map<string, TokenMeta>;
     fundingUnread: FundingLegsUnread;
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
+    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -350,9 +358,6 @@ function projectCorpus(input: {
     for (const [processId, { processDesignHash }] of attribution.byProcess) {
         byProcess.set(processId, processDesignHash.toLowerCase());
     }
-    // This reader holds no agreement, so every order's edges are unknown and
-    // no process takes a shape; the commit order is never read as an edge.
-    const market = marketShape(process, (processId: Hex) => byProcess.get(processId.toLowerCase()), () => undefined);
     const designByProcess = new Map<string, DesignedEdges>();
     for (const processId of process.processes.keys()) {
         const design = designLinkOf(processId, byProcess, deps?.assemblies ?? []);
@@ -371,12 +376,12 @@ function projectCorpus(input: {
         resolution,
         overlays,
         valueFlow,
-        market,
         substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
         fundingUnread,
         assemblyNames,
         attributionByProcess: byProcess,
+        pinsByDesign,
         contestedProcesses: attribution.contested,
         designByProcess,
     };

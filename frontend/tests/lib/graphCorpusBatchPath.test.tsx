@@ -41,7 +41,7 @@ vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => N
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
-import { denominationRows, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
+import { denominationRows, drawMarkets, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
 
 const PROCESS = word(0xba7c);
 const ORDER = word(0x0bd1);
@@ -76,7 +76,7 @@ describe("/data/explore reads a batched trade's order events from FigaroBatchVer
     it("OrderCommitted from the verifier — market layer: the process is counted and listed", async () => {
         verifierEmits({ OrderCommitted: [committed] });
         const corpus = await readCorpus();
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, null).map((r) => r.processId)).toEqual([PROCESS]);
     });
 

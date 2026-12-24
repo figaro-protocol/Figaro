@@ -50,6 +50,18 @@ const KEY = `0x${"a1".repeat(32)}`;
 
 const corpus = (over: Partial<GraphCorpus> = {}) => emptyCorpus({ designByProcess: new Map(), ...over });
 
+/** The labels whose nearest row is `row` itself: a nested row's label is its own. */
+function ownLabels(row: HTMLElement): HTMLElement[] {
+    return within(row).queryAllByTestId("row-boundary").filter((el) => el.closest("li") === row);
+}
+
+function expectOwnLabel(row: HTMLElement, boundary: string, source: RegExp) {
+    const labels = ownLabels(row);
+    expect(labels).toHaveLength(1);
+    expect(labels[0].textContent).toBe(boundary);
+    expect(labels[0].parentElement!.querySelector('[data-testid="row-source"]')!.textContent).toMatch(source);
+}
+
 describe("DataExplorer — layers name their truth boundary", () => {
     beforeEach(() => {
         analystUrlMock.mockReturnValue(null);
@@ -129,7 +141,14 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 3 },
+                // Three processes no attestation names a process design for.
+                process: {
+                    boundary: "protocol-enforced",
+                    processes: new Map(["a1", "a2", "a3"].map((n) => {
+                        const processId = `0x${n.repeat(32)}`;
+                        return [processId, { processId, rootBuyer: TOKEN, token: TOKEN, runningTotal: 0n, resolved: false, orders: new Map() }];
+                    })),
+                } as unknown as GraphCorpus["process"],
             }),
         });
         render(<DataExplorer />);
@@ -279,16 +298,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         ...over,
     });
 
-    const marketGroup = (key: string) => ({
-        key,
-        processCount: 1,
-        orderCount: 1,
-        distinctPairCount: 1,
-        volumeByDenomination: new Map([[TOKEN, { committed: 18n, settled: 9n }]]),
-        processCommitBlocks: [12],
-        shapes: [{ orderCount: 1, depth: 0, maxWidth: 1, processCount: 1 }],
-    });
-
     beforeEach(() => {
         analystUrlMock.mockReturnValue(null);
         statusMock.mockReturnValue(null);
@@ -302,11 +311,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
-                market: {
-                    boundary: "protocol-derived",
-                    groups: new Map([[MARKET, marketGroup(MARKET)]]),
-                    unattributedProcessCount: 0,
-                },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as Partial<GraphCorpus>),
         });
@@ -319,13 +323,85 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         expect(screen.getByTestId(`market-processes-${MARKET}`).textContent).toMatch(/most recent first/i);
     });
 
+    describe("a market is drawn by process design, by token, or by both", () => {
+        const OTHER_PROCESS = `0x${"ac".repeat(32)}`;
+        const OTHER_TOKEN = "0x2222222222222222222222222222222222222222";
+        /** PROCESS runs MARKET, whose designer pinned TOKEN, and is resolved;
+         *  OTHER_PROCESS names no process design, is in OTHER_TOKEN and is not resolved. */
+        const drawn = () => corpus({
+            process: {
+                boundary: "protocol-enforced",
+                processes: new Map([
+                    [PROCESS, process(PROCESS)],
+                    [OTHER_PROCESS, process(OTHER_PROCESS, {
+                        token: OTHER_TOKEN,
+                        resolved: false,
+                        orders: new Map([["o1", { ...process(OTHER_PROCESS).orders.get("o1")!, token: OTHER_TOKEN, payment: 4n, state: 0, blockNumber: 3 }]]),
+                    })],
+                ]),
+            },
+            attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
+            assemblyNames: new Map([[MARKET.toLowerCase(), "Equipment hire"]]),
+            pinsByDesign: new Map([[MARKET.toLowerCase(), [TOKEN]]]),
+            tokenMeta: new Map([[TOKEN, { symbol: "AAA", decimals: 0 }]]),
+        } as unknown as Partial<GraphCorpus>);
+        const show = (query: string) => {
+            searchParams = query;
+            corpusMock.mockReturnValue({ status: "present", value: drawn() });
+            render(<DataExplorer />);
+        };
+
+        it("by process design: the row states its payments per token, its token gate and who took part; the other process is unattributed", () => {
+            show("view=market");
+            expect(screen.getByTestId("market-count").textContent).toBe("1 market attributed; 1 process unattributed.");
+            const row = screen.getByTestId(`market-row-${MARKET}`);
+            expect(within(row).getByTestId(`market-value-${MARKET}-${TOKEN}`).textContent)
+                .toBe("9 AAA committed in payments · 9 AAA transferred at resolution · 0 AAA committed and not yet resolved");
+            const gate = within(row).getByTestId(`market-token-source-${MARKET}`);
+            expect(gate).toHaveAttribute("data-token-source", "gated");
+            expect(gate.textContent).toMatch(/^Token-gated: the designer pinned AAA in this process design/);
+            expect(within(row).getByTestId(`market-wallets-${MARKET}`).textContent)
+                .toMatch(/^2 wallets took part in the orders this page read: 1 as buyer, 1 as seller\./);
+            expect(screen.getByTestId("layer-boundary").parentElement!.parentElement!.textContent).toMatch(/this page's own reading/);
+        });
+
+        it("by token: every process stands in a market, the token names the designs that gate on it, and the row is the Core's own", () => {
+            show("view=market&by=token");
+            expect(screen.getByTestId("market-count").textContent).toBe("2 markets, one for each token a process is in.");
+            expect(screen.queryByTestId("market-processes-unattributed")).toBeNull();
+            // OTHER_TOKEN first: its first commit landed at block 3, TOKEN's at block 12.
+            expect(screen.getAllByTestId(/^market-row-/).map((el) => el.getAttribute("data-testid")))
+                .toEqual([`market-row-${OTHER_TOKEN}`, `market-row-${TOKEN}`]);
+            expect(screen.getByTestId(`market-token-source-${TOKEN}`).textContent)
+                .toMatch(/^1 registered process design gates on this token: Equipment hire\./);
+            const open = screen.getByTestId(`market-row-${OTHER_TOKEN}`);
+            expect(within(open).getByTestId(`market-token-source-${OTHER_TOKEN}`).textContent)
+                .toMatch(/^No registered process design gates on this token.*reads no member profile/);
+            // No token metadata was read for it: base units against the address, never a guessed symbol.
+            expect(within(open).getByTestId(`market-value-${OTHER_TOKEN}-${OTHER_TOKEN}`).textContent)
+                .toMatch(/^4 \(base units of .*\) committed in payments · 0 \(.*\) transferred at resolution · 4 \(.*\) committed and not yet resolved$/);
+            expectOwnLabel(open, "protocol-enforced", /grouped by the token each commitment carries/);
+        });
+
+        it("by process design and token: the key holds both, and the choice is written to the link", () => {
+            show("view=market&by=design-token");
+            const key = `${MARKET}:${TOKEN}`;
+            expect(screen.getByTestId(`market-row-${key}`).textContent).toContain("Equipment hire in AAA");
+            expect(screen.getByTestId(`market-processes-${key}`)).toBeInTheDocument();
+            replaceMock.mockClear();
+            fireEvent.change(screen.getByTestId("market-grouping"), { target: { value: "token" } });
+            expect(String(replaceMock.mock.calls.at(-1)?.[0])).toContain("by=token");
+            fireEvent.change(screen.getByTestId("market-sort"), { target: { value: "orders" } });
+            expect(String(replaceMock.mock.calls.at(-1)?.[0])).toContain("sort=orders");
+        });
+    });
+
     it("an UNATTRIBUTED process is openable too — the posture hides no id", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
-                market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 1 },
                 attributionByProcess: new Map(),
             } as Partial<GraphCorpus>),
         });
@@ -344,7 +420,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
-                market: { boundary: "protocol-derived", groups: new Map([[MARKET, marketGroup(MARKET)]]), unattributedProcessCount: 0 },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
                 assemblyNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
                 designByProcess: new Map([[PROCESS.toLowerCase(), {
@@ -368,7 +443,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
-                market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 1 },
             } as unknown as Partial<GraphCorpus>),
         });
         render(<DataExplorer />);
@@ -470,18 +544,6 @@ describe("DataExplorer — every row of the market, overlays and wallet layers n
         },
     };
 
-    /** The labels whose nearest row is `row` itself: a nested row's label is its own. */
-    function ownLabels(row: HTMLElement): HTMLElement[] {
-        return within(row).queryAllByTestId("row-boundary").filter((el) => el.closest("li") === row);
-    }
-
-    function expectOwnLabel(row: HTMLElement, boundary: string, source: RegExp) {
-        const labels = ownLabels(row);
-        expect(labels).toHaveLength(1);
-        expect(labels[0].textContent).toBe(boundary);
-        expect(labels[0].parentElement!.querySelector('[data-testid="row-source"]')!.textContent).toMatch(source);
-    }
-
     beforeEach(() => {
         analystUrlMock.mockReturnValue(null);
         statusMock.mockReturnValue(null);
@@ -493,19 +555,6 @@ describe("DataExplorer — every row of the market, overlays and wallet layers n
             status: "present",
             value: corpus({
                 process: PROCESS_GRAPH,
-                market: {
-                    boundary: "protocol-derived",
-                    groups: new Map([[MARKET, {
-                        key: MARKET,
-                        processCount: 1,
-                        orderCount: 1,
-                        distinctPairCount: 1,
-                        volumeByDenomination: new Map([[TOKEN, { committed: 18n, settled: 9n }]]),
-                        processCommitBlocks: [12],
-                        shapes: [{ orderCount: 1, depth: 0, maxWidth: 1, processCount: 1 }],
-                    }]]),
-                    unattributedProcessCount: 0,
-                },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as unknown as Partial<GraphCorpus>),
         });

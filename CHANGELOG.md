@@ -124,6 +124,29 @@ Tests only; no page changed.
   and count at zero.
 - **The floors.** The `frontend` floors in `coverage-floors.json` are the figures over all the source:
   lines 87.9, statements 85.4, functions 85.3, branches 79.2.
+### The data explorer draws a market by process design, by token, or by both
+
+- **The word.** `docs/LEXICON.md` and the manual's nouns page gain **market**: the value that flows
+  through, and is captured by, a process design, a token, or the two together. It is read from the
+  chain by whoever reads it and stored nowhere. A token marks a market in two ways, both signals the
+  Core never reads: a seller's profile names its tokens, and a designer's token gate pins one token in
+  a process design.
+- **The tab.** "Market shape" on `/data/explore` drew a market by process design only. The reader now
+  chooses process design, token, or process design and token (`?by=`), and one function keys all
+  three (`drawMarkets`, `frontend/lib/data/explorer.ts`) over the SDK's unchanged `marketShape`. Each
+  row states, per token, the payments committed, the payments transferred at resolution and the
+  payments committed and not yet resolved; no amount is converted, priced or added across tokens.
+  A row says how its token was fixed, from the registered process designs the page loaded: a
+  designer's token gate, or none, where the buyer picked from the tokens the seller's profile names.
+  Drawn by token, a row names the process designs that gate on the token and the ones its processes
+  are attributed to. Every row lists the wallets that took part in the orders the page read. The page
+  reads no member profile, and says so.
+- **The order.** The rows keep the neutral order, the block of each market's first commit. The
+  reader may order them by name or by a count on the row (`?sort=`); no amount orders them, since two
+  rows may be in two tokens.
+- **The corpus** (`frontend/lib/data/graphCorpus.ts`) no longer stores a market shape; it carries the
+  tokens each loaded process design pins (`pinsByDesign`, `readDesignUtilityTokenPins`).
+- Tests: `frontend/tests/lib/dataExplorer.test.ts`, `frontend/tests/components/DataExplorer.test.tsx`.
 
 ### The site's reads keep a failed read apart from an empty one
 

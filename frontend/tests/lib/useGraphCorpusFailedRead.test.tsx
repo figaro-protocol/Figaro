@@ -63,7 +63,7 @@ vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAn
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
-import { venuePosture } from "@/lib/data/explorer";
+import { drawMarkets, venuePosture } from "@/lib/data/explorer";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o'’]t|didn['’]t|can['’]?not|unavailable|unable|unreachable/i;
@@ -106,7 +106,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         const corpus = result.current.value;
         expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1, recovering: false });
         expect(venuePosture(corpus.valueFlow.edges, corpus.fundingUnread)).toEqual({ state: "no-legs", unread: { receipts: 0, transactions: 0 } });
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect([...corpus.tokenMeta.values()]).toEqual([{ symbol: "", decimals: 18 }]);
     });
 
