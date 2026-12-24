@@ -26,9 +26,8 @@ runs:
               set -o pipefail
               bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
 
-        # build-sequencer.sh's build line, over the ELF build-guest.sh put in
+        # build-sequencer.sh's build, over the ELF build-guest.sh put in
         # place; its drift tests are left to prover-ci.yml.
         - name: Build the sequencer over the same ELF
           shell: bash
-          working-directory: ./prover
-          run: SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+          run: bash scripts/prover-box/build-sequencer.sh --build-only

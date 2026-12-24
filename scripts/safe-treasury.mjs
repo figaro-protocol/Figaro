@@ -61,6 +61,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { same } from "./same-hex.mjs";
+import { mined } from "./mined.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
  *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
@@ -224,9 +225,8 @@ export async function treasurySafe({ command, expected, client, wallet, log = ()
                 functionName: "createProxyWithNonce",
                 args: [SAFE_1_4_1.singleton, initializer, spec.saltNonce],
             });
-            const receipt = await client.waitForTransactionReceipt({ hash });
-            if (receipt.status === "success") created = true;
-            else failure = `the creation ${hash} reverted`;
+            await mined(client, hash, "the creation");
+            created = true;
         } catch (error) {
             failure = `the creation was not sent or failed: ${error.shortMessage ?? error.message}`;
         }

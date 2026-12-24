@@ -23,10 +23,11 @@ CONTRACT_NAME=$(basename "$CONTRACT_PATH" .sol)
 [ -f "$PROJECT_ROOT/$CONTRACT_PATH" ] || { echo "no contract at $CONTRACT_PATH"; exit 1; }
 [ -d "$PROJECT_ROOT/lib/openzeppelin-contracts" ] || { echo "lib/ is empty: run git submodule update --init --recursive"; exit 1; }
 
-setting() { sed -n "s/^$1 *= *\"\{0,1\}\([^\" #]*\)\"\{0,1\}.*/\1/p" "$PROJECT_ROOT/foundry.toml" | head -1; }
-SOLC_VERSION=$(setting solc)
-EVM_VERSION=$(setting evm_version)
-OPTIMIZER_RUNS=$(setting optimizer_runs)
+# shellcheck source=foundry-settings.sh
+source "$PROJECT_ROOT/scripts/foundry-settings.sh"
+SOLC_VERSION=$(foundry_setting solc)
+EVM_VERSION=$(foundry_setting evm_version)
+OPTIMIZER_RUNS=$(foundry_setting optimizer_runs)
 [ -n "$SOLC_VERSION" ] && [ -n "$EVM_VERSION" ] && [ -n "$OPTIMIZER_RUNS" ] \
   || { echo "foundry.toml names no solc, evm_version or optimizer_runs"; exit 1; }
 

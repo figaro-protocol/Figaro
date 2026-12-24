@@ -11,6 +11,10 @@ export PATH="$HOME/.sp1/bin:$HOME/.cargo/bin:$PATH"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT/prover"
 SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
-SP1_SKIP_PROGRAM_BUILD=true cargo test --release --locked -p figaro-prove-test
+# --build-only stops here: the CI jobs that build the relay by this line leave
+# the drift tests to prover-ci.yml (.github/actions/box-build).
+if [ "${1:-}" != "--build-only" ]; then
+    SP1_SKIP_PROGRAM_BUILD=true cargo test --release --locked -p figaro-prove-test
+fi
 ls -la target/release/sequencer
 echo BUILD-SEQUENCER-COMPLETE

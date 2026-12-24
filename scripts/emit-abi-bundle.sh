@@ -6,9 +6,9 @@
 # public-surface sources an integrator without the TS SDK needs to speak to a
 # deployment. The record's keyRegistry is the list of keys every kind is
 # registered in (KeyRegistry). Source of truth is the forge build artifact; this script only
-# extracts, never edits. Run after `forge build`; pre-commit's
-# lint-abi-bundle.sh fails the commit when the tracked bundle drifts from the
-# artifacts.
+# extracts, never edits. Run after `forge build`; the Foundry workflow's
+# "Check the tracked ABI bundle against the build" step fails when the tracked
+# bundle differs from the artifacts.
 #
 #   ./scripts/emit-abi-bundle.sh            # writes abi/*.json
 #   ./scripts/emit-abi-bundle.sh <outdir>   # writes elsewhere (the drift guard)
@@ -17,15 +17,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT_DIR="${1:-abi}"
 
-# The deployments-record surface (deployments/README.md), one artifact each.
-CONTRACTS=(
-    FigaroCore
-    AttestationCoordinator
-    KeyRegistry
-    MembersRegistry
-    FigaroBatchVerifier
-    WitnessSwapAndCommitCoordinator
+# The deployments-record surface (deployments/README.md), one artifact each:
+# the contracts of scripts/release-code-lib.mjs, the one list of them, which
+# the deployment checks read too.
+CONTRACTS=()
+while IFS= read -r c; do CONTRACTS+=("$c"); done < <(
+    node --input-type=module -e 'import { CONTRACTS } from "./scripts/release-code-lib.mjs"; console.log(Object.values(CONTRACTS).join("\n"));'
 )
+[ "${#CONTRACTS[@]}" -gt 0 ] || { echo "❌ emit-abi-bundle: could not read the contracts from scripts/release-code-lib.mjs (needs Node.js)" >&2; exit 1; }
 
 mkdir -p "$OUT_DIR"
 for c in "${CONTRACTS[@]}"; do

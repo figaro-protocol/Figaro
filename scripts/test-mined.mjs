@@ -65,9 +65,10 @@ test("sendCall throws when its transaction reverts", async () => {
     await assert.rejects(call(chain("reverted")), /the registration of x reverted/);
 });
 
-test("no seeding or withdrawal script waits for a receipt without reading its status", () => {
+test("no seeding or withdrawal script, and no script under scripts/, waits for a receipt without reading its status", () => {
+    const own = fs.readdirSync(path.join(root, "scripts")).filter((f) => f.endsWith(".mjs") && f !== "mined.mjs" && f !== "test-mined.mjs").map((f) => `scripts/${f}`);
     for (const file of ["frontend/scripts/populate-clauses.mjs", "frontend/scripts/populate-members.mjs", "frontend/scripts/populate-test-data.mjs",
-        "frontend/scripts/dao-operator-delegation.mjs", "scripts/reclaim-stakes.mjs"]) {
+        "frontend/scripts/dao-operator-delegation.mjs", ...own]) {
         assert.doesNotMatch(fs.readFileSync(path.join(root, file), "utf8"), /waitForTransactionReceipt/, file);
     }
 });
