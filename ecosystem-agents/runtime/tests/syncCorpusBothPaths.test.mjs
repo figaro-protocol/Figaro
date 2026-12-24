@@ -12,15 +12,19 @@
  * raw logs (topics and ABI-encoded data), each filtered by the address the
  * request names, so `syncCorpus` runs as shipped: its own client, the SDK's
  * readers, the projections and the answers. Nothing is fetched from a
- * gateway (`recoverSubstance: false`), and the record names no swap
- * coordinator, so no receipt is read.
+ * gateway (`recoverSubstance: false`).
+ *
+ * The record names no swap coordinator, and none is needed: the node also
+ * answers each commit's receipt, and the direct trade's seller funded its bond
+ * through a coordinator a stranger deployed. The sync reads that coordinator
+ * from the receipt and asks it for its `permit2()` and `router()`.
  */
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import * as http from "node:http";
-import { encodeAbiParameters, encodeEventTopics, toHex } from "viem";
-import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "@figaro-protocol/sdk";
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, toHex } from "viem";
+import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
@@ -79,6 +83,56 @@ const LOGS = [
     ...trade({ orderEmitter: VERIFIER, attestationEmitter: VERIFIER, processId: BATCH_PROCESS, orderHash: BATCH_ORDER, payment: 70n, at: 20 }),
 ];
 
+// The direct trade's seller holds another token and funded its bond through
+// a swap coordinator no record names: the transfers its commit's receipt
+// carries beside the `OrderCommitted`, in the coordinator's order.
+const SWAPPER = "0x0000000000000000000000000000000000005a7e";
+const VENUE = "0x00000000000000000000000000000000000000e1";
+const OTHER_TOKEN = "0x5555555555555555555555555555555555555555";
+const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+const ROUTER = "0x00000000000000000000000000000000000000a9";
+const DIRECT_COMMIT_TX = word(0xf000 + 10);
+const transfer = (token, from, to, value) => ({
+    address: token,
+    topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }),
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+    blockNumber: toHex(10),
+    logIndex: "0x0",
+    transactionHash: DIRECT_COMMIT_TX,
+    transactionIndex: "0x0",
+    blockHash: word(10),
+    removed: false,
+});
+const FUNDING_TRANSFERS = [
+    transfer(OTHER_TOKEN, SELLER, SWAPPER, 40n),
+    transfer(OTHER_TOKEN, SWAPPER, VENUE, 40n),
+    transfer(TOKEN, VENUE, SWAPPER, 200n),
+    transfer(TOKEN, SWAPPER, SELLER, 200n),
+];
+
+/** A transaction's receipt as a node returns it: the funding transfers of
+ *  the direct commit, then the logs the transaction emitted. */
+function receiptOf(hash) {
+    const logs = [
+        ...(hash === DIRECT_COMMIT_TX ? FUNDING_TRANSFERS : []),
+        ...LOGS.filter((l) => l.transactionHash === hash),
+    ].map((l, i) => ({ ...l, logIndex: toHex(i) }));
+    if (logs.length === 0) return null;
+    return {
+        transactionHash: hash, transactionIndex: "0x0", blockHash: logs[0].blockHash, blockNumber: logs[0].blockNumber,
+        from: BUYER, to: CORE, cumulativeGasUsed: "0x1", gasUsed: "0x1", effectiveGasPrice: "0x1",
+        contractAddress: null, logs, logsBloom: `0x${"00".repeat(256)}`, status: "0x1", type: "0x2",
+    };
+}
+
+/** What a contract answers a call: the stranger's coordinator states its
+ *  Permit2 and its router, and every other address reverts. */
+function callAnswer({ to, data }) {
+    if (String(to).toLowerCase() !== SWAPPER) throw new Error("execution reverted");
+    const { functionName } = decodeFunctionData({ abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, data });
+    return encodeAbiParameters([{ type: "address" }], [functionName === "permit2" ? PERMIT2 : ROUTER]);
+}
+
 let server;
 let rpcUrl;
 const asked = [];
@@ -98,6 +152,8 @@ before(async () => {
                     return LOGS.filter((l) => l.address.toLowerCase() === String(address).toLowerCase()
                         && BigInt(l.blockNumber) >= BigInt(fromBlock) && BigInt(l.blockNumber) <= BigInt(toBlock));
                 }
+                if (call.method === "eth_getTransactionReceipt") return receiptOf(call.params[0]);
+                if (call.method === "eth_call") return callAnswer(call.params[0]);
                 throw new Error(`unexpected ${call.method}`);
             };
             const reply = (call) => {
@@ -139,6 +195,29 @@ test("the sync reads the verifier's order events and attestations beside the Cor
         new Set(corpus.core.orderCommitted.map((o) => o.orderHash)),
         new Set([DIRECT_ORDER, BATCH_ORDER]),
     );
+});
+
+test("a commit funded through a coordinator no record names: its leg is read from the commit's own receipt", async () => {
+    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
+    assert.equal(corpus.unreadReceipts, 0);
+    assert.equal(corpus.unreadFundingTransactions, 0);
+    assert.equal(corpus.fundingLegs.length, 1, "the direct commit's seller funded its bond; the batched commit is plain");
+    const [leg] = corpus.fundingLegs;
+    assert.equal(leg.venue.toLowerCase(), VENUE);
+    assert.deepEqual(
+        { ...leg.payload, party: leg.payload.party.toLowerCase(), tokenIn: leg.payload.tokenIn.toLowerCase(), tokenOut: leg.payload.tokenOut.toLowerCase() },
+        { party: SELLER, tokenIn: OTHER_TOKEN, tokenOut: TOKEN, amountIn: 40n, amountOut: 200n },
+    );
+    const edge = corpus.graphs.valueFlow.edges.find((e) => e.basis === "composition-derived");
+    assert.equal(edge.legCount, 1, "the leg is an edge between the two denominations");
+});
+
+test("a record that names another coordinator changes nothing: the leg's coordinator is the receipt's", async () => {
+    const corpus = await syncCorpus({
+        rpcUrl, recoverSubstance: false, gateways: [],
+        deploymentRecord: { ...RECORD, witnessSwapAndCommitCoordinator: "0x000000000000000000000000000000000000c00d" },
+    });
+    assert.equal(corpus.fundingLegs.length, 1);
 });
 
 test("the batched process answers trade-story as the direct one does: resolved, with the chain's payouts and its attestation tagged batch", async () => {

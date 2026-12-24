@@ -15,7 +15,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { encodeAbiParameters, encodeEventTopics, type Log } from "viem";
-import { readCommitFundingLegs, readFundingLegs, type ReceiptLogInput } from "../src/derive/fundingLegs.js";
+import { discoverCommitFundingLegs, readCommitFundingLegs, readFundingLegs, type FundingLegClient, type ReceiptLogInput } from "../src/derive/fundingLegs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
 import { projectResolutionGraph } from "../src/derive/graphs.js";
 import { parseOrderCommittedLogs } from "../src/events.js";
@@ -366,5 +366,110 @@ describe("readCommitFundingLegs — the edges of each check", () => {
             .map((transactionHash) => ({ buyer: BUYER, seller: SELLER, token: DENOM, transactionHash }));
         await readCommitFundingLegs({ client, orderCommitted, coordinator: HUB, concurrency: 0 });
         expect(most).toBe(1);
+    });
+});
+
+describe("discoverCommitFundingLegs — the coordinator is read from each receipt, never from a list", () => {
+    const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as Address;
+    const ROUTER = "0x00000000000000000000000000000000000000a9" as Address;
+    const OTHER_HUB = "0x00000000000000000000000000000000000000d2" as Address;
+    const TX2 = ("0x" + "78".repeat(32)) as Hex;
+    const TX3 = ("0x" + "79".repeat(32)) as Hex;
+    const viaHub = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n).logs;
+    /** The same leg through another deployer's coordinator. */
+    const viaOther = viaHub.map((log) => ({
+        ...log,
+        topics: log.topics.map((t) => t.replace(lower(HUB).slice(2), lower(OTHER_HUB).slice(2)) as Hex),
+        transactionHash: TX2,
+    }));
+    const commit = (transactionHash: Hex) => ({ buyer: BUYER, seller: SELLER, token: DENOM, transactionHash });
+
+    /** A node holding `receipts`, on which each of `coordinators` answers
+     *  `permit2()` and `router()` and every other address reverts. */
+    function node(receipts: Record<string, ReceiptLogInput[]>, coordinators: Address[], seen: { receipts: string[]; asked: string[] }) {
+        return {
+            getTransactionReceipt: async ({ hash }: { hash: Hex }) => {
+                seen.receipts.push(hash);
+                const logs = receipts[hash];
+                if (!logs) throw new Error("receipt not found");
+                return { logs };
+            },
+            readContract: async ({ address, functionName }: { address: Address; functionName: string }) => {
+                seen.asked.push(`${lower(address)}.${functionName}`);
+                if (!coordinators.some((c) => lower(c) === lower(address))) throw new Error("execution reverted");
+                return functionName === "permit2" ? PERMIT2 : ROUTER;
+            },
+        } as unknown as FundingLegClient;
+    }
+    const fresh = () => ({ receipts: [] as string[], asked: [] as string[] });
+
+    it("reads the legs through two coordinators no record names, each asked once", async () => {
+        const seen = fresh();
+        const client = node({ [TX]: viaHub, [TX2]: viaOther, [TX3]: viaHub.map((l) => ({ ...l, transactionHash: TX3 })) }, [HUB, OTHER_HUB], seen);
+        const read = await discoverCommitFundingLegs({ client, orderCommitted: [commit(TX), commit(TX2), commit(TX3)], emitters: [CORE] });
+        expect(read.unreadReceipts).toBe(0);
+        expect(read.unreadTransactions).toBe(0);
+        expect(read.legs.map((l) => l.transactionHash)).toEqual([TX, TX2, TX3]);
+        expect(read.legs.every((l) => l.payload.party === BUYER && l.payload.amountOut === 200n)).toBe(true);
+        expect(seen.receipts).toHaveLength(3);
+        expect(seen.asked.sort()).toEqual([
+            `${lower(HUB)}.permit2`, `${lower(HUB)}.router`, `${lower(OTHER_HUB)}.permit2`, `${lower(OTHER_HUB)}.router`,
+        ]);
+    });
+
+    it("the generated receipts: the fixture's coordinator is found with no address given, and the plain commit asks no contract", async () => {
+        const { plainCommit, buyerFunded, sellerFunded } = fixture.receipts;
+        const all = [plainCommit, buyerFunded, sellerFunded];
+        const seen = fresh();
+        const client = node(Object.fromEntries(all.map((r) => [r.transactionHash, r.logs])), [COORDINATOR], seen);
+        const read = await discoverCommitFundingLegs({ client, orderCommitted: all.map(commitOf), emitters: [] });
+        expect(read).toMatchObject({ unreadReceipts: 0, unreadTransactions: 0 });
+        expect(read.legs.map((l) => l.transactionHash)).toEqual([buyerFunded.transactionHash, sellerFunded.transactionHash]);
+        expect(new Set(seen.asked)).toEqual(new Set([`${lower(COORDINATOR)}.permit2`, `${lower(COORDINATOR)}.router`]));
+    });
+
+    it("counts a transaction whose receiving contract does not answer as a coordinator, and reads it again on the next pass", async () => {
+        const seen = fresh();
+        const cache = new Map();
+        const receipts = { [TX]: viaHub, [TX2]: viaOther };
+        const first = await discoverCommitFundingLegs({ client: node(receipts, [HUB], seen), orderCommitted: [commit(TX), commit(TX2)], emitters: [CORE], cache });
+        expect(first.unreadTransactions).toBe(1);
+        expect(first.legs.map((l) => l.transactionHash)).toEqual([TX]);
+        expect([...cache.keys()]).toEqual([TX]);
+        const second = await discoverCommitFundingLegs({ client: node(receipts, [HUB, OTHER_HUB], seen), orderCommitted: [commit(TX), commit(TX2)], emitters: [CORE], cache });
+        expect(second.unreadTransactions).toBe(0);
+        expect(second.legs.map((l) => l.transactionHash)).toEqual([TX, TX2]);
+        expect(seen.receipts.filter((h) => h === TX)).toHaveLength(1);
+        expect(seen.receipts.filter((h) => h === TX2)).toHaveLength(2);
+    });
+
+    it("counts an unreadable receipt and does not cache it", async () => {
+        const cache = new Map();
+        const read = await discoverCommitFundingLegs({ client: node({ [TX]: viaHub }, [HUB], fresh()), orderCommitted: [commit(TX), commit(TX2)], emitters: [CORE], cache });
+        expect(read).toMatchObject({ unreadReceipts: 1, unreadTransactions: 0 });
+        expect(read.legs).toHaveLength(1);
+        expect(cache.has(TX2)).toBe(false);
+    });
+
+    it("a party's other token pulled by a commit emitter is a bond of another process: no candidate, nothing unread", async () => {
+        const seen = fresh();
+        const logs = [transfer(IN_A, BUYER, CORE, 40n)];
+        const read = await discoverCommitFundingLegs({ client: node({ [TX]: logs }, [], seen), orderCommitted: [commit(TX)], emitters: [CORE] });
+        expect(read).toEqual({ legs: [], unreadReceipts: 0, unreadTransactions: 0 });
+        expect(seen.asked).toEqual([]);
+        const unnamed = await discoverCommitFundingLegs({ client: node({ [TX]: logs }, [], seen), orderCommitted: [commit(TX)], emitters: [] });
+        expect(unnamed.unreadTransactions).toBe(1);
+    });
+
+    it("a commit with no transaction hash is passed over, and a stranger's transfer names no candidate", async () => {
+        const seen = fresh();
+        const stranger = "0x0000000000000000000000000000000000000999" as Address;
+        const read = await discoverCommitFundingLegs({
+            client: node({ [TX]: [transfer(IN_A, stranger, HUB, 5n)] }, [HUB], seen),
+            orderCommitted: [{ ...commit(TX), transactionHash: null }, commit(TX)],
+            emitters: [CORE],
+        });
+        expect(read).toEqual({ legs: [], unreadReceipts: 0, unreadTransactions: 0 });
+        expect(seen.asked).toEqual([]);
     });
 });

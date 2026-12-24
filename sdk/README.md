@@ -480,6 +480,7 @@ definition) constant is a **root** export.
 | `readProcessDesigner` | root | Who registered a process design in the list of keys, when, and whether the deposit is still there; `null` when it is not registered. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
 | `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
+| `discoverCommitFundingLegs` | `/derive` | The swap legs beside many commits with no coordinator named: each commit transaction's receipt read once, its coordinator taken from the receipt (the contract a party's other token went to, kept when it answers `permit2()` and `router()`), the legs read with `readFundingLegs`. A receipt that cannot be read and a transaction whose receiving contract does not answer as a coordinator are counted, never shown as no swap. |
 | `readFundingLegs` | `/derive` | The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator. |
 | `readHeldValues` | root | The values of an enum field a chain holds, read from the contracts a spec's `block.checkout.heldValues` hint names for that chain, by the reader its standard registers: `"all"` when the hint names no contracts for the chain, none when the read fails or no reader is registered. Never throws. |
 | `readHeldValuesOutcome` | root | The same read with the failure kept apart: `unhinted`, `unread` with its reason, or `held` with the values. A deploy check reads this one, so a read that fails is never taken for a value absent. |
@@ -1694,7 +1695,7 @@ for a declaration; for an attestation, the buyer's decision to withhold resoluti
 import { fetchCoreEvents, fetchAttestationRecords } from "@figaro-protocol/sdk";
 import {
   projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
-  readFundingLegs, marketShape, processEdges, followsOfEdges, walletRecord,
+  discoverCommitFundingLegs, marketShape, processEdges, followsOfEdges, walletRecord,
 } from "@figaro-protocol/sdk/derive";
 
 const core = await fetchCoreEvents(client, addresses, BigInt(record.deploymentBlock));
@@ -1717,16 +1718,17 @@ const overlays = extractOverlays(atts.map((event) => ({ event, content: null }))
 // provenanceContentRef(agreementHash, processDesignHash) === entry.contentRef.
 
 // Composition: the swap legs are the value flowing between denominations.
-// The coordinator emits nothing of its own; each commit transaction's receipt
+// A coordinator emits nothing of its own; each commit transaction's receipt
 // carries the venue's ERC-20 transfers, and readFundingLegs decides each leg
 // from their topology — the party's token into the coordinator, the
 // denomination back to the party, the venue whichever address the coordinator
-// handed the input to. The coordinator's address is the deployment record's.
-const swapLegs = [];
-for (const order of core.orderCommitted) {
-  const receipt = await client.getTransactionReceipt({ hash: order.transactionHash });
-  swapLegs.push(...readFundingLegs(receipt.logs, order, record.witnessSwapAndCommitCoordinator));
-}
+// handed the input to. Anyone may deploy a coordinator, so none is named:
+// discoverCommitFundingLegs takes it from each receipt (the contract a party's
+// other token went to, kept when it answers permit2() and router()) and counts
+// what it could not read.
+const { legs: swapLegs } = await discoverCommitFundingLegs({
+  client, orderCommitted: core.orderCommitted, emitters: [addresses.core, addresses.batchVerifier],
+});
 const valueFlow = projectValueFlow(resolution, swapLegs, pins);
 
 // Queries are thin folds over the graphs. Process design attribution is

@@ -48,7 +48,7 @@ import {
     projectProcessGraph,
     projectResolutionGraph,
     projectValueFlow,
-    readCommitFundingLegs,
+    discoverCommitFundingLegs,
     walletRecord,
     witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
@@ -185,9 +185,10 @@ export function loadHeldAgreements(dir, events) {
 }
 
 // ── Funding legs (the commit receipts) ──────────────────────────────────────
-// The SDK's `readCommitFundingLegs` (`@figaro-protocol/sdk/derive`): each
-// commit transaction's receipt read once, its legs kept by transaction hash in
-// the cache the caller keeps across resyncs.
+// The SDK's `discoverCommitFundingLegs` (`@figaro-protocol/sdk/derive`): each
+// commit transaction's receipt read once, the coordinator taken from the
+// receipt itself, its legs kept by transaction hash in the cache the caller
+// keeps across resyncs.
 
 // ── Sync ────────────────────────────────────────────────────────────────────
 
@@ -374,12 +375,13 @@ export async function syncCorpus({
     const { designs, pins } = await readDesigns(discovery, specs, { gateways });
     // The swap legs beside the commits: the value flowing between
     // denominations, read from the venue's own transfers in each commit
-    // receipt. The coordinator is the deployment record's; the venue is
-    // whichever address it handed the input token to.
-    const { legs: fundingLegs, unreadReceipts } = await readCommitFundingLegs({
+    // receipt. No coordinator is named: anyone may deploy one, so each is read
+    // from the receipt of the commit funded through it, and what was not read
+    // is counted.
+    const { legs: fundingLegs, unreadReceipts, unreadTransactions: unreadFundingTransactions } = await discoverCommitFundingLegs({
         client,
         orderCommitted: core.orderCommitted,
-        coordinator: addresses.witnessSwapAndCommitCoordinator,
+        emitters: [addresses.core, addresses.batchVerifier],
         cache: fundingLegsByTx,
     });
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
@@ -403,6 +405,7 @@ export async function syncCorpus({
         endpointAgreement,
         fundingLegs,
         unreadReceipts,
+        unreadFundingTransactions,
         graphs: { process, resolution, overlays, valueFlow },
     };
 }
@@ -500,6 +503,14 @@ export function graphInventory(corpus) {
                 venueLegsFolded: valueFlow.edges
                     .filter((e) => e.basis === "composition-derived")
                     .reduce((n, e) => n + e.legCount, 0),
+                // What the sync did not read, so no swap is never read from
+                // an empty list: commit receipts the node did not return, and
+                // commits whose party's other token went to a contract that
+                // does not answer as a swap coordinator.
+                fundingLegsUnread: {
+                    receipts: corpus.unreadReceipts ?? 0,
+                    transactions: corpus.unreadFundingTransactions ?? 0,
+                },
                 nodes: valueFlow.nodes.map((n) => jsonSafe(n)),
                 edges: valueFlow.edges.map((e) => jsonSafe(e)),
             },
