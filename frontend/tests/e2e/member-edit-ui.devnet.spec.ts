@@ -27,21 +27,11 @@
  */
 import { test, expect, ANVIL_ACCOUNTS, gotoAsWallet } from './devnet-multi-test';
 import {
-    createPublicClient,
-    http,
     type Hex,
 } from 'viem';
 import {
-    chainProfileReader,
-    holdWalletSend,
-    isBindingOf,
-    latestMemberProfileURI,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    referenceProcessDesignHash,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, readLocalDeploymentConfig, referenceProcessDesignHash, seedRegisteredMember,
+    localPublicClient,
 } from './devnet-helpers';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
@@ -89,7 +79,7 @@ async function waitForOneUpdateEvent(
     timeoutMs = 60_000,
 ): Promise<{ metadataURI: string }> {
     const registry = getMembersRegistry();
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const publicClient = localPublicClient();
     // eth_getLogs is fromBlock-INCLUSIVE, and `blockBefore` (the pre-test
     // head) is usually the exact block carrying the PREVIOUS test's or
     // repeat-iteration's update event. Including it let a foreign distinct
@@ -148,7 +138,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     let blockBefore: bigint;
 
     test.beforeEach(async () => {
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         blockBefore = await publicClient.getBlockNumber();
     });
 
@@ -298,7 +288,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         // 1. The process design to bind: the point-of-sale reference the deploy
         //    anchors, whose stake is live (read out of band), never the last
         //    design another spec registered, which may be withdrawn.
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const processDesignHash = referenceProcessDesignHash('pos.json');
         const [registeredBy, , withdrawn] = await publicClient.readContract({
             address: getProcessRegistry(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],

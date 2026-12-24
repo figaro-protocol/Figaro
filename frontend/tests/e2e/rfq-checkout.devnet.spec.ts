@@ -51,7 +51,6 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
     test.setTimeout(480_000);
 
     test('ceiling → two quotes on /sign → reconstruction-verified cheapest commits at the QUOTE → loser nets zero', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -98,7 +97,6 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         // ── Each courier names THEIR price on their own /sign tab. ──
         const quoteAs = async (courier: Hex, quote: string, label: string) => {
             const tab = await newWalletPage(page.context());
-            tab.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
             await gotoAsWallet(tab, courier, '/sign?e2e=devnet');
             await waitForConnected(tab);
             await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });

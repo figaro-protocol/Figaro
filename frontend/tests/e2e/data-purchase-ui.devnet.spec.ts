@@ -32,22 +32,13 @@
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, http, parseEther, type Hex } from 'viem';
+import { parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies,
-    latestMemberProfileURI,
-    referenceAssemblySlug,
-    readLocalDeploymentConfig,
-    resolveIpfsURI,
-    waitForConnected,
-    LOCAL_ANVIL,
-    RPC_URL,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    publishSealingKeys,
+    discoverAnchoredAssemblies, latestMemberProfileURI, referenceAssemblySlug, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected, keyOf, primeRegisteredClauseSpecs,
+    publishSealingKeys, localPublicClient,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
+import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openSellerPage, cartToCheckout } from './devnet-steps';
 
 // anvil[0] — the fixture's default buyer.
 const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -242,10 +233,9 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
 
     test('both market sides sell: buyer-posture and seller-posture data are discovered, ordered, committed, and resolved', async ({ page }) => {
         // Resolve raises a native window.confirm — auto-accept it.
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         const { streamSlug, itemIds } = await ensureDataMember(page);
 
@@ -263,18 +253,14 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [DATA_SELLER]);
         // ── DISCOVERY: the data product is an item on the seller's page ──
-        await gotoAsWallet(page, DATA_BUYER, `/s/view?seller=${DATA_SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openSellerPage(page, DATA_BUYER, DATA_SELLER);
         await expect(
             page.getByTestId(`btn-add-${itemIds.buyer}`),
             'the buyer-posture data product is listed and orderable',
         ).toBeVisible({ timeout: 30000 });
 
         // ── CART → CHECKOUT ──
-        await page.getByTestId(`btn-add-${itemIds.buyer}`).click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await cartToCheckout(page, itemIds.buyer);
         // The member binds two assemblies, so the buyer picks: the data is
         // delivered under the data-stream assembly.
         await page.getByTestId('select-method').selectOption(streamSlug);
@@ -337,9 +323,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         // only on a different seller or a self-view, neither of which holds
         // here — so remove it first. ═══
         const balances2 = await tradeBalances(DATA_BUYER, DATA_SELLER);
-        await gotoAsWallet(page, DATA_BUYER, `/s/view?seller=${DATA_SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openSellerPage(page, DATA_BUYER, DATA_SELLER);
         await expect(
             page.getByTestId(`btn-add-${itemIds.seller}`),
             'the seller-posture data product is listed and orderable',
@@ -349,9 +333,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         await removeLeg1.click();
         await expect(page.getByTestId(`btn-add-${itemIds.buyer}`), "leg 1's item is out of the cart")
             .toBeVisible({ timeout: 15000 });
-        await page.getByTestId(`btn-add-${itemIds.seller}`).click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await cartToCheckout(page, itemIds.seller);
         // The member binds two assemblies, so the buyer picks: the data is
         // delivered under the data-stream assembly.
         await page.getByTestId('select-method').selectOption(streamSlug);

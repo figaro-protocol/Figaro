@@ -27,15 +27,10 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
-    createPublicClient,
-    http,
     type Hex,
 } from 'viem';
 import {
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    readLocalDeploymentConfig, seedRegisteredMember, localPublicClient,
 } from './devnet-helpers';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -60,7 +55,7 @@ function getRegistryAddress(): Hex {
     return addr;
 }
 
-const publicClient = () => createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+const publicClient = () => localPublicClient();
 
 /** The live-stake guard network-wide reads use — true only while surfaced. */
 async function isSurfaced(): Promise<boolean> {

@@ -35,7 +35,7 @@
  * ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, stringToHex, type Hex } from 'viem';
+import { createWalletClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -57,25 +57,23 @@ import { publishProbeAssembly } from './probeAssembly';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, specKey } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
 // Keys this spec derives from its own name and the role (no anvil index: every
 // one of 0..46 is some spec's), funded by `fundDevnetWallets` and signed for
 // in the browser through the local-key signer bridge.
-const keyFor = (role: string) => keccak256(stringToHex(`relay-transport.devnet.spec.ts:${role}`));
-const DESIGNER_KEY = keyFor('designer');
-const SELLER_KEY = keyFor('seller');
-const BUYER_KEY = keyFor('buyer');
-const RELAY_SIGNER_KEY = keyFor('relay');
+const DESIGNER_KEY = specKey('relay-transport.devnet.spec.ts', 'designer');
+const SELLER_KEY = specKey('relay-transport.devnet.spec.ts', 'seller');
+const BUYER_KEY = specKey('relay-transport.devnet.spec.ts', 'buyer');
+const RELAY_SIGNER_KEY = specKey('relay-transport.devnet.spec.ts', 'relay');
 
 test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the UI (devnet)', () => {
     test.setTimeout(900_000);
 
     test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits the order events and the order page reads the resolution', async ({ page, baseURL }) => {
         requireRelayBinary();
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const verifier = config.batchVerifier as Hex;

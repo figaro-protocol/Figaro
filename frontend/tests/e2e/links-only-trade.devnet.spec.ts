@@ -24,12 +24,11 @@
  * the wizard seller bound to the seed assembly by the `devnet-authoring` gate.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { readLocalDeploymentConfig, waitForConnected, publishSealingKeys, mockBusMessageTypes, localPublicClient } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted, resolvedProcesses, openCheckout, resolveProcess } from './devnet-steps';
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
@@ -42,18 +41,13 @@ test.describe('a trade over the links-only channel, with no messaging network (d
     test.setTimeout(240_000);
 
     test('the order travels as a copied link, commits, and the buyer closes the process', async ({ page }) => {
-        // The close asks the buyer to confirm, and Playwright dismisses a dialog no handler accepts.
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const committedEvents = () => committedOrders(BUYER);
-        const resolvedEvents = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        });
-        const [committedBefore, resolvedBefore] = await Promise.all([committedEvents(), resolvedEvents()]);
+        const committedBefore = await committedEvents();
         const [buyer0, seller0, core0] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);
 
         // The copied order is read back from the clipboard, as the buyer would paste it.
@@ -62,14 +56,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await publishSealingKeys(page, [SELLER]);
 
         // ── Buyer: cart → checkout → sign ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&${LINKS_ONLY}`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER, { query: LINKS_ONLY });
         await placeOrder(page);
         await confirmPreview(page);
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
@@ -120,16 +107,8 @@ test.describe('a trade over the links-only channel, with no messaging network (d
 
         // ── Buyer: closes the process on its order page ──
         const processId = committed.args.processId as Hex;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&${LINKS_ONLY}`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can close the process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await resolvedEvents()).length, {
-            timeout: 60000, message: 'ProcessResolved lands on-chain',
-        }).toBe(resolvedBefore.length + 1);
-        expect((await resolvedEvents()).at(-1)!.args.processId).toBe(processId);
+        await resolveProcess(page, BUYER, processId, { query: LINKS_ONLY, canResolve: 'the buyer can close the process' });
+        expect((await resolvedProcesses(BUYER)).at(-1)!.args.processId).toBe(processId);
 
         // ── The closing: the seller is paid, every bond refunded ──
         const [buyer2, seller2, core2] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);

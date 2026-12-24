@@ -71,7 +71,6 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
     test.setTimeout(300_000);
 
     test('the process design binds both agreements, and a process checked out from it commits and resolves', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await primeRegisteredClauseSpecs();
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -225,7 +224,6 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         expect(resolved.status, 'the buyer resolves the process').toBe('success');
     });
     test('a designer registers an agreement on its own from the drawer, and the drawer offers it', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await primeRegisteredClauseSpecs();
         const nonce = `${Date.now()}`;
         const probeKey = await registerProbeClause(makeProbeSpec(`figaro-probe-alone-${nonce}`, `Alone probe ${nonce}`));

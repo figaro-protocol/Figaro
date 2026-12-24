@@ -17,10 +17,10 @@
  * `keyOf` ever sees two specs carrying it.
  */
 import { test, expect } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL, reviewDraft, openOrderRegistry } from './devnet-helpers';
+import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, openOrderRegistry, localPublicClient } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
@@ -49,7 +49,7 @@ test.describe('clause lookalike (devnet)', () => {
         // Out-of-band: the registry holds BOTH, each under its own key — first
         // write wins on a key, and the lookalike took nothing from the original.
         const config = readLocalDeploymentConfig();
-        const pub = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const pub = localPublicClient();
         const clauseRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         for (const key of [originalKey, lookalikeKey]) {
             expect((await pub.readContract({

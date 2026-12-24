@@ -40,21 +40,13 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { createPublicClient, defineChain, http, type Hex } from "viem";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly } from "./devnet-helpers";
+import { type Hex } from "viem";
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, localPublicClient } from "./devnet-helpers";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
 import { sellerPageHref } from '@/lib/registries/memberListing';
-
-const RPC_URL = "http://127.0.0.1:8545";
-const LOCAL_ANVIL = defineChain({
-    id: 31337,
-    name: "Localhost",
-    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-    rpcUrls: { default: { http: [RPC_URL] } },
-});
 
 // The wizard-test member — this test's own input data. anvil[13]: an unlocked
 // signer outside the buyer range (0..4) and outside every other test's seller
@@ -319,7 +311,7 @@ test.describe("member registration wizard (devnet)", () => {
     test("a wallet registers through the wizard — anchored on MembersRegistry, pinned, surfacing", async ({ page }) => {
         const config = readLocalDeploymentConfig();
         const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // The single-order seed assembly, discovered from the live registry by
         // SHAPE (never a hardcoded slug): the blank one-order composition.

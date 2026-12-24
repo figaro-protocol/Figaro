@@ -28,7 +28,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { formatUnits, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     VENUE_ABI,
@@ -40,12 +40,11 @@ import {
     swapCoordinatorStated,
     waitForConnected,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, seedSingleOrderTrade } from './devnet-steps';
+import { TEST_TOKEN_ABI, seedSingleOrderTrade, openCheckout, specKey } from './devnet-steps';
 
 
-const keyFor = (role: string) => keccak256(stringToHex(`checkout-payment-quote.devnet.spec.ts:${role}`));
-const BUYER_KEY = keyFor('buyer');
-const SELLER_KEY = keyFor('seller');
+const BUYER_KEY = specKey('checkout-payment-quote.devnet.spec.ts', 'buyer');
+const SELLER_KEY = specKey('checkout-payment-quote.devnet.spec.ts', 'seller');
 const ITEM_ID = 'payment-quote-item';
 const ITEM_PRICE = '1';
 
@@ -117,14 +116,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
                 .toBe(quoteToken.toLowerCase());
 
             // ── CHECKOUT ──
-            await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-            await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-            await waitForConnected(page);
-            const add = page.getByTestId(`btn-add-${ITEM_ID}`);
-            await add.waitFor({ state: 'visible', timeout: 20_000 });
-            await add.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+            await openCheckout(page, buyer.address, seller.address, { itemId: ITEM_ID });
             await waitForConnected(page);
             await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
 

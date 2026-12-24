@@ -56,7 +56,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseEther, type Hex } from 'viem';
+import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     authorizeFundingToken,
@@ -74,11 +74,11 @@ import {
     swapCoordinatorStated,
     publishSealingKeys,
     onboardSeller,
-    committedThrough,
+    committedThrough, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -115,7 +115,6 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
     test.setTimeout(420_000);
 
     test('bind → picker checkout → walk-order accepts (exact bonds) → atomic resolve (exact resolution) → full audit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -125,7 +124,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // regression for the calculateBonds arg order (ecv ≠ payment).
         const permitToken = config.permitTokenAddress as Hex;
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const balanceOfPermit = (who: Hex) =>
             publicClient.readContract({ address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
@@ -230,15 +229,10 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [LEAD.address, COURIER, SUPPLIER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${LEAD.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openSellerPage(page, BUYER, LEAD.address);
         // The lead's catalog holds the one product its wizard wrote.
-        const addBtn = page.locator('[data-testid^="btn-add-"]');
-        await expect(addBtn, "the lead's catalog lists its one product").toHaveCount(1, { timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await expect(page.locator('[data-testid^="btn-add-"]'), "the lead's catalog lists its one product").toHaveCount(1, { timeout: 20000 });
+        await cartToCheckout(page);
 
         // The multi-binding method picker: the seller offers BOTH assemblies; the
         // buyer's selection — not a coded default — decides the process shape.

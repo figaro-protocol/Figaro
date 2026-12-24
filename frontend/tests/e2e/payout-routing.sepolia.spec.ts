@@ -27,12 +27,12 @@
  */
 import path from 'path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createPublicClient, formatUnits, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, waitForConnected } from './devnet-helpers';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, waitForConnected, localPublicClient } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { gotoAsWallet } from './devnet-multi-test';
+import { gotoAsWallet, acceptDialogs } from './devnet-multi-test';
 import { smokeKeys, smokeProfileDir } from './live-order-shared';
 
 /** The seller's earmarked sub-account for one purpose — a key DERIVED from the
@@ -60,7 +60,7 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
         const keys = smokeKeys();
         const seller = privateKeyToAccount(keys.seller);
         const buyer = privateKeyToAccount(keys.buyer);
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         const decimals = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'decimals' }) as number;
         const symbol = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'symbol' }) as string;
@@ -99,7 +99,7 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
             await attachLocalSigner(ctx, { accounts: [seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: seller.address });
             await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
             const page: Page = ctx.pages()[0] ?? await ctx.newPage();
-            page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
+            acceptDialogs(page);
             await page.goto('/', { waitUntil: 'domcontentloaded' });
             await page.evaluate(() => window.localStorage.clear());
             await gotoAsWallet(page, seller.address, `/orders/view?process=${processId}&e2e=devnet`);

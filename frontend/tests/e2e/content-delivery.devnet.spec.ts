@@ -49,7 +49,7 @@
  * ceremony.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
     readLocalDeploymentConfig,
@@ -69,7 +69,7 @@ import {
     reviewDraft,
     onboardSeller,
     canvasOrders,
-    openOrderRegistry,
+    openOrderRegistry, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
@@ -124,10 +124,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
     test.setTimeout(420_000);
 
     test('compose → bind → encrypted-transfer checkout → deliver through the panel → rehash matches the on-chain evidence', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // ── FUND the seller wallet (idempotent): a plain ETH transfer from
         //    the buyer — how any new wallet arrives on mainnet. ──

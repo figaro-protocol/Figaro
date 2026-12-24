@@ -21,9 +21,9 @@
  * once the gate has seeded the chain.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, maxUint256, type Hex } from 'viem';
+import { maxUint256, type Hex } from 'viem';
 import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { openCheckout, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
@@ -42,7 +42,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         // `seller` is NOT indexed in OrderCommitted — filter on the indexed `buyer`.
         const queryCommitted = () => publicClient.getContractEvents({
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted',

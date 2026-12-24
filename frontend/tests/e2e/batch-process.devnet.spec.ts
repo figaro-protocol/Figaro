@@ -25,7 +25,7 @@
  * relay binary is built. In the Playwright `devnet-relay` project.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, stringToHex, type Hex } from 'viem';
+import { createWalletClient, http, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
@@ -44,25 +44,23 @@ import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
 // Keys derived from this spec's name and the role: no anvil index, and the
 // same wallets on every run.
-const keyFor = (role: string) => keccak256(stringToHex(`batch-process.devnet.spec.ts:${role}`));
-const DESIGNER_KEY = keyFor('designer');
-const LEAD_KEY = keyFor('lead-seller');
-const CO_SELLER_KEY = keyFor('co-seller');
-const BUYER_KEY = keyFor('buyer');
-const RELAY_SIGNER_KEY = keyFor('relay');
+const DESIGNER_KEY = specKey('batch-process.devnet.spec.ts', 'designer');
+const LEAD_KEY = specKey('batch-process.devnet.spec.ts', 'lead-seller');
+const CO_SELLER_KEY = specKey('batch-process.devnet.spec.ts', 'co-seller');
+const BUYER_KEY = specKey('batch-process.devnet.spec.ts', 'buyer');
+const RELAY_SIGNER_KEY = specKey('batch-process.devnet.spec.ts', 'relay');
 
 test.describe('BATCH PROCESS — two orders on the batch path through the UI (devnet)', () => {
     test.setTimeout(1_200_000);
 
     test('two sellers commit, the seller and the buyer attest, and the buyer resolves', async ({ page, baseURL }) => {
         requireRelayBinary();
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const verifier = config.batchVerifier as Hex;

@@ -63,7 +63,7 @@ import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout } from './devnet-steps';
 
 
 // anvil[3] — this scenario's dedicated buyer (anvil[0] stays the fixture
@@ -144,15 +144,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [SELLER]);
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        const itemId = (await addBtn.getAttribute('data-testid'))!.slice('btn-add-'.length);
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        const itemId = await openCheckout(page, BUYER, SELLER);
         await page.getByTestId('payment-token-picker').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId(`payment-token-${symbol}`).check();
         return itemId;
@@ -285,7 +277,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     }
 
     test('the pick is the default — nothing is translated; the payment is the listed price and the bonds are 2× in it', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await setBuyerBalance(defaultToken, 1_000n * 10n ** 18n);
         const committedBefore = (await queryCommitted()).length;
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
@@ -324,7 +315,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     });
 
     test('the buyer\'s funding leg — the order in MPMT, the bond funded from MOCK through the coordinator', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await setBuyerBalance(pickedToken, 0n);
         await setBuyerBalance(defaultToken, 1_000n * 10n ** 18n);
         const committedBefore = (await queryCommitted()).length;
@@ -389,7 +379,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     });
 
     test('the seller\'s funding leg — the seller countersigns at /sign and funds its bond from MOCK', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await setBuyerBalance(pickedToken, 1_000n * 10n ** 18n);
         const committedBefore = (await queryCommitted()).length;
         const [sellerDefaultBefore, sellerPickedBefore, corePickedBefore] = await Promise.all([
@@ -446,7 +435,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     });
 
     test('the translation — the buyer signs the listed price in MPMT at the venue quote; the seller countersigns beside its listed price', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await setBuyerBalance(pickedToken, 1_000n * 10n ** 18n);
         const [rateNumBefore, rateDenBefore] = await Promise.all([
             publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),

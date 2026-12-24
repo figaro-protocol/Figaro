@@ -20,7 +20,7 @@
  * deliverable) — the accept/resolve/audit legs run the same machinery
  * assembly-chain and local-commerce already certify.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
@@ -40,7 +40,7 @@ import {
     drawTwoOrderDesign,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { openCheckout, placeOrder } from './devnet-steps';
+import { openCheckout, placeOrder, openSellerPage } from './devnet-steps';
 
 
 // Fresh wallets (anvil --accounts 22): a buyer no other spec uses (13), and two
@@ -91,7 +91,6 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
     test.setTimeout(420_000);
 
     test('the payment the buyer signs = rate × ceil(window hours), derived and shown at checkout', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         // ── AUTHOR (idempotent): a root order + a drawn sub-order carrying the
         //    process ladder + figaro-schedule (the window the rate derives from
@@ -165,8 +164,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [LEAD, PROVIDER]);
         // The provider's public page reads the item as a rate, not a price.
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${PROVIDER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
+        await openSellerPage(page, BUYER, PROVIDER);
         await expect(
             page.getByText(`/ hour`).first(),
             "the provider's item displays as a rate per hour",

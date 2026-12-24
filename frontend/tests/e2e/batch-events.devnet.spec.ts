@@ -104,20 +104,19 @@ import {
 import { ATTEST_SELLER_TYPES, SequencerClient, batchPayment } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
-import { TEST_TOKEN_ABI, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, tokenBalance, specKey } from './devnet-steps';
 
 const RELAY_PORT = 3011;
 
 // Keys derived from this spec's name and the role: no anvil index, so no
 // other spec moves these balances while this one reads exact differences.
-const keyFor = (role: string) => keccak256(stringToHex(`batch-events.devnet.spec.ts:${role}`));
-const BUYER = privateKeyToAccount(keyFor('buyer'));
-const SELLER = privateKeyToAccount(keyFor('seller'));
-const RELAY_SIGNER_KEY = keyFor('relay');
+const BUYER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'buyer'));
+const SELLER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'seller'));
+const RELAY_SIGNER_KEY = specKey('batch-events.devnet.spec.ts', 'relay');
 // The second test's own: the designer of the design its order names, and the order's parties.
-const DESIGNER = privateKeyToAccount(keyFor('designer'));
-const DESIGN_BUYER = privateKeyToAccount(keyFor('design-buyer'));
-const DESIGN_SELLER = privateKeyToAccount(keyFor('design-seller'));
+const DESIGNER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'designer'));
+const DESIGN_BUYER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'design-buyer'));
+const DESIGN_SELLER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'design-seller'));
 
 const PAYMENT = 1n * 10n ** 18n;
 
@@ -154,7 +153,6 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
 
     test('one order signed beside the page and sent through a relay rebuilt from the chain, attested and resolved in batches: the chain names each, and every surface shows it tagged batch', async ({ page }) => {
         requireRelayBinary();
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const verifier = config.batchVerifier as Hex;

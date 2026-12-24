@@ -39,10 +39,10 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import {
-    createPublicClient, http, type Hex,
+    type Hex,
 } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
+import { publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, localPublicClient } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
@@ -86,9 +86,8 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
     // state on-chain + in IPFS so it can be verified OUT-OF-BAND, never only from the
     // test's own assertions. Modeled on orders-accept.devnet.spec.ts.
     test('a never-seen clause flows drawer → encode → commit → runtime attest → audit with zero code changes', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // Per-RUN (per-attempt) nonce: makes this run's clause id + assembly content
         // unique, so the content-addressed slug never collides with a prior run's or

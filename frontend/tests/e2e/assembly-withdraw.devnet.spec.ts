@@ -45,9 +45,9 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, publishSealingKeys, onboardSeller, localPublicClient } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
@@ -70,11 +70,10 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
     test.setTimeout(360_000);
 
     test('registeredBy reclaims the stake only after every composed trade resolves; registry refunds exactly the deposit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         // The registering wallet also bonds as the buyer, so it holds the token.
         await fundDevnetWallets([REGISTERED_BY]);
 

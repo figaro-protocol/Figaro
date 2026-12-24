@@ -31,8 +31,8 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { keccak256, stringToHex, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import {
     advanceChainClock,
     confirmAgreementPreviews,
@@ -43,12 +43,11 @@ import {
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
-import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey } from './devnet-steps';
 
 
-const keyFor = (role: string) => keccak256(stringToHex(`core-refusal-text.devnet.spec.ts:${role}`));
-const BUYER_KEY = keyFor('buyer');
-const SELLER_KEY = keyFor('seller');
+const BUYER_KEY = specKey('core-refusal-text.devnet.spec.ts', 'buyer');
+const SELLER_KEY = specKey('core-refusal-text.devnet.spec.ts', 'seller');
 
 /** The window the checkout signs a deadline for (`chainDeadline`'s default). */
 const DEADLINE_WINDOW_SECONDS = 3_600n;
@@ -57,7 +56,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
     test.setTimeout(300_000);
 
     test('the seller accepts an order whose deadline has passed: the page states the refusal, and nothing is committed', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
@@ -83,14 +81,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
 
         // ── ORDER: the buyer signs and sends it sealed to the seller ──
         await publishSealingKeys(page, [seller.address]);
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
-        const add = page.getByTestId('btn-add-core-refusal-item');
-        await add.waitFor({ state: 'visible', timeout: 20_000 });
-        await add.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await openCheckout(page, buyer.address, seller.address, { itemId: 'core-refusal-item' });
         await waitForConnected(page);
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
         await placeOrder(page);

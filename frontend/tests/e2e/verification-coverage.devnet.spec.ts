@@ -26,9 +26,9 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
+import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, publishSealingKeys, localPublicClient } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds, computeClauseLeaf, ERC20_ABI } from '@figaro-protocol/sdk';
 import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted } from './devnet-steps';
@@ -49,11 +49,10 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
     test.setTimeout(300_000);
 
     test('one trade feeds all three rungs: /sign offers a committed order for no signature, the public evidence timeline, and both verifier modes', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         // A balance in the currency the order committed in, at a given block: the
         // checkout picks the currency from the seller's accepted tokens, so the
         // spec reads whichever one the event names, just before and at the commit.

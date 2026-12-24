@@ -75,7 +75,6 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
     test.setTimeout(360_000);
 
     test('authored mass/volume/dimensions fold onto the committed cargo leaf and surface in the generic audit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
 
         // ── COMPOSE: author a single-node assembly carrying figaro-cargo on the REAL

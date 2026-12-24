@@ -21,10 +21,9 @@
  * lands, this says whether the site shows it.
  */
 import { test, expect } from '@playwright/test';
-import { createPublicClient, http } from 'viem';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, readRegisteredAgreementDocument, scanContractEvents } from './devnet-helpers';
+import { E2E_CHAIN, readLocalDeploymentConfig, readRegisteredAgreementDocument, scanContractEvents, localPublicClient } from './devnet-helpers';
 
 test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain holds, content resolved', () => {
     test.setTimeout(E2E_CHAIN === 'sepolia' ? 600_000 : 300_000);
@@ -34,7 +33,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
 
     test('clauses, agreements, assemblies, members: row set == chain, every row resolved', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // ── Truth: the four event streams, from the deployment block ──
         const clauseEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND } });

@@ -67,7 +67,6 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
     test.setTimeout(420_000);
 
     test('unbound binding → picker checkout → commits against the buyer\'s pick → one resolve pays both', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;

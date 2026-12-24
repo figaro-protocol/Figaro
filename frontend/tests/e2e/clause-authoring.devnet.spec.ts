@@ -56,9 +56,9 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry } from './devnet-helpers';
+import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, localPublicClient } from './devnet-helpers';
 import { makeProbeSpec } from './probeAssembly';
 import { computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
@@ -76,11 +76,10 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
     test.setTimeout(360_000);
 
     test('author registers a clause through the UI, the page holds the reclaim back while a composed trade is in flight, resolution frees it, the registry refunds the deposit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // Per-run nonce → per-run spec name → different pinned bytes → a fresh
         // clause key (first-write-wins) every run and every retry. The spec shape is the shared probe (a

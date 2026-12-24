@@ -35,32 +35,18 @@
  * Depends on populate-test-data (clauses + the equipment-hire reference +
  * sellers), run before Playwright by test:e2e:devnet.
  */
-import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { parseAbi, parseEther, parseUnits, type Hex } from 'viem';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
+import { parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies,
-    referenceAssemblySlugWithLiveCurrency,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    memberProfileBindings,
-    pinJSONToIPFS,
-    localPublicClient,
-    latestMemberProfileURI,
-    resolveIpfsURI,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash,
-    isBindingOf,
-    waitForConnected,
-    swapCoordinatorStated,
-    publishSealingKeys,
-    pinnedAgreementText,
+    discoverAnchoredAssemblies, referenceAssemblySlugWithLiveCurrency, readLocalDeploymentConfig, seedRegisteredMember, memberProfileBindings, pinJSONToIPFS, localPublicClient,
+    latestMemberProfileURI, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, isBindingOf, swapCoordinatorStated, publishSealingKeys, pinnedAgreementText,
+    VENUE_ABI,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -68,10 +54,6 @@ test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
 });
 
-const VENUE_ABI = parseAbi([
-    'function rateNumerator() view returns (uint256)',
-    'function rateDenominator() view returns (uint256)',
-]);
 const ITEM_ID = 'camera-kit-day-rate';
 // anvil[0] — the fixture's default buyer.
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -146,7 +128,6 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
     test.setTimeout(180_000);
 
     test('no picker renders; the pin drives commerce, the commitment, and resolution', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const mockToken = config.tokenAddress as Hex;
@@ -176,15 +157,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await publishSealingKeys(page, [SELLER_ADDR]);
 
         // ── Buyer — browse → cart → checkout ──
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${SELLER_ADDR}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
         // The seller's own catalog item, by its id on the pinned catalog.
-        const addBtn = page.getByTestId(`btn-add-${ITEM_ID}`);
-        await addBtn.waitFor({ state: 'visible', timeout: 20000 });
-        await addBtn.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+        await openCheckout(page, BUYER, SELLER_ADDR, { itemId: ITEM_ID });
 
         // ── (a) NO TOKEN PICKER: the seller accepts two tokens (the picker's
         //    own render condition is satisfied), but the assembly's pin

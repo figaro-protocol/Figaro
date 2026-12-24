@@ -33,7 +33,6 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
     test.setTimeout(180_000);
 
     test('a composed draft round-trips through the assist panel', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         // ── COMPOSE: root + one sub-order; select a clause on the sub. ──
         await openFreshDesigner(page);
 

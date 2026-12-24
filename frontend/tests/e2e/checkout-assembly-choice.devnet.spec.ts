@@ -24,9 +24,9 @@
  * MOCK token). Requires Anvil + ./scripts/deploy-local.sh + Kubo + the server.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
-import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
+import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
@@ -83,7 +83,7 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         // The two bindings, adopted from the live registry by SHAPE: the
         // seeded single-order blank + the seeded multi-order chain.

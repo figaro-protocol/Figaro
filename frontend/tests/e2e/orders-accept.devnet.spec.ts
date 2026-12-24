@@ -25,25 +25,11 @@
  * `--no-deps` once the gate has seeded the chain.
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, http, parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
+import { parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
 import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies,
-    expectOrderFeeSharesReceived,
-    referenceAssemblySlug,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    memberProfileBindings,
-    holdIpfsApi,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash,
-    isBindingOf,
-    waitForConnected,
-    RPC_URL,
-    LOCAL_ANVIL,
-    publishSealingKeys,
+    discoverAnchoredAssemblies, expectOrderFeeSharesReceived, referenceAssemblySlug, pinJSONToIPFS, readLocalDeploymentConfig, seedRegisteredMember, memberProfileBindings, holdIpfsApi,
+    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, isBindingOf, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -129,12 +115,11 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
     test('the "Your turn" accept flow on /orders commits the order', async ({ page }) => {
         // Resolve raises a native window.confirm — auto-accept it (the deleted
         // direct-sale-runtime spec did the same), or the capability blocks.
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const SELLER = await ensurePosSeller(token);
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         // The POS seller is a DEDICATED index (31) past Deploy.s.sol's mint range
         // (anvil[0..19]), so it holds no MOCK — mint it enough to lock its 2×
         // bond on accept (permissionless MockERC20.mint). Without this the accept

@@ -84,30 +84,12 @@
  */
 import fs from 'fs';
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, maxUint256, parseEther, type Hex } from 'viem';
+import { maxUint256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    assertPinnedInIpfs,
-    confirmAgreementPreviews,
-    deliveryClauseKeys,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    DELIVERY_DEVICE,
-    ensureDeliveryAssembly,
-    fillDeliveryCheckout,
-    ladderLabelsOf,
-    readLocalDeploymentConfig,
-    memberProfileBindings,
-    anchoredProcessDesignHash,
-    isBindingOf,
-    waitForConnected,
-    RPC_URL,
-    LOCAL_ANVIL,
-    deployPayoutRoutingStandIn,
-    namePayoutRoutingContract,
-    publishSealingKeys,
-    pinnedAgreementText,
-    standAtDeliveryDevice,
+    assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryAssembly, fillDeliveryCheckout, ladderLabelsOf,
+    readLocalDeploymentConfig, memberProfileBindings, anchoredProcessDesignHash, isBindingOf, waitForConnected, deployPayoutRoutingStandIn, namePayoutRoutingContract,
+    publishSealingKeys, pinnedAgreementText, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
@@ -182,12 +164,11 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
     test.setTimeout(480_000);
 
     test('the delivery process design, bound by its sellers, runs from checkout to a fully-attested resolution', async ({ page, browser }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // The transfer ladders' stage labels, derived from the REGISTERED specs

@@ -55,7 +55,7 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, keccak256, stringToHex, type Hex } from 'viem';
+import { keccak256, stringToHex, type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
@@ -72,14 +72,14 @@ import {
     LOCAL_ANVIL,
     publishSealingKeys,
     canvasOrders,
-    openOrderRegistry,
+    openOrderRegistry, localPublicClient,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
 import { KEY_REGISTRY_ABI, AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolvedProcesses, resolveProcess } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -101,13 +101,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
     test.setTimeout(240_000);
 
     test('designer registers an agreement from the drawer, reclaims it on the designer landing; registry refunds exactly the deposit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         expect(registry, 'the list of keys (agreement kind) address is configured').toBeTruthy();
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const deposit = await publicClient.readContract({
             address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
         }) as bigint;
@@ -296,13 +295,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
     test('a verified in-flight trade composed from the agreement disables the reclaim; the buyer\'s resolution enables it', async ({ page }) => {
         test.setTimeout(360_000);
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const agreementRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
 
         const designer = privateKeyToAccount(GATE_DESIGNER_KEY);
         const seller = privateKeyToAccount(GATE_SELLER_KEY);
@@ -412,18 +410,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // ── RESOLVE: the buyer resolves the process; the trade leaves the
         //    in-flight set. ──
-        const queryResolved = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-        });
-        await gotoAsWallet(page, buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await queryResolved()).length, {
-            timeout: 60000, message: 'ProcessResolved lands on-chain for this process',
-        }).toBe(1);
+        await resolveProcess(page, buyer.address, processId, { landed: 'ProcessResolved lands on-chain for this process' });
 
         // ── GATE, OPEN: the same row, read again, offers the reclaim. ──
         const openBtn = await designerRowButton();

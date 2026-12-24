@@ -26,14 +26,14 @@
  */
 import path from 'path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, committedThrough, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
+import { E2E_CHAIN, committedThrough, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { gotoAsWallet } from './devnet-multi-test';
+import { gotoAsWallet, acceptDialogs } from './devnet-multi-test';
 import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
 import { ANVIL_KEYS } from '../anvilAccounts';
 
@@ -60,7 +60,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         const keys = smokeKeys();
         const seller = privateKeyToAccount(keys.seller);
         const buyer = privateKeyToAccount(keys.buyer);
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const walletFor = (key: Hex) => createWalletClient({ account: privateKeyToAccount(key), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (token: Hex, who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
         // The router and Permit2 the coordinator states: no record names them.
@@ -147,7 +147,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await attachLocalSigner(ctx, { accounts: [seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address });
             await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
             const page: Page = ctx.pages()[0] ?? await ctx.newPage();
-            page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
+            acceptDialogs(page);
             await page.goto('/', { waitUntil: 'domcontentloaded' });
             await clearStorageKeepingSealingKeys(page);
             const switchTo = async (address: Hex, url: string) => { await gotoAsWallet(page, address, url); await waitForConnected(page); };

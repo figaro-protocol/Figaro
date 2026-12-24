@@ -53,7 +53,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
@@ -63,7 +63,7 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
     publishSealingKeys,
-    standAtDeliveryDevice,
+    standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
@@ -91,12 +91,11 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
     test(lastMile === 'winner'
         ? 'race → cheapest countersigner wins → commit-ready relay → winner submits → one resolve; the loser nets zero'
         : 'race → cheapest countersigner wins → the buyer sends the order signed by both from /orders → one resolve; the loser nets zero', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await standAtDeliveryDevice(page);
@@ -161,7 +160,6 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         //    same context (the coordination bus is shared per-context). ──
         const counterSignAs = async (courier: Hex, label: string) => {
             const tab = await newWalletPage(page.context());
-            tab.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
             await gotoAsWallet(tab, courier, '/sign?e2e=devnet');
             await waitForConnected(tab);
             // The wallet-wide listener replays the bus; the party filter

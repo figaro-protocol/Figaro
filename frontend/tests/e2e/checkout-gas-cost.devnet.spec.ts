@@ -27,19 +27,18 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, formatEther, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { createWalletClient, formatEther, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
     readLocalDeploymentConfig,
-    waitForConnected,
+    waitForConnected, localPublicClient,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade } from './devnet-steps';
+import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade, specKey } from './devnet-steps';
 
 
-const walletKey = (role: string) => keccak256(stringToHex(`checkout-gas-cost.devnet.spec.ts:${role}`));
-const BUYER_KEY = walletKey('buyer');
-const SELLER_KEY = walletKey('seller');
+const BUYER_KEY = specKey('checkout-gas-cost.devnet.spec.ts', 'buyer');
+const SELLER_KEY = specKey('checkout-gas-cost.devnet.spec.ts', 'seller');
 
 test.describe('CHECKOUT GAS COST — the first transaction states its gas cost before the act (devnet)', () => {
     test.setTimeout(240_000);
@@ -48,7 +47,7 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
         const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
 

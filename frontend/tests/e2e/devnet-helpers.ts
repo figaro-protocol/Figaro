@@ -19,37 +19,14 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
-    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
-    MEMBERS_REGISTRY_ABI,
-    anchorProcessDesign,
-    canonicalize,
-    computeClauseKey,
-    hydrateProcessDesign,
-    parseProjectionHints,
-    agreementClauses,
-    processDesignFollows,
-    composeAuthoredProcessDesign,
-    fillDeployTimeCurrency,
-    deployTimeCurrencyOf,
-    composeAuthoredAgreements,
-    processDesignHashOf,
-    readSwapCoordinatorContracts,
-    readUtilityTokenPin,
-    parseMemberProfileDocument,
-    verifyCommitmentSignature,
-    type ProcessDesign,
-    type BuiltProcessDesign,
-    type MemberProfileReader,
-    type RegisteredAgreement,
-    type Hex,
-    type HydratedProcessDesign,
-    type ProjectionSpecView,
-    type SpecSource,
+    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
+    agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeCurrency, deployTimeCurrencyOf, composeAuthoredAgreements, processDesignHashOf,
+    readSwapCoordinatorContracts, readUtilityTokenPin, parseMemberProfileDocument, verifyCommitmentSignature, type ProcessDesign, type BuiltProcessDesign, type MemberProfileReader,
+    type RegisteredAgreement, type Hex, type HydratedProcessDesign, type ProjectionSpecView, type SpecSource,
 } from '@figaro-protocol/sdk';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
@@ -233,6 +210,20 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
 /** A read-only viem client on the local Anvil chain. */
 export function localPublicClient() {
     return createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+}
+
+/** The key registry the site reads: the one its environment names, else the deployment record's. */
+export const keyRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as Hex;
+
+/** The members registry the site reads: the one its environment names, else the deployment record's. */
+export const membersRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry ?? '') as Hex;
+
+/** The key registry's binding of `key` under `kind`, read from the chain. `registeredAt` is zero for a key nobody registered. */
+export async function readKeyBinding(kind: Hex, key: Hex): Promise<{ registeredBy: Hex; registeredAt: bigint; stakeWithdrawn: boolean; contentURI: string }> {
+    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = await localPublicClient().readContract({
+        address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [kind, key],
+    }) as readonly [Hex, bigint, boolean, string];
+    return { registeredBy, registeredAt, stakeWithdrawn, contentURI };
 }
 
 /** The router and the Permit2 the deployment's swap coordinator states
@@ -427,7 +418,7 @@ export async function seedRegisteredMember(opts: {
     };
     const { cid, uri: profileURI } = await pinJSONToIPFS(profileDoc);
 
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const publicClient = localPublicClient();
     const sellerClient = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     // Idempotent on the PERSISTED devnet: `register` reverts AlreadyRegistered
     // on a second call, so re-runs route through `updateProfile` (profile
@@ -628,7 +619,7 @@ export async function anchoredProcessDesignHash(slug: string): Promise<`0x${stri
 export async function discoverMembers(): Promise<DiscoveredMember[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as `0x${string}`;
+    const membersRegistry = membersRegistryAddress();
     const [events, updates, withdrawals] = await Promise.all([
         publicClient.getContractEvents({
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered', fromBlock: 0n,
@@ -703,7 +694,7 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
 export async function latestMemberProfileURI(member: `0x${string}`): Promise<string | undefined> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as `0x${string}`;
+    const membersRegistry = membersRegistryAddress();
     const [registrations, updates] = await Promise.all([
         scanContractEvents(publicClient, {
             address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered',
@@ -861,6 +852,21 @@ export async function memberProfileBindings(
     }
 }
 
+/**
+ * The catalog `member`'s latest pinned profile points at, read from the
+ * network (chain events, then IPFS): its address and its document. Both are
+ * absent when the member has no profile or the profile names no catalog.
+ */
+export async function pinnedCatalogOf<Doc = { items?: Array<{ id: string; name: string; price: string }> }>(
+    member: `0x${string}`,
+): Promise<{ catalogURI?: string; catalog?: Doc }> {
+    const profileURI = await latestMemberProfileURI(member);
+    if (!profileURI) return {};
+    const profile = await (await fetch(resolveIpfsURI(profileURI))).json() as { catalogURI?: string };
+    if (!profile.catalogURI) return {};
+    return { catalogURI: profile.catalogURI, catalog: await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as Doc };
+}
+
 /** Confirm the buyer's agreement-preview gate once per ORDER until the share
  *  panel (the root's relay surface) appears. Every modal shares one testid
  *  and the next can replace the last faster than a hidden-state observation
@@ -993,10 +999,7 @@ export function referenceAssemblySlugWithLiveCurrency(
 /** A registered agreement's binding, read BY KEY from the list of keys under the agreement kind
  *  out of band — the chain fact a spec asserts. Null when unbound. */
 export async function readAgreementBinding(agreementHash: Hex): Promise<{ registeredBy: `0x${string}`; stakeWithdrawn: boolean; contentURI: string } | null> {
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as `0x${string}`;
-    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = await localPublicClient().readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
-    }) as readonly [`0x${string}`, bigint, boolean, string];
+    const { registeredBy, registeredAt, stakeWithdrawn, contentURI } = await readKeyBinding(AGREEMENT_KIND, agreementHash);
     return registeredAt > 0n ? { registeredBy, stakeWithdrawn, contentURI } : null;
 }
 
@@ -1033,7 +1036,7 @@ async function hydrateFromChain(assembly: ProcessDesign): Promise<HydratedProces
 export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
-    const processRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
+    const processRegistry = keyRegistryAddress();
     const anchored = await publicClient.getContractEvents({
         address: processRegistry, abi: KEY_REGISTRY_ABI,
         eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
@@ -1111,7 +1114,7 @@ async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
  */
 export async function primeRegisteredClauseSpecs(): Promise<{ clauseKey: Hex; contentURI: string; registeredBy: `0x${string}` }[]> {
     const config = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as `0x${string}`;
+    const registry = keyRegistryAddress();
     const events = await scanContractEvents(localPublicClient() as PublicClient, {
         address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND },
     });
@@ -1304,7 +1307,7 @@ export async function standAtDeliveryDevice(page: Page): Promise<void> {
 /** A checkout-view general-clause field control, suffix-matched — the testid
  *  is `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]` and the
  *  assembly-local order id varies per assembly. */
-function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
+export function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
     return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`).first();
 }
 
@@ -1388,10 +1391,16 @@ export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Prom
  *  the drawer on the registry tab of the last order named. */
 export async function composeCommerceOn(page: Page, orderIds: readonly string[] = []): Promise<void> {
     await primeRegisteredClauseSpecs();
-    for (const id of orderIds.length > 0 ? orderIds : [undefined]) {
-        await openOrderRegistry(page, id);
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
-    }
+    for (const id of orderIds.length > 0 ? orderIds : [undefined]) await composeClauseOn(page, keyOf('figaro-commerce'), id);
+}
+
+/** The checkbox of the clause `clauseKey` on the open drawer's registry tab. */
+export const registryClause = (page: Page, clauseKey: Hex) => page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+
+/** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on): its registry tab, the clause checked. */
+export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string): Promise<void> {
+    await openOrderRegistry(page, orderId);
+    await registryClause(page, clauseKey).check();
 }
 
 /** The open order drawer shows the registry's clauses: of the order `orderId`
@@ -1467,9 +1476,26 @@ export async function openFreshDesigner(page: Page): Promise<void> {
             for (const key of keys) window.localStorage.removeItem(key);
         } catch { /* noop */ }
     }, [NEW_DESIGN_AUTOSAVE_KEY, DRAFT_INDEX_KEY]);
-    await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
+    await openNewDesign(page);
+}
+
+/** The designer's page for a new design, asked to start fresh. */
+export const NEW_DESIGN_PATH = '/processes/designer/new?fresh=1&e2e=devnet';
+
+/** The designer's canvas is up: its toolbar, and the hint that it saved. */
+export async function waitForDesignerCanvas(page: Page): Promise<void> {
     await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
     await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+}
+
+/**
+ * Open the designer on a new design and wait for its canvas, as `wallet` when
+ * one is named. Stored work is left as it is: a test of a reload or of Back
+ * keeps its drafts (`openFreshDesigner` clears them on every navigation).
+ */
+export async function openNewDesign(page: Page, wallet?: string): Promise<void> {
+    await (wallet === undefined ? page.goto(NEW_DESIGN_PATH, { waitUntil: 'domcontentloaded' }) : gotoAsWallet(page, wallet, NEW_DESIGN_PATH));
+    await waitForDesignerCanvas(page);
 }
 
 /**
@@ -1497,12 +1523,7 @@ export async function publishOrAdoptReviewed(
     await onPublishScreen?.();
     const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as `0x${string}`;
     expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
-    const [, registeredAt] = await localPublicClient().readContract({
-        address: readLocalDeploymentConfig().keyRegistry as `0x${string}`,
-        abi: KEY_REGISTRY_ABI,
-        functionName: 'bindings',
-        args: [PROCESS_DESIGN_KIND, reviewedHash],
-    }) as readonly [`0x${string}`, bigint, boolean, string];
+    const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
     if (registeredAt > 0n) {
         const anchored = page.getByTestId('review-already-anchored');
         await expect(anchored, 'the Review screen says the composition is anchored (adopt path)').toBeVisible({ timeout: 30000 });

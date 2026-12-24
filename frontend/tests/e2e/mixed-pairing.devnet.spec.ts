@@ -41,7 +41,7 @@
  */
 import { createServer, type Server } from 'node:http';
 import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
@@ -53,7 +53,7 @@ import {
     chainDesignReader,
     RPC_URL,
     LOCAL_ANVIL,
-    standAtDeliveryDevice,
+    standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
@@ -91,12 +91,11 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
     test.setTimeout(480_000);
 
     test('agent candidate replies over HTTP, beats the human courier, receives the commit-ready payload, and the agent wallet\'s own key commits it', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const agentWallet = createWalletClient({ account: AGENT_ACCOUNT, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
@@ -212,7 +211,6 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             // The human courier counter-signs on their own tab — the OTHER
             // transport, same race.
             const humanTab = await newWalletPage(page.context());
-            humanTab.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
             await gotoAsWallet(humanTab, HUMAN_COURIER, '/sign?e2e=devnet');
             await waitForConnected(humanTab);
             await humanTab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });

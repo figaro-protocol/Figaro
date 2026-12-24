@@ -32,7 +32,7 @@
 import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
@@ -49,7 +49,7 @@ import {
     openFreshDesigner,
     publishSealingKeys,
     reviewDraft,
-    openOrderRegistry,
+    openOrderRegistry, localPublicClient,
 } from './devnet-helpers';
 import {
     C,
@@ -95,7 +95,6 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
     test.setTimeout(600_000);
 
     test('the composition publishes once, the six sellers bind, and the buyer signs the whole chain', async ({ page, context }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await context.grantPermissions(['geolocation']);
         await context.setGeolocation({ latitude: DEVICE.lat, longitude: DEVICE.lon });
 
@@ -196,7 +195,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         });
 
         // ── FUND the buyer (solvency gate: payment + bond in MOCK). ──
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const minter = createWalletClient({
             account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
         });

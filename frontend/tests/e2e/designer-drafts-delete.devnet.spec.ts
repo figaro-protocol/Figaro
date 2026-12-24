@@ -51,7 +51,6 @@ test.describe('Designer DraftsList delete (devnet)', () => {
         await expect(page.getByTestId(`draft-row-${doomedSlug}`)).toBeVisible();
 
         // Delete triggers a window.confirm; accept it.
-        page.on('dialog', (dialog) => { dialog.accept().catch(() => {}); });
         await page.getByTestId(`draft-delete-${doomedSlug}`).click();
 
         // The doomed row should be gone; the kept row should remain.

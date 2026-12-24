@@ -32,13 +32,9 @@
  *     http://localhost:3100 (per docs/LOCAL_DEV.md § "Docker-hosted services").
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import {
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    pinJSONToIPFS, readLocalDeploymentConfig, seedRegisteredMember, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
@@ -53,7 +49,7 @@ async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     if (!registry || registry.length !== 42) {
         throw new Error('NEXT_PUBLIC_KEY_REGISTRY not set — run ./deploy-local.sh');
     }
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const publicClient = localPublicClient();
     const events = await publicClient.getContractEvents({
         address: registry,
         abi: KEY_REGISTRY_ABI,

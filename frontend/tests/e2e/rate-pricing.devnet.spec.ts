@@ -21,7 +21,7 @@
  * the deliverable). The accept/resolve/audit legs run the same machinery
  * assembly-chain and local-commerce already certify.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
@@ -42,7 +42,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
-import { openCheckout, placeOrder } from './devnet-steps';
+import { openCheckout, placeOrder, openSellerPage } from './devnet-steps';
 
 
 // anvil[3] — the buyer. Other specs use it too (a buyer in swap-funded-checkout,
@@ -107,7 +107,6 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
     test.setTimeout(420_000);
 
     test('the payment the buyer signs = rate × ceil(geodistance), derived and shown at checkout', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         // ── AUTHOR (idempotent): the 2-order composition — a root order and a
         //    drawn sub-order carrying the process ladder + the committed
@@ -185,8 +184,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [LEAD, HAULER]);
         // The hauler's public page reads the item as a rate, not a price.
-        await gotoAsWallet(page, BUYER, `/s/view?seller=${HAULER}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30000 });
+        await openSellerPage(page, BUYER, HAULER);
         await expect(
             page.getByText(`/ km`).first(),
             "the hauler's item displays as a rate per unit",

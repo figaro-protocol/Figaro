@@ -31,7 +31,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { ATTESTATION_COORDINATOR_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { createWalletClient, http, parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL,
     RPC_URL,
@@ -40,9 +40,8 @@ import {
     primeRegisteredClauseSpecs,
     readLocalDeploymentConfig,
     waitForConnected,
-    publishSealingKeys,
+    publishSealingKeys, localPublicClient,
 } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
 import {
     C,
     CARRIER,
@@ -59,7 +58,7 @@ import {
     findTradelensAssembly,
 } from './tradelensScenario';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openAudit, walkLadderStages } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openAudit, walkLadderStages, resolveProcess, witnessInput } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -72,7 +71,6 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
     test.setTimeout(900_000);
 
     test('accept → witness → resolve, every value leg from chain', async ({ page, context }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await context.grantPermissions(['geolocation']);
         await context.setGeolocation({ latitude: DEVICE.lat, longitude: DEVICE.lon });
 
@@ -84,7 +82,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const token = config.tokenAddress as Hex;
         const core = config.figaroCore as Hex;
         const coordinator = config.attestationCoordinator as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── FUND every party (permissionless devnet mint): the buyer's
@@ -247,23 +245,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         await executeWitness(C.proximity, "the inland carrier's hand-off witness");
 
         // ── RESOLVE: buyer dominance — one signature resolves six orders. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
-
-        const resolveEvents = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-        });
-        expect(resolveEvents, 'exactly one ProcessResolved for the process').toHaveLength(1);
+        // The step also reads that exactly one ProcessResolved names the process.
+        await resolveProcess(page, BUYER, processId!);
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──

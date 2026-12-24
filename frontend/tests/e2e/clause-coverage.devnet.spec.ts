@@ -56,9 +56,9 @@
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, decodeFunctionData, http, type Hex } from 'viem';
+import { decodeFunctionData, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
@@ -477,10 +477,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
     for (const rung of RUNGS) {
         test(`${rung.clauseId}: drawer → encode → commit → audit through the generic pipeline`, async ({ page }) => {
-            page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
             const config = readLocalDeploymentConfig();
-            const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+            const publicClient = localPublicClient();
             // The rung's clause, by KEY — located by its spec's name over the
             // specs the chain registered.
             const rungKey = keyOf(rung.clauseId);
