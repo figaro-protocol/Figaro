@@ -479,6 +479,8 @@ export {
     readPricedLines,
     pricedLinesSum,
     readUtilityTokenPin,
+    readUtilityTokenPins,
+    designClauseSets,
     fillDerivedClauses,
     fillCheckoutDerivations,
     registerCheckoutDerivation,

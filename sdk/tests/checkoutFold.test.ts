@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import {
     derivePricedFields,
+    designClauseSets,
     fillCatalogueMeasures,
     fillCheckoutDerivations,
     fillClassClauses,
@@ -21,12 +22,14 @@ import {
     pricedLinesSum,
     readPricedLines,
     readUtilityTokenPin,
+    readUtilityTokenPins,
     registerCheckoutDerivation,
     resolveSubOrderPricing,
     type ProcessCheckoutLineItem,
 } from "../src/checkoutPlan.js";
 import { fillWalkProvenance } from "../src/reconstructOrders.js";
 import type { Agreement } from "../src/agreement.js";
+import type { HydratedProcessDesign } from "../src/process.js";
 import { specDesignFills, specPricedLines, specProfileFills, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 
@@ -291,6 +294,44 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
         expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { currency: TOKEN } }, cold)).toBeUndefined();
         expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { currency: "the MARIA token" } }, PIN_ONLY))
             .toBeUndefined();
+    });
+});
+
+describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated designs, each once", () => {
+    const PIN = keyOf("figaro-utility-token");
+    const AGREEMENT = `0x${"a1".repeat(32)}` as const;
+    /** A hydrated design of one entry over one registered agreement. */
+    const design = (over: {
+        processClauses?: ClauseFields;
+        composed: ClauseFields;
+        fills?: ClauseFields;
+    }): HydratedProcessDesign => ({
+        assembly: {
+            ...(over.processClauses ? { processClauses: over.processClauses } : {}),
+            agreements: [{ id: "agreement-0", agreementHash: AGREEMENT, clauses: over.fills ?? {} }],
+        },
+        agreements: { [AGREEMENT]: { clauses: over.composed } },
+    } as unknown as HydratedProcessDesign);
+    const pinsOf = (...designs: HydratedProcessDesign[]) => readUtilityTokenPins(designs.flatMap(designClauseSets), PIN_ONLY);
+
+    it("keeps a pin the registered agreement carries when the entry fills another field of that clause", () => {
+        expect(pinsOf(design({ composed: { [PIN]: { currency: TOKEN } }, fills: { [PIN]: { note: "x" } } }))).toEqual([TOKEN]);
+    });
+
+    it("keeps the design-scoped pin when an agreement composes the same clause without it", () => {
+        expect(pinsOf(design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: { [PIN]: {} } }))).toEqual([TOKEN]);
+    });
+
+    it("names one token once, whatever its casing in each design", () => {
+        const upper = `0x${TOKEN.slice(2).toUpperCase()}` as const;
+        expect(pinsOf(
+            design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: {} }),
+            design({ processClauses: { [PIN]: { currency: upper } }, composed: {} }),
+        )).toEqual([TOKEN]);
+    });
+
+    it("is empty for designs that pin nothing", () => {
+        expect(pinsOf(design({ composed: { [keyOf("figaro-commerce")]: {} } }))).toEqual([]);
     });
 });
 

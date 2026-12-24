@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { corpusInputsLoaded } from "@/lib/data/graphCorpus";
-import { readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
+import { readUtilityTokenPins } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
     loadClauseSpec,
@@ -25,12 +25,10 @@ const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clause
 const V1 = pinSpec({ ...canonical, version: 1, block: { ...canonical.block, design: { ...canonical.block.design, fills: [] } } });
 const V2 = pinSpec({ ...canonical, version: 2 });
 
-type Assemblies = Parameters<typeof readAssemblyUtilityTokenPins>[0];
-const assembly = (clauseKey: string): Assemblies[number] => ({
-    clauseSets: [{ clauses: { [clauseKey]: { currency: TOKEN } } }],
-});
+/** The composed clause sets of a design that composes `clauseKey` with the token. */
+const clauseSets = (clauseKey: string) => [{ [clauseKey]: { currency: TOKEN } }];
 
-describe("readAssemblyUtilityTokenPins — the pin read from the composed key's spec", () => {
+describe("readUtilityTokenPins — the pin read from the composed key's spec", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
         const docs: Record<string, string> = { "v1.json": V1.bytes, "v2.json": V2.bytes };
@@ -41,11 +39,11 @@ describe("readAssemblyUtilityTokenPins — the pin read from the composed key's 
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("yields the pin when the assembly composes the key of the spec that fills currency", () => {
-        expect(readAssemblyUtilityTokenPins([assembly(V2.clauseKey)], specSource())).toEqual([TOKEN]);
+        expect(readUtilityTokenPins(clauseSets(V2.clauseKey), specSource())).toEqual([TOKEN]);
     });
 
     it("yields none when the assembly composes the key of the spec that leaves currency plain", () => {
-        expect(readAssemblyUtilityTokenPins([assembly(V1.clauseKey)], specSource())).toEqual([]);
+        expect(readUtilityTokenPins(clauseSets(V1.clauseKey), specSource())).toEqual([]);
     });
 });
 

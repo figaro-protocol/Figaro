@@ -218,6 +218,33 @@ export function readUtilityTokenPin(
     return isAddressHex(value) ? value : undefined;
 }
 
+/** The composed clause sets of a hydrated process design, each keyed by clause
+ *  key: its design-scoped clauses, where a denomination pin composes once,
+ *  then each agreement's own (`agreementClauses`: the registered agreement's
+ *  clauses with the entry's fills merged over them field by field). The
+ *  design-scoped set stands alone, so a clause an agreement also composes
+ *  never hides the design's own values. */
+export function designClauseSets(hydrated: HydratedProcessDesign): ClauseFields[] {
+    return [
+        ...(hydrated.assembly.processClauses ? [hydrated.assembly.processClauses] : []),
+        ...hydrated.assembly.agreements.map((entry) => agreementClauses(hydrated, entry)),
+    ];
+}
+
+/** The designers' utility-token pins across the given composed clause sets
+ *  (`designClauseSets` of each process design), each distinct address once,
+ *  whatever its casing: a designer's registered fact, never a bundled token
+ *  list. Every clause is read from the spec its key names
+ *  (`readUtilityTokenPin`). */
+export function readUtilityTokenPins(clauseSets: Iterable<ClauseFields>, specs: SpecSource): `0x${string}`[] {
+    const pins: `0x${string}`[] = [];
+    for (const clauses of clauseSets) {
+        const pin = readUtilityTokenPin(clauses, specs);
+        if (pin && !pins.some((p) => hexEqual(p, pin))) pins.push(pin);
+    }
+    return pins;
+}
+
 /**
  * The fields of one clause the checkout walk fills MECHANICALLY, whatever
  * the buyer enters, read from the clause's spec: the field its priced-lines

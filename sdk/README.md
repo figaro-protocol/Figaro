@@ -379,6 +379,7 @@ definition) constant is a **root** export.
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
 | `decodeContentFromSpec` | `/clauses` | Canonical ABI bytes back to JSON content — the exact inverse of `encodeContentFromSpec`. |
+| `designClauseSets` | root | The composed clause sets of a hydrated process design, each keyed by clause key: its design-scoped clauses, then each agreement's (`agreementClauses`). The design-scoped set stands alone, so a clause an agreement also composes never hides the design's own values. |
 | `depthsOverParents` | root | Depth per node over in-set parent edges — root = 0, child = max(parent depths) + 1. |
 | `deriveAnchored` | root | What is read out of an `Anchored` document, typed `Anchored` too; a rejecting parse throws through. |
 | `deriveAgreementWithdrawGate` | `/derive` | Whether a registered agreement's stake is withdrawable: in-flight processes whose provenance names its key. |
@@ -487,6 +488,7 @@ definition) constant is a **root** export.
 | `readPricedLines` | root | The priced lines an agreement commits, read through each clause spec's `block.checkout.pricedLines` mark; `pricedLinesSum` sums quantity × unit price, which nothing holds equal to the payment. |
 | `readTokenReport` | root | What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a `paused()` that answers (facts), a part kept from a `transferFrom` or a `transfer`, measured by `eth_simulateV1` for the holder and amount a probe names (a fact), and blocklist functions found in the code or answering (a guess). A read that fails, or a node that serves no `eth_simulateV1`, leaves its property `not-determined` with the reason; a rebase is not read. It never scores a token or calls one safe. |
 | `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "process"`) of the denomination article (`specDenominationPinField`). |
+| `readUtilityTokenPins` | root | The pins across many composed clause sets (`designClauseSets` of each hydrated process design: its design-scoped clauses, then each agreement's), each distinct address once whatever its casing. |
 | `reconstruct` | root | Rebuild the full process topology from parsed core events. |
 | `reconstructDiscovery` | root | Rebuild the live registry view; a member's current profile URI is EVENT-derived, not a getter. |
 | `reconstructOrdersFromProcessDesign` | root | THE hydrated-process-design→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |

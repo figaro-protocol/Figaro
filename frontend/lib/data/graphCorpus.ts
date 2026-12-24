@@ -45,7 +45,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { decodeEventLog, type Hex, type PublicClient } from "viem";
 import {
+    designClauseSets,
     readSwapCoordinatorContracts,
+    readUtilityTokenPins,
     type Address,
     type OrderCommittedEvent,
 } from "@figaro-protocol/sdk";
@@ -85,7 +87,6 @@ import { activeChain } from "@/lib/shared/chains";
 import { hexEqual } from "@/lib/shared/evm";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { DesignedEdges, FundingLegsUnread } from "@/lib/data/explorer";
@@ -157,9 +158,7 @@ interface CorpusAssembly {
     /** The design's entries and the entries each follows, by the design's own
      *  labels, as the registered process design declares them. */
     entries: DesignedEdges["entries"];
-    clauseSets: readonly {
-        clauses: Record<string, Record<string, unknown>>;
-    }[];
+    clauseSets: readonly Record<string, Record<string, unknown>>[];
 }
 
 /** How many commit receipts one pass reads at a time. */
@@ -399,7 +398,7 @@ async function corpusProjector(input: {
     const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
-    const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
+    const pins = readUtilityTokenPins(deps.assemblies.flatMap((a) => a.clauseSets), specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
