@@ -20,6 +20,7 @@
 
 import type { ReactNode } from "react";
 import Link from "@/components/shared/Link";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { Card } from "@/components/ui/Card";
 import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
@@ -79,7 +80,7 @@ export function AssemblyChoiceRow({
                     </div>
                 </label>
                 <Link
-                    href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`}
+                    href={designerViewHref(choice.slug)}
                     target="_blank"
                     rel="noopener"
                     className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center shrink-0"

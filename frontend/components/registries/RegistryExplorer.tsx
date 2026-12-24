@@ -37,6 +37,8 @@ import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
+import { sellerPageHref } from "@/lib/registries/memberListing";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
 import {
     FAMILY_CONCEPT_ROUTE, REGISTRY_FAMILIES, REGISTRY_SORTS, STAKE_VIEWS,
@@ -369,7 +371,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                         {choice ? <ProcessDesignImageView choice={choice} className="w-full max-w-md h-32 rounded object-cover mb-1" /> : null}
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             <Link
-                                href={`/processes/designer/view?slug=${encodeURIComponent(r.id)}`}
+                                href={designerViewHref(r.id)}
                                 className="text-sm font-semibold text-ink-heading hover:underline"
                                 data-testid={`assembly-view-${r.id}`}
                             >
@@ -408,7 +410,7 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`member-row-${r.id.toLowerCase()}`}>
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             {r.name && offers ? (
-                                <Link href={`/s/view?seller=${r.id}`} className="text-sm font-semibold text-ink-heading hover:underline">{r.name}</Link>
+                                <Link href={sellerPageHref(r.id)} className="text-sm font-semibold text-ink-heading hover:underline">{r.name}</Link>
                             ) : r.name ? (
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
                             ) : null}

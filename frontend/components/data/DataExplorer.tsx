@@ -851,7 +851,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                 <span className="block text-xs text-ink-muted">
                                     with <code className="font-mono">{truncateHex(r.counterparty)}</code> · block{" "}
                                     {r.blockNumber} ·{" "}
-                                    <Link href={`/audit/view?process=${r.processId}`} className="underline hover:text-ink-heading">
+                                    <Link href={processAuditHref(r.processId)} className="underline hover:text-ink-heading">
                                         open the process data
                                     </Link>
                                 </span>
