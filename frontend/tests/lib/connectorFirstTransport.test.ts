@@ -10,18 +10,10 @@
  * disconnected/wrong-chain guards are wagmi's contract, not ours to re-test.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Transport } from "viem";
+import { walletTransport } from "../support/scanEndpoint";
 import { connectorFirstTransport } from "@/lib/shared/connectors";
 
 const RPC_URL = "http://127.0.0.1:8545";
-
-function fakeWalletTransport(request: (args: { method: string; params?: unknown }) => Promise<unknown>): Transport {
-    return (() => ({
-        config: { key: "fake", name: "Fake", request: vi.fn(), retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-        request,
-        value: undefined,
-    })) as unknown as Transport;
-}
 
 /** Mock global fetch so exercising the http leg is observable and hermetic. */
 function mockHttpLeg(result: unknown) {
@@ -44,7 +36,7 @@ describe("connectorFirstTransport", () => {
     it("routes a read through the connected wallet's provider; http is untouched", async () => {
         const fetchMock = mockHttpLeg("0xdead");
         const walletRequest = vi.fn(async () => "0x2a");
-        const transport = connectorFirstTransport(RPC_URL, undefined, fakeWalletTransport(walletRequest))({});
+        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
 
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x2a");
         expect(walletRequest).toHaveBeenCalledOnce();
@@ -56,7 +48,7 @@ describe("connectorFirstTransport", () => {
         const walletRequest = vi.fn(async () => {
             throw new Error("Provider is disconnected.");
         });
-        const transport = connectorFirstTransport(RPC_URL, undefined, fakeWalletTransport(walletRequest))({});
+        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
 
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x1");
         expect(walletRequest).toHaveBeenCalledOnce();
@@ -67,7 +59,7 @@ describe("connectorFirstTransport", () => {
         window.sessionStorage.setItem("figaro:e2e-mode", "devnet");
         const fetchMock = mockHttpLeg("0x5");
         const walletRequest = vi.fn(async () => "0xbad");
-        const transport = connectorFirstTransport(RPC_URL, undefined, fakeWalletTransport(walletRequest))({});
+        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
 
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x5");
         expect(walletRequest).not.toHaveBeenCalled();
@@ -78,7 +70,7 @@ describe("connectorFirstTransport", () => {
         window.sessionStorage.setItem("figaro:e2e-mode", "mock");
         const fetchMock = mockHttpLeg("0xbad");
         const walletRequest = vi.fn(async () => "0xbad");
-        const transport = connectorFirstTransport(RPC_URL, undefined, fakeWalletTransport(walletRequest))({});
+        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
 
         // mockAwareHttp's ?e2e=mock short-circuit serves the stubbed default.
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x0");

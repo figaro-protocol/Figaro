@@ -11,6 +11,7 @@ import { vi } from "vitest";
 import { computeCheckoutHash, type Agreement, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { SIGNED_SENT_STORAGE_KEY } from "@/lib/checkout/signedUnsentOrders";
 import "./ordersListQuiet";
+import { madeUpCommitment } from "./madeUpCommitment";
 import { CHAIN_ID, TOKEN } from "./parties";
 
 /** The order hashes the Core has committed, all on the direct path. Each test sets it. */
@@ -39,16 +40,6 @@ export function notedOrder(buyer: Hex, seller: Hex, salt: bigint): { agreement: 
     };
     return {
         agreement,
-        commitment: {
-            processId: `0x${"00".repeat(32)}`,
-            buyer,
-            seller,
-            token: TOKEN,
-            payment: 7n,
-            runningTotal: 7n,
-            checkoutHash: computeCheckoutHash(agreement),
-            salt,
-            commitDeadline: 2_000_000_000n,
-        },
+        commitment: madeUpCommitment({ buyer, seller, token: TOKEN, payment: 7n, runningTotal: 7n, checkoutHash: computeCheckoutHash(agreement), salt, commitDeadline: 2_000_000_000n }),
     };
 }

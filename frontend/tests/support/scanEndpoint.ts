@@ -26,17 +26,25 @@ export function matchingLogs(logs: readonly FixtureLog[], filter: LogFilter) {
         }));
 }
 
+type Request = (args: { method: string; params?: unknown }) => Promise<unknown>;
+
+/** A viem transport whose every request goes to `request`: of `kind`, at `url` when it has an address. */
+function transportOf(request: Request, kind: "http" | "fake", url?: string): Transport {
+    return (() => ({
+        config: { key: kind, name: kind === "http" ? "HTTP JSON-RPC" : "Fake", request, retryCount: 0, retryDelay: 0, timeout: 0, type: kind },
+        request,
+        value: url === undefined ? undefined : { url },
+    })) as unknown as Transport;
+}
+
+/** The wallet's own provider as a transport: it names no endpoint, so the event cache never scans through it. */
+export const walletTransport = (request: Request): Transport => transportOf(request, "fake");
+
 /**
  * A public client on the endpoint at `url`, every request answered by
  * `answer`: an http-keyed transport with an address, so the event cache
  * names it (`scanService`) and keeps its scans.
  */
 export function endpointClient(url: string, answer: (method: string, params: unknown) => Promise<unknown>, options: { pollingInterval?: number } = {}): PublicClient {
-    const request = async ({ method, params }: { method: string; params?: unknown }) => answer(method, params);
-    const transport = (() => ({
-        config: { key: "http", name: "HTTP JSON-RPC", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "http" },
-        request,
-        value: { url },
-    })) as unknown as Transport;
-    return createPublicClient({ transport, ...options });
+    return createPublicClient({ transport: transportOf(async ({ method, params }) => answer(method, params), "http", url), ...options });
 }

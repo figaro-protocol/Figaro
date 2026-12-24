@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
+import { REGISTERED_MEMBER } from "../support/memberLandingReads";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
@@ -75,7 +76,7 @@ describe("useMemberProfileEditor — redirect after save", () => {
         mocks.unpin.mockReset();
         mocks.profile.mockReset();
         mocks.profile.mockResolvedValue(PROFILE);
-        mocks.registry = { read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } } };
+        mocks.registry = { read: REGISTERED_MEMBER.read };
     });
 
     it("redirects to /members/manage once the update and the unpin have completed", async () => {
@@ -135,7 +136,7 @@ describe("useMemberProfileEditor — a read that failed says so, offers no form 
     });
 
     it("a profile document that fails to read is a failed read: no form and no wait line", async () => {
-        mocks.registry = { read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } } };
+        mocks.registry = { read: REGISTERED_MEMBER.read };
         mocks.profile.mockRejectedValue(new Error("gateway timeout"));
         const { result } = renderEditor();
         await waitFor(() => expect(result.current.gate).toEqual({ kind: "failed" }));

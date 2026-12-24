@@ -24,7 +24,7 @@ import { createPublicClient, type Chain, type Transport } from "viem";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { matchingLogs, rpcHex, type LogFilter } from "../support/scanEndpoint";
+import { matchingLogs, rpcHex, walletTransport, type LogFilter } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -91,17 +91,12 @@ import { mapRead, present } from "@/lib/shared/networkRead";
 
 /** The wallet's own provider: it serves filters, and every read it is asked. */
 function fakeWalletTransport(): Transport {
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
+    return walletTransport(async ({ method, params }: { method: string; params?: unknown }) => {
         wallet.methods.push(method);
         if (method === "eth_newFilter") return "0x1";
         if (method === "eth_getFilterChanges") return [];
         return answerScan(method, params);
-    };
-    return (() => ({
-        config: { key: "fake", name: "Fake", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-        request,
-        value: undefined,
-    })) as unknown as Transport;
+    });
 }
 
 const PROCESS = word(0x51);

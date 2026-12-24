@@ -63,16 +63,9 @@ export function designMock(slug: string, name: string, agreements: () => { id: s
 
 /** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
 export function twoOrderDesignMock() {
-    const read = {
-        status: "present",
-        value: [{
-            slug: "two",
-            name: "Two",
-            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], processClauses: {} } },
-            coSellerBindings: [],
-        }],
-    };
-    return { useMemberBoundAssemblies: () => read, withBoundCoSellers: (a: unknown) => a };
+    const design = designMock("two", "Two", () => [{ id: "agreement-0" }, { id: "agreement-1" }]);
+    const read = design.useMemberBoundAssemblies();
+    return { ...design, useMemberBoundAssemblies: () => read };
 }
 
 /** The cart: one meal at 5. */

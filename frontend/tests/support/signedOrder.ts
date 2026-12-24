@@ -2,6 +2,7 @@ import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } f
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
+import { madeUpCommitment } from "./madeUpCommitment";
 import { TOKEN } from "./parties";
 
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
@@ -17,13 +18,13 @@ export function signedOrder(
     const { agreement } = buildOrderAgreement(buyer, seller, {
         [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
     }, specSource());
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}`, buyer, seller, token: `0x${"ab".repeat(20)}`,
+    const commitment = madeUpCommitment({
+        buyer, seller, token: `0x${"ab".repeat(20)}`,
         payment: 1000n, runningTotal,
         checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n, commitDeadline: 9_999_999_999n,
+        commitDeadline: 9_999_999_999n,
         ...over,
-    };
+    });
     return {
         commitment, agreement,
         ...(signatures.buyer ? { buyerSig: `0x${"22".repeat(65)}` as Hex } : {}),
@@ -40,8 +41,8 @@ export function signedOrder(
  */
 export function markedOrder(parties: { processId: Hex; buyer: string; seller: string }, over: Partial<Commitment> = {}): CommitmentPayload {
     return {
-        commitment: {
-            ...parties,
+        commitment: madeUpCommitment({
+            ...(parties as Pick<Commitment, "processId" | "buyer" | "seller">),
             token: TOKEN,
             payment: 25_000_000n,
             runningTotal: 25_000_000n,
@@ -49,7 +50,7 @@ export function markedOrder(parties: { processId: Hex; buyer: string; seller: st
             salt: 7n,
             commitDeadline: 1_893_456_000n,
             ...over,
-        },
+        }),
         agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
         buyerSig: "0xabcdef",
     } as unknown as CommitmentPayload;

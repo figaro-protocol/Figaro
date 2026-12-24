@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { createPublicClient, type Chain, type Transport } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { matchingLogs, rpcHex, type LogFilter } from "../support/scanEndpoint";
+import { matchingLogs, rpcHex, walletTransport, type LogFilter } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -61,15 +61,10 @@ import { connectorFirstTransport } from "@/lib/shared/connectors";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
 
 function fakeWalletTransport(): Transport {
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
+    return walletTransport(async ({ method, params }: { method: string; params?: unknown }) => {
         wallet.methods.push(method);
         return answer(method, params);
-    };
-    return (() => ({
-        config: { key: "fake", name: "Fake", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-        request,
-        value: undefined,
-    })) as unknown as Transport;
+    });
 }
 
 const PROCESS = word(0x51);
