@@ -5,12 +5,14 @@ import { keyOf } from "../lib/primeClauseSpecs";
 import { TOKEN } from "./parties";
 
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
- *  carrying a stand-in for each signature named. Prime `figaro-commerce` first. */
+ *  carrying a stand-in for each signature named; `over` replaces any member
+ *  of the commitment. Prime `figaro-commerce` first. */
 export function signedOrder(
     buyer: Hex,
     seller: Hex,
     signatures: { buyer?: boolean; seller?: boolean },
     runningTotal = 1000n,
+    over: Partial<Commitment> = {},
 ): CommitmentPayload {
     const { agreement } = buildOrderAgreement(buyer, seller, {
         [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
@@ -20,6 +22,7 @@ export function signedOrder(
         payment: 1000n, runningTotal,
         checkoutHash: computeCheckoutHash(agreement),
         salt: 1n, commitDeadline: 9_999_999_999n,
+        ...over,
     };
     return {
         commitment, agreement,

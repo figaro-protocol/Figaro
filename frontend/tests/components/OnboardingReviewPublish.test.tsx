@@ -48,7 +48,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),

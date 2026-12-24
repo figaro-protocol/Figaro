@@ -16,24 +16,12 @@ import type { Listing } from "@/lib/registries/memberListing";
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { AwaitingAcceptanceRow } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
+import { BUYER, SELLER } from "../support/parties";
 
 const DEADLINE = 1_893_456_000n; // unix seconds
 
-const PAYLOAD = {
-    commitment: {
-        processId: `0x${"11".repeat(32)}`,
-        buyer: "0x00000000000000000000000000000000000000b1",
-        seller: "0x00000000000000000000000000000000000000a1",
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25_000_000n,
-        runningTotal: 25_000_000n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: DEADLINE,
-    },
-    agreement: { clauses: [] },
-    buyerSig: "0xabcdef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = markedOrder({ processId: `0x${"11".repeat(32)}`, buyer: BUYER, seller: SELLER });
 
 const LISTINGS = [
     { address: PAYLOAD.commitment.buyer, name: "Buyer B1" },

@@ -24,11 +24,6 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: () => undefined, replace: () => undefined, prefetch: () => undefined }),
-    usePathname: () => "/members/catalog",
-    useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
@@ -52,6 +47,7 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
 }));
 
 import OnboardingCatalogPage from "@/app/(app)/members/catalog/page";
+import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 describe("/members/catalog", () => {
     beforeAll(async () => {
@@ -69,6 +65,6 @@ describe("/members/catalog", () => {
         for (const field of ["nmfcClass", "nmfcItem"]) {
             expect(document.querySelector(`[data-testid*="-clause-${m.clauseKey}-${field}"]`), field).not.toBeNull();
         }
-        expect(screen.queryByText(/connect (a|your) wallet/i)).toBeNull();
+        expect(screen.queryByText(CONNECT_PROMPT)).toBeNull();
     });
 });

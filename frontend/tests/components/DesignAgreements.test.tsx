@@ -33,7 +33,7 @@ const m = vi.hoisted(() => ({
     specs: { loaded: true, failed: false, readFailed: false, version: 1 },
 }));
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(m.query) }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/agreements", () => new URLSearchParams(m.query)));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.specs }));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
@@ -45,6 +45,7 @@ vi.mock("@/lib/checkout/registeredDesign", async (importOriginal) => ({
 }));
 
 import { DesignAgreements } from "@/components/assemblies/DesignAgreements";
+import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 let hydrated: HydratedProcessDesign;
 let withForum: HydratedProcessDesign;
@@ -99,7 +100,7 @@ describe("DesignAgreements", () => {
         expect(screen.getAllByText(/Computed at checkout/).length).toBeGreaterThan(0);
         expect(screen.queryByTestId("design-incomplete")).toBeNull();
         expect(screen.queryByTestId("design-withdrawn")).toBeNull();
-        expect(screen.queryByText(/connect (a|your) wallet/i)).toBeNull();
+        expect(screen.queryByText(CONNECT_PROMPT)).toBeNull();
     });
 
     it("the forum: a clause whose spec declares the dispute-resolution article is named; with none, the page says none is named", async () => {

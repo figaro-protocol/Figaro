@@ -7,7 +7,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import "../support/mounted";
+import "../support/ordersListQuiet";
+import { CORE } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const ADDRESS = ANVIL_ACCOUNTS[1];
@@ -53,26 +54,18 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     }),
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => (mocks.connected ? { address: ADDRESS, isConnected: true } : { address: undefined, isConnected: false }),
-    useChainId: () => 31337,
-    usePublicClient: () => mocks.client,
-    useWalletClient: () => ({ data: undefined }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
     // The token's decimals, which a row reads: unanswered here.
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),
     useConnectors: () => mocks.wallets,
-    useConnect: () => ({ connect: () => undefined }),
 }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
     getCoreEvents: (...a: unknown[]) => mocks.coreEvents(...a),
 }));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a ?? mocks.walletParam }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
     awaitsMyCounterSign: () => false,
@@ -111,11 +104,10 @@ vi.mock("@/lib/data/runtimeServicesContext", async () => {
 });
 // The order hash a Send keys the order by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));
 vi.mock("@/lib/data/agreementPublish", () => ({
     publishAgreement: async () => undefined,
 }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 import OrdersListPage from "@/app/(app)/orders/page";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";

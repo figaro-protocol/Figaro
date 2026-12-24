@@ -36,8 +36,8 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "../support/clauseSpecsLoaded";
-import { ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
+import "../support/orderPageReads";
+import { COORDINATOR, ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
@@ -87,9 +87,8 @@ vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
     };
 });
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: contracts, batchVerifier: () => (contracts.batchVerifier || null), coordinator: () => "0x3333333333333333333333333333333333333333" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: contracts, batchVerifier: () => (contracts.batchVerifier || null), coordinator: () => COORDINATOR }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 // The order's agreement, as its party holds it: one committed clause no spec
 // source has loaded, and the provenance leaf naming its assembly.
@@ -102,30 +101,20 @@ vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
     publishWitnessContent: async () => undefined,
 }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 // A party's profile names a relay only where a test lists one; else the
 // wallet's own setting does.
 const profileRelays = vi.hoisted(() => ({ urls: [] as string[] }));
 vi.mock("@/lib/registries/profileFetcher", () => ({
     profileReaderForChain: () => async (party: string) => {
-        const i = ["0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000a1"].indexOf(party.toLowerCase());
+        const i = ([BUYER, SELLER] as string[]).indexOf(party.toLowerCase());
         const url = profileRelays.urls[i];
         return url ? { name: "Party", services: { relay: url } } : null;
     },
 }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 
 // The direct path's writes: never reached on the batch path.
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: resolveDirectMock, hash: undefined, isPending: false }) }));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
     usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
 }));

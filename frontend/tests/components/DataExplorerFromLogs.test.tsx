@@ -20,11 +20,7 @@ const { NO_ASSEMBLIES, nav } = vi.hoisted(() => ({
     nav: { searchParams: "view=market" },
 }));
 
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/data/explore",
-    useRouter: () => ({ replace: () => undefined, push: () => undefined }),
-    useSearchParams: () => new URLSearchParams(nav.searchParams),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams(nav.searchParams)));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));

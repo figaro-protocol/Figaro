@@ -23,8 +23,7 @@ import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModa
 import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
 const DESIGNER = "0x00000000000000000000000000000000000de501" as const;
-const DAO = "0x00000000000000000000000000000000000da001" as const;
-const FOUNDER = "0x00000000000000000000000000000000000f0de5" as const;
+import { OPERATOR, QUOTE_DAO as DAO, QUOTE_FOUNDER as FOUNDER } from "../support/batchPaymentMock";
 const FEE_WEI = 10n ** 15n;
 
 function fee(designer: boolean): OrderFeeConfirmation {
@@ -75,7 +74,7 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
     });
 
     it("on the batch path, shows the fee, the gas share and the allowance to the operator, and no send in the same transaction", () => {
-        const batch = { operator: "0x00000000000000000000000000000000000000e1" as const, gasShareWei: 2n * 10n ** 15n, allowanceWei: 6n * 10n ** 15n, landingSecs: 3600 };
+        const batch = { operator: OPERATOR as `0x${string}`, gasShareWei: 2n * 10n ** 15n, allowanceWei: 6n * 10n ** 15n, landingSecs: 3600 };
         render(modal("sign", { ...fee(true), batch }));
         expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
         expect(screen.getByTestId("preview-order-gas-share").textContent).toBe("0.002 ETH");

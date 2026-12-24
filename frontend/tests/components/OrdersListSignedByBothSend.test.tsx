@@ -38,11 +38,7 @@ const m = vi.hoisted(() => ({
     approvalOwners: [] as Array<string | undefined>,
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: m.address, isConnected: true }),
-    useChainId: () => 31337,
-    usePublicClient: () => ({ chain: { id: 31337 } }),
-    useWalletClient: () => ({ data: undefined }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),

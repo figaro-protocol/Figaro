@@ -8,11 +8,7 @@ const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
     VERIFIER: "0x2222222222222222222222222222222222222222",
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [] }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => undefined, batchVerifier: () => VERIFIER }));

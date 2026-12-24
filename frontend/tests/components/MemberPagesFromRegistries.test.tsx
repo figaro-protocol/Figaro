@@ -42,11 +42,7 @@ const node = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => node.client,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => node.client }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),

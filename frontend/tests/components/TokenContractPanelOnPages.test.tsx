@@ -32,8 +32,6 @@ const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
     search: "",
     client: { chain: { id: 31337 } },
-    empty: { status: "present", value: [] as unknown[] },
-    absent: { status: "absent" },
     calls: [] as { token: unknown; probe: unknown }[],
     signs: [] as string[],
 }));
@@ -45,18 +43,8 @@ vi.mock("@/lib/core/useTokenContractRead", () => ({
         return { status: "pending" };
     },
 }));
-vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
-    usePayloadPath: () => ({ status: "present", value: "direct" }),
-}));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams(m.search),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-}));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn(), runWithApproval: vi.fn() }) }));
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({
         step: "idle", error: null,
@@ -70,10 +58,6 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     readFollowedOrders: async () => [],
     readSellerBinding: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
-vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.empty }) }));
-vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
 
 // /s/checkout
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
@@ -106,7 +90,7 @@ vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/signPageQuiet";
+import "../support/signPageIdle";
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";

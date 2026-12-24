@@ -13,10 +13,7 @@ import { render, screen } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => mocks.params,
-    useRouter: () => ({ push: () => {}, replace: () => {} }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => mocks.params));
 vi.mock("@/app/(app)/orders/_components/OrderTimelineView", () => ({
     OrderTimelineView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));

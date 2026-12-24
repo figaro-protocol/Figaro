@@ -31,12 +31,9 @@ const token = vi.hoisted(() => ({
     decimalsArgs: [] as unknown[],
     symbolArgs: [] as unknown[],
 }));
-vi.mock("@/lib/core/useTokenDecimals", () => ({
-    default: (address?: string) => {
-        token.decimalsArgs.push(address);
-        const decimals = address ? token.decimals[address] : undefined;
-        return { decimals, ready: decimals !== undefined, loading: false };
-    },
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock((address) => {
+    token.decimalsArgs.push(address);
+    return address ? token.decimals[address] : undefined;
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => { token.symbolArgs.push(address); return { data: token.symbols[address] }; },

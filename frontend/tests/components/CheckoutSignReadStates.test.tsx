@@ -52,18 +52,10 @@ const m = vi.hoisted(() => ({
 // The token's contract panel reads the chain on its own; it is held by
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: m.address }),
-    useChainId: () => 31337,
-    // One client for every render, as wagmi's hook keeps it.
-    usePublicClient: () => m.client,
-    // No wallet client: the order flow's HandoffMessage signer is then null.
-    useWalletClient: () => ({ data: undefined }),
-}));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams(m.search),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-}));
+// One client for every render, as wagmi's hook keeps it. No wallet client:
+// the order flow's HandoffMessage signer is then null.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: m.symbol }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));

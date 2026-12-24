@@ -23,11 +23,7 @@ const m = vi.hoisted(() => {
     return { params: new URLSearchParams() };
 });
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/evidence-display",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/evidence-display", () => m.params));
 
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
 

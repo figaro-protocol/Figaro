@@ -48,7 +48,7 @@ const STRUCT_SPLIT_ABI = [
     },
 ] as const;
 
-vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => ({ decimals: 6, ready: true, loading: false }) }));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "USDC" }) }));
 // The allowance already covers the total, so the gas line prices the split.
 vi.mock("@/lib/core/useTokenApproval", async (importOriginal) => ({

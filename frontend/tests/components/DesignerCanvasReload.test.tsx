@@ -61,11 +61,7 @@ vi.mock("next/navigation", () => ({
 }));
 // No public client: the gas ceilings are not read, so no order cap applies.
 // `useAccount` is here only so a test can connect a wallet between two mounts.
-vi.mock("wagmi", () => ({
-    useChainId: () => 31337,
-    usePublicClient: () => undefined,
-    useAccount: () => h.wallet,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => h.wallet }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,
@@ -112,6 +108,7 @@ import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
 import { DraftsList } from "@/app/(tools)/processes/designer/_components/DraftsList";
 import { listNamedDrafts, loadNamedDraft, saveAutosave } from "@/lib/designer/syntheticDesignStore";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 const CLAUSE_A = `0x${"a1".repeat(32)}`;
 const CLAUSE_B = `0x${"b2".repeat(32)}`;
@@ -590,7 +587,7 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
         expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("1");
         expect(screen.getByTestId("designer-name-input")).toBeTruthy();
         expect(screen.getByTestId("designer-save")).toBeTruthy();
-        expect(screen.queryByText(/connect (a|your) wallet/i)).toBeNull();
+        expect(screen.queryByText(CONNECT_PROMPT)).toBeNull();
     });
 
     it("/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them", async () => {
@@ -607,6 +604,6 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
         await mount(<EditAssemblyPage />);
         expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("2");
         expect((screen.getByTestId("designer-name-input") as HTMLInputElement).value).toBe("No wallet draft");
-        expect(screen.queryByText(/connect (a|your) wallet/i)).toBeNull();
+        expect(screen.queryByText(CONNECT_PROMPT)).toBeNull();
     });
 });

@@ -30,6 +30,8 @@ import React from "react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { BUYER, PROCESS, SELLER } from "../support/parties";
+import { workspaceOf } from "../support/orderPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { colorTokens, darkColorTokens } from "@/lib/shared/designTokenValues";
 import type { Order as SdkOrder } from "@figaro-protocol/sdk";
@@ -37,22 +39,18 @@ import { OrderState, orderFromSdk } from "@/lib/core/store";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 
 const accountMock = vi.fn(() => ({ address: undefined as string | undefined }));
-vi.mock("wagmi", () => ({ useAccount: () => accountMock(), useChainId: () => 31337, usePublicClient: () => undefined }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => accountMock() }));
 
 const workspaceMock = vi.fn();
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({ useSemanticProcessWorkspace: () => workspaceMock() }));
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/lib/shared/clauseSpecSource", () => ({
     describeAttestation: () => ({ clauseTitle: "A clause", eventLabel: "an event", eventCode: "event" }),
 }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({ ResolutionProceedsPanel: () => null }));
 vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({ PayoutRoutingPanel: () => null }));
-vi.mock("@/components/runtime/CapabilityRail", () => ({ CapabilityRail: () => null }));
-vi.mock("@/components/runtime/OrderInteractionSurfaces", () => ({ OrderInteractionSurfaces: () => null }));
-vi.mock("@/components/runtime/StageAttestationComparison", () => ({ StageAttestationComparison: () => null }));
 vi.mock("@/app/(app)/discover/_components/MemberDiscovery", () => ({ MemberDiscovery: () => null }));
 
+import "../support/orderPageQuiet";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { BackToTop } from "@/components/papers/BackToTop";
 import { PaperLayout } from "@/components/papers/PaperLayout";
@@ -290,9 +288,6 @@ describe("/discover — page H1", () => {
 });
 
 describe("/orders/view — H1, radius, target size", () => {
-    const BUYER = "0x00000000000000000000000000000000000000b1";
-    const SELLER = "0x00000000000000000000000000000000000000c1";
-    const PROCESS = `0x${"ab".repeat(32)}`;
 
     // The model is the semantic projection's, over an order as the event fold builds it
     // (a sub-order: its running total differs from its payment), never a hand-made one.
@@ -310,16 +305,8 @@ describe("/orders/view — H1, radius, target size", () => {
                 BUYER,
             )
             : null;
-        return {
-            processModel: model,
-            processModelRead: model ? { status: "present", value: model } : { status: "pending" },
-            runtimeCapabilities: [],
-            executableCapabilityIds: new Set(),
-            executingCapabilityId: null,
-            executeCapability: vi.fn(),
-            actionError: null,
-            processAttestations: [{ clauseId: "k", orderHash: "o1", stage: 0, blockNumber: 7 }],
-        };
+        const workspace = workspaceOf(model, [{ clauseId: "k", orderHash: "o1", stage: 0, blockNumber: 7 }]);
+        return model ? workspace : { ...workspace, processModelRead: { status: "pending" } };
     }
 
     it("the loading H1 is on the type scale", () => {

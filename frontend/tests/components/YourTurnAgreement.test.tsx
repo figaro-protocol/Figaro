@@ -26,7 +26,6 @@ const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ME, client: () => CLIENT }, {
-    useWalletClient: () => ({ data: undefined }),
     useWatchContractEvent: () => undefined,
 }));
 const SERVICES = {

@@ -13,11 +13,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-vi.mock("next/navigation", () => ({
-    // A page outside the member pages, the order list.
-    usePathname: () => "/orders",
-    useRouter: () => ({ push: () => {} }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/orders"));
 
 import { Footer } from "@/components/shared/Footer";
 import { WalletTierFooter } from "@/components/shared/WalletTierFooter";

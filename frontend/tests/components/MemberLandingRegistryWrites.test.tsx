@@ -59,7 +59,6 @@ vi.mock("wagmi", async () => {
         useReadContract: () => ({ data: undefined, isLoading: false, refetch: () => {} }),
     });
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
 // The member's state, read: registered, with its stake, and what the chain says it is owed.
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),

@@ -11,6 +11,7 @@
  * `./checkoutPageQuiet` above the import of `CheckoutView`.
  */
 import { vi } from "vitest";
+import type { DispatchRaceStep, useDispatchRace } from "@/lib/checkout/dispatchRace";
 import { BUYER, SELLER } from "./parties";
 
 export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
@@ -114,7 +115,7 @@ export function unboundSubOrderSdkMock<M extends object>(actual: M) {
 }
 
 /** What a won race for `agreement-1` answers. */
-const WON_RACE = {
+export const WON_RACE = {
     nodeId: "agreement-1",
     blinding: {},
     selection: { seller: CO_SELLER, price: "2", item: { id: "ride", name: "Ride" } },
@@ -122,6 +123,15 @@ const WON_RACE = {
     deadline: 9_999_999_999n,
     race: {},
 };
+/** The race as `DispatchRacePanel` reads it, at one step; `over` replaces any member. */
+export function raceAt(step: DispatchRaceStep, over: Record<string, unknown> = {}) {
+    return {
+        step, error: null, candidates: [], repliedCount: 0, result: null, quoting: false,
+        start: vi.fn(), reset: vi.fn(), pick: vi.fn(), selectNow: vi.fn(),
+        ...over,
+    } as unknown as ReturnType<typeof useDispatchRace>;
+}
+
 export const wonRaceMock = () => ({
     useDispatchRace: () => ({ result: WON_RACE, start: async () => undefined, reset: () => undefined }),
     postToAgentEndpoint: vi.fn(),

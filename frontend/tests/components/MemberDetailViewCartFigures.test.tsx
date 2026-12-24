@@ -23,11 +23,9 @@ const CATALOG: MemberCatalog = {
 };
 
 const m = vi.hoisted(() => ({ decimals: undefined as number | undefined, decimalsAsked: [] as unknown[] }));
-vi.mock("@/lib/core/useTokenDecimals", () => ({
-    default: (token: unknown) => {
-        m.decimalsAsked.push(token);
-        return { decimals: m.decimals, ready: m.decimals !== undefined, loading: false };
-    },
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock((token) => {
+    m.decimalsAsked.push(token);
+    return m.decimals;
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({

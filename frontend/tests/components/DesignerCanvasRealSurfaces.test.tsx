@@ -25,16 +25,8 @@ type Canvas = {
 };
 const h = vi.hoisted(() => ({ canvas: null as unknown }));
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: () => undefined, replace: () => undefined, prefetch: () => undefined }),
-    useSearchParams: () => new URLSearchParams(),
-    usePathname: () => "/processes/designer/new",
-}));
-vi.mock("wagmi", () => ({
-    useChainId: () => 31337,
-    usePublicClient: () => undefined,
-    useAccount: () => ({ address: undefined, isConnected: false }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1, errors: [] }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),

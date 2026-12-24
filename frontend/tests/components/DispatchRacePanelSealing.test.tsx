@@ -14,19 +14,9 @@ import { replyKeySignaturesLine, type ReplySignatureCount } from "@/lib/checkout
 
 const NO_REPLY_SIGNATURES: ReplySignatureCount = { beforeRace: 0, duringRace: 0, atConfirmation: 0, atDelivery: 0 };
 
-const raceAt = (step: "idle" | "signing" | "drafting" | "racing", replySignatures: ReplySignatureCount = NO_REPLY_SIGNATURES) => ({
-    step,
-    error: null,
-    candidates: [],
-    repliedCount: 0,
-    result: null,
-    quoting: false,
-    replySignatures,
-    start: vi.fn(),
-    reset: vi.fn(),
-    pick: vi.fn(),
-    selectNow: vi.fn(),
-}) as unknown as Parameters<typeof DispatchRacePanel>[0]["race"];
+import { raceAt as raceAtStep } from "../support/checkoutPageMock";
+
+const raceAt = (step: "idle" | "signing" | "drafting" | "racing", replySignatures: ReplySignatureCount = NO_REPLY_SIGNATURES) => raceAtStep(step, { replySignatures });
 
 describe("DispatchRacePanel — sealed drafts", () => {
     it("before the race: the sealing line, a seller with no key gets no draft, and the panel offers no choice to send unsealed", () => {

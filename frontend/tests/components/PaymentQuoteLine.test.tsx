@@ -29,9 +29,7 @@ const V = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: (address: string) => ({ data: address ? V.symbol : undefined }) }));
-vi.mock("@/lib/core/useTokenDecimals", () => ({
-    default: (address?: string) => ({ decimals: address ? 6 : undefined, ready: !!address, loading: false }),
-}));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock((address) => (address ? 6 : undefined)));
 vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/swapVenue")>()),
     detectSwapVenue: async () => {

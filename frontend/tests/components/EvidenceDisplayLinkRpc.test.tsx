@@ -27,11 +27,7 @@ const m = vi.hoisted(() => {
     return { params: new URLSearchParams(), timeline: null as unknown as ProcessTimeline };
 });
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/evidence-display",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/evidence-display", () => m.params));
 vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: async () => m.timeline }));
 
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";

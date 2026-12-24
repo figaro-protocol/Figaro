@@ -30,7 +30,6 @@ const m = vi.hoisted(() => ({
     readCase: "pending" as "failed" | "empty" | "pending" | "present",
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }, {
     useWriteContract: () => ({ writeContractAsync: async () => undefined, isPending: false }),
 }));

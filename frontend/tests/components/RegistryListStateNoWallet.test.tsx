@@ -33,7 +33,6 @@ const m = vi.hoisted(() => ({
     readFor: [] as (string | undefined)[],
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }));
 // The helper's rule: the connected wallet, else the address ?wallet= names.
 // `named` set beside `connected` stands for a list whose address is not the

@@ -8,12 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DispatchRacePanel } from "@/components/runtime/DispatchRacePanel";
 
-const IDLE = { step: "idle", error: null, candidates: [], repliedCount: 0, result: null } as unknown as Parameters<typeof DispatchRacePanel>[0]["race"];
+import { raceAt } from "../support/checkoutPageMock";
 
 describe("DispatchRacePanel: the quote ceiling", () => {
     it("refuses a ceiling finer than the token, and starts at one it carries", () => {
         const onStart = vi.fn();
-        render(<DispatchRacePanel race={IDLE} onStart={onStart} tokenSymbol="USDC" decimals={6} />);
+        render(<DispatchRacePanel race={raceAt("idle")} onStart={onStart} tokenSymbol="USDC" decimals={6} />);
         const type = (value: string) => fireEvent.change(screen.getByTestId("quote-ceiling-input"), { target: { value } });
         type("0.0000001");
         expect(screen.getByTestId("quote-ceiling-invalid").textContent).toContain("at most 6 decimal places");

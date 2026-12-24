@@ -7,7 +7,6 @@
  */
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import { CHAIN_ID, CLIENT } from "./parties";
 import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
 
@@ -42,11 +41,9 @@ export function wrapper(services: RuntimeServices) {
 export const useAccountMock = vi.fn();
 export const useWalletClientMock = vi.fn();
 
-vi.mock("wagmi", () => ({
+vi.mock("wagmi", async () => (await import("./wagmiMock")).wagmiMock({}, {
     useAccount: () => useAccountMock(),
     useWalletClient: () => useWalletClientMock(),
-    useChainId: () => CHAIN_ID,
-    usePublicClient: () => CLIENT,
 }));
 // The order history the committed-order filter reads: no order is on-chain yet.
 vi.mock("@/lib/core/indexer", () => ({

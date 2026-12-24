@@ -5,16 +5,14 @@
  *
  *     import { ordersChain } from "../support/ordersListPage";
  *
- * The page is mounted, views the connected wallet, finds no member listing,
- * and watches a chain on which no new event arrives.
+ * The page views the connected wallet; the rest is `./ordersListQuiet`.
  */
 import { vi } from "vitest";
-import "./mounted";
+import "./ordersListQuiet";
 
 /** The order hashes the Core has committed, all on the direct path. Each test sets it. */
 export const ordersChain = { committed: [] as string[] };
 
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
     getCoreEvents: async () => {
@@ -22,7 +20,4 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
         return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
     },
 }));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));

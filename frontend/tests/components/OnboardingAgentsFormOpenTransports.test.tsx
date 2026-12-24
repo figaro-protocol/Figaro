@@ -13,7 +13,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 const update = vi.fn();
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const STATE = { services: { mcp: "https://agent.example.com/mcp", nostr: "wss://relay.example.com" } };
 vi.mock("@/lib/registries/onboardingState", () => ({
     useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update }),

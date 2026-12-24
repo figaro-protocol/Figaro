@@ -47,19 +47,10 @@ const m = vi.hoisted(() => ({
     corpusRead: undefined as unknown,
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => (m.connected
-        ? { address: WALLET, isConnected: true, status: "connected" }
-        : { address: undefined, isConnected: false, status: "disconnected" as const }),
-    useChainId: () => 31337,
-    usePublicClient: () => m.client,
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (m.connected ? WALLET : undefined), client: () => m.client }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => m.params));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
 
 // /orders/view

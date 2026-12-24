@@ -16,11 +16,7 @@ import { emptyCorpus } from "../support/emptyCorpus";
 
 const EMPTY_CORPUS = emptyCorpus();
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams({ view: "wallet", wallet: WALLET }),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams({ view: "wallet", wallet: WALLET })));
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => present(EMPTY_CORPUS) }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 

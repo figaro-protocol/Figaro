@@ -23,11 +23,7 @@ const { net, CORE, CLIENT } = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => net.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/audit/view",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/audit/view", () => net.params));
 // No new head arrives: the order watcher scans once, at mount.
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).coreLogsCacheMock(CORE, () => net.logs));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>

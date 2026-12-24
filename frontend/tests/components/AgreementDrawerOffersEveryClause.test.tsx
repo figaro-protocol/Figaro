@@ -19,7 +19,7 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { computeClauseKey, canonicalize, type Hex } from "@figaro-protocol/sdk";
+import { type Hex } from "@figaro-protocol/sdk";
 
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
@@ -29,7 +29,7 @@ import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/Ag
 import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { canonicalFileBytes, keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 let strangers: Hex;
 /** A stranger's clause with commerce's fields that declares `design.scope: "process"`. */
@@ -50,18 +50,18 @@ beforeAll(async () => {
         title: "A stranger's line items",
         block: { ...raw.block, design: { ...raw.block.design, article: "mandatory" } },
     };
-    const bytes = canonicalize(theirs);
-    strangers = computeClauseKey(theirs);
+    const { bytes, clauseKey } = pinSpec(theirs);
+    strangers = clauseKey;
     const shared = {
         ...raw,
         clauseId: "stranger-shared-terms",
         title: "A stranger's shared terms",
         block: { ...raw.block, design: { ...raw.block.design, scope: "process" } },
     };
-    const sharedBytes = canonicalize(shared);
-    strangersShared = computeClauseKey(shared);
+    const sharedPin = pinSpec(shared);
+    strangersShared = sharedPin.clauseKey;
     setClauseSpecFetcher(async (uri) =>
-        uri === "mem://strangers" ? bytes : uri === "mem://strangers-shared" ? sharedBytes : canonicalFileBytes(uri),
+        uri === "mem://strangers" ? bytes : uri === "mem://strangers-shared" ? sharedPin.bytes : canonicalFileBytes(uri),
     );
     await loadClauseSpec(strangers, "mem://strangers");
     await loadClauseSpec(strangersShared, "mem://strangers-shared");

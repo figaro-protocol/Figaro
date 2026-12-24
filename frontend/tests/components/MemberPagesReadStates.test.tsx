@@ -43,11 +43,7 @@ const m = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined }) }));
-vi.mock("wagmi", () => ({
-    useAccount: () => (m.connected ? { address: WALLET, isConnected: true } : { address: undefined, isConnected: false }),
-    useChainId: () => 31337,
-    usePublicClient: () => undefined,
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (m.connected ? WALLET : undefined), client: () => undefined }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
@@ -83,6 +79,7 @@ import AgentsStepPage from "@/app/(app)/members/agents/page";
 import EndpointsStepPage from "@/app/(app)/members/endpoints/page";
 import IdentityStepPage from "@/app/(app)/members/identity/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
+import { assemblyChoice } from "../support/assemblyChoice";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 
@@ -256,11 +253,7 @@ describe("member edit twins: the profile read, the assembly-registry read failed
 });
 
 /** One published assembly, as the registry read answers before its document loads. */
-const CHOICE = {
-    slug: "asm-point-of-sale", registeredBy: WALLET, processDesignHash: `0x${"ab".repeat(32)}`, contentURI: "ipfs://a",
-    blockNumber: 1n, networkTargets: [], state: "loading", name: "Point of sale", summary: null, image: null,
-    agreementCount: null, clauses: null, hydratedAssembly: null, stakeWithdrawn: false,
-};
+const CHOICE = assemblyChoice({ slug: "asm-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
 
 /** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
 describe("member wizard steps: no wallet, the assembly-registry read present", () => {

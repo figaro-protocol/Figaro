@@ -19,10 +19,7 @@ const SLUG = deriveProcessDesignSlug(HASH);
 const mocks = vi.hoisted(() => ({ readContract: vi.fn(), connected: true, withdraw: vi.fn() }));
 const CLIENT = { chain: { id: 31337 }, readContract: (...a: unknown[]) => mocks.readContract(...a) };
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/view"));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.connected ? AUTHOR : undefined, client: () => CLIENT }));
 // The one registry reader answers with the registration the slug derives from.
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));

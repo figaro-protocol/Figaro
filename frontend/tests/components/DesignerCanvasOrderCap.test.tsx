@@ -23,17 +23,9 @@ const h = vi.hoisted(() => ({
 }));
 h.client = { chain: { id: 31337 }, getBlock: async () => ({ gasLimit: h.gasLimit }) };
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: () => undefined, replace: () => undefined, prefetch: () => undefined }),
-    useSearchParams: () => new URLSearchParams(),
-    usePathname: () => "/processes/designer/new",
-}));
-vi.mock("wagmi", () => ({
-    useChainId: () => 31337,
-    // One client for every render, as wagmi's hook keeps it.
-    usePublicClient: () => h.client,
-    useAccount: () => ({ address: undefined, isConnected: false }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
+// One client for every render, as wagmi's hook keeps it.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => h.client }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,

@@ -20,15 +20,11 @@ const mocks = vi.hoisted(() => ({
     scan: { read: { status: "pending" }, refetch: () => {} } as Scan,
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
 vi.mock("@/lib/registries/useRegisterClause", () => ({
     useRegisteredClausesByWallet: () => mocks.scan,
 }));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawClause: () => ({ withdraw: async () => undefined }),
-    useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
-}));
+vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => mocks.scan }));

@@ -49,11 +49,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, m.sellerKey) }),
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: m.address, isConnected: true }),
-    useChainId: () => 31337,
-    usePublicClient: () => m.client,
-    useWalletClient: () => ({ data: undefined }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),
