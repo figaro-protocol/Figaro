@@ -82,6 +82,7 @@ import { ERC20_ABI } from "@/lib/core/contracts";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
+import { hexEqual } from "@/lib/shared/evm";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
@@ -187,7 +188,7 @@ function candidateHubs(
         if (to === emitter) continue;
         const from = transfer.from.toLowerCase();
         const fromAParty = orders.some((o) =>
-            (o.buyer.toLowerCase() === from || o.seller.toLowerCase() === from) && o.token.toLowerCase() !== log.address.toLowerCase());
+            (o.buyer.toLowerCase() === from || o.seller.toLowerCase() === from) && !hexEqual(o.token, log.address));
         if (fromAParty) hubs.add(to);
     }
     return hubs;
@@ -298,7 +299,7 @@ function designLinkOf(
 ): DesignedEdges | undefined {
     const key = attributionByProcess.get(processId.toLowerCase());
     if (key === undefined) return undefined;
-    const design = assemblies.find((a) => a.processDesignHash.toLowerCase() === key);
+    const design = assemblies.find((a) => hexEqual(a.processDesignHash, key));
     if (!design) return undefined;
     return { processDesignHash: design.processDesignHash, entries: design.entries };
 }

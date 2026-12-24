@@ -27,7 +27,7 @@ import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodePac
 import type { SequencerQuote } from "./agent/sequencer.js";
 import { BATCH_VERIFIER_ABI } from "./abis.js";
 import { orderFee, type OrderFeePaid } from "./orderFee.js";
-import { isPlainRecord, type Address, type Hex } from "./types.js";
+import { hexEqual, isPlainRecord, type Address, type Hex } from "./types.js";
 
 /** What an order costs its party on the batch path, in wei. */
 export interface BatchOrderCost {
@@ -135,9 +135,8 @@ export async function requestOrderAllowance(
     const answer = await wallet.request({ method: "wallet_requestExecutionPermissions", params: [request] });
     const granted: unknown = Array.isArray(answer) ? answer[0] : undefined;
     if (!isPlainRecord(granted)) throw new Error("the wallet granted no allowance");
-    const same = (value: unknown, address: Address) => typeof value === "string" && value.toLowerCase() === address.toLowerCase();
-    if (!same(granted.to, request.to)) throw new Error("the wallet granted the allowance to another account than the relay's operator");
-    if (!same(granted.delegationManager, delegationManager)) {
+    if (typeof granted.to !== "string" || !hexEqual(granted.to, request.to)) throw new Error("the wallet granted the allowance to another account than the relay's operator");
+    if (typeof granted.delegationManager !== "string" || !hexEqual(granted.delegationManager, delegationManager)) {
         throw new Error("the wallet's allowance is redeemed at another DelegationManager than the relay's");
     }
     if (Array.isArray(granted.dependencies) && granted.dependencies.length > 0) {
@@ -297,12 +296,11 @@ export function batchOrderFeesPaidIn(
     commits: readonly BatchCommit[],
     delegationManager: Address = DELEGATION_FRAMEWORK.delegationManager,
 ): BatchOrderFeesPaid | null {
-    const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
-    if (tx.to && same(tx.to, verifier)) return null;
+    if (tx.to && hexEqual(tx.to, verifier)) return null;
     const unread = { unread: NOT_THIS_RELAYS_LANDING };
-    if (!tx.to || !same(tx.to, tx.from)) return unread;
+    if (!tx.to || !hexEqual(tx.to, tx.from)) return unread;
 
-    const operatorPays = commits.map((c) => same(tx.from, c.buyer) || same(tx.from, c.seller));
+    const operatorPays = commits.map((c) => hexEqual(tx.from, c.buyer) || hexEqual(tx.from, c.seller));
     const redemptions = operatorPays.filter((pays) => !pays).length;
     let calls: readonly { target: Address; value: bigint; callData: Hex }[];
     const redeemed: { payer: Address; value: bigint }[] = [];
@@ -311,13 +309,13 @@ export function batchOrderFeesPaidIn(
         if (execute.functionName !== "execute" || execute.args[0] !== MODE_BATCH) return unread;
         [calls] = decodeAbiParameters(EXECUTIONS_PARAMETERS, execute.args[1]);
         const settle = calls[calls.length - 1];
-        if (!settle || !same(settle.target, verifier) || settle.value !== 0n) return unread;
+        if (!settle || !hexEqual(settle.target, verifier) || settle.value !== 0n) return unread;
         if (decodeFunctionData({ abi: BATCH_VERIFIER_ABI, data: settle.callData }).functionName !== "settleBatch") return unread;
         calls = calls.slice(0, -1);
         // The redemptions stand between the balance enforcer's two hooks.
         if (redemptions > 0) {
             const [before, redeem, after] = calls;
-            if (!redeem || !after || !same(redeem.target, delegationManager) || !same(before.target, after.target)) return unread;
+            if (!redeem || !after || !hexEqual(redeem.target, delegationManager) || !hexEqual(before.target, after.target)) return unread;
             if (before.value !== 0n || redeem.value !== 0n || after.value !== 0n) return unread;
             const call = decodeFunctionData({ abi: BATCH_LANDING_ABI, data: redeem.callData });
             if (call.functionName !== "redeemDelegations") return unread;
@@ -327,7 +325,7 @@ export function batchOrderFeesPaidIn(
                 const [chain] = decodeAbiParameters(DELEGATIONS_PARAMETERS, context);
                 // One transfer with no calldata: 20 bytes of target, 32 of value.
                 const execution = executions[i];
-                if (modes[i] !== MODE_SINGLE || chain.length === 0 || execution.length !== 2 + 2 * 52 || !same(`0x${execution.slice(2, 42)}`, tx.from)) return unread;
+                if (modes[i] !== MODE_SINGLE || chain.length === 0 || execution.length !== 2 + 2 * 52 || !hexEqual(`0x${execution.slice(2, 42)}`, tx.from)) return unread;
                 redeemed.push({ payer: chain[chain.length - 1].delegator, value: BigInt(`0x${execution.slice(42)}`) });
             }
             calls = calls.slice(3);
@@ -350,7 +348,7 @@ export function batchOrderFeesPaidIn(
             continue;
         }
         const { payer, value } = redeemed[next++];
-        if ((!same(payer, commit.buyer) && !same(payer, commit.seller)) || value < fee) return unread;
+        if ((!hexEqual(payer, commit.buyer) && !hexEqual(payer, commit.seller)) || value < fee) return unread;
         fees.push({ payer, fee, transfers });
     }
     return { fees };

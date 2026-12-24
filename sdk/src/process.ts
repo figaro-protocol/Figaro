@@ -19,7 +19,7 @@
 
 import { keccak256, toHex, concat } from "viem";
 import type { Hex } from "./types.js";
-import { isBytes32Hex, isPlainRecord } from "./types.js";
+import { hexEqual, isBytes32Hex, isPlainRecord } from "./types.js";
 import {
     distinctClauseKeys,
     buildLeafInclusionProof,
@@ -85,7 +85,7 @@ export function buildRegisteredClauseInclusionProof(
     doc: RegisteredAgreement,
     clauseKey: Hex,
 ): { leaf: Hex; proof: Hex[]; fillsHash: Hex } {
-    const entry = Object.entries(doc.clauses).find(([k]) => k.toLowerCase() === clauseKey.toLowerCase());
+    const entry = Object.entries(doc.clauses).find(([k]) => hexEqual(k, clauseKey));
     if (!entry) throw new Error(`clause ${clauseKey} is not composed in this agreement`);
     const [key, fills] = entry;
     const fillsHash = canonicalContentHash(fills);

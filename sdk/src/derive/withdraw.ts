@@ -36,7 +36,7 @@
  */
 
 import type { Hex } from "../types.js";
-import { OrderState } from "../types.js";
+import { hexEqual, OrderState } from "../types.js";
 import type { CoreEvents } from "../state.js";
 import { Topology } from "../state.js";
 import type { Agreement, AgreementProvenance } from "../agreement.js";
@@ -121,7 +121,7 @@ export function deriveClauseWithdrawGate(
             unverifiedCount += 1;
             continue;
         }
-        if (entry.agreement.clauses.some((s) => s.clause.toLowerCase() === clauseKey.toLowerCase())) {
+        if (entry.agreement.clauses.some((s) => hexEqual(s.clause, clauseKey))) {
             inFlightCount += 1;
         }
     }
@@ -150,7 +150,7 @@ function provenanceGate(
             unverifiedCount += 1;
             continue;
         }
-        const names = group.some((g) => g.agreement?.provenance?.[field]?.toLowerCase() === key.toLowerCase());
+        const names = group.some((g) => hexEqual(g.agreement?.provenance?.[field], key));
         if (names) inFlightCount += 1;
     }
     return gate(inFlightCount, unverifiedCount);

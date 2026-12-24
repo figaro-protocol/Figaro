@@ -28,7 +28,7 @@
  * by its own means), or anything about revocation after the status time.
  */
 
-import { errorMessage } from "./types.js";
+import { hexEqual, errorMessage } from "./types.js";
 import { computeCheckoutHash, type Agreement } from "./agreement.js";
 import { presentationChallenge } from "./commitments.js";
 import {
@@ -233,7 +233,7 @@ export async function checkAgreementPresentations(
     },
 ): Promise<AgreementPresentationOutcome[]> {
     const requests = presentationRequestsOf(ctx.agreement, ctx.specs);
-    const bound = computeCheckoutHash(ctx.agreement).toLowerCase() === ctx.commitment.checkoutHash.toLowerCase();
+    const bound = hexEqual(computeCheckoutHash(ctx.agreement), ctx.commitment.checkoutHash);
     const { challenge, audience } = presentationChallenge(ctx.commitment, ctx.chainId, ctx.contract);
     const out: AgreementPresentationOutcome[] = [];
     for (const req of requests) {
@@ -247,7 +247,7 @@ export async function checkAgreementPresentations(
         const outcome = await (async (): Promise<PresentationOutcome> => {
             if (!bound) return { kind: "unchecked", standard: request.standard, reason: "the agreement does not hash to the commitment's checkoutHash" };
             const attached = (ctx.attachments ?? []).filter((a) =>
-                a.clause.toLowerCase() === req.clause.toLowerCase() && a.stage === req.stage);
+                hexEqual(a.clause, req.clause) && a.stage === req.stage);
             if (attached.length !== 1) {
                 return { kind: "unchecked", standard: request.standard, reason: attached.length === 0 ? "no presentation is attached for this request" : "more than one presentation is attached for this request" };
             }

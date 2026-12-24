@@ -27,6 +27,7 @@
 import type { PublicClient } from "viem";
 import { bytesToHex, keccak256, encodeAbiParameters, encodePacked, hashTypedData, toBytes, verifyTypedData } from "viem";
 import { readProcessState, type ProcessReadOptions } from "./events.js";
+import { hexEqual } from "./types.js";
 import type {
     Hex,
     Address,
@@ -330,7 +331,7 @@ export function orderToCommitment(order: Order): Commitment {
  */
 export function restoreSignedProcessId(c: Commitment, chainId: number, coreAddress: Address): Commitment {
     const asRoot: Commitment = { ...c, processId: ZERO_PROCESS_ID };
-    return computeCommitmentProcessId(asRoot, chainId, coreAddress).toLowerCase() === c.processId.toLowerCase()
+    return hexEqual(computeCommitmentProcessId(asRoot, chainId, coreAddress), c.processId)
         ? asRoot
         : c;
 }

@@ -18,7 +18,7 @@
  * fields; no clause carries them.
  */
 
-import { errorMessage } from "../types.js";
+import { hexEqual, errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
@@ -299,12 +299,12 @@ export async function checkPayloadTerms(
     form: "whole" | "public" = "whole",
 ): Promise<OfferCheck> {
     const c = payload.commitment;
-    if (c.seller.toLowerCase() !== expectedSeller.toLowerCase()) return { ok: false, reason: `${noun} names a different seller` };
-    if (c.checkoutHash.toLowerCase() !== computeCheckoutHash(payload.agreement).toLowerCase()) {
+    if (!hexEqual(c.seller, expectedSeller)) return { ok: false, reason: `${noun} names a different seller` };
+    if (!hexEqual(c.checkoutHash, computeCheckoutHash(payload.agreement))) {
         return { ok: false, reason: "agreement does not hash to the committed checkoutHash" };
     }
-    if (payload.agreement.buyer.toLowerCase() !== c.buyer.toLowerCase()
-        || payload.agreement.seller.toLowerCase() !== c.seller.toLowerCase()) {
+    if (!hexEqual(payload.agreement.buyer, c.buyer)
+        || !hexEqual(payload.agreement.seller, c.seller)) {
         return { ok: false, reason: "agreement parties do not match the commitment" };
     }
     const bound = await checkSellerBindsProcess(payload.agreement, c.seller, readProfile);
@@ -416,7 +416,7 @@ export function checkOfferPolicy(c: Commitment, policy: OfferPolicy): OfferCheck
     if (!policy.currencyAllowlist || policy.currencyAllowlist.length === 0) {
         return { ok: false, reason: "offer policy supplies no currency allowlist — no currency is vouched for" };
     }
-    if (!policy.currencyAllowlist.some((a) => a.toLowerCase() === c.token.toLowerCase())) {
+    if (!policy.currencyAllowlist.some((a) => hexEqual(a, c.token))) {
         return { ok: false, reason: `offer currency ${c.token} is not in the policy allowlist` };
     }
     if (policy.maxValue === undefined) {
@@ -927,7 +927,7 @@ export interface OfferBuyer {
 
 /** The signing account, once a named buyer is checked against it. */
 function signingBuyer(account: Address, named: Address | undefined): Address {
-    if (named !== undefined && named.toLowerCase() !== account.toLowerCase()) {
+    if (named !== undefined && !hexEqual(named, account)) {
         throw new Error(`buildBuyerOffer: params.buyer ${named} is not the signing account ${account}`);
     }
     return account;

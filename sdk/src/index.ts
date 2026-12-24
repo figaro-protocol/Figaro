@@ -93,6 +93,7 @@ export type {
 export {
     OrderState,
     addressesFromDeploymentRecord,
+    hexEqual,
     isBytes32Hex,
     isAddressHex,
     isDecimalIntegerString,

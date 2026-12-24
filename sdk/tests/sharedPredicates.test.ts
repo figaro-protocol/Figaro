@@ -36,6 +36,23 @@ describe("the shape predicates (src/types.ts)", () => {
         }
     });
 
+    it("hexEqual ignores case, and a missing value equals nothing, itself included", () => {
+        const lower = `0x${"ab".repeat(20)}`;
+        expect(sdk.hexEqual(lower, `0x${"AB".repeat(20)}`)).toBe(true);
+        expect(sdk.hexEqual(lower, `0X${"aB".repeat(20)}`)).toBe(true);
+        expect(sdk.hexEqual(lower, `0x${"ab".repeat(19)}ac`)).toBe(false);
+        expect(sdk.hexEqual(lower, `${lower}00`)).toBe(false);
+        for (const missing of [null, undefined]) {
+            expect(sdk.hexEqual(missing, lower)).toBe(false);
+            expect(sdk.hexEqual(lower, missing)).toBe(false);
+            expect(sdk.hexEqual(missing, missing)).toBe(false);
+        }
+        expect(sdk.hexEqual(null, undefined)).toBe(false);
+        // A value that is no text, reaching the function past its types, equals nothing either.
+        expect(sdk.hexEqual(1 as unknown as string, 1 as unknown as string)).toBe(false);
+        expect(sdk.hexEqual([lower] as unknown as string, lower)).toBe(false);
+    });
+
     it("isPlainRecord takes an object, never null or an array", () => {
         expect(sdk.isPlainRecord({})).toBe(true);
         expect(sdk.isPlainRecord(Object.create(null))).toBe(true);

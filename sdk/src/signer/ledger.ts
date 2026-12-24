@@ -21,6 +21,7 @@ import {
     getAddress, getTransactionType, recoverTransactionAddress, type Address, type Hex, type TransactionSerializable,
 } from "viem";
 import type { SignerCustody } from "./custody.js";
+import { hexEqual } from "../types.js";
 
 /** The one call a Ledger transport makes: an APDU out, the reply (with its
  *  two status-word bytes at the end) back. `@ledgerhq/hw-transport-node-hid`
@@ -93,7 +94,7 @@ async function recoverParity(hash: Hex, reply: Uint8Array, address: Address): Pr
     const s = toHex(reply.slice(33, 65));
     for (const yParity of [0, 1] as const) {
         const signer = await recoverAddress({ hash, signature: { r, s, yParity } }).catch(() => null);
-        if (signer && signer.toLowerCase() === address.toLowerCase()) return { r, s, yParity };
+        if (signer && hexEqual(signer, address)) return { r, s, yParity };
     }
     throw new Error("ledger: the device's signature does not recover to its address — refused");
 }
@@ -114,7 +115,7 @@ export async function ledgerCustody(opts: LedgerCustodyOptions): Promise<SignerC
     const addrText = new TextDecoder().decode(reply.slice(2 + pubLen, 2 + pubLen + addrLen));
     if (pub.length !== 65 || pub[0] !== 0x04) throw new Error("ledger: the device's public key is not uncompressed secp256k1");
     const derived = getAddress(`0x${keccak256(pub.slice(1)).slice(-40)}`);
-    if (derived.toLowerCase() !== `0x${addrText}`.toLowerCase()) {
+    if (!hexEqual(derived, `0x${addrText}`)) {
         throw new Error("ledger: the device's address is not its public key's — refused");
     }
     const address = derived;
@@ -152,7 +153,7 @@ export async function ledgerCustody(opts: LedgerCustodyOptions): Promise<SignerC
                 : serializeTransaction(tx, { r, s, yParity });
             // What leaves is what was checked: the serialized tx's sender.
             const sender = await recoverTransactionAddress({ serializedTransaction: signed as never }).catch(() => null);
-            if (!sender || sender.toLowerCase() !== address.toLowerCase()) {
+            if (!sender || !hexEqual(sender, address)) {
                 throw new Error("ledger: the signed transaction's sender is not the device's address — refused");
             }
             return signed;

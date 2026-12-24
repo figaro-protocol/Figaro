@@ -29,6 +29,15 @@ export function isAddressHex(value: unknown): value is Address {
     return typeof value === "string" && ADDRESS_HEX_RE.test(value);
 }
 
+/** Two hex values (addresses, hashes, keys, ids) are the same, whatever the
+ *  case of their digits or of the `0x` prefix. A missing value equals nothing,
+ *  itself included: a check that compares a value it never received fails
+ *  instead of passing or throwing. Shape is not checked; that is the
+ *  predicates' job above. */
+export function hexEqual(a: string | null | undefined, b: string | null | undefined): boolean {
+    return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
+}
+
 /** The bigint grammar: a plain decimal integer, optionally negative.
  *  Deliberately TIGHTER than bare `BigInt()` (which coerces `""`, `"0x10"`,
  *  and padded whitespace) — the published format's contract is "decimal
