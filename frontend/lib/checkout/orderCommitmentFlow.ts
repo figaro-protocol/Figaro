@@ -257,9 +257,8 @@ function assertSigningDomain(core: string | undefined, chainId: number): asserts
  *  chain and IPFS and verified against its assembly root and every
  *  registered agreement's hash — the input the sign gate checks the
  *  designer's values against. Null when the agreement names none, the read
- *  fails, or the SDK refuses the design (`getProcessDesignRefusal`); the
- *  gate then refuses an agreement naming a design (fail-closed: an agreement
- *  it cannot fetch or verify is never signed or broadcast). */
+ *  fails or the SDK refuses the design (`getProcessDesignRefusal`); the gate
+ *  then refuses an agreement naming one (never signed or broadcast). */
 async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessDesign | null> {
     const provenance = agreement.provenance;
     if (!provenance) return null;
