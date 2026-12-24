@@ -396,6 +396,36 @@ describe("a draft order's node, in designer mode", () => {
         expect(onSelectNode).not.toHaveBeenCalled();
     });
 
+    it("a changed add-sub-order handler is the one the + button calls, with nothing else changed", () => {
+        const [first, second] = [vi.fn(), vi.fn()];
+        const { rerender } = render(<TopologyCanvas orders={draft} designerMode onAddSubOrder={first} />);
+        rerender(<TopologyCanvas orders={draft} designerMode onAddSubOrder={second} />);
+        fireEvent.click(screen.getByTestId(`btn-add-suborder-${C}`));
+        expect(second).toHaveBeenCalledWith(C);
+        expect(first).not.toHaveBeenCalled();
+    });
+
+    it("a changed add-parent handler is the one the picker calls, with nothing else changed", () => {
+        const [first, second] = [vi.fn(), vi.fn()];
+        const { rerender } = render(<TopologyCanvas orders={draft} designerMode onAddParent={first} />);
+        rerender(<TopologyCanvas orders={draft} designerMode onAddParent={second} />);
+        fireEvent.change(screen.getByTestId(`select-add-parent-${C}`), { target: { value: B } });
+        expect(second).toHaveBeenCalledWith(C, B);
+        expect(first).not.toHaveBeenCalled();
+    });
+
+    it("the controls come and go with their handlers, with nothing else changed", () => {
+        const { rerender } = render(<TopologyCanvas orders={draft} designerMode />);
+        expect(screen.queryByTestId(`btn-add-suborder-${C}`)).toBeNull();
+        expect(screen.queryByTestId(`select-add-parent-${C}`)).toBeNull();
+        rerender(<TopologyCanvas orders={draft} designerMode onAddSubOrder={vi.fn()} onAddParent={vi.fn()} />);
+        expect(screen.getByTestId(`btn-add-suborder-${C}`)).toBeInTheDocument();
+        expect(screen.getByTestId(`select-add-parent-${C}`)).toBeInTheDocument();
+        rerender(<TopologyCanvas orders={draft} designerMode />);
+        expect(screen.queryByTestId(`btn-add-suborder-${C}`)).toBeNull();
+        expect(screen.queryByTestId(`select-add-parent-${C}`)).toBeNull();
+    });
+
     it("offers no parent picker on a design of one order", () => {
         render(<TopologyCanvas orders={[order(A, [])]} designerMode onAddParent={vi.fn()} />);
         expect(screen.queryByTestId(`select-add-parent-${A}`)).toBeNull();

@@ -108,16 +108,17 @@ export interface TopologyCanvasProps {
     /** Subtitle when no orders are loaded. Defaults to a generic line. */
     emptySubtitle?: string;
     /**
-     * When set, dragging from a node's source handle and releasing in empty
-     * canvas space calls this with the source order's id. Consumers (e.g.
-     * the designer) spawn a sub-order on that signal.
+     * When set, each node in designer mode renders a + button, and a click on
+     * it calls this with that order's id. Consumers (e.g. the designer) add
+     * a sub-order under that order on that signal.
      */
     onAddSubOrder?: (parentOrderId: string) => void;
     /**
-     * When set, dragging from a node's source handle and releasing on an
-     * existing node calls this with (childOrderId, parentOrderId). The
-     * source becomes an additional parent of the target — enables
-     * many-to-one merges (e.g. the diamond fan-in pattern).
+     * When set, each node in designer mode renders a picker of the other
+     * orders that are not its parents yet, and picking one calls this with
+     * (childOrderId, parentOrderId). The picked order becomes an additional
+     * parent of the node — enables many-to-one merges (e.g. the diamond
+     * fan-in pattern).
      */
     onAddParent?: (childOrderId: string, parentOrderId: string) => void;
     /**
@@ -238,7 +239,7 @@ export function TopologyCanvas({
 
         setNodes(newNodes);
         setEdges(newEdges);
-    }, [orders, agreements, walletAddress, decimals, designerMode, clauseValuesByOrderId, setNodes, setEdges, onDeleteNode]);
+    }, [orders, agreements, walletAddress, decimals, designerMode, clauseValuesByOrderId, setNodes, setEdges, onDeleteNode, onAddSubOrder, onAddParent]);
 
     return (
         <div>
