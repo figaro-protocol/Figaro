@@ -1568,10 +1568,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             when every named seller accepts the batch path. */}
                         {pickedAssembly && batchPossible && (
                             <RelayPanel
-                                read={checkoutRelays.read}
-                                setting={checkoutRelays.setting}
-                                onSetting={checkoutRelays.setSetting}
-                                onChoose={checkoutRelays.choose}
+                                relays={checkoutRelays}
                                 testIdPrefix="checkout"
                             />
                         )}

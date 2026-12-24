@@ -871,10 +871,7 @@ function SignPageContent() {
                     ) : null}
                     {orderPath === "batch" && (
                         <RelayPanel
-                            read={signRelays.read}
-                            setting={signRelays.setting}
-                            onSetting={signRelays.setSetting}
-                            onChoose={signRelays.choose}
+                            relays={signRelays}
                             receipt={relayReceipt}
                             testIdPrefix="sign"
                         />

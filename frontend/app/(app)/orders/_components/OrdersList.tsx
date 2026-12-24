@@ -235,10 +235,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
             {ownSellerSignature && <OneWalletBothSidesNote testId="orders-one-wallet-both-sides" />}
             {onBatchPath && (
                 <RelayPanel
-                    read={relays.read}
-                    setting={relays.setting}
-                    onSetting={relays.setSetting}
-                    onChoose={relays.choose}
+                    relays={relays}
                     testIdPrefix="orders"
                 />
             )}
@@ -405,10 +402,7 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
             <CommitDeadlineHold reads={reads} testIdPrefix="order-signed-both" />
             {onBatchPath && (
                 <RelayPanel
-                    read={relays.read}
-                    setting={relays.setting}
-                    onSetting={relays.setSetting}
-                    onChoose={relays.choose}
+                    relays={relays}
                     testIdPrefix="orders-signed-both"
                 />
             )}

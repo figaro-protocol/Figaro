@@ -279,10 +279,7 @@ export function OrderTimelineView({ processId }: Props) {
                 orders. */}
             {role !== "spectator" && !isResolved && processModel.onBatchPath && (
                 <RelayPanel
-                    read={workspace.relays.read}
-                    setting={workspace.relays.setting}
-                    onSetting={workspace.relays.setSetting}
-                    onChoose={workspace.relays.choose}
+                    relays={workspace.relays}
                     receipt={workspace.relayReceipt}
                 />
             )}

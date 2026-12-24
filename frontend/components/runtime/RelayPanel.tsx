@@ -16,9 +16,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import type { CheckedRelays } from "@/lib/registries/useCheckedRelay";
+import type { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
-import type { NetworkRead } from "@/lib/shared/networkRead";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 
 /** What the check compared, said once wherever a relay is named. */
@@ -52,15 +51,15 @@ export function relayReceiptLine(receipt: RelayReceipt): string {
     return `${held} If the relay does not land it, nothing changes on the chain: sign the act again here and send it through another relay.`;
 }
 
-export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testIdPrefix = "order" }: {
-    read: NetworkRead<CheckedRelays>;
-    setting: string | null;
-    onSetting: (url: string) => boolean;
-    onChoose: (url: string) => void;
+export function RelayPanel({ relays, receipt, testIdPrefix = "order" }: {
+    /** The page's `useCheckedRelay`: the checked relays, this browser's
+     *  setting and its setter, and the choice among several that pass. */
+    relays: ReturnType<typeof useCheckedRelay>;
     receipt?: RelayReceipt | null;
     /** `order`, `checkout` or `sign`: the page the panel stands on. */
     testIdPrefix?: string;
 }) {
+    const { read, setting, setSetting, choose } = relays;
     const [draft, setDraft] = useState(setting ?? "");
     const [refused, setRefused] = useState(false);
     const settingForm = (
@@ -68,7 +67,7 @@ export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testId
             className="flex gap-2"
             onSubmit={(event) => {
                 event.preventDefault();
-                setRefused(!onSetting(draft));
+                setRefused(!setSetting(draft));
             }}
         >
             <Input
@@ -101,7 +100,7 @@ export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testId
                 <div className="space-y-1" data-testid={`${testIdPrefix}-relay-choice`}>
                     <p>Several relays match this deployment&apos;s batch verifier. Choose the one your acts go to.</p>
                     {passing.map((r) => (
-                        <Button key={r.url} type="button" variant="outline" size="sm" onClick={() => onChoose(r.url)} data-testid={`${testIdPrefix}-relay-choose`}>
+                        <Button key={r.url} type="button" variant="outline" size="sm" onClick={() => choose(r.url)} data-testid={`${testIdPrefix}-relay-choose`}>
                             {r.url}
                         </Button>
                     ))}
