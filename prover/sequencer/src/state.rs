@@ -37,16 +37,16 @@ struct StateMirrorInner {
 impl StateMirror {
     /// Create a new state mirror from a genesis (empty) state.
     pub fn genesis() -> Self {
-        let state = KernelState::default();
-        let state_root = state.compute_root();
-        Self {
-            inner: Arc::new(RwLock::new(StateMirrorInner { state, state_root })),
-        }
+        Self::of(KernelState::default())
     }
 
     /// Create from an existing snapshot (e.g., loaded from disk or synced from chain).
     pub fn from_snapshot(snapshot: KernelStateSnapshot) -> Self {
-        let state = KernelState::from_snapshot(&snapshot);
+        Self::of(KernelState::from_snapshot(&snapshot))
+    }
+
+    /// A mirror holding `state`, under its root.
+    fn of(state: KernelState) -> Self {
         let state_root = state.compute_root();
         Self {
             inner: Arc::new(RwLock::new(StateMirrorInner { state, state_root })),
@@ -154,6 +154,20 @@ async fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     tokio::fs::File::open(dir).await?.sync_all().await
 }
 
+/// What `read` returns of the store's `what` at `path`: `None` for a file
+/// that is not there yet, an error for one that is there and cannot be read.
+async fn read_if_there<T>(
+    read: impl std::future::Future<Output = std::io::Result<T>>,
+    what: &str,
+    path: &Path,
+) -> Result<Option<T>, String> {
+    match read.await {
+        Ok(contents) => Ok(Some(contents)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("the {what} {} cannot be read: {e}", path.display())),
+    }
+}
+
 impl StateStore {
     /// Open the store and read what it holds: the kept state, if any, is
     /// returned for the mirror to start from; the journal's states stay in
@@ -166,38 +180,21 @@ impl StateStore {
         let mut kept = None;
         let mut next = Vec::new();
         if let Some(path) = &path {
-            match tokio::fs::read(path).await {
-                Ok(bytes) => {
-                    kept = Some(serde_json::from_slice(&bytes).map_err(|e| {
-                        format!("the state file {} does not parse: {e}", path.display())
-                    })?);
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(format!(
-                        "the state file {} cannot be read: {e}",
-                        path.display()
-                    ))
-                }
+            if let Some(bytes) = read_if_there(tokio::fs::read(path), "state file", path).await? {
+                kept = Some(serde_json::from_slice(&bytes).map_err(|e| {
+                    format!("the state file {} does not parse: {e}", path.display())
+                })?);
             }
             let journal = next_journal(path);
-            match tokio::fs::read_to_string(&journal).await {
-                Ok(contents) => {
-                    for line in contents.lines().filter(|l| !l.trim().is_empty()) {
-                        next.push(serde_json::from_str::<NextState>(line).map_err(|e| {
-                            format!(
-                                "the next-state journal {} does not parse: {e}",
-                                journal.display()
-                            )
-                        })?);
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(format!(
-                        "the next-state journal {} cannot be read: {e}",
-                        journal.display()
-                    ))
+            let held = tokio::fs::read_to_string(&journal);
+            if let Some(contents) = read_if_there(held, "next-state journal", &journal).await? {
+                for line in contents.lines().filter(|l| !l.trim().is_empty()) {
+                    next.push(serde_json::from_str::<NextState>(line).map_err(|e| {
+                        format!(
+                            "the next-state journal {} does not parse: {e}",
+                            journal.display()
+                        )
+                    })?);
                 }
             }
         }
