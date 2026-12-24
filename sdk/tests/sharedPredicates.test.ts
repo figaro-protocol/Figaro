@@ -3,11 +3,11 @@
  * for each shape check (`types.ts`) and the chunked log reader other surfaces
  * adopt in place of their own copies.
  */
-import { describe, expect, it, vi } from "vitest";
-import type { Log, PublicClient } from "viem";
+import { describe, expect, it } from "vitest";
 import * as sdk from "../src/index.js";
 import { equalBytes } from "../src/types.js";
 import { b64UrlDecodeCanonical } from "../src/handoff/ecdh.js";
+import { logClient } from "./coreLogs.js";
 
 describe("the shape predicates (src/types.ts)", () => {
     it("isBytes32Hex and isAddressHex take exactly 32 and 20 bytes of hex, either case", () => {
@@ -86,13 +86,11 @@ describe("the shape predicates (src/types.ts)", () => {
 
 describe("the chunked log reader, from the package entry", () => {
     it("fetchLogsChunked reads a range in chunks of the default size, each range inclusive", async () => {
-        const getLogs = vi.fn(async () => [] as Log[]);
-        await sdk.fetchLogsChunked({ getLogs } as unknown as PublicClient, {
+        const client = logClient();
+        await sdk.fetchLogsChunked(client, {
             address: "0x0000000000000000000000000000000000000001", fromBlock: 0n, toBlock: 19_000n,
         });
-        expect(getLogs.mock.calls.map((c) => {
-            const { fromBlock, toBlock } = (c as unknown as [{ fromBlock: bigint; toBlock: bigint }])[0];
-            return [fromBlock, toBlock];
-        })).toEqual([[0n, 9_499n], [9_500n, 18_999n], [19_000n, 19_000n]]);
+        expect(client.getLogs.mock.calls.map(([query]) => [query.fromBlock, query.toBlock]))
+            .toEqual([[0n, 9_499n], [9_500n, 18_999n], [19_000n, 19_000n]]);
     });
 });

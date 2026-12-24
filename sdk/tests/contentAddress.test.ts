@@ -53,6 +53,16 @@ describe("checkContentAddress — the CID forms a Kubo add or block/put produces
     }
 });
 
+describe("checkContentAddress — a second file", () => {
+    it("Kubo's CIDv0 of the 12 bytes \"hello world\\n\" matches under ipfs:// and /ipfs/, and other bytes are a mismatch", () => {
+        const hello = new TextEncoder().encode("hello world\n");
+        const cid = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
+        expect(checkContentAddress(`ipfs://${cid}`, hello)).toBe("match");
+        expect(checkContentAddress(`/ipfs/${cid}`, hello)).toBe("match");
+        expect(checkContentAddress(`ipfs://${cid}`, new TextEncoder().encode("hello world!"))).toBe("mismatch");
+    });
+});
+
 describe("checkContentAddress — a form it cannot recompute is unverifiable, never trusted", () => {
     it("a file imported with another chunker (add --chunker=size-1000) does not match the default rebuild", () => {
         expect(checkContentAddress("ipfs://QmbScoZ8TVuAQyPqUYxuE3EkNzjXfRQqRZMXGpMgyEAvnL", bigFile())).toBe("mismatch");
@@ -63,11 +73,12 @@ describe("checkContentAddress — a form it cannot recompute is unverifiable, ne
         expect(checkContentAddress(`ipfs://${cid}`, SMALL)).toBe("unverifiable");
     });
 
-    it("base36 (k…), a path below the CID, an http locator and a word are unverifiable", () => {
+    it("base36 (k…), a path below the CID, an http locator, a word and the empty text are unverifiable", () => {
         expect(checkContentAddress("ipfs://k2cwue8omaxkx503iai2aidki69o9adx75tw01cakymyh02rbfp3llr6", SMALL)).toBe("unverifiable");
         expect(checkContentAddress("ipfs://bafkreiablk6x6xgfpiw5ss3vsdyevwaiijzzaxxdh3c45pvomitwvf7ymi/spec.json", SMALL)).toBe("unverifiable");
         expect(checkContentAddress("https://example.org/spec.json", SMALL)).toBe("unverifiable");
         expect(checkContentAddress("ipfs://spec", SMALL)).toBe("unverifiable");
+        expect(checkContentAddress("", SMALL)).toBe("unverifiable");
     });
 });
 

@@ -88,7 +88,7 @@ import {
     NAV_LINKS_APP_PRIMARY,
     NAV_LINKS_MARKETING_DRAWER,
 } from '../../components/shared/navLinks';
-import { waitForReactHydration } from './test-helpers';
+import { collectConsoleErrors, reactAttached, waitForReactHydration } from './test-helpers';
 import { exportDistDir, exportedRoutes } from './exportCensus';
 import { E2E_CHAIN, RPC_URL, localPublicClient, readLocalDeploymentConfig, scanContractEvents } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
@@ -165,29 +165,9 @@ const RSC_PREFETCH_ABORT = /Failed to fetch RSC payload.*Falling back to browser
  * the finding and keeps walking.
  */
 async function waitForAnyHydration(page: Page, timeout = 15_000): Promise<string | null> {
-    try {
-        await page.waitForFunction(
-            () => {
-                const els = document.querySelectorAll('main, main *, header, header *, h1');
-                const limit = Math.min(els.length, 300);
-                for (let i = 0; i < limit; i++) {
-                    if (
-                        Object.keys(els[i]).some(
-                            (k) => k.startsWith('__reactFiber') || k.startsWith('__reactProps'),
-                        )
-                    ) {
-                        return true;
-                    }
-                }
-                return false;
-            },
-            undefined,
-            { timeout },
-        );
-        return null;
-    } catch {
-        return `no element hydrated within ${timeout}ms — React never attached (the page likely errored during hydration)`;
-    }
+    return (await reactAttached(page, 'main, main *, header, header *, h1', 300, timeout))
+        ? null
+        : `no element hydrated within ${timeout}ms — React never attached (the page likely errored during hydration)`;
 }
 
 /** An anchor as the page carries it, before classification. */
@@ -292,36 +272,28 @@ interface SubjectPages {
  */
 function subjectPages(appDir: string, newest: { processId: string } | { reason: string }): SubjectPages {
     const out: SubjectPages = { routes: new Set(), queries: new Map(), chainRead: new Set(), skipped: new Map() };
-    const walk = (dir: string, rel: string) => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-            if (entry.isDirectory()) {
-                const isGroup = entry.name.startsWith('(') && entry.name.endsWith(')');
-                walk(path.join(dir, entry.name), isGroup ? rel : `${rel}/${entry.name}`);
-            } else if (entry.name === 'page.tsx') {
-                const sources = pageOwnSources(path.join(dir, entry.name));
-                const uses = sources.flatMap((s) => s.match(/<QueryParamPage\b[^>]*>/g) ?? []);
-                if (uses.length === 0) continue;
-                const parsed = uses.map((u) => u.match(/\bparam="(\w+)"\s+validate=\{(\w+)\}/));
-                if (parsed.some((m) => !m) || new Set(uses).size > 1) {
-                    throw new Error(`${rel}: the crawl reads one QueryParamPage with a literal param and validate, and found ${uses.join(' | ')}`);
-                }
-                const [, param, validate] = parsed[0]!;
-                const source = SUBJECT_SOURCES[validate];
-                if (source === undefined) throw new Error(`${rel}: QueryParamPage validates with ${validate}, which has no entry in SUBJECT_SOURCES`);
-                out.routes.add(rel);
-                if (source.kind === 'fixture') {
-                    out.queries.set(rel, `${param}=${encodeURIComponent(source.value)}`);
-                } else if ('processId' in newest) {
-                    const query = `${param}=${newest.processId}`;
-                    out.queries.set(rel, query);
-                    out.chainRead.add(`${rel}?${query}`);
-                } else {
-                    out.skipped.set(rel, `its ${param} is a process id, and ${newest.reason}`);
-                }
-            }
+    for (const { rel, file } of pagesOfGroups(appDir, ['(app)', '(tools)'])) {
+        const sources = pageOwnSources(file);
+        const uses = sources.flatMap((s) => s.match(/<QueryParamPage\b[^>]*>/g) ?? []);
+        if (uses.length === 0) continue;
+        const parsed = uses.map((u) => u.match(/\bparam="(\w+)"\s+validate=\{(\w+)\}/));
+        if (parsed.some((m) => !m) || new Set(uses).size > 1) {
+            throw new Error(`${rel}: the crawl reads one QueryParamPage with a literal param and validate, and found ${uses.join(' | ')}`);
         }
-    };
-    for (const group of ['(app)', '(tools)']) walk(path.join(appDir, group), '');
+        const [, param, validate] = parsed[0]!;
+        const source = SUBJECT_SOURCES[validate];
+        if (source === undefined) throw new Error(`${rel}: QueryParamPage validates with ${validate}, which has no entry in SUBJECT_SOURCES`);
+        out.routes.add(rel);
+        if (source.kind === 'fixture') {
+            out.queries.set(rel, `${param}=${encodeURIComponent(source.value)}`);
+        } else if ('processId' in newest) {
+            const query = `${param}=${newest.processId}`;
+            out.queries.set(rel, query);
+            out.chainRead.add(`${rel}?${query}`);
+        } else {
+            out.skipped.set(rel, `its ${param} is a process id, and ${newest.reason}`);
+        }
+    }
     for (const [route, query] of Object.entries(SELF_READ_SUBJECTS)) {
         if (!routesOfGroups(appDir, ['(app)', '(tools)']).has(route)) throw new Error(`${route} is no longer a page of the app`);
         out.routes.add(route);
@@ -334,19 +306,20 @@ function subjectPages(appDir: string, newest: { processId: string } | { reason: 
 const pathOfVisit = (key: string): string => key.split('?')[0];
 
 /**
- * The routes the named parenthesized route groups own, derived from the app
- * tree at test time (the directory listing, not prose, is the source of
- * truth). Group segments never appear in the URL.
+ * Every `page.tsx` under the named parenthesized route groups: its file, and
+ * the path it is served at (`rel`, empty for a group's own page), derived from
+ * the app tree at test time (the directory listing, not prose, is the source
+ * of truth). Group segments never appear in the URL.
  */
-function routesOfGroups(appDir: string, groups: string[]): Set<string> {
-    const routes = new Set<string>();
+function pagesOfGroups(appDir: string, groups: string[]): { rel: string; file: string }[] {
+    const pages: { rel: string; file: string }[] = [];
     const walk = (dir: string, rel: string) => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
             if (entry.isDirectory()) {
                 const isGroup = entry.name.startsWith('(') && entry.name.endsWith(')');
                 walk(path.join(dir, entry.name), isGroup ? rel : `${rel}/${entry.name}`);
             } else if (entry.name === 'page.tsx') {
-                routes.add(rel === '' ? '/' : rel);
+                pages.push({ rel, file: path.join(dir, entry.name) });
             }
         }
     };
@@ -354,7 +327,12 @@ function routesOfGroups(appDir: string, groups: string[]): Set<string> {
         const dir = path.join(appDir, group);
         if (fs.existsSync(dir)) walk(dir, '');
     }
-    return routes;
+    return pages;
+}
+
+/** The routes the named route groups own. */
+function routesOfGroups(appDir: string, groups: string[]): Set<string> {
+    return new Set(pagesOfGroups(appDir, groups).map(({ rel }) => (rel === '' ? '/' : rel)));
 }
 
 /** The pathname a route's exported HTML declares as canonical, if any. */
@@ -726,11 +704,7 @@ test.describe('The stranger: the blind visitor', () => {
     // in the page, the connect affordance says no wallet was found in this
     // browser and offers nothing to click, and the page logs no error.
     test('first paint with no provider: the affordance says no wallet was found', async ({ page }) => {
-        const errors: string[] = [];
-        page.on('console', (msg) => {
-            if (msg.type() === 'error') errors.push(msg.text());
-        });
-        page.on('pageerror', (err) => errors.push(String(err)));
+        const errors = collectConsoleErrors(page);
 
         const response = await page.goto('/orders', { waitUntil: 'load' });
         expect(response?.status(), '/orders answers').toBeLessThan(400);

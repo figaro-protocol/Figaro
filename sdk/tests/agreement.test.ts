@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { keccak256, toHex, type Hex } from "viem";
+import { type Hex } from "viem";
 import { describe, it, expect } from "vitest";
 import {
     computeClauseLeaf,
@@ -13,33 +13,31 @@ import {
     type AgreementClause,
 } from "../src/agreement.js";
 import { ozVerify, clauseLeaf, rootOf } from "./independentMerkle.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
+import { labelHash } from "./hex.js";
 
-const K = (label: string): `0x${string}` => keccak256(toHex(label));
 
-const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
-const SELLER = ANVIL_ACCOUNTS[1] as `0x${string}`;
 
 const COMMERCE: AgreementClause = {
-    clause: K("figaro-commerce"),
+    clause: labelHash("figaro-commerce"),
     data: { lineItems: [{ itemId: "i-1", name: "Item", quantity: 1, unitPrice: "1000000000000000000" }] },
 };
 const GEO: AgreementClause = {
-    clause: K("figaro-geolocation"),
+    clause: labelHash("figaro-geolocation"),
     data: {
         originGeohash: "dr5reg",
         destinationGeohash: "dr5reh",
     },
 };
 const GHG: AgreementClause = {
-    clause: K("figaro-emissions"),
+    clause: labelHash("figaro-emissions"),
     // The methodology is a free-form `standard` value on the clause; no scope
     // is stored (a reader derives it from topology). cross-checked clauses use
     // ABI encoding for clauseData — the clause values must be encoder-valid.
     data: { standard: "ISO 14064" },
 };
 const MODALITIES: AgreementClause = {
-    clause: K("figaro-modalities"),
+    clause: labelHash("figaro-modalities"),
     data: { modality: "pickup" },
 };
 
@@ -76,8 +74,8 @@ describe("computeClauseLeaf", () => {
     });
 
     it("changes when clause key changes with identical data", () => {
-        const leafA = computeClauseLeaf({ clause: K("a"), data: { x: 1 } });
-        const leafB = computeClauseLeaf({ clause: K("b"), data: { x: 1 } });
+        const leafA = computeClauseLeaf({ clause: labelHash("a"), data: { x: 1 } });
+        const leafB = computeClauseLeaf({ clause: labelHash("b"), data: { x: 1 } });
         expect(leafA).not.toBe(leafB);
     });
 });
@@ -128,7 +126,7 @@ describe("buildSignedClauseInclusionProof, checked by an independent verifier", 
     it("single clauseEntry: empty proof verifies", () => {
         const a = agreement([COMMERCE]);
         const root = computeCheckoutHash(a);
-        const { leaf, proof } = buildSignedClauseInclusionProof(a, K("figaro-commerce"));
+        const { leaf, proof } = buildSignedClauseInclusionProof(a, labelHash("figaro-commerce"));
         expect(proof).toHaveLength(0);
         expect(ozVerify(root, leaf, proof)).toBe(true);
     });
@@ -164,13 +162,13 @@ describe("buildSignedClauseInclusionProof, checked by an independent verifier", 
     it("rejects a proof against a different root", () => {
         const a1 = agreement([COMMERCE, GHG]);
         const a2 = agreement([COMMERCE, MODALITIES]);
-        const { leaf, proof } = buildSignedClauseInclusionProof(a1, K("figaro-commerce"));
+        const { leaf, proof } = buildSignedClauseInclusionProof(a1, labelHash("figaro-commerce"));
         expect(ozVerify(computeCheckoutHash(a2), leaf, proof)).toBe(false);
     });
 
     it("throws when the clause is absent", () => {
         const a = agreement([COMMERCE]);
-        expect(() => buildSignedClauseInclusionProof(a, K("figaro-emissions")))
+        expect(() => buildSignedClauseInclusionProof(a, labelHash("figaro-emissions")))
             .toThrow(/Clause not found/);
     });
 });
@@ -192,7 +190,7 @@ describe("content-withheld clauseEntries (the private side of the data seam)", (
     it("a withheld clause still proves inclusion against the root", () => {
         const a = agreement([COMMERCE, withholdClauseContent(GEO), GHG]);
         const root = computeCheckoutHash(a);
-        const { leaf, proof } = buildSignedClauseInclusionProof(a, K("figaro-geolocation"));
+        const { leaf, proof } = buildSignedClauseInclusionProof(a, labelHash("figaro-geolocation"));
         expect(ozVerify(root, leaf, proof)).toBe(true);
     });
 

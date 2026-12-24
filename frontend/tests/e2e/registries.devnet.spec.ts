@@ -21,9 +21,9 @@
  * (which anchors the reference assemblies and registers the seeded members).
  */
 import { test, expect } from '@playwright/test';
-import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey } from '@figaro-protocol/sdk';
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
-import { discoverAnchoredAssemblies, localPublicClient, readAgreementBinding, readLocalDeploymentConfig, resolveIpfsURI } from './devnet-helpers';
+import { discoverAnchoredAssemblies, readAgreementBinding, resolveIpfsURI, readKeyBinding, registeredKeys } from './devnet-helpers';
 
 test.describe('Registry explorer (devnet) — the disclosures and facets over the chain\'s rows', () => {
     test('a clause shows the pinned document AS STORED, and its bytes hash to the anchor on chain', async ({ page }) => {
@@ -31,11 +31,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         // words but never showed the document those words came from. The
         // disclosure shows the served bytes verbatim and the digest beside
         // them; this holds BOTH to the chain, out of band.
-        const publicClient = localPublicClient();
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry) as `0x${string}`;
-        const registered = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND }, fromBlock: 0n,
-        });
+        const registered = await registeredKeys(CLAUSE_KIND);
         expect(registered.length, 'the deploy registered clauses on-chain').toBeGreaterThan(0);
 
         // DISCOVERED, never named: the most recent registration whose pinned
@@ -61,9 +57,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         // The key IS the anchor: the registry holds a live registration under
         // it, and the served spec, parsed with its top-level `block` dropped,
         // canonicalized and hashed, reproduces it.
-        expect((await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, found.clauseKey],
-        }))[1], 'the event key is a live registration').toBeGreaterThan(0n);
+        expect((await readKeyBinding(CLAUSE_KIND, found.clauseKey)).registeredAt, 'the event key is a live registration').toBeGreaterThan(0n);
         expect(computeClauseKey(JSON.parse(found.text)).toLowerCase(), 'the served spec, without its block, hashes to the clause key out-of-band')
             .toBe(found.clauseKey);
         const spec = JSON.parse(found.text) as { clauseId: string; version: number };
@@ -96,11 +90,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
     });
 
     test('an agreement row names its stake as the registry binds it, and its stored document reproduces the key', async ({ page }) => {
-        const publicClient = localPublicClient();
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry) as `0x${string}`;
-        const events = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: AGREEMENT_KIND }, fromBlock: 0n,
-        });
+        const events = await registeredKeys(AGREEMENT_KIND);
         expect(events.length, 'no registered agreements on this devnet — run populate-test-data first').toBeGreaterThan(0);
         const agreementHash = (events[events.length - 1].args.key as `0x${string}`).toLowerCase();
         // CHAIN FACT, read by key: the binding names its stake.
@@ -118,11 +108,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
     });
 
     test('an assembly row links to its detail route', async ({ page }) => {
-        const publicClient = localPublicClient();
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry) as `0x${string}`;
-        const events = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
-        });
+        const events = await registeredKeys(PROCESS_DESIGN_KIND);
         expect(events.length, 'no anchored assemblies on this devnet — run populate-test-data first').toBeGreaterThan(0);
         const slug = deriveProcessDesignSlug(events[events.length - 1].args.key as `0x${string}`);
 

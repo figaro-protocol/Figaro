@@ -14,23 +14,17 @@
  * specs share (permissionless-clause, designer-view, published-list-ui).
  */
 import {
-    createWalletClient, defineChain, http, type Hex,
+    type Hex,
 } from 'viem';
 
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { readLocalDeploymentConfig, pinClauseSpec, localPublicClient, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry } from './devnet-helpers';
+import { pinClauseSpec, localPublicClient, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry, keyRegistryAddress, readKeyBinding, registryClause, openNewDesign } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
+import { sendAs } from './devnet-steps';
 
-const RPC_URL = 'http://127.0.0.1:8545';
-const LOCAL_ANVIL = defineChain({
-    id: 31337,
-    name: 'Localhost',
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [RPC_URL] } },
-});
 const PROBE_VERSION = 1;
 
 /** A runtime-attestable lifecycle clause with one enum ladder — modeled on the
@@ -116,30 +110,18 @@ export function makeProbeWitnessSpec(clauseId: string, title: string, version: n
  *  registered key (the bytes ARE the identity, so a re-run of the same spec is
  *  the same clause). Returns the clause key. */
 export async function registerProbeClause(spec: unknown): Promise<Hex> {
-    const cfg = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? cfg.keyRegistry) as Hex;
-    const pub = localPublicClient();
+    const registry = keyRegistryAddress();
     const { clauseKey, uri } = await pinClauseSpec(spec);
+    if ((await readKeyBinding(CLAUSE_KIND, clauseKey)).registeredAt > 0n) return clauseKey;
 
-    const [, registeredAt] = await pub.readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, clauseKey],
-    });
-    if (registeredAt > 0n) return clauseKey;
-
-    const registeredBy = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
-    const wallet = createWalletClient({ account: registeredBy, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     // Registering = staked intent (K4): the probe posts the registry's
     // deposit like any registeredBy.
-    const deposit = await pub.readContract({
+    const deposit = await localPublicClient().readContract({
         address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
     });
-    const { request } = await pub.simulateContract({
-        account: registeredBy.address, address: registry, abi: KEY_REGISTRY_ABI,
-        functionName: 'register',
-        args: [CLAUSE_KIND, clauseKey, uri],
-        value: deposit,
-    });
-    await pub.waitForTransactionReceipt({ hash: await wallet.writeContract(request) });
+    await sendAs(privateKeyToAccount(ANVIL_KEYS[0] as Hex), {
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [CLAUSE_KIND, clauseKey, uri],
+    }, deposit);
     return clauseKey;
 }
 
@@ -180,9 +162,7 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
     const name = `Probe assembly ${nonce}`;
     const clauseKey = await registerProbeClause(makeProbeSpec(clauseId, `Probe attestation ${nonce}`));
 
-    await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-    await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+    await openNewDesign(page);
 
     const canvas = canvasOrders(page);
     await canvas.openRoot();
@@ -195,7 +175,7 @@ export async function publishProbeAssembly(page: Page, opts: { orders?: 1 | 2 } 
     }
     for (const id of orderIds) {
         await openOrderRegistry(page, id);
-        const novel = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+        const novel = registryClause(page, clauseKey);
         await expect(novel, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
         await novel.check();
     }

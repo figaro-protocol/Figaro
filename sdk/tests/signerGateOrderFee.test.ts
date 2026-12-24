@@ -6,13 +6,14 @@
  */
 import { describe, it, expect } from "vitest";
 import { encodeFunctionData, type Address, type Hex } from "viem";
-import { validatePolicy, evaluateTransaction, type SignerPolicy } from "../src/signer/index.js";
+import { evaluateTransaction, type SignerPolicy } from "../src/signer/index.js";
 import { policyCallsFromRecord, AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET } from "../src/signer/operatedCalls.js";
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, orderFee, orderFeeCalls, orderFeeShares, type Call3Value } from "../src/orderFee.js";
 import { CORE_ABI } from "../src/abis.js";
 import type { Commitment } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
+import { policy as basePolicy, refusal } from "./signerFixtures.js";
 
-const CHAIN = 31337;
 const addr = (b: string) => `0x${b.repeat(20)}` as Address;
 const RECORD = {
     figaroCore: addr("c0"), attestationCoordinator: addr("a7"), witnessSwapAndCommitCoordinator: addr("c5"),
@@ -32,19 +33,15 @@ const GAS = 600_000n;
 /** The fee at the transaction's own fee cap: the most a bundle may transfer. */
 const MOST = orderFee(true, CAP);
 
-function policy(contracts?: Record<string, Hex[]>): SignerPolicy {
+function policy(contracts?: Record<string, Hex[]>, perActionNative = 10n ** 18n): SignerPolicy {
     const derived = policyCallsFromRecord(RECORD, TOKEN);
-    const r = validatePolicy({
-        chainId: CHAIN,
+    return basePolicy({
+        chainId: CHAIN_ID,
         verifyingContracts: derived.verifyingContracts,
         contracts: contracts ?? derived.contracts,
         token: TOKEN,
-        ceilings: { perAction: "1000", perPeriod: "1000", periodSecs: 86400, perActionNative: String(10n ** 18n), perPeriodNative: String(10n ** 18n) },
-        egress: ["https://rpc.example"],
-        rpcUrl: "https://rpc.example",
+        ceilings: { perAction: "1000", perPeriod: "1000", periodSecs: 86400, perActionNative: String(perActionNative), perPeriodNative: String(10n ** 18n) },
     });
-    if (!r.ok) throw new Error(r.errors.join("; "));
-    return r.policy;
 }
 
 /** The bundle the SDK sends for `ROOT` at a base fee: three shares and the commit. */
@@ -55,9 +52,8 @@ function bundle(baseFee = CAP): { calls: Call3Value[]; value: bigint } {
 const send = (calls: readonly Call3Value[], value: bigint, p = policy()) => evaluateTransaction(p, {
     to: MULTICALL3_ADDRESS,
     data: encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [calls] }),
-    value, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN,
+    value, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID,
 }, { token: 0n, native: 0n });
-const refused = (reason: string) => ({ allow: false, risk: { token: 0n, native: 0n }, reason });
 const sum = (calls: readonly Call3Value[]) => calls.reduce((s, c) => s + c.value, 0n);
 
 describe("gate — an order fee's bundle", () => {
@@ -85,18 +81,18 @@ describe("gate — an order fee's bundle", () => {
     it("refuses transfers that add up to one wei above an order's fee at the fee cap", () => {
         const { calls } = bundle();
         const more = calls.map((c, i) => (i === 0 ? { ...c, value: c.value + 1n } : c));
-        expect(send(more, sum(more))).toEqual(refused(`the Multicall3 bundle transfers ${MOST + 1n}, above an order's fee at the transaction's fee cap (${MOST})`));
+        expect(send(more, sum(more))).toEqual(refusal(`the Multicall3 bundle transfers ${MOST + 1n}, above an order's fee at the transaction's fee cap (${MOST})`));
     });
 
     it("refuses a transaction whose value is not the sum of the transfers", () => {
         const { calls, value } = bundle();
-        expect(send(calls, value - 1n)).toEqual(refused(`the transaction's value ${value - 1n} is not the sum of the bundle's transfers ${value}`));
+        expect(send(calls, value - 1n)).toEqual(refusal(`the transaction's value ${value - 1n} is not the sum of the bundle's transfers ${value}`));
     });
 
     it("refuses a call that may fail", () => {
         const { calls, value } = bundle();
         const loose = calls.map((c, i) => (i === 1 ? { ...c, allowFailure: true } : c));
-        expect(send(loose, value)).toEqual(refused("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
+        expect(send(loose, value)).toEqual(refusal("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
     });
 
     it("refuses a last call that commits no order: another function of the Core, a target outside the policy, or a transfer", () => {
@@ -113,25 +109,25 @@ describe("gate — an order fee's bundle", () => {
     it("refuses a committing call that carries value", () => {
         const { calls, value } = bundle(CAP / 2n);
         const paid = calls.map((c, i) => (i === calls.length - 1 ? { ...c, value: 1n } : c));
-        expect(send(paid, value + 1n)).toEqual(refused("the Multicall3 bundle's committing call carries value"));
+        expect(send(paid, value + 1n)).toEqual(refusal("the Multicall3 bundle's committing call carries value"));
     });
 
     it("refuses a call with calldata before the commit, an approve of the token among them", () => {
         const { calls, value } = bundle();
         const approve = `0x095ea7b3${"00".repeat(12)}${"ee".repeat(20)}${"ff".repeat(32)}` as Hex;
         const withApprove = calls.map((c, i) => (i === 0 ? { ...c, target: TOKEN, callData: approve } : c));
-        expect(send(withApprove, value)).toEqual(refused(`the Multicall3 bundle calls ${TOKEN} before the commit — only ETH transfers go there`));
+        expect(send(withApprove, value)).toEqual(refusal(`the Multicall3 bundle calls ${TOKEN} before the commit — only ETH transfers go there`));
     });
 
     it("refuses a fourth transfer, a transfer of nothing, an empty bundle and calldata that is no bundle", () => {
         const { calls } = bundle(CAP / 2n);
         const four = [{ target: addr("ee"), allowFailure: false, value: 1n, callData: "0x" as Hex }, ...calls];
-        expect(send(four, sum(four))).toEqual(refused("the Multicall3 bundle carries 4 transfers — an order fee has at most three shares"));
+        expect(send(four, sum(four))).toEqual(refusal("the Multicall3 bundle carries 4 transfers — an order fee has at most three shares"));
         const nothing = calls.map((c, i) => (i === 0 ? { ...c, value: 0n } : c));
-        expect(send(nothing, sum(nothing))).toEqual(refused("the Multicall3 bundle carries a transfer of nothing"));
-        expect(send([], 0n)).toEqual(refused("the Multicall3 bundle is empty"));
-        expect(evaluateTransaction(policy(), { to: MULTICALL3_ADDRESS, data: `${AGGREGATE3_VALUE_SELECTOR}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN }, { token: 0n, native: 0n }))
-            .toEqual(refused("Multicall3 calldata does not decode as aggregate3Value — never signed blind"));
+        expect(send(nothing, sum(nothing))).toEqual(refusal("the Multicall3 bundle carries a transfer of nothing"));
+        expect(send([], 0n)).toEqual(refusal("the Multicall3 bundle is empty"));
+        expect(evaluateTransaction(policy(), { to: MULTICALL3_ADDRESS, data: `${AGGREGATE3_VALUE_SELECTOR}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, { token: 0n, native: 0n }))
+            .toEqual(refusal("Multicall3 calldata does not decode as aggregate3Value — never signed blind"));
     });
 
     it("refuses a committing call that may fail, and a bundle that is transfers alone", () => {
@@ -154,20 +150,14 @@ describe("gate — an order fee's bundle", () => {
         const derived = policyCallsFromRecord(RECORD, TOKEN);
         const other = "0x82ad56cb" as Hex; // aggregate3
         const p = policy({ ...derived.contracts, [MULTICALL3_TARGET]: [AGGREGATE3_VALUE_SELECTOR, other] });
-        expect(evaluateTransaction(p, { to: MULTICALL3_ADDRESS, data: `${other}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN }, { token: 0n, native: 0n }))
-            .toEqual(refused(`selector ${other} on Multicall3 is not one the gate reads — only aggregate3Value (${AGGREGATE3_VALUE_SELECTOR})`));
+        expect(evaluateTransaction(p, { to: MULTICALL3_ADDRESS, data: `${other}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, { token: 0n, native: 0n }))
+            .toEqual(refusal(`selector ${other} on Multicall3 is not one the gate reads — only aggregate3Value (${AGGREGATE3_VALUE_SELECTOR})`));
     });
 
     it("counts the bundle against the native ceilings", () => {
         const { calls, value } = bundle();
-        const derived = policyCallsFromRecord(RECORD, TOKEN);
-        const tight = validatePolicy({
-            chainId: CHAIN, verifyingContracts: derived.verifyingContracts, contracts: derived.contracts, token: TOKEN,
-            ceilings: { perAction: "1000", perPeriod: "1000", periodSecs: 86400, perActionNative: String(value + GAS * CAP - 1n), perPeriodNative: String(10n ** 18n) },
-            egress: ["https://rpc.example"], rpcUrl: "https://rpc.example",
-        });
-        if (!tight.ok) throw new Error(tight.errors.join("; "));
-        expect(send(calls, value, tight.policy).reason).toBe(`native risk ${value + GAS * CAP} exceeds perActionNative ceiling ${value + GAS * CAP - 1n}`);
+        const tight = policy(undefined, value + GAS * CAP - 1n);
+        expect(send(calls, value, tight).reason).toBe(`native risk ${value + GAS * CAP} exceeds perActionNative ceiling ${value + GAS * CAP - 1n}`);
     });
 });
 

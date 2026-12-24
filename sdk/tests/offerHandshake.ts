@@ -4,22 +4,22 @@
  * the anti-tamper gate and counter-signs. No chain: signing is local.
  */
 import { createServer, type Server } from "node:http";
-import { createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { createWalletClient, http, verifyTypedData } from "viem";
+import { expect } from "vitest";
+import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
+import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
-import type { MemberProfileReader } from "../src/memberProfile.js";
+import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, CORE, DEPLOYMENT, TOKEN } from "./parties.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 
-export const CHAIN_ID = 31337;
-export const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-export const CURRENCY = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 export const PAYMENT = 1000n;
 export const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 export const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -30,13 +30,25 @@ export const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
  *  refusals are tests/agentSealedOffer.test.ts. */
 export const SELLER_KEY = generateOrderKeypair();
 export const BUYER_KEY = generateOrderKeypair();
-export const PUBLISHED: MemberProfileReader = async (member) => {
-    const key = member.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_KEY.publicKeyHex
-        : member.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_KEY.publicKeyHex
-        : null;
-    return key ? { name: "Member", handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : null;
-};
-export const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE as `0x${string}` };
+/**
+ * A profile reader as the SDK expects to be handed one: it stands for a
+ * reader that found the member's profile through the members registry's
+ * latest event and checked the bytes against the content address. Here the
+ * fetched bytes are each member's JSON document, parsed by the SDK's parser.
+ * `published` holds the sealing key of each member that publishes one, by its
+ * address in lowercase; `accounts` are the wallets that sign their own.
+ */
+export function profiles(published: Partial<Record<string, string>>, accounts: PrivateKeyAccount[] = [BUYER, SELLER]): MemberProfileReader {
+    return async (member) => {
+        const key = published[member.toLowerCase()];
+        const document = { name: "Member", ...(key ? { handoffSealingKey: await signedKeyFieldFor(accounts, member, key) } : {}) };
+        return parseMemberProfileDocument(JSON.parse(JSON.stringify(document)), `profile of ${member}`);
+    };
+}
+export const PUBLISHED = profiles({
+    [SELLER.address.toLowerCase()]: SELLER_KEY.publicKeyHex,
+    [BUYER.address.toLowerCase()]: BUYER_KEY.publicKeyHex,
+});
 export const SEALED_SEND = {
     sealing: {
         readProfile: PUBLISHED,
@@ -64,7 +76,7 @@ export const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 export async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
         assembly, buyer: BUYER.address, seller: SELLER.address,
-        currency: CURRENCY, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
+        currency: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
         specs: SPECS,
     });
 }
@@ -74,9 +86,54 @@ export async function buildOffer(): Promise<CommitmentPayload> {
  *  test currency, a cap above the payment). */
 export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
     sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
+    { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n },
     assembly, profileBinding(assembly),
 );
+
+/** Asserts that both signatures of `signed` recover over its commitment: the
+ *  buyer's and the seller's. */
+export async function verifies(signed: CommitmentPayload): Promise<void> {
+    const domain = buildDomain(CHAIN_ID, CORE);
+    for (const [signature, address] of [[signed.buyerSig, BUYER.address], [signed.sellerSig, SELLER.address]] as const) {
+        expect(await verifyTypedData({
+            address, domain, types: COMMITMENT_TYPES, primaryType: "Commitment",
+            message: signed.commitment, signature: signature as `0x${string}`,
+        })).toBe(true);
+    }
+}
+
+/** `offer` with its payment raised after the buyer signed. */
+export const repriced = (offer: CommitmentPayload): CommitmentPayload => ({
+    ...offer,
+    commitment: { ...offer.commitment, payment: offer.commitment.payment + 1n },
+});
+
+/** `offer` with a clause's data changed after the buyer signed: the agreement
+ *  no longer hashes to the committed `checkoutHash`. */
+export const reworded = (offer: CommitmentPayload): CommitmentPayload => ({
+    ...offer,
+    agreement: {
+        ...offer.agreement,
+        clauses: offer.agreement.clauses.map((clause) => ({ ...clause, data: { ...clause.data, injected: "evil" } })),
+    },
+});
+
+/** What answers a request body: a responder's status and body. */
+export type Responder = (body: string) => Promise<{ status: number; body: string }>;
+
+/** A carrier over fetch: it hands each request body to the responder `route`
+ *  gives for the URL, in this process, and keeps every body it carries, both ways. */
+export function recordingFetch(route: (url: string) => Responder) {
+    const recorded: string[] = [];
+    const fetchFn = (async (url: unknown, init?: { body?: unknown }) => {
+        const body = String(init?.body ?? "");
+        recorded.push(body);
+        const out = await route(String(url))(body);
+        recorded.push(out.body);
+        return new Response(out.status === 204 ? null : out.body, { status: out.status });
+    }) as unknown as typeof fetch;
+    return { recorded, fetchFn };
+}
 
 /** Stand up a real node:http server running `responder` (at any path); returns its URL and a stop. */
 export async function startSellerServer(

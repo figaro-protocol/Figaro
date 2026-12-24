@@ -35,47 +35,34 @@
  * ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, stringToHex, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
-    localPublicClient,
-    memberProfileBindings,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    waitForConnected,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
-import { requireRelayBinary, startRelay } from './relayProcess';
+import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, sendAs, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
 // Keys this spec derives from its own name and the role (no anvil index: every
 // one of 0..46 is some spec's), funded by `fundDevnetWallets` and signed for
 // in the browser through the local-key signer bridge.
-const keyFor = (role: string) => keccak256(stringToHex(`relay-transport.devnet.spec.ts:${role}`));
-const DESIGNER_KEY = keyFor('designer');
-const SELLER_KEY = keyFor('seller');
-const BUYER_KEY = keyFor('buyer');
-const RELAY_SIGNER_KEY = keyFor('relay');
+const DESIGNER_KEY = specKey('relay-transport.devnet.spec.ts', 'designer');
+const SELLER_KEY = specKey('relay-transport.devnet.spec.ts', 'seller');
+const BUYER_KEY = specKey('relay-transport.devnet.spec.ts', 'buyer');
+const RELAY_SIGNER_KEY = specKey('relay-transport.devnet.spec.ts', 'relay');
 
 test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the UI (devnet)', () => {
     test.setTimeout(900_000);
 
     test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits the order events and the order page reads the resolution', async ({ page, baseURL }) => {
         requireRelayBinary();
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const verifier = config.batchVerifier as Hex;
@@ -95,24 +82,20 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
         });
 
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const allowanceToVerifier = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [who, verifier] }) as Promise<bigint>;
+        const allowanceToVerifier = (who: Hex) => tokenAllowance(token, who, verifier);
         const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
         // The one catalog item is priced at 1 token: the order's payment.
         const payment = 10n ** BigInt(decimals);
         const bonds = calculateBonds(payment, payment);
-        const funder = createWalletClient({ account: relaySigner, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         for (const who of [buyer.address, seller.address]) {
-            await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, bonds.sellerBond * 2n] }),
-            });
+            await sendAs(relaySigner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, bonds.sellerBond * 2n] });
         }
 
         // The relay lets the app under test submit from the browser: its origin
         // is the one BROWSER_SUBMIT_ORIGINS entry.
         expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
         const appOrigin = new URL(baseURL!).origin;
-        const relay = await startRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-relay-transport-', browserOrigins: [appOrigin] });
-        try {
+        await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-relay-transport-', browserOrigins: [appOrigin] }, async (relay) => {
             // PRECONDITION, out of band: the relay proves with the program whose
             // key the devnet's verifier holds (the deploy pins the key the built
             // relay reports), and it lets the app's origin submit.
@@ -129,27 +112,16 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const processDesignHash = anchored!.processDesignHash;
 
             // ── BIND: both paths declared, the relay among the profile's services. ──
-            const { uri: catalogURI } = await pinJSONToIPFS({
-                subjectAddress: seller.address,
-                version: '1.0.0',
-                unitSystem: 'metric' as const,
-                items: [{ id: 'relay-transport-item', name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital', available: true }],
-            });
-            await seedRegisteredMember({
-                walletKey: SELLER_KEY,
-                profile: {
-                    name: 'Relay transport seller',
-                    description: 'Seeded by relay-transport.devnet.spec.ts',
-                    catalogURI,
-                    acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                    defaultTokenAddress: token,
-                    processBindings: [{
-                        bindingId: `relay-transport-${slug}`,
-                        subjectAddress: seller.address,
-                        processDesignHash,
-                        coSellerBindings: [],
-                        paths: ['direct', 'batch'],
-                    }],
+            const bindingId = `relay-transport-${slug}`;
+            await seedOneItemSeller(SELLER_KEY, {
+                name: 'Relay transport seller',
+                description: 'Seeded by relay-transport.devnet.spec.ts',
+                item: { id: 'relay-transport-item', name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital' },
+                symbol: 'MOCK',
+                bindingId,
+                processDesignHash,
+                extra: {
+                    processBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
                     services: { relay: relay.url },
                 },
             });
@@ -189,9 +161,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
             // ── ACCEPT: the seller counter-signs; the app sends the order to the relay. ──
             const committedBefore = (await committedAt(verifier)).length;
-            await gotoAsWallet(page, seller.address, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
+            await openOrders(page, seller.address);
             await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
             await expect(page.getByTestId('orders-relay-in-use').first(), 'the card sends through the relay the profile names').toContainText(relay.url, { timeout: 60000 });
             const accept = page.getByTestId('btn-accept-order').first();
@@ -213,21 +183,16 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             expect(await balanceOf(verifier) - verifierBefore, 'the verifier holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
 
             // ── ATTEST: the seller advances the probe ladder through the relay. ──
-            const attestationsAt = (address: Hex) => publicClient.getContractEvents({
-                address, abi: BATCH_VERIFIER_ABI, eventName: 'Attestation', args: { orderHash }, fromBlock: 0n,
-            });
-            await gotoAsWallet(page, seller.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await waitForConnected(page);
+            await openOrderPage(page, seller.address, processId, undefined, 60000);
             await expect(page.getByTestId('order-relay-in-use'), 'the page sends through the relay the profile names').toContainText(relay.url, { timeout: 60000 });
-            const ladder = page.locator(`[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${probeClauseKey}"]`);
+            const ladder = witnessExecute(witnessCapability(page, probeClauseKey));
             await expect(ladder, 'the seller is offered its ladder step on the batch path').toBeEnabled({ timeout: 60000 });
             await ladder.click();
-            await expect.poll(async () => (await attestationsAt(verifier)).length, {
+            await expect.poll(async () => (await attestations({ orderHash }, verifier)).length, {
                 timeout: 180_000, message: 'the relay lands the batch that carries the attestation',
             }).toBe(1);
-            expect(await attestationsAt(coordinator), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
-            const [attested] = await attestationsAt(verifier);
+            expect(await attestations({ orderHash }, coordinator), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
+            const [attested] = await attestations({ orderHash }, verifier);
             expect([attested.args.attester!.toLowerCase(), attested.args.clauseId!.toLowerCase(), attested.args.stage, attested.args.processId],
                 'the seller filed the first step of the probe ladder, on this process')
                 .toEqual([seller.address.toLowerCase(), probeClauseKey.toLowerCase(), 0, processId]);
@@ -239,9 +204,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const processResolvedAt = (address: Hex) => publicClient.getContractEvents({
                 address, abi: BATCH_VERIFIER_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
             });
-            await gotoAsWallet(page, buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await waitForConnected(page);
+            await openOrderPage(page, buyer.address, processId, undefined, 60000);
             const resolveBtn = page.getByTestId('capability-execute-resolve-process');
             await expect(resolveBtn, 'the buyer can resolve the batched process').toBeEnabled({ timeout: 60000 });
             await resolveBtn.click();
@@ -259,12 +222,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
             // ── READ: the order page after the batch that resolves the process. ──
             await page.reload();
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await expect(page.getByTestId('order-status-pill'), 'the batched resolution reads as completed').toHaveText('Completed', { timeout: 60000 });
-            await expect(page.getByTestId('resolution-proceeds')).toContainText('Payment sent', { timeout: 30000 });
-            await expect(page.getByTestId('capability-execute-resolve-process'), 'a resolved process offers no resolve').toHaveCount(0);
-        } finally {
-            await relay.stop();
-        }
+            await expectBatchCompleted(page);
+        });
     });
 });

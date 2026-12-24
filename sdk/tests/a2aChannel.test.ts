@@ -30,7 +30,8 @@ import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js"
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { CHAIN_ID, CORE, BUYER, SELLER, SELLER_KEY, DEPLOYMENT, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
     it("round-trips the carrier string through an A2A message's data part", async () => {

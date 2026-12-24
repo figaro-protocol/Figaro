@@ -17,32 +17,17 @@
  * and offers no counter-signature, and no confirm opens. Out of band from the chain: no new OrderCommitted for the buyer and
  * no token moved.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    buildCommitment,
-    buildDomain,
     deriveProcessDesignSlug,
-    fillPricedLines,
-    planProcessOrders,
-    readUtilityTokenPin,
-    reconstructOrdersFromProcessDesign,
 } from '@figaro-protocol/sdk';
-import { serializeCommitmentPayload } from '@figaro-protocol/sdk/agent';
-import { specSource } from '@/lib/shared/clauseSpecSource';
-import { ERC20_ABI } from '@/lib/core/contracts';
 import {
-    discoverAnchoredAssemblies,
-    discoverMembers,
-    isBindingOf,
-    localPublicClient,
-    primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig,
-    waitForConnected,
+    discoverAnchoredAssemblies, discoverMembers, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, tokenBalance } from './devnet-steps';
+import { committedOrders, tokenAllowance, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
@@ -54,10 +39,8 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
         const committedForBuyer = async () => (await committedOrders(BUYER.address)).length;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const sellerAllowance = () => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] });
+        const sellerAllowance = () => tokenAllowance(token, SELLER, core);
 
         await primeRegisteredClauseSpecs();
         const anchored = await discoverAnchoredAssemblies();
@@ -82,32 +65,18 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
 
         // The buyer's order under that assembly, built through the SDK's
         // assembly walk with its line items filled, signed out of band.
-        const specs = specSource();
-        const [root] = planProcessOrders(notBound.hydrated);
-        const currency = (readUtilityTokenPin(root.clauses, specs) ?? token) as Hex;
-        const payment = 1_000_000n;
-        const filled = fillPricedLines(root.clauses, specs, [
-            { itemId: 'seller-binding', name: 'Under an assembly the seller has not bound', quantity: 1, unitPrice: payment.toString() },
-        ]);
-        const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
-        const [order] = await reconstructOrdersFromProcessDesign(notBound.hydrated, {
-            buyer: BUYER.address, currency, chainId: 31337, core, specs, deadline: chainNow + 3600n,
-            nodes: (planned) => ({ seller: SELLER, payment, overrides: planned.index === 0 ? filled : undefined }),
+        const order = await outOfBandRootOrder(notBound.hydrated, BUYER.address, SELLER, {
+            itemId: 'seller-binding', name: 'Under an assembly the seller has not bound',
         });
         expect(order.agreement.provenance?.processDesignHash, 'the order names the assembly in its provenance leaf')
             .toBe(notBound.processDesignHash);
-        const { typedData } = buildCommitment({ ...order.commitment }, buildDomain(31337, core));
-        const buyerSig = await BUYER.signTypedData(typedData as unknown as Parameters<typeof BUYER.signTypedData>[0]);
-        const payload = serializeCommitmentPayload({ commitment: order.commitment, agreement: order.agreement, buyerSig });
+        const payload = await signedOrderPayload(order, BUYER);
 
         const committedBefore = await committedForBuyer();
-        const [buyerBefore, sellerBefore, coreBefore, allowanceBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER), balanceOf(core), sellerAllowance()]);
+        const [balances, allowanceBefore] = await Promise.all([tradeBalances(BUYER.address, SELLER), sellerAllowance()]);
 
         // ── The seller reviews the order on /sign. ──
-        await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
-        await waitForConnected(page);
-        await page.getByTestId('input-commitment-payload').fill(payload);
-        await page.getByTestId('btn-parse-payload').click();
+        await pasteOnSign(page, SELLER, payload);
         await expect(page.getByTestId('agreement-review').or(page.getByTestId('sign-agreement-verified')).first(),
             'the order is up for review').toBeVisible({ timeout: 60000 });
         // ── The reaction: the review refuses, naming the assembly by slug
@@ -122,10 +91,7 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
 
         // ── Out of band: no order committed, no token moved. ──
         expect(await committedForBuyer(), 'no OrderCommitted for the buyer').toBe(committedBefore);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER), balanceOf(core)]);
-        expect(buyerAfter, 'the buyer bonded nothing').toBe(buyerBefore);
-        expect(sellerAfter, 'the seller bonded nothing').toBe(sellerBefore);
-        expect(coreAfter, 'FigaroCore holds nothing new').toBe(coreBefore);
+        await balances.expectUnmoved();
         expect(await sellerAllowance(), 'the seller approved nothing for the refused order').toBe(allowanceBefore);
     });
 });

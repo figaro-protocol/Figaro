@@ -15,11 +15,9 @@ import {
     computeOrderHash,
 } from "../src/commitments.js";
 import type { Address, Hex, EIP712Domain, Commitment } from "../src/types.js";
+import { BUYER, SELLER, TOKEN } from "./parties.js";
 
 const CORE_ADDR = "0x1234567890abcdef1234567890abcdef12345678" as Address;
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const AGREEMENT = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 const PROCESS_ID = "0x0000000000000000000000000000000000000000000000000000000000000abc" as Hex;
 

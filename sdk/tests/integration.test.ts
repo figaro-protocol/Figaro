@@ -70,8 +70,6 @@ const SELLER_KEY = ANVIL_KEYS[1] as Hex;
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);
 
-// ── Contract bytecode loaders ───────────────────────────────────────────────
-
 // ── Test suite ──────────────────────────────────────────────────────────────
 
 describe("SDK Integration (Anvil)", () => {
@@ -136,7 +134,6 @@ describe("SDK Integration (Anvil)", () => {
         const bonds = calculateBonds(PAYMENT, PAYMENT);
 
         // ── 1. Mint tokens to both parties ──────────────────────────────
-
         await buyerWallet.writeContract({
             address: tokenAddress,
             abi: MOCK_ERC20_ABI,

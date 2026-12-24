@@ -1,25 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { validateContent, validateSignedContent } from "../../src/clauses/validate.js";
 import { narrow } from "../narrow.js";
+import { BLINDING_FIELD, parsedSpecWith } from "../specFixtures.js";
 
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 const BLINDING_VALUE = `0x${"5a".repeat(32)}`;
-
-function specOf(fields: object[], stages?: Record<number, object[]>) {
-    const result = parseClauseSpec({
-        clauseId: "t", version: 1, title: "T", description: "D",
-        fields,
-        ...(stages !== undefined && { stages }),
-    });
-    if (!result.ok) throw new Error("test setup: spec failed to parse: " + JSON.stringify(result.errors));
-    return result.spec;
-}
 
 describe("validateContent", () => {
     it("accepts a valid object with all required fields", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "name", type: "string", required: true, minLength: 1 },
             { name: "age", type: "integer", required: true, min: 0 },
         ]);
@@ -27,7 +16,7 @@ describe("validateContent", () => {
     });
 
     it("permits optional fields to be missing", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "x", type: "string", required: true },
             { name: "y", type: "boolean", required: false },
         ]);
@@ -35,7 +24,7 @@ describe("validateContent", () => {
     });
 
     it("validates bytes32-hex format", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "h", type: "string", required: true, format: "bytes32-hex" },
         ]);
         const valid = "0x" + "ab".repeat(32);
@@ -43,7 +32,7 @@ describe("validateContent", () => {
     });
 
     it("validates address-hex format", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "a", type: "string", required: true, format: "address-hex" },
         ]);
         expect(validateContent({ a: "0x" + "0".repeat(40) }, spec).ok).toBe(true);
@@ -51,7 +40,7 @@ describe("validateContent", () => {
     });
 
     it("an unknown (permissionlessly-declared) format validates as a plain string — the open format axis", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "loc", type: "string", required: true, format: "s2-cell-token" },
         ]);
         expect(validateContent({ loc: "89c25a31" }, spec).ok).toBe(true);
@@ -60,7 +49,7 @@ describe("validateContent", () => {
     });
 
     it("validates bigint as decimal string", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "amount", type: "bigint", required: true, min: "0", max: "1000000000000000000000" },
         ]);
         expect(validateContent({ amount: "500000000000000000000" }, spec).ok).toBe(true);
@@ -69,7 +58,7 @@ describe("validateContent", () => {
     });
 
     it("keeps bigint content inside the uint256 word, unsigned", () => {
-        const spec = specOf([{ name: "v", type: "bigint", required: true, min: "-100" }]);
+        const spec = parsedSpecWith([{ name: "v", type: "bigint", required: true, min: "-100" }]);
         const max = ((1n << 256n) - 1n).toString();
         expect(validateContent({ v: "0" }, spec).ok).toBe(true);
         expect(validateContent({ v: max }, spec).ok).toBe(true);
@@ -79,7 +68,7 @@ describe("validateContent", () => {
     });
 
     it("keeps integer content inside the safe range", () => {
-        const spec = specOf([{ name: "n", type: "integer", required: true }]);
+        const spec = parsedSpecWith([{ name: "n", type: "integer", required: true }]);
         expect(validateContent({ n: Number.MAX_SAFE_INTEGER }, spec).ok).toBe(true);
         expect(validateContent({ n: -Number.MAX_SAFE_INTEGER }, spec).ok).toBe(true);
         expect(validateContent({ n: Number.MAX_SAFE_INTEGER + 1 }, spec).ok).toBe(false);
@@ -87,7 +76,7 @@ describe("validateContent", () => {
     });
 
     it("validates enum values", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "color", type: "enum", required: true, values: ["red", "green", "blue"] },
         ]);
         expect(validateContent({ color: "red" }, spec).ok).toBe(true);
@@ -95,7 +84,7 @@ describe("validateContent", () => {
     });
 
     it("validates array items recursively", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             {
                 name: "tags", type: "array", required: true,
                 items: { type: "string", name: "*", required: true, minLength: 1 },
@@ -109,18 +98,18 @@ describe("validateContent", () => {
     });
 
     it("enforces every pattern, a quantified group holding a quantifier included", () => {
-        const plain = specOf([{ name: "s", type: "string", required: true, pattern: "^a+$" }]);
+        const plain = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "^a+$" }]);
         expect(validateContent({ s: "aaa" }, plain).ok).toBe(true);
         expect(validateContent({ s: "aab" }, plain).ok).toBe(false);
 
-        const nested = specOf([{ name: "s", type: "string", required: true, pattern: "(a+)+$" }]);
+        const nested = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "(a+)+$" }]);
         expect(validateContent({ s: "aaaa" }, nested).ok).toBe(true);
         expect(validateContent({ s: "a".repeat(40) + "!" }, nested).ok).toBe(false);
         expect(validateContent({ s: "b" }, nested).ok).toBe(false);
     });
 
     it("validates nested objects", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             {
                 name: "loc", type: "object", required: true,
                 fields: [
@@ -134,7 +123,7 @@ describe("validateContent", () => {
     });
 
     it("rejects missing required fields", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "x", type: "string", required: true },
         ]);
         const result = validateContent({}, spec);
@@ -143,7 +132,7 @@ describe("validateContent", () => {
     });
 
     it("rejects unknown fields not declared in clause", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "x", type: "string", required: true },
         ]);
         const result = validateContent({ x: "ok", extra: "nope" }, spec);
@@ -152,7 +141,7 @@ describe("validateContent", () => {
     });
 
     it("uses stage override when provided", () => {
-        const spec = specOf(
+        const spec = parsedSpecWith(
             [{ name: "x", type: "string", required: true }],
             { 1: [{ name: "x", type: "string", required: true }, { name: "y", type: "boolean", required: true }] },
         );
@@ -162,7 +151,7 @@ describe("validateContent", () => {
     });
 
     it("falls back to default fields when stage has no override", () => {
-        const spec = specOf(
+        const spec = parsedSpecWith(
             [{ name: "x", type: "string", required: true }],
             { 1: [{ name: "x", type: "string", required: true }, { name: "y", type: "boolean", required: true }] },
         );
@@ -174,7 +163,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
     // A stranger's clause: no figaro id, other field names, the same
     // attributes. The rule reads `disposition` and the resolved format, never a
     // name, so the stranger's spec gets the rule the geolocation spec gets.
-    const stranger = (disposition?: "public" | "private") => specOf([
+    const stranger = (disposition?: "public" | "private") => parsedSpecWith([
         {
             name: "grid", type: "string", required: true, maxLength: 40,
             ...(disposition !== undefined && { disposition }),
@@ -184,7 +173,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
             ...(disposition !== undefined && { disposition }),
             formatFromField: "grid",
         },
-        ...(disposition === "private" ? [BLINDING] : []),
+        ...(disposition === "private" ? [BLINDING_FIELD] : []),
     ]);
 
     it("refuses a public geohash finer than six characters, and an absent disposition reads as public", () => {
@@ -209,7 +198,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
     });
 
     it("resolves the format from the sibling's default when the sibling is absent", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "grid", type: "string", required: false, default: "geohash" },
             { name: "pickup", type: "string", required: true, formatFromField: "grid" },
         ]);
@@ -221,7 +210,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
         // The cap reads the resolved format, static or named by a sibling;
         // `maxLength` stays the structural ceiling.
         for (const disposition of ["public", undefined] as const) {
-            const spec = specOf([{
+            const spec = parsedSpecWith([{
                 name: "loc", type: "string", required: true, format: "geohash", maxLength: 12,
                 ...(disposition !== undefined && { disposition }),
             }]);
@@ -233,20 +222,20 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
     });
 
     it("lets a private field whose static format is geohash keep twelve characters and refuses thirteen", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "loc", type: "string", required: true, format: "geohash", disposition: "private" },
-            BLINDING,
+            BLINDING_FIELD,
         ]);
         expect(validateContent({ loc: "dr5regw3pzzz", blinding: BLINDING_VALUE }, spec).ok).toBe(true);
         expect(validateContent({ loc: "dr5regw3pzzzz", blinding: BLINDING_VALUE }, spec).ok).toBe(false);
     });
 
     it("caps each item of an array whose item spec is a static geohash, by the array field's disposition", () => {
-        const arrayOf = (disposition?: "public" | "private") => specOf([{
+        const arrayOf = (disposition?: "public" | "private") => parsedSpecWith([{
             name: "stops", type: "array", required: true,
             ...(disposition !== undefined && { disposition }),
             items: { name: "*", type: "string", required: true, format: "geohash" },
-        }, ...(disposition === "private" ? [BLINDING] : [])]);
+        }, ...(disposition === "private" ? [BLINDING_FIELD] : [])]);
         for (const spec of [arrayOf("public"), arrayOf()]) {
             expect(validateContent({ stops: ["dr5reg", "u4pruy"] }, spec).ok).toBe(true);
             const result = validateContent({ stops: ["dr5reg", "u4pruyd"] }, spec);
@@ -263,7 +252,7 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
 // refuses a lone UTF-16 surrogate; JSON.parse keeps one. The SDK refuses it,
 // so a party never signs content such a reader cannot read.
 describe("validateContent — a lone UTF-16 surrogate", () => {
-    const spec = specOf([{ name: "s", type: "string", required: true }]);
+    const spec = parsedSpecWith([{ name: "s", type: "string", required: true }]);
 
     it("refuses a string holding a lone surrogate, high or low, as JSON.parse reads it", () => {
         for (const text of ['{"s":"\\ud800"}', '{"s":"a\\udfffb"}', '{"s":"\\udc00\\ud800"}', '{"s":"\\ud83d"}']) {
@@ -283,8 +272,8 @@ describe("validateContent — a lone UTF-16 surrogate", () => {
 
 describe("validateContent — a value of another type, by the refusal's own words", () => {
     const messages = (r: ReturnType<typeof validateContent>) => (r.ok ? [] : r.errors.map((e) => `${e.path} ${e.message}`));
-    const one = (field: object) => specOf([{ name: "v", required: true, ...field }]);
-    const list = (items: object) => specOf([{ name: "v", type: "array", required: true, items }]);
+    const one = (field: object) => parsedSpecWith([{ name: "v", required: true, ...field }]);
+    const list = (items: object) => parsedSpecWith([{ name: "v", type: "array", required: true, items }]);
 
     it("names the type it got for an integer, a bigint, an enum and a boolean", () => {
         expect(messages(validateContent({ v: "x" }, one({ type: "integer" })))).toEqual(["$.v expected integer, got string"]);
@@ -313,7 +302,7 @@ describe("validateContent — a value of another type, by the refusal's own word
     it("admits a content whose pattern work is the bound to the unit, and refuses one unit more", () => {
         // 127 values of 1,024 characters under `a{64}` (size 128) cost 127 * 2^17; a value of
         // 2^17 characters under `a` (size 1) costs 2^17 more, so the total is exactly 2^24.
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "v", type: "array", required: true, items: { type: "string", pattern: "a{64}" } },
             { name: "w", type: "string", required: true, pattern: "a" },
         ]);
@@ -324,8 +313,8 @@ describe("validateContent — a value of another type, by the refusal's own word
 
     it("refuses a null value of a field, optional or required: null is no absence", () => {
         // A JSON text holds null, so a content parsed from one can carry it.
-        expect(messages(validateContent({ v: null }, specOf([{ name: "v", type: "string", required: false }])))).toEqual(["$.v expected string, got object"]);
-        expect(messages(validateContent({ v: null }, specOf([{ name: "v", type: "integer", required: true }])))).toEqual(["$.v expected integer, got object"]);
+        expect(messages(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "string", required: false }])))).toEqual(["$.v expected string, got object"]);
+        expect(messages(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "integer", required: true }])))).toEqual(["$.v expected integer, got object"]);
     });
 
     it("reads a null bound of a spec built in code as zero, never as no bound", () => {
@@ -342,7 +331,7 @@ describe("validateContent — a value of another type, by the refusal's own word
     });
 
     it("reads a list item's grain from its own format when the field it names carries no value", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "std", type: "string", required: false },
             { name: "v", type: "array", required: true, items: { type: "string", formatFromField: "std", format: "geohash" } },
         ]);
@@ -363,11 +352,11 @@ describe("validateContent — a spec built without the parser, with null where a
     // `validateContent` a spec read from JSON without it can carry one. Such a rule
     // refuses the value, or the call throws: it never lets the value pass unchecked.
     const nulled = (field: object, key: string) => {
-        const spec = specOf([{ name: "v", required: true, ...field }]);
+        const spec = parsedSpecWith([{ name: "v", required: true, ...field }]);
         (spec.fields[0] as unknown as Record<string, unknown>)[key] = null;
         return spec;
     };
-    const passes = (content: unknown, spec: ReturnType<typeof specOf>) => {
+    const passes = (content: unknown, spec: ReturnType<typeof parsedSpecWith>) => {
         try {
             return validateContent(content, spec).ok;
         } catch {
@@ -386,15 +375,15 @@ describe("validateContent — a spec built without the parser, with null where a
     });
 
     it("passes the same values when the rule is absent", () => {
-        expect(passes({ v: "abc" }, specOf([{ name: "v", required: true, type: "string" }]))).toBe(true);
-        expect(passes({ v: -1 }, specOf([{ name: "v", required: true, type: "integer" }]))).toBe(true);
-        expect(passes({ v: "1" }, specOf([{ name: "v", required: true, type: "bigint" }]))).toBe(true);
-        expect(passes({ v: ["a"] }, specOf([{ name: "v", required: true, type: "array", items: { type: "string" } }]))).toBe(true);
+        expect(passes({ v: "abc" }, parsedSpecWith([{ name: "v", required: true, type: "string" }]))).toBe(true);
+        expect(passes({ v: -1 }, parsedSpecWith([{ name: "v", required: true, type: "integer" }]))).toBe(true);
+        expect(passes({ v: "1" }, parsedSpecWith([{ name: "v", required: true, type: "bigint" }]))).toBe(true);
+        expect(passes({ v: ["a"] }, parsedSpecWith([{ name: "v", required: true, type: "array", items: { type: "string" } }]))).toBe(true);
     });
 });
 
 describe("validateSignedContent — the empty anchor", () => {
-    const anchored = { ...specOf([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true as const };
+    const anchored = { ...parsedSpecWith([{ name: "v", type: "boolean", required: false }]), emptyAnchor: true as const };
 
     it("is the empty object and nothing else, whatever the type of the other value", () => {
         expect(validateSignedContent({}, anchored).ok).toBe(true);

@@ -17,7 +17,7 @@
  * nothing from the chain, as `navigation.mobile.spec.ts` uses it.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { waitForReactHydration } from './test-helpers';
+import { gotoHydrated, waitForReactHydration } from './test-helpers';
 
 const PAGE = '/orders?e2e=mock';
 const CONTROL = 'select[data-testid="theme-control"]';
@@ -47,11 +47,6 @@ async function drawn(page: Page): Promise<Drawn> {
     });
 }
 
-async function open(page: Page): Promise<void> {
-    await page.goto(PAGE, { waitUntil: 'load' });
-    await waitForReactHydration(page, CONTROL);
-}
-
 async function choose(page: Page, choice: 'system' | 'light' | 'dark'): Promise<void> {
     await page.locator(CONTROL).selectOption(choice);
     await expect(page.locator(CONTROL)).toHaveValue(choice);
@@ -68,7 +63,7 @@ function expectDrawnFromTokens(d: Drawn): void {
 test.describe('Themes: light, dark and the system\'s', () => {
     test('each choice draws the page from that theme\'s tokens, and the dark tokens differ from the light ones', async ({ page }) => {
         await page.emulateMedia({ colorScheme: 'light' });
-        await open(page);
+        await gotoHydrated(page, PAGE, CONTROL);
 
         await choose(page, 'light');
         await expect.poll(async () => (await drawn(page)).dark).toBe(false);

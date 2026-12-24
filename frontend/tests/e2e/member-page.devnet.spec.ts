@@ -32,42 +32,31 @@
  *     http://localhost:3100 (per docs/LOCAL_DEV.md § "Docker-hosted services").
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import {
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    keyRegistryAddress, registeredKeys,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
+import { seedOneItemSeller } from './devnet-steps';
 
 
 /** Discover an anchored assembly slug from chain (never a roster) — the
  *  seeded profile binds one so the page offers an order under it. */
 async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
-    const config = readLocalDeploymentConfig();
-    const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY
-        ?? config.keyRegistry ?? '') as Hex;
+    const registry = keyRegistryAddress();
     if (!registry || registry.length !== 42) {
         throw new Error('NEXT_PUBLIC_KEY_REGISTRY not set — run ./deploy-local.sh');
     }
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-    const events = await publicClient.getContractEvents({
-        address: registry,
-        abi: KEY_REGISTRY_ABI,
-        eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND },
-        fromBlock: 0n,
-    });
+    const events = await registeredKeys(PROCESS_DESIGN_KIND);
     if (events.length === 0) {
         throw new Error('no anchored assemblies on this devnet — run frontend/scripts/populate-test-data.mjs first');
     }
     return events[events.length - 1].args.key as Hex;
 }
 
-const SELLER_KEY = ANVIL_KEYS[1];
-const SELLER_ADDR = ANVIL_ACCOUNTS[1];
+const SELLER_KEY = ANVIL_KEYS[35];
+const SELLER_ADDR = ANVIL_ACCOUNTS[35];
 
 interface SeededSeller {
     address: Hex;
@@ -81,46 +70,16 @@ interface SeededSeller {
  * so the test can locate it via testid.
  */
 async function seedRegisteredMemberWithCatalog(): Promise<SeededSeller> {
-    const config = readLocalDeploymentConfig();
-    const tokenAddress = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? config.tokenAddress) as Hex;
-
     const itemId = `seller-page-item-${Date.now()}`;
     const itemName = 'Devnet Test Item';
 
-    const catalog = {
-        subjectAddress: SELLER_ADDR,
-        version: '1.0.0',
-        unitSystem: 'metric' as const,
-        items: [
-            {
-                id: itemId,
-                name: itemName,
-                description: 'Seeded by member-page.devnet.spec.ts',
-                price: '0.01',
-                category: 'Test',
-                image: '🍕',
-                available: true,
-            },
-        ],
-    };
-    const { uri: catalogURI } = await pinJSONToIPFS(catalog);
-
-    const anchoredHash = await discoverAnchoredProcessDesignHash();
-    await seedRegisteredMember({
-        walletKey: SELLER_KEY,
-        profile: {
-            name: `Devnet Seller ${Date.now()}`,
-            description: 'Seller seeded by member-page.devnet.spec.ts',
-            catalogURI,
-            acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
-            defaultTokenAddress: tokenAddress,
-            processBindings: [{
-                bindingId: `seller-page-binding-${Date.now()}`,
-                subjectAddress: SELLER_ADDR as Hex,
-                processDesignHash: anchoredHash,
-                coSellerBindings: [],
-            }],
-        },
+    await seedOneItemSeller(SELLER_KEY, {
+        name: `Devnet Seller ${Date.now()}`,
+        description: 'Seller seeded by member-page.devnet.spec.ts',
+        item: { id: itemId, name: itemName, description: 'Seeded by member-page.devnet.spec.ts', price: '0.01', category: 'Test', image: '🍕' },
+        symbol: 'MOCK',
+        bindingId: `seller-page-binding-${Date.now()}`,
+        processDesignHash: await discoverAnchoredProcessDesignHash(),
     });
 
     return { address: SELLER_ADDR as Hex, itemId, itemName };

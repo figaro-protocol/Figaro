@@ -37,16 +37,16 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import {
-    createPublicClient, http, type Hex,
+    type Hex,
 } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { publishOrAdoptReviewed, waitForConnected, keyOf, primeRegisteredClauseSpecs, openFreshDesigner, RPC_URL, LOCAL_ANVIL, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openAudit, verifyAgreementOnAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -86,9 +86,6 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
     // state on-chain + in IPFS so it can be verified OUT-OF-BAND, never only from the
     // test's own assertions. Modeled on orders-accept.devnet.spec.ts.
     test('a never-seen clause flows drawer → encode → commit → runtime attest → audit with zero code changes', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         // Per-RUN (per-attempt) nonce: makes this run's clause id + assembly content
         // unique, so the content-addressed slug never collides with a prior run's or
@@ -115,39 +112,31 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         // ── DRAWER: author an assembly carrying the novel clause, via the REAL
         //    designer. The clause appears ONLY because the drawer read it from
         //    the live registry → IPFS (event-driven, zero code change). ──
-        await openFreshDesigner(page);
-
-        await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
         // The designer composes the commerce clause beside the never-seen
         // clauses, as any clause: nothing is written in.
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
-        const novel = page.getByTestId(`drawer-registry-clause-${NOVEL_KEY}`);
-        await expect(
-            novel,
-            'the drawer surfaces the NEVER-SEEN clause from the live registry (drawer leg)',
-        ).toHaveCount(1, { timeout: 20000 });
-        await novel.check();
-        // Compose the never-seen WITNESS clause beside it and fill its committed
-        // policy — the required scalar the drawer captures at design time.
-        const witnessNovel = page.getByTestId(`drawer-registry-clause-${WITNESS_KEY}`);
-        await expect(
-            witnessNovel,
-            'the drawer surfaces the never-seen WITNESS clause from the live registry',
-        ).toHaveCount(1, { timeout: 20000 });
-        await witnessNovel.check();
-        // Design time is STRUCTURAL: the never-seen clause
-        // is SELECTED here; its required committed policy — a transaction
-        // particular — is authored by the buyer at checkout, proving the
-        // open-world path end to end under the same rule as every clause.
-
-        const assemblyName = `Probe assembly ${Date.now()}`;
-        const handle = await reviewDraft(page, {
-            name: assemblyName,
+        const slug = await publishSingleOrderDesign(page, {
+            name: `Probe assembly ${Date.now()}`,
             summary: 'Acceptance probe: a never-seen clause end to end.',
             description: 'Single-node assembly carrying figaro-probe-attest — the open-world certification.',
+        }, async () => {
+            const novel = registryClause(page, NOVEL_KEY);
+            await expect(
+                novel,
+                'the drawer surfaces the NEVER-SEEN clause from the live registry (drawer leg)',
+            ).toHaveCount(1, { timeout: 20000 });
+            await novel.check();
+            // Compose the never-seen WITNESS clause beside it. Design time is
+            // STRUCTURAL: the never-seen clause is SELECTED here; its required
+            // committed policy — a transaction particular — is authored by the
+            // buyer at checkout, proving the open-world path end to end under
+            // the same rule as every clause.
+            const witnessNovel = registryClause(page, WITNESS_KEY);
+            await expect(
+                witnessNovel,
+                'the drawer surfaces the never-seen WITNESS clause from the live registry',
+            ).toHaveCount(1, { timeout: 20000 });
+            await witnessNovel.check();
         });
-        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── PUBLIC INVENTORY: the freshly-published assembly is discoverable on the
         //    public /registries explorer (on-chain Registered → standalone
@@ -187,8 +176,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         // The NEVER-SEEN witness clause's required committed policy is filled
         // on the generic checkout fill surface — spec-routed, zero per-clause
         // code (assemblies arrive value-free by construction).
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${WITNESS_KEY}-probePolicy"]`).first()
-            .fill('probe-policy-token');
+        await checkoutField(page, WITNESS_KEY, 'probePolicy').fill('probe-policy-token');
         // The never-seen lifecycle clause's one field names no filler, so the buyer fills it.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${NOVEL_KEY}-probeStage-probe-opened"]`).check();
         await placeOrder(page);
@@ -205,9 +193,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    buyer-outbound and seller-incoming are two reads of ONE off-chain
         //    payload, the pre-commit half of the actor-neutral list. It exists only
         //    in this window: once OrderCommitted lands, notCommitted() drops it. ──
-        await gotoAsWallet(page, BUYER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrders(page, BUYER);
         await expect(
             page.getByTestId('orders-pending-section'),
             'the buyer sees the relayed-but-uncommitted order under "Awaiting acceptance"',
@@ -225,7 +211,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         expect(event.args.seller?.toLowerCase(), 'committed against the novel-assembly seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
         const payment = event.args.payment!;
-        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
+        const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
 
         // ── Funds actually moved (the real test): buyer↓ buyerBond, seller↓ sellerBond,
@@ -237,9 +223,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    NOVEL clause's lifecycle through the ONE generic capability rail.
         //    If the runtime engine is clause-agnostic, a capability for a clause
         //    no code knows surfaces here with NO edit to the order page. ──
-        await gotoAsWallet(page, SELLER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrderPage(page, SELLER, processId);
         const attest = page.getByTestId('capability-execute-submit-clause-attestation').first();
         await expect(
             attest,
@@ -262,15 +246,13 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    never-seen witness clause DECLARED spec.stages[1], so the rail
         //    derives its capability, renders its form from the declared
         //    fields, and files the record — zero per-clause code anywhere. ──
-        const witnessCap = page.locator(
-            `[data-testid="capability-submit-clause-attestation"][data-clause-key="${WITNESS_KEY}"]`,
-        );
+        const witnessCap = witnessCapability(page, WITNESS_KEY);
         await expect(
             witnessCap,
             "the rail derives the never-seen clause's witness capability from its declaration",
         ).toBeVisible({ timeout: 30000 });
-        await page.getByTestId(`capability-input-${WITNESS_KEY}-probeReading`).fill('42');
-        await witnessCap.getByTestId('capability-execute-submit-clause-attestation').click();
+        await witnessInput(page, WITNESS_KEY, 'probeReading').fill('42');
+        await witnessExecute(witnessCap).click();
         const witnessRow = page.getByTestId('timeline-event-stage-1').first();
         await expect(
             witnessRow,
@@ -289,9 +271,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    query layer (lib/core/indexer.ts), the SAME events the seller's list
         //    reads — there is NO separate buyer/seller inbox. The committed-but-
         //    unresolved process shows under "In progress", labeled from its state. ──
-        await gotoAsWallet(page, BUYER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrders(page, BUYER);
         await expect(
             page.getByTestId('orders-active-section').getByTestId(`order-row-${processId}`),
             'the buyer sees the committed process under "In progress"',
@@ -313,9 +293,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    moves the process out of "In progress" into "Completed" (the row's
         //    isResolved flips once the OrderResolved event is read) — the buyer's
         //    second view of the same event-driven, actor-neutral list, no role split. ──
-        await gotoAsWallet(page, BUYER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrders(page, BUYER);
         await expect(
             page.getByTestId('orders-completed-section').getByTestId(`order-row-${processId}`),
             'the buyer sees the resolved process under "Completed"',
@@ -329,13 +307,10 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    cache): the audit package surfaces the WHOLE order lifecycle for the
         //    never-seen clause — every committed leaf's value, the seller's runtime
         //    ATTESTATION, and a merkle proof tying the agreement to the on-chain root. ──
-        await openAudit(page, processId);
-
         // VALUES — the clause-evidence view surfaces EVERY committed leaf's value,
         // each rendered from its registered spec title: the commerce leaf
         // AND the never-seen clause.
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await openAuditEvidence(page, processId);
         await expect(evidence.getByText('Commerce terms'), 'the commerce leaf value surfaces').toBeVisible({ timeout: 30000 });
         await expect(
             evidence.getByText(NOVEL_TITLE),

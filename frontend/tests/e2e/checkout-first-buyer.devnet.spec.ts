@@ -21,20 +21,16 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    readLocalDeploymentConfig,
-    waitForConnected,
+    readLocalDeploymentConfig, waitForConnected,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, seedSingleOrderTrade } from './devnet-steps';
+import { seedSingleOrderTrade, openSellerPage, cartToCheckout, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal } from './devnet-steps';
 
 
-const keyFor = (role: string) => keccak256(stringToHex(`checkout-first-buyer.devnet.spec.ts:${role}`));
-const BUYER_KEY = keyFor('buyer');
-const SELLER_KEY = keyFor('seller');
+const BUYER_KEY = specKey('checkout-first-buyer.devnet.spec.ts', 'buyer');
+const SELLER_KEY = specKey('checkout-first-buyer.devnet.spec.ts', 'seller');
 
 test.describe('CHECKOUT, FIRST BUYER — a gas line before each act, and no quote without a setting (devnet)', () => {
     test.setTimeout(300_000);
@@ -43,50 +39,36 @@ test.describe('CHECKOUT, FIRST BUYER — a gas line before each act, and no quot
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const chain = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const decimals = Number(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
-        const symbol = String(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
+        const decimals = await tokenDecimals(token);
 
         // ── SEED ──
         const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
             sellerName: 'First buyer seller',
             seededBy: 'checkout-first-buyer.devnet.spec.ts',
             item: { id: 'first-buyer-item', name: 'First buyer item', description: 'One item, for a first-time buyer', price: '1' },
-            symbol,
             bindingId: 'first-buyer',
         });
-        const buyerClient = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        await chain.waitForTransactionReceipt({
-            hash: await buyerClient.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n] }),
-        });
-        expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] })).toBe(0n);
+        await resetAllowance(buyer, core);
 
         // ── CHECKOUT ──
-        await gotoAsWallet(page, buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
-        await page.getByTestId('member-detail-view').waitFor({ timeout: 30_000 });
-        await waitForConnected(page);
+        await openSellerPage(page, buyer.address, seller.address);
         // A first-time buyer's browser names no quote token.
         expect(await page.evaluate(() => window.localStorage.getItem('figaro.quote-token'))).toBeNull();
-        const add = page.locator('[data-testid^="btn-add-"]').first();
-        await add.waitFor({ state: 'visible', timeout: 20_000 });
-        await add.click();
-        await page.getByTestId('btn-review-order').click();
-        await page.getByTestId('checkout-view').waitFor({ timeout: 20_000 });
+        await cartToCheckout(page);
         await waitForConnected(page);
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
 
-        const lockedTotal = parseUnits((await page.getByTestId('checkout-locked-total').textContent({ timeout: 30_000 }))?.trim() ?? '', decimals);
+        const lockedTotal = await checkoutLockedTotal(page, decimals);
         expect(lockedTotal, 'the checkout locks a bond').toBeGreaterThan(0n);
         await expect(page.getByTestId('checkout-payment-quote'), 'no quote of the payment without a quote token named').toHaveCount(0);
 
         // ── APPROVAL: its gas cost before the click, then the click sends it. ──
         await expect(page.getByTestId('checkout-approval-gas-cost-figure'), 'the approval\'s gas cost is shown before the act').toBeVisible({ timeout: 30_000 });
         await expect(page.getByTestId('checkout-approval-gas-cost')).toContainText('tokens of the chain’s native token');
-        expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }),
-            'showing the cost sent nothing').toBe(0n);
+        expect(await tokenAllowance(token, buyer.address, core), 'showing the cost sent nothing').toBe(0n);
         await page.getByTestId('btn-place-order').click();
         await expect.poll(
-            async () => chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }),
+            () => tokenAllowance(token, buyer.address, core),
             { timeout: 60_000, message: 'the approval the line priced landed on the chain' },
         ).toBeGreaterThanOrEqual(lockedTotal);
         await expect(page.getByTestId('checkout-payment-quote'), 'still no quote of the payment').toHaveCount(0);

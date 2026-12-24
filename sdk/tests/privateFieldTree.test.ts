@@ -49,12 +49,11 @@ import { buildBuyerOffer } from "../src/agent/originate.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
 import { hydrateAuthored } from "./hydrate.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
 function PRIVATE_RAW() {
@@ -66,7 +65,7 @@ function PRIVATE_RAW() {
         fields: [
             { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
             { name: "lot", type: "string", required: true, disposition: "private" },
-            BLINDING,
+            BLINDING_FIELD,
         ] as Record<string, unknown>[],
     };
 }
@@ -80,7 +79,7 @@ const FLAG = viewOf({
     fields: [
         { name: "hazardous", type: "boolean", required: true, disposition: "private" },
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING,
+        BLINDING_FIELD,
     ],
 });
 const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commerce", "figaro-geolocation"]), [PRIVATE, FLAG]);

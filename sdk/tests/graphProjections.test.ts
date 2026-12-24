@@ -8,14 +8,10 @@ import type { CoreEvents } from "../src/state.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
+import { BUYER, SELLER, SELLER2, TOKEN, PROCESS_ID } from "./parties.js";
 
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const SELLER2 = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const TOKEN2 = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 const VENUE = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
-const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 const PID2 = "0x0000000000000000000000000000000000000000000000000000000000000011" as Hex;
 const OHASH = "0x0000000000000000000000000000000000000000000000000000000000000002" as Hex;
 const OHASH2 = "0x0000000000000000000000000000000000000000000000000000000000000003" as Hex;
@@ -28,7 +24,7 @@ function mkEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
 function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
     return {
         orderHash: OHASH,
-        processId: PID,
+        processId: PROCESS_ID,
         buyer: BUYER,
         seller: SELLER,
         token: TOKEN,
@@ -60,10 +56,10 @@ function resolvedChainEvents(): CoreEvents {
             }),
         ],
         orderResolved: [
-            { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
-            { orderHash: OHASH2, processId: PID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 5 },
+            { orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+            { orderHash: OHASH2, processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 5 },
         ],
-        processResolved: [{ processId: PID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
+        processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
     });
 }
 
@@ -74,8 +70,8 @@ describe("projectProcessGraph", () => {
         const graph = projectProcessGraph(resolvedChainEvents());
         expect(graph.boundary).toBe("protocol-enforced");
         expect(graph.processes.size).toBe(1);
-        expect(graph.processes.get(PID)!.orders.size).toBe(2);
-        expect(graph.processes.get(PID)!.resolved).toBe(true);
+        expect(graph.processes.get(PROCESS_ID)!.orders.size).toBe(2);
+        expect(graph.processes.get(PROCESS_ID)!.resolved).toBe(true);
     });
 });
 
@@ -83,7 +79,7 @@ describe("projectResolutionGraph", () => {
     it("folds commits and resolutions into linear per-process chains with 2x bonds", () => {
         const graph = projectResolutionGraph(resolvedChainEvents());
         expect(graph.boundary).toBe("protocol-enforced");
-        const chain = graph.chains.get(PID)!;
+        const chain = graph.chains.get(PROCESS_ID)!;
         expect(chain.token).toBe(TOKEN);
         expect(chain.resolved).toBe(true);
         // Linear, in accumulator order — FigaroCore's own chain.
@@ -102,7 +98,7 @@ describe("projectResolutionGraph", () => {
 
     it("an active order carries null observed payouts — absence, not expectation", () => {
         const graph = projectResolutionGraph(mkEvents({ orderCommitted: [mkCommit()] }));
-        const [entry] = graph.chains.get(PID)!.orders;
+        const [entry] = graph.chains.get(PROCESS_ID)!.orders;
         expect(entry.state).toBe(OrderState.Active);
         expect(entry.sellerPayout).toBeNull();
         expect(entry.buyerPayout).toBeNull();
@@ -116,7 +112,7 @@ describe("commitOrder", () => {
      *  process's map can hold them in. The topology replays commits by block,
      *  so the map is rebuilt here in each order. */
     const everyMapOrder = (commits: OrderCommittedEvent[]): Hex[][] => {
-        const process = projectProcessGraph(mkEvents({ orderCommitted: commits })).processes.get(PID)!;
+        const process = projectProcessGraph(mkEvents({ orderCommitted: commits })).processes.get(PROCESS_ID)!;
         const [a, b, c] = [...process.orders];
         return [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]
             .map((held) => commitOrder({ ...process, orders: new Map(held) }).map((o) => o.orderHash));
@@ -144,9 +140,9 @@ describe("projectResolutionGraph — an observed payout of zero", () => {
     it("is carried as zero, never as an absent payout", () => {
         const graph = projectResolutionGraph(mkEvents({
             orderCommitted: [mkCommit()],
-            orderResolved: [{ orderHash: OHASH, processId: PID, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 5 }],
+            orderResolved: [{ orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 5 }],
         }));
-        const [entry] = graph.chains.get(PID)!.orders;
+        const [entry] = graph.chains.get(PROCESS_ID)!.orders;
         expect(entry.sellerPayout).toBe(0n);
         expect(entry.buyerPayout).toBe(0n);
     });
@@ -163,9 +159,9 @@ describe("projectValueFlow", () => {
                     mkCommit({ orderHash: OHASH2, processId: PID2, token: TOKEN2, payment: 40n, runningTotal: 40n }),
                 ],
                 orderResolved: [
-                    { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+                    { orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
                 ],
-                processResolved: [{ processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 5 }],
+                processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 1n, blockNumber: 5 }],
             }),
         );
         const swaps: VenueEvent<SwapLeg>[] = [
@@ -250,15 +246,15 @@ describe("marketShape", () => {
             mkCommit({ orderHash: OHASH3, processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 9 }),
         ],
         orderResolved: [
-            { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
-            { orderHash: OHASH2, processId: PID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 5 },
+            { orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+            { orderHash: OHASH2, processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 5 },
         ],
-        processResolved: [{ processId: PID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
+        processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
     });
 
     it("aggregates volume, cadence, pairs, and shapes per caller-attributed assembly", () => {
         const graph = projectProcessGraph(events);
-        const shape = marketShape(graph, (pid) => (pid === PID ? "assembly-x" : undefined));
+        const shape = marketShape(graph, (pid) => (pid === PROCESS_ID ? "assembly-x" : undefined));
 
         expect(shape.boundary).toBe("protocol-derived");
         expect(shape.unattributedProcessCount).toBe(1); // PID2 has no attribution
@@ -327,14 +323,14 @@ describe("walletRecord", () => {
                 mkCommit({ orderHash: OHASH2, processId: PID2, buyer: SELLER, seller: SELLER2, payment: 60n, runningTotal: 60n, blockNumber: 2 }),
             ],
             orderResolved: [
-                { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
+                { orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
             ],
-            processResolved: [{ processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 5 }],
+            processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 1n, blockNumber: 5 }],
         }));
 
         const asRoot = walletRecord(graph, BUYER);
         expect(asRoot.boundary).toBe("protocol-enforced");
-        expect(asRoot.processesAsRootBuyer.map((p) => p.processId)).toEqual([PID]);
+        expect(asRoot.processesAsRootBuyer.map((p) => p.processId)).toEqual([PROCESS_ID]);
         expect(asRoot.ordersAsBuyer.map((o) => o.orderHash)).toEqual([OHASH]);
         expect(asRoot.ordersAsSeller).toEqual([]);
 
@@ -370,14 +366,14 @@ describe("marketShape and walletRecord — the edges of each check", () => {
             mkCommit({ orderHash: O(0x34), processId: PID3, payment: 30n, runningTotal: 30n, blockNumber: 5 }),
         ],
         orderResolved: [
-            { orderHash: O(0x31), processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
-            { orderHash: O(0x32), processId: PID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
+            { orderHash: O(0x31), processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
+            { orderHash: O(0x32), processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
         ],
-        processResolved: [{ processId: PID, buyer: BUYER, orderCount: 2n, blockNumber: 8 }],
+        processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 8 }],
     });
 
     it("a process with no attribution does not end the reading of the ones after it", () => {
-        const shape = marketShape(projectProcessGraph(three), (pid) => (pid === PID ? undefined : "design"));
+        const shape = marketShape(projectProcessGraph(three), (pid) => (pid === PROCESS_ID ? undefined : "design"));
         expect(shape.unattributedProcessCount).toBe(1);
         expect(shape.groups.get("design")!.processCount).toBe(2);
     });
@@ -400,11 +396,11 @@ describe("marketShape and walletRecord — the edges of each check", () => {
 
     it("gives a group's commit blocks in rising order, whatever order the processes were read in", () => {
         const topology = new Topology();
-        for (const [processId, orderHash, blockNumber] of [[PID, O(0x41), 9], [PID2, O(0x42), 1], [PID3, O(0x43), 5]] as const) {
+        for (const [processId, orderHash, blockNumber] of [[PROCESS_ID, O(0x41), 9], [PID2, O(0x42), 1], [PID3, O(0x43), 5]] as const) {
             topology.applyEvents(mkEvents({ orderCommitted: [mkCommit({ processId, orderHash, blockNumber })] }));
         }
         const graph: ProcessGraph = { boundary: "protocol-enforced", processes: topology.processes, topology };
-        expect([...graph.processes.keys()]).toEqual([PID, PID2, PID3]);
+        expect([...graph.processes.keys()]).toEqual([PROCESS_ID, PID2, PID3]);
         expect(marketShape(graph, () => "design").groups.get("design")!.processCommitBlocks).toEqual([1, 5, 9]);
         // The same wallet's orders, as buyer and as seller, in block order.
         const record = walletRecord(graph, BUYER);

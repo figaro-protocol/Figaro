@@ -15,6 +15,7 @@ import {
 } from "../../src/clauses/safeRegex.js";
 import { parseClauseSpec, validateContent } from "../../src/clauses/index.js";
 import { narrow } from "../narrow.js";
+import { parsedSpecWith } from "../specFixtures.js";
 
 /**
  * A clause's `pattern` is untrusted: anyone registers a spec. The SDK matches
@@ -225,17 +226,8 @@ describe("the work budget — a long value is refused, never counted as matching
     });
 
     it("gives the refusal its own reason, and keeps the maxLength reason first", () => {
-        const spec = (extra: Record<string, unknown>) => {
-            const parsed = parseClauseSpec({
-                clauseId: "x",
-                version: 1,
-                title: "t",
-                description: "d",
-                fields: [{ name: "s", type: "string", required: true, pattern: "(?:a{31}){64}", ...extra }],
-            });
-            if (!parsed.ok) throw new Error("spec");
-            return parsed.spec;
-        };
+        const spec = (extra: Record<string, unknown>) =>
+            parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "(?:a{31}){64}", ...extra }]);
         const over = validateContent({ s: "a".repeat(1025) }, spec({}));
         expect(over.ok).toBe(false);
         expect(narrow(over, "ok", false).errors.map((e) => e.message)).toEqual(["string too long for pattern (?:a{31}){64}"]);
@@ -270,17 +262,8 @@ describe("the work budget — a long value is refused, never counted as matching
 });
 
 describe("the content's total — one content's pattern work is bounded too", () => {
-    const listSpec = (pattern: string, extra: Record<string, unknown> = {}) => {
-        const parsed = parseClauseSpec({
-            clauseId: "x",
-            version: 1,
-            title: "t",
-            description: "d",
-            fields: [{ name: "v", type: "array", required: true, items: { type: "string", pattern, ...extra } }],
-        });
-        if (!parsed.ok) throw new Error("spec");
-        return parsed.spec;
-    };
+    const listSpec = (pattern: string, extra: Record<string, unknown> = {}) =>
+        parsedSpecWith([{ name: "v", type: "array", required: true, items: { type: "string", pattern, ...extra } }]);
     const messages = (r: ReturnType<typeof validateContent>) => (r.ok ? [] : r.errors.map((e) => `${e.path} ${e.message}`));
 
     it("admits 1,925 32-byte hashes and refuses 1,926, once, at $", () => {

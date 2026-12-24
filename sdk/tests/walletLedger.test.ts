@@ -5,11 +5,8 @@ import type { ReadScope } from "../src/derive/scope.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
+import { BUYER, SELLER, SELLER2, TOKEN } from "./parties.js";
 
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const SELLER2 = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const TOKEN2 = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 const PID = `0x${"01".repeat(32)}` as Hex;
 const PID2 = `0x${"11".repeat(32)}` as Hex;
@@ -85,16 +82,16 @@ describe("walletLedger", () => {
     it("sums per token and side: the buyer pays the payments, each seller receives its own, every bond comes back", () => {
         const graph = projectResolutionGraph(events());
         const buyer = walletLedger(graph, BUYER, SCOPE);
-        expect(buyer.byToken.get(TOKEN)!.buyer).toEqual({ locked: 500n, paid: 250n, received: 0n, refunded: 250n, stillLocked: 0n });
+        expect(buyer.byToken.get(TOKEN.toLowerCase())!.buyer).toEqual({ locked: 500n, paid: 250n, received: 0n, refunded: 250n, stillLocked: 0n });
         // The open process in another token: never summed with the first.
         expect(buyer.byToken.get(TOKEN2)!.buyer).toEqual({ locked: 80n, paid: 0n, received: 0n, refunded: 0n, stillLocked: 80n });
         expect(buyer.payoutMismatches).toEqual([]);
         expect(buyer.unread).toEqual([]);
         // What the buyer locked and did not pay is what came back, per token.
-        const t = buyer.byToken.get(TOKEN)!.buyer;
+        const t = buyer.byToken.get(TOKEN.toLowerCase())!.buyer;
         expect(t.locked - t.paid - t.stillLocked).toBe(t.refunded);
 
-        const seller2 = walletLedger(graph, SELLER2, SCOPE).byToken.get(TOKEN)!.seller;
+        const seller2 = walletLedger(graph, SELLER2, SCOPE).byToken.get(TOKEN.toLowerCase())!.seller;
         expect(seller2).toEqual({ locked: 500n, paid: 0n, received: 150n, refunded: 500n, stillLocked: 0n });
     });
 
@@ -103,7 +100,7 @@ describe("walletLedger", () => {
         mutated.orderResolved[1] = { ...mutated.orderResolved[1], sellerPayout: 640n };
         const ledger = walletLedger(projectResolutionGraph(mutated), SELLER2, SCOPE);
         expect(ledger.payoutMismatches).toEqual([O2]);
-        expect(ledger.byToken.get(TOKEN)!.seller.received).toBe(140n);
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller.received).toBe(140n);
     });
 
     it("lists the payout of a resolved process's order whose OrderResolved was not read, and invents none", () => {
@@ -111,7 +108,7 @@ describe("walletLedger", () => {
         partial.orderResolved = partial.orderResolved.slice(0, 1);
         const ledger = walletLedger(projectResolutionGraph(partial), SELLER2, SCOPE);
         expect(ledger.unread).toEqual([expect.objectContaining({ orderHash: O2 })]);
-        const t = ledger.byToken.get(TOKEN)!.seller;
+        const t = ledger.byToken.get(TOKEN.toLowerCase())!.seller;
         expect(t.received).toBe(0n);
         expect(t.refunded).toBe(0n);
         expect(t.stillLocked).toBe(0n);
@@ -121,8 +118,8 @@ describe("walletLedger", () => {
         const self: CoreEvents = { orderCommitted: [commit({ seller: BUYER })], orderResolved: [], processResolved: [] };
         const ledger = walletLedger(projectResolutionGraph(self), BUYER, SCOPE);
         expect(ledger.orders.map((o) => o.side)).toEqual(["buyer", "seller"]);
-        expect(ledger.byToken.get(TOKEN)!.buyer.stillLocked).toBe(200n);
-        expect(ledger.byToken.get(TOKEN)!.seller.stillLocked).toBe(200n);
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.buyer.stillLocked).toBe(200n);
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller.stillLocked).toBe(200n);
     });
 
     it("is empty for a wallet with no order", () => {
@@ -144,7 +141,7 @@ describe("walletLedger — the edges of each check", () => {
         above.orderResolved[0] = { ...above.orderResolved[0], sellerPayout: 500n };
         const ledger = walletLedger(projectResolutionGraph(above), SELLER, SCOPE);
         expect(ledger.payoutMismatches).toEqual([O1]);
-        expect(ledger.byToken.get(TOKEN)!.seller).toEqual({ locked: 200n, paid: 0n, received: 300n, refunded: 200n, stillLocked: 0n });
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller).toEqual({ locked: 200n, paid: 0n, received: 300n, refunded: 200n, stillLocked: 0n });
     });
 
     it("reads an observed payout of zero as a payout, never as one not read", () => {
@@ -154,10 +151,10 @@ describe("walletLedger — the edges of each check", () => {
         const seller = walletLedger(graph, SELLER, SCOPE);
         expect(seller.orders[0].observedPayout).toBe(0n);
         expect(seller.payoutMismatches).toEqual([O1]);
-        expect(seller.byToken.get(TOKEN)!.seller).toEqual({ locked: 200n, paid: 0n, received: 0n, refunded: 0n, stillLocked: 0n });
+        expect(seller.byToken.get(TOKEN.toLowerCase())!.seller).toEqual({ locked: 200n, paid: 0n, received: 0n, refunded: 0n, stillLocked: 0n });
         const buyer = walletLedger(graph, BUYER, SCOPE);
         expect(buyer.payoutMismatches).toEqual([O1]);
         // The first order's whole bond of 200 is paid away; the second pays its 150.
-        expect(buyer.byToken.get(TOKEN)!.buyer).toEqual({ locked: 500n, paid: 350n, received: 0n, refunded: 150n, stillLocked: 0n });
+        expect(buyer.byToken.get(TOKEN.toLowerCase())!.buyer).toEqual({ locked: 500n, paid: 350n, received: 0n, refunded: 150n, stillLocked: 0n });
     });
 });

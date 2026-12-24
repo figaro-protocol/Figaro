@@ -27,15 +27,10 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
-    createPublicClient,
-    http,
     type Hex,
 } from 'viem';
 import {
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    seedRegisteredMember, localPublicClient, membersRegistryAddress, isRegisteredMember,
 } from './devnet-helpers';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -50,27 +45,17 @@ const SELLER_KEY = ANVIL_KEYS[3];
 const SELLER_ADDR = ANVIL_ACCOUNTS[3];
 
 function getRegistryAddress(): Hex {
-    const config = readLocalDeploymentConfig();
-    const addr = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY
-        ?? config.membersRegistry
-        ?? '') as Hex;
+    const addr = membersRegistryAddress();
     if (!addr || addr.length !== 42) {
         throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY not set — run ./deploy-local.sh');
     }
     return addr;
 }
 
-const publicClient = () => createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+const publicClient = () => localPublicClient();
 
 /** The live-stake guard network-wide reads use — true only while surfaced. */
-async function isSurfaced(): Promise<boolean> {
-    return await publicClient().readContract({
-        address: getRegistryAddress(),
-        abi: MEMBERS_REGISTRY_ABI,
-        functionName: 'registered',
-        args: [SELLER_ADDR as Hex],
-    }) as boolean;
-}
+const isSurfaced = () => isRegisteredMember(SELLER_ADDR as Hex);
 
 test.describe('MembersRegistry leave + claim (devnet)', () => {
 

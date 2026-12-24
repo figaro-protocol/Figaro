@@ -31,44 +31,15 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
-import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    expectRelayedOrder,
-    readLocalDeploymentConfig,
-    memberProfileBindings,
-    waitForConnected,
-    publishOrAdoptReviewed,
-    primeRegisteredClauseSpecs,
-    isBindingOf,
-    composeCommerceOn,
-    openFreshDesigner,
-    publishSealingKeys,
-    reviewDraft,
-    openOrderRegistry,
+    discoverAnchoredAssemblies, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
+    openFreshDesigner, reviewDraft, openOrderRegistry, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
-    C,
-    COMMIT_ORDER,
-    PRICES,
-    CARRIER,
-    CUSTOMS,
-    DEVICE,
-    FORWARDER,
-    INLAND,
-    INSPECTOR,
-    SHIPPER,
-    TRADELENS_BUYER as BUYER,
-    fillTradelensCheckout,
-    findTradelensAssembly,
-    seedTradelensSellers,
+    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensAssembly, seedTradelensSellers, signTradelensChain,
 } from './tradelensScenario';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, openCheckout, placeOrder, sendSealed } from './devnet-steps';
+import { mintTestTokens } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -94,10 +65,8 @@ const CONSENT_DOC_TEXT =
 test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the canvas, anchored, bound, signed (devnet)', () => {
     test.setTimeout(600_000);
 
-    test('the composition publishes once, the six sellers bind, and the buyer signs the whole chain', async ({ page, context }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-        await context.grantPermissions(['geolocation']);
-        await context.setGeolocation({ latitude: DEVICE.lat, longitude: DEVICE.lon });
+    test('the composition publishes once, the six sellers bind, and the buyer signs the whole chain', async ({ page }) => {
+        await standAtDeliveryDevice(page, DEVICE);
 
         // ── AUTHOR (idempotent): discover by shape; absent → the real canvas. ──
         let slug = await findTradelensAssembly();
@@ -173,7 +142,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         // ── ONBOARD + BIND the six sellers (idempotent re-assert). ──
         const token = readLocalDeploymentConfig().tokenAddress!;
         expect(token, 'NEXT_PUBLIC_TOKEN_ADDRESS resolves — run ./deploy-local.sh').toBeTruthy();
-        await seedTradelensSellers(slug!, token);
+        await seedTradelensSellers(slug!);
 
         // ── The binding cursor, asserted out-of-band before the UI leg: every
         //    sub-order's seller must resolve, in commit order, from the
@@ -196,86 +165,63 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         });
 
         // ── FUND the buyer (solvency gate: payment + bond in MOCK). ──
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const minter = createWalletClient({
-            account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        const mintHash = await minter.writeContract({
-            address: token, abi: TEST_TOKEN_ABI,
-            functionName: 'mint', args: [BUYER, parseUnits('1000', 18)],
-        });
-        await publicClient.waitForTransactionReceipt({ hash: mintHash });
+        await mintTestTokens([BUYER], parseUnits('1000', 18));
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: the importer-of-record signs the whole chain. ──
-        await openCheckout(page, BUYER, SHIPPER.address);
-        await waitForConnected(page);
-
-        // ── EVERY required term has a control, on EVERY order that composes it.
-        //    A buyer reached this screen and read the six orders' terms as plain
-        //    text — the clause specs load chain → IPFS and the review rendered
-        //    against a half-warm cache, so "Place order" then came back as a
-        //    validator path ("$.acceptanceBasis: required field is missing") for
-        //    fields the form never offered. The expected COUNT is derived from
-        //    the anchored assembly, never written down here. A text field's
-        //    control is its input; an enum's (geocodeStandard) is its radio
-        //    group, one per order, whatever the count of its values. ──
         const composingOrders = (clauseKey: Hex) =>
             (anchored.agreements as Array<{ clauses: Record<string, unknown> }>)
                 .filter((o) => clauseKey in (o.clauses ?? {})).length;
-        for (const [clauseKey, field] of [
-            [C.acceptance, 'acceptanceBasis'],
-            [C.custody, 'custodyScheme'],
-            [C.incoterms, 'incotermsNamedPlace'],
-            [C.emissions, 'standard'],
-            [C.geo, 'origin'],
-            [C.geo, 'destination'],
-            [C.geo, 'geocodeStandard'],
-        ] as const) {
-            await expect
-                .poll(
-                    () => page.locator(
-                        `input[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${field}"], `
-                        + `div[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${field}-group"]`,
-                    ).count(),
-                    {
-                        timeout: 30000,
-                        message: `${clauseKey}.${field}: one editable control per composing order`,
-                    },
-                )
-                .toBe(composingOrders(clauseKey));
-        }
-        // Nothing filled yet ⇒ the button names the state honestly instead of
-        // offering a signature the validator will refuse.
-        await expect(page.getByTestId('btn-place-order'), 'unfilled required terms block the sign gate')
-            .toBeDisabled();
-        await expect(page.getByTestId('checkout-missing-fills'), 'what is owed is named per order')
-            .toContainText('Acceptance criteria', { timeout: 15000 });
-
-        await fillTradelensCheckout(page);
-        await expect(page.getByTestId('checkout-missing-fills'), 'every required term authored')
-            .toHaveCount(0, { timeout: 15000 });
-
-        // The derived chain total the buyer signs — six fixed items.
-        await expect(page.getByTestId('cart-kit-total'), 'the total to all sellers is the six catalog prices summed')
-            .toHaveText(/^8\.450*$/, { timeout: 20000 });
-
-        await placeOrder(page);
-        try {
-            await confirmAgreementPreviews(page, 6);
-        } catch (cause) {
-            // The sign gate rejects silently into a transient toast — surface
-            // whatever error text the page holds before rethrowing.
-            const alerts = await page.locator('[role="alert"], [data-testid*="error"]').allTextContents();
-            const modalOpen = await page.getByTestId('agreement-preview-modal').isVisible().catch(() => false);
-            console.log(`[tradelens][stall] modalOpen=${modalOpen} alerts=${JSON.stringify(alerts)}`);
-            throw cause;
-        }
         // Sub-orders auto-relay at sign; the ROOT relays from the share panel
         // — the leg's bar is sign + RELAY.
-        await sendSealed(page);
+        await signTradelensChain(page, {
+            beforeFill: async () => {
+                // ── EVERY required term has a control, on EVERY order that composes it.
+                //    A buyer reached this screen and read the six orders' terms as plain
+                //    text — the clause specs load chain → IPFS and the review rendered
+                //    against a half-warm cache, so "Place order" then came back as a
+                //    validator path ("$.acceptanceBasis: required field is missing") for
+                //    fields the form never offered. The expected COUNT is derived from
+                //    the anchored assembly, never written down here. A text field's
+                //    control is its input; an enum's (geocodeStandard) is its radio
+                //    group, one per order, whatever the count of its values. ──
+                for (const [clauseKey, field] of [
+                    [C.acceptance, 'acceptanceBasis'],
+                    [C.custody, 'custodyScheme'],
+                    [C.incoterms, 'incotermsNamedPlace'],
+                    [C.emissions, 'standard'],
+                    [C.geo, 'origin'],
+                    [C.geo, 'destination'],
+                    [C.geo, 'geocodeStandard'],
+                ] as const) {
+                    await expect
+                        .poll(
+                            () => page.locator(
+                                `input[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${field}"], `
+                                + `div[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${field}-group"]`,
+                            ).count(),
+                            {
+                                timeout: 30000,
+                                message: `${clauseKey}.${field}: one editable control per composing order`,
+                            },
+                        )
+                        .toBe(composingOrders(clauseKey));
+                }
+                // Nothing filled yet ⇒ the button names the state honestly instead of
+                // offering a signature the validator will refuse.
+                await expect(page.getByTestId('btn-place-order'), 'unfilled required terms block the sign gate')
+                    .toBeDisabled();
+                await expect(page.getByTestId('checkout-missing-fills'), 'what is owed is named per order')
+                    .toContainText('Acceptance criteria', { timeout: 15000 });
+            },
+            afterFill: async () => {
+                await expect(page.getByTestId('checkout-missing-fills'), 'every required term authored')
+                    .toHaveCount(0, { timeout: 15000 });
+
+                // The derived chain total the buyer signs — six fixed items.
+                await expect(page.getByTestId('cart-kit-total'), 'the total to all sellers is the six catalog prices summed')
+                    .toHaveText(/^8\.450*$/, { timeout: 20000 });
+            },
+        });
         // Out of band: each of the six orders the buyer signed and relayed
         // carries its seller's catalog price, under the buyer's signature.
         for (const { who, label } of COMMIT_ORDER) {

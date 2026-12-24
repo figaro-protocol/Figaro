@@ -45,14 +45,14 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
+import { waitForConnected, fundDevnetWallets, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, inFlightOrders, nextCommitted } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat } from './devnet-steps';
 
 
 
@@ -70,11 +70,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
     test.setTimeout(360_000);
 
     test('registeredBy reclaims the stake only after every composed trade resolves; registry refunds exactly the deposit', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
-        const config = readLocalDeploymentConfig();
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         // The registering wallet also bonds as the buyer, so it holds the token.
         await fundDevnetWallets([REGISTERED_BY]);
 
@@ -88,10 +84,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
 
         // The binding this run anchors — processDesignHash found by deriving each
         // Registered event's slug (the slug exists nowhere on-chain).
-        const registered = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
-            args: { kind: PROCESS_DESIGN_KIND, registeredBy: REGISTERED_BY }, fromBlock: 0n,
-        });
+        const registered = await registeredKeys(PROCESS_DESIGN_KIND, { registeredBy: REGISTERED_BY });
         const binding = registered.find((e) => deriveProcessDesignSlug(e.args.key as Hex) === slug);
         expect(binding, 'the publish anchored a binding whose derived slug matches the receipt').toBeTruthy();
         const processDesignHash = binding!.args.key as Hex;
@@ -144,21 +137,16 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    reason naming the ONE verified in-flight trade — the buyer's
         //    unresolved process, verified through this context's witnessed
         //    agreement. ──
+        /** The reclaim button of the registeredBy's view page, once the page it is on has loaded. */
+        const withdrawButton = async () => {
+            await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
+            await waitForConnected(page);
+            const button = page.getByTestId('view-withdraw-button');
+            await button.waitFor({ state: 'visible', timeout: 30000 });
+            return button;
+        };
         await gotoAsWallet(page, REGISTERED_BY, `/processes/designer/view?slug=${slug}&e2e=devnet`);
-        await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const withdrawBtn = page.getByTestId('view-withdraw-button');
-        await withdrawBtn.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(
-            withdrawBtn,
-            'the reclaim is disabled while the composed trade is in flight',
-        ).toBeDisabled();
-        await expect(
-            withdrawBtn,
-            'the disabled reason names the verified in-flight count',
-        ).toHaveAttribute('title', /Cannot reclaim the stake yet: 1 in-flight trade still composes this registration/, { timeout: 60000 });
-        // Still disabled after the gate resolved (not just the loading state).
-        await expect(withdrawBtn).toBeDisabled();
+        await expectReclaimHeldInFlight(await withdrawButton());
 
         // ── RESOLVE (buyer dominance, atomic): the buyer resolves the process
         //    through the UI; the trade leaves the in-flight set. ──
@@ -173,10 +161,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    iff such trades exist — informational, never blocking. Determined
         //    out of band from the same chain state the gate reads. ──
         await gotoAsWallet(page, REGISTERED_BY, `/processes/designer/view?slug=${slug}&e2e=devnet`);
-        await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const reclaimBtn = page.getByTestId('view-withdraw-button');
-        await reclaimBtn.waitFor({ state: 'visible', timeout: 30000 });
+        const reclaimBtn = await withdrawButton();
         await expect(
             reclaimBtn,
             'every composed trade resolved → the reclaim is enabled',
@@ -185,29 +170,12 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         // Foreign in-flight orders (committed, process unresolved) — the
         // caveat's exact condition. All of OUR orders are resolved, so every
         // remaining in-flight order is foreign to this context.
-        const foreignInFlight = await inFlightOrders();
-        const caveat = page.getByTestId('withdraw-caveat');
-        // The chain read above decides the one right outcome: a foreign
-        // in-flight trade renders the party-private caveat (informational, not
-        // blocking), and none renders no caveat at all.
-        const caveatCount = foreignInFlight > 0 ? 1 : 0;
-        await expect(
-            caveat.filter({ hasText: /could not be checked/ }).filter({ hasText: /party-private/ }),
-            `${foreignInFlight} foreign in-flight trade(s) → ${caveatCount} party-private caveat`,
-        ).toHaveCount(caveatCount, { timeout: 30000 });
-        await expect(caveat, 'no other caveat renders').toHaveCount(caveatCount);
+        await expectForeignInFlightCaveat(page.getByTestId('withdraw-caveat'));
 
         // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands; the registry
         //    escrow drops by exactly the deposit and the registeredBy's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
-        const deposit = await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
-        }) as bigint;
-        const blockBefore = await publicClient.getBlockNumber();
-        const [registryEthBefore, authorEthBefore] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: REGISTERED_BY }),
-        ]);
+        const stake = await stakeBaseline(REGISTERED_BY);
 
         await reclaimBtn.click();
         await expect(
@@ -217,32 +185,15 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         await expect(reclaimBtn).toBeDisabled();
 
         // The event, from strictly after the pre-click head (pattern 17),
-        // keyed by THIS run's processDesignHash.
-        const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { kind: PROCESS_DESIGN_KIND, key: processDesignHash }, fromBlock: blockBefore + 1n,
-        });
-        expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
-        expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(REGISTERED_BY.toLowerCase());
-        expect(withdrawnEvents[0].args.amount, 'the event carries the exact deposit').toBe(deposit);
-
-        // Registry escrow: exact, gas-free side.
-        const registryEthAfter = await publicClient.getBalance({ address: registry });
-        expect(registryEthBefore - registryEthAfter, 'registry escrow decreased by exactly the deposit').toBe(deposit);
-
-        // RegisteredBy wallet: exact, gas-accounted — the withdraw is the registeredBy's
-        // only transaction between the two reads.
-        const receipt = await publicClient.getTransactionReceipt({ hash: withdrawnEvents[0].transactionHash });
-        expect(receipt.status, 'the withdraw transaction succeeded').toBe('success');
-        const gasCost = receipt.gasUsed * receipt.effectiveGasPrice;
-        const authorEthAfter = await publicClient.getBalance({ address: REGISTERED_BY });
-        expect(
-            authorEthAfter - authorEthBefore,
-            'registeredBy received exactly the deposit minus gas',
-        ).toBe(deposit - gasCost);
+        // keyed by THIS run's processDesignHash; the registry escrow, exact
+        // and gas-free; the registeredBy wallet, exact and gas-accounted (the
+        // withdraw is its only transaction between the two reads).
+        const { gas: gasCost, receipt } = await stake.expectReclaimed(
+            PROCESS_DESIGN_KIND, processDesignHash, 'registeredBy received exactly the deposit minus gas',
+        );
         test.info().annotations.push({
             type: 'DepositWithdrawn',
-            description: `composition=${processDesignHash} deposit=${deposit} gas=${gasCost} tx=${receipt.transactionHash}`,
+            description: `composition=${processDesignHash} deposit=${stake.deposit} gas=${gasCost} tx=${receipt.transactionHash}`,
         });
 
         // ── DE-SURFACE REFLECTION: a fresh read of the view page resolves the
@@ -250,10 +201,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    button renders "Stake reclaimed", disabled. The binding itself is
         //    permanent; only the stake moved. ──
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.getByTestId('assembly-view-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const reloadedBtn = page.getByTestId('view-withdraw-button');
-        await reloadedBtn.waitFor({ state: 'visible', timeout: 30000 });
+        const reloadedBtn = await withdrawButton();
         await expect(reloadedBtn, 'the withdrawn state is chain-derived, not session state').toHaveText('Stake reclaimed', { timeout: 30000 });
         await expect(reloadedBtn).toBeDisabled();
     });

@@ -26,12 +26,13 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
+import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, publishSealingKeys, LOCAL_ANVIL } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { calculateBonds, computeClauseLeaf, ERC20_ABI } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted } from './devnet-steps';
+import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted, tokenBalance, openAudit } from './devnet-steps';
+import { WIZARD_MEMBER } from './test-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -43,22 +44,15 @@ test.beforeAll(async () => {
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
 // The wizard seller the devnet-authoring gate registers (anvil[13]), bound
 // to the seed assembly — the same producing pair the payment-token specs use.
-const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
+const SELLER = WIZARD_MEMBER;
 
 test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence reader, verifier modes B/C (devnet)', () => {
     test.setTimeout(300_000);
 
     test('one trade feeds all three rungs: /sign offers a committed order for no signature, the public evidence timeline, and both verifier modes', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        // A balance in the currency the order committed in, at a given block: the
-        // checkout picks the currency from the seller's accepted tokens, so the
-        // spec reads whichever one the event names, just before and at the commit.
-        const balanceAt = (currency: Hex, who: Hex, blockNumber: bigint) =>
-            publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'balanceOf', args: [who], blockNumber }) as Promise<bigint>;
 
         // ── The producing trade: buyer orders from the wizard seller's seed
         //    assembly, places, relays; the seller accepts. ──
@@ -79,13 +73,16 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const processId = event.args.processId! as Hex;
         const checkoutHash = event.args.checkoutHash! as Hex;
 
-        // Value leg — the bond lock, read from the token contract.
+        // Value leg — the bond lock, read from the token contract: a balance in
+        // the currency the order committed in, at a given block. The checkout
+        // picks the currency from the seller's accepted tokens, so the spec reads
+        // whichever one the event names, just before and at the commit.
         const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
         const currency = event.args.token! as Hex;
         const at = event.blockNumber!;
         const [buyerBefore, sellerBefore, coreBefore, buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            balanceAt(currency, BUYER, at - 1n), balanceAt(currency, SELLER, at - 1n), balanceAt(currency, core, at - 1n),
-            balanceAt(currency, BUYER, at), balanceAt(currency, SELLER, at), balanceAt(currency, core, at),
+            tokenBalance(currency, BUYER, at - 1n), tokenBalance(currency, SELLER, at - 1n), tokenBalance(currency, core, at - 1n),
+            tokenBalance(currency, BUYER, at), tokenBalance(currency, SELLER, at), tokenBalance(currency, core, at),
         ]);
         expect(buyerBefore - buyerAfter, 'buyer bonded 2× payment').toBe(buyerBond);
         expect(sellerBefore - sellerAfter, 'seller bonded 2× cumulative value').toBe(sellerBond);
@@ -119,7 +116,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         // reader connects to whatever chain the forum names, so the RPC is
         // part of the URL contract.
         await page.goto(
-            `/evidence-display?processId=${processId}&chainID=31337&coreAddress=${core}` +
+            `/evidence-display?processId=${processId}&chainID=${LOCAL_ANVIL.id}&coreAddress=${core}` +
             `&arbitrableJsonRpcUrl=${encodeURIComponent(RPC_URL)}&e2e=devnet`,
             { waitUntil: 'domcontentloaded' },
         );
@@ -179,9 +176,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         //    exact struct it carried — the "did X really sign hash H?" answer
         //    the audit surface could not give before.
         const orderHash = event.args.orderHash! as Hex;
-        await gotoAsWallet(page, BUYER, `/audit/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId, BUYER);
         await expect(
             page.getByTestId(`audit-sig-buyer-${orderHash}`),
             'the buyer signature re-verifies as valid from commit calldata',

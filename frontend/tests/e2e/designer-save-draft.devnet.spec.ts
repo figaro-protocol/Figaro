@@ -25,7 +25,8 @@
  * the canvas to mount, so this lives in the devnet project.
  */
 import { test, expect } from '@playwright/test';
-import { openFreshDesigner } from './devnet-helpers';
+import { DRAFT_INDEX_KEY } from '@/lib/designer/syntheticDesignStore';
+import { openFreshDesigner, saveDraft } from './devnet-helpers';
 
 test.describe('Designer save-draft (devnet)', () => {
     test('save persists the editorial name + auto-assigned handle to localStorage, and lists it', async ({ page }) => {
@@ -53,22 +54,17 @@ test.describe('Designer save-draft (devnet)', () => {
         // but never folded into the handle or the content slug.
         await page.getByTestId('designer-name-input').fill(draftName);
 
-        const saveBtn = page.getByTestId('designer-save');
-        await expect(saveBtn).toBeEnabled({ timeout: 5000 });
-
-        await saveBtn.click();
-        // handleSaveDraft preserves the ?e2e= flag, so the redirect carries a query.
-        await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
+        await saveDraft(page);
 
         // localStorage: exactly the one draft we saved, keyed by an
         // auto-assigned `asm-draft-<random>` handle (no derived-from-name slug).
-        const { slug, snapshotJson } = await page.evaluate(() => {
-            const rawIndex = window.localStorage.getItem('figaro:designer:drafts');
+        const { slug, snapshotJson } = await page.evaluate((indexKey) => {
+            const rawIndex = window.localStorage.getItem(indexKey);
             const index = rawIndex ? JSON.parse(rawIndex) as Array<{ slug: string; name: string }> : [];
             const only = index.length === 1 ? index[0].slug : undefined;
-            const snapshotRaw = only ? window.localStorage.getItem(`figaro:designer:drafts:${only}`) : null;
+            const snapshotRaw = only ? window.localStorage.getItem(`${indexKey}:${only}`) : null;
             return { slug: only, snapshotJson: snapshotRaw };
-        });
+        }, DRAFT_INDEX_KEY);
 
         expect(slug, 'exactly one draft saved, under an auto-assigned handle').toMatch(/^asm-draft-[0-9a-f]{8}$/);
         expect(snapshotJson).toBeTruthy();

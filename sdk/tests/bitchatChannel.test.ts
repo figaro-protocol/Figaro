@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { bytesToHex,  hexToBytes,  verifyTypedData, type Hex } from "viem";
+import { bytesToHex, hexToBytes } from "viem";
 import {
     BitchatChannel,
     BitchatFrameError,
@@ -23,94 +23,32 @@ import {
     fragmentBitchatPacket,
     serveBitchatOffers,
     type BitchatPacket,
-    type BitchatPeerDirectory,
-    type BitchatTransport,
 } from "../src/agent/bitchatChannel.js";
-import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
-import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
+import type { OfferHandler } from "../src/agent/coordination.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, BUYER, SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND } from "./offerHandshake.js";
+import { BUYER_PEER, PEERS, SELLER_PEER, meshPair } from "./bitchatMesh.js";
+import { SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND, repriced, verifies } from "./offerHandshake.js";
 
 const STRANGER = privateKeyToAccount(ANVIL_KEYS[2]);
 
 // ── The in-memory mesh ───────────────────────────────────────────────────────
 
-const BUYER_PEER = "1122334455667788";
-const SELLER_PEER = "99aabbccddeeff00";
 const STRANGER_PEER = "0102030405060708";
 const MESSAGE_TYPE = 0x7f;
 const MAX_FRAME = 200;
 
-interface MeshEnd extends BitchatTransport {
-    /** Every frame this end sent, in order. */
-    sent: Uint8Array[];
-    /** Deliver a frame to this end as if the mesh carried it. */
-    deliver(frame: Uint8Array): void;
-}
-
-/** Two transport ends joined in memory. A frame sent from one end reaches the
- *  other on a later tick; `tap` may rewrite or drop frames in flight. */
-function meshPair(tap?: (frame: Uint8Array) => Uint8Array[]): { a: MeshEnd; b: MeshEnd } {
-    const make = (): MeshEnd & { peer?: MeshEnd } => {
-        const handlers = new Set<(frame: Uint8Array) => void>();
-        const end: MeshEnd & { peer?: MeshEnd } = {
-            maxFrameBytes: MAX_FRAME,
-            sent: [],
-            async send(_peerId, frame) {
-                end.sent.push(frame);
-                for (const f of tap ? tap(frame) : [frame]) setTimeout(() => end.peer!.deliver(f), 0);
-            },
-            onFrame(handler) {
-                handlers.add(handler);
-                return () => handlers.delete(handler);
-            },
-            deliver(frame) {
-                for (const h of [...handlers]) h(frame);
-            },
-        };
-        return end;
-    };
-    const a = make();
-    const b = make();
-    a.peer = b;
-    b.peer = a;
-    return { a, b };
-}
-
-const DIRECTORY: BitchatPeerDirectory = {
-    peerOf: (address) => {
-        if (address.toLowerCase() === SELLER.address.toLowerCase()) return SELLER_PEER;
-        if (address.toLowerCase() === BUYER.address.toLowerCase()) return BUYER_PEER;
-        return null;
-    },
-    addressOf: (peerId) => (peerId === SELLER_PEER ? SELLER.address : peerId === BUYER_PEER ? BUYER.address : null),
-};
-
 function startPair(handler: OfferHandler, tap?: (frame: Uint8Array) => Uint8Array[]) {
-    const { a, b } = meshPair(tap);
+    const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME, tap });
     const refused: BitchatFrameError[] = [];
     const stop = serveBitchatOffers({
-        transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, handler, ...SEALED_ANSWER,
+        transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, handler, ...SEALED_ANSWER,
         onRefused: (e) => refused.push(e),
     });
     const channel = new BitchatChannel({
-        transport: a, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY,
+        transport: a, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS,
         replyTimeoutMs: 2_000, onRefused: (e) => refused.push(e), ...SEALED_SEND,
     });
     return { channel, buyerEnd: a, sellerEnd: b, refused, stop };
-}
-
-async function verifies(signed: CommitmentPayload): Promise<void> {
-    const domain = buildDomain(CHAIN_ID, CORE);
-    for (const [sig, signer] of [
-        [signed.buyerSig!, BUYER.address],
-        [signed.sellerSig!, SELLER.address],
-    ] as const) {
-        expect(await verifyTypedData({
-            address: signer, domain, types: COMMITMENT_TYPES,
-            primaryType: "Commitment", message: signed.commitment as never, signature: sig as Hex,
-        })).toBe(true);
-    }
 }
 
 // ── The codec against Bitchat's golden vectors ───────────────────────────────
@@ -212,12 +150,7 @@ describe("BitchatChannel over an in-memory mesh", () => {
     it("a tampered offer is rejected, never a silent decline — sendOffer throws", async () => {
         const { channel, stop } = startPair(sellerHandler);
         try {
-            const offer = await buildOffer();
-            const tampered: CommitmentPayload = {
-                ...offer,
-                commitment: { ...offer.commitment, payment: offer.commitment.payment + 1n },
-            };
-            await expect(channel.sendOffer(SELLER.address, tampered)).rejects.toThrow(/rejected/);
+            await expect(channel.sendOffer(SELLER.address, repriced(await buildOffer()))).rejects.toThrow(/rejected/);
         } finally {
             stop();
         }
@@ -238,7 +171,7 @@ describe("BitchatChannel over an in-memory mesh", () => {
         try {
             const quick = new BitchatChannel({
                 transport: buyerEnd,
-                localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 50, ...SEALED_SEND,
+                localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, replyTimeoutMs: 50, ...SEALED_SEND,
             });
             expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
         } finally {
@@ -247,9 +180,9 @@ describe("BitchatChannel over an in-memory mesh", () => {
     });
 
     it("refuses a packet type Bitchat already assigns", () => {
-        const { a } = meshPair();
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
         expect(() => new BitchatChannel({
-            transport: a, localPeerId: BUYER_PEER, messageType: 0x11, peers: DIRECTORY,
+            transport: a, localPeerId: BUYER_PEER, messageType: 0x11, peers: PEERS,
         })).toThrow(/assigns/);
     });
 });
@@ -269,7 +202,7 @@ async function refusalsFor(tap: (frame: Uint8Array, n: number) => Uint8Array[]):
     try {
         const quick = new BitchatChannel({
             transport: buyerEnd,
-            localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: DIRECTORY, replyTimeoutMs: 300, ...SEALED_SEND,
+            localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, replyTimeoutMs: 300, ...SEALED_SEND,
         });
         expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
         expect(calls).toEqual([]);

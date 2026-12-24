@@ -29,14 +29,14 @@ import {
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
 import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
 
 const GWEI = 10n ** 9n;
 const CORE = `0x${"c0".repeat(20)}` as Address;
 const DESIGNER = `0x${"d1".repeat(20)}` as Address;
 const DAO = `0x${"da".repeat(20)}` as Address;
 /** The local chain's, which this release states (`FOUNDER_BY_CHAIN`). */
-const CHAIN = 31337;
-const FOUNDER = founderOf(CHAIN);
+const FOUNDER = founderOf(CHAIN_ID);
 const KEYS = `0x${"4e".repeat(20)}` as Address;
 const DESIGN = `0x${"de".repeat(32)}` as Hex;
 const SENDER = `0x${"5e".repeat(20)}` as Address;
@@ -179,7 +179,7 @@ describe("the designer of record", () => {
 describe("commitWithOrderFee", () => {
     /** A chain at `baseFeePerGas` whose simulation reports the transfers to
      *  `refusing` as failed, and a wallet that records what it sends. */
-    function stubs(baseFeePerGas: bigint | null, refusing: Address[] = [], code: Hex = "0x6000", standing: readonly [Address, bigint, boolean] = [DESIGNER, 1n, false], chainId = CHAIN) {
+    function stubs(baseFeePerGas: bigint | null, refusing: Address[] = [], code: Hex = "0x6000", standing: readonly [Address, bigint, boolean] = [DESIGNER, 1n, false], chainId = CHAIN_ID) {
         const simulated: { calls: readonly Call3Value[]; value: bigint }[] = [];
         const sent: { address: Address; calls: readonly Call3Value[]; value: bigint }[] = [];
         const publicClient = {
@@ -346,7 +346,7 @@ describe("planOrderFee", () => {
 
     it("puts the fee before any committing call, such as the swap coordinator's, simulated from the sender", async () => {
         const c = client();
-        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, CHAIN, { designer: DESIGNER, dao: DAO });
+        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
         expect(plan.fee).toBe(orderFee(false, GWEI));
         expect(plan.value).toBe(plan.fee);
         expect(plan.calls.at(-1)).toEqual({ target: COORDINATOR, allowFailure: false, value: 0n, callData: "0x12345678" });
@@ -356,11 +356,11 @@ describe("planOrderFee", () => {
     });
 
     it("pays a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
-        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { designer: DESIGNER, dao: DAO });
+        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
         expect(plan.refused).toEqual(["founder"]);
         expect(plan.shares.map((sh) => [sh.role, sh.to])).toEqual([["designer", DESIGNER], ["dao", DAO], ["founder", DAO]]);
         expect(plan.value).toBe(plan.fee);
-        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { dao: DAO })).rejects.toThrow(/DAO's address/);
+        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { dao: DAO })).rejects.toThrow(/DAO's address/);
     });
 });
 

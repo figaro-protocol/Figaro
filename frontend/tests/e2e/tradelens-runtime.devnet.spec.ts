@@ -28,38 +28,16 @@
  *             price, the core escrow back to baseline).
  *   audit     the new clauses' evidence surfaces in the audit bundle.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { ATTESTATION_COORDINATOR_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { calculateBonds } from '@figaro-protocol/sdk';
+import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    ladderLabelsOf,
-    primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig,
-    waitForConnected,
-    publishSealingKeys,
+    ladderLabelsOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, standAtDeliveryDevice,
 } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    C,
-    CARRIER,
-    COMMIT_ORDER,
-    CUSTOMS,
-    DEVICE,
-    FORWARDER,
-    INLAND,
-    INSPECTOR,
-    PRICES,
-    SHIPPER,
-    TRADELENS_BUYER as BUYER,
-    fillTradelensCheckout,
-    findTradelensAssembly,
+    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensAssembly, signTradelensChain,
 } from './tradelensScenario';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openAudit, walkLadderStages } from './devnet-steps';
+import { acceptOrderAs, committedOrders, tokenBalance, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -71,10 +49,8 @@ test.beforeAll(async () => {
 test.describe('TRADELENS RUNTIME — six sellers bond, the container story attests, one resolve pays the chain (devnet)', () => {
     test.setTimeout(900_000);
 
-    test('accept → witness → resolve, every value leg from chain', async ({ page, context }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-        await context.grantPermissions(['geolocation']);
-        await context.setGeolocation({ latitude: DEVICE.lat, longitude: DEVICE.lon });
+    test('accept → witness → resolve, every value leg from chain', async ({ page }) => {
+        await standAtDeliveryDevice(page, DEVICE);
 
         // ── CONSUME the scenario leg's assembly — never re-create it. ──
         const slug = await findTradelensAssembly();
@@ -83,22 +59,12 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const config = readLocalDeploymentConfig();
         const token = config.tokenAddress as Hex;
         const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── FUND every party (permissionless devnet mint): the buyer's
         //    payment+bond legs and each seller's 2G bond — the last seller
         //    bonds against the full chain value. ──
-        const minter = createWalletClient({
-            account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const who of [BUYER, ...COMMIT_ORDER.map((c) => c.who.address)]) {
-            const h = await minter.writeContract({
-                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
-            });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
+        await mintTestTokens([BUYER, ...COMMIT_ORDER.map((c) => c.who.address)], parseUnits('1000', 18));
 
         // ── BASELINES for every wallet, before any bond moves. ──
         const base = new Map<string, bigint>();
@@ -111,17 +77,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             if (msg.type() === 'error') console.log(`[tradelens-rt][console.error] ${msg.text()}`);
         });
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
         // ── CHECKOUT: sign the six orders, relay to the shipper. ──
-        await openCheckout(page, BUYER, SHIPPER.address);
-        await waitForConnected(page);
-        await fillTradelensCheckout(page);
-        await placeOrder(page);
-        await confirmAgreementPreviews(page, 6);
-        // Sub-orders auto-relay at sign; the ROOT relays from the share panel.
-        await sendSealed(page);
+        await signTradelensChain(page);
 
         // ── ACCEPTS in commit order; exact bond deltas after each. ──
         const queryCommitted = () => committedOrders(BUYER);
@@ -157,113 +114,86 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
 
         // ── WITNESSES: the container's story, each filed by the party that
         //    lived it, each verified out-of-band via the coordinator event. ──
-        const attestationCount = async () => (await publicClient.getContractEvents({
-            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { processId }, fromBlock: 0n,
-        })).length;
+        const attestationCount = async () => (await attestations({ processId })).length;
 
-        const openTimeline = async (wallet: Hex) => {
-            await gotoAsWallet(page, wallet, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-        };
-        const witnessCap = (clauseKey: Hex) => page.locator(
-            `[data-testid="capability-submit-clause-attestation"][data-clause-key="${clauseKey}"]`,
-        ).first();
-        const witnessInput = (clauseKey: Hex, field: string) =>
-            page.getByTestId(`capability-input-${clauseKey}-${field}`);
+        const witnessCap = (clauseKey: Hex) => witnessCapability(page, clauseKey).first();
         const executeWitness = async (clauseKey: Hex, label: string) => {
             const before = await attestationCount();
-            await witnessCap(clauseKey).getByTestId('capability-execute-submit-clause-attestation').click();
+            await witnessExecute(witnessCap(clauseKey)).click();
             await expect.poll(attestationCount, {
                 timeout: 60000, message: `${label} lands on the AttestationCoordinator`,
             }).toBe(before + 1);
         };
 
         // The shipper seals the container — custody "applied" on the root.
-        await openTimeline(SHIPPER.address as Hex);
+        await openOrderPage(page, SHIPPER.address as Hex, processId!);
         await expect(witnessCap(C.custody), 'the custody witness derives for the shipper').toBeVisible({ timeout: 30000 });
-        await witnessInput(C.custody, 'event-applied').check();
-        await witnessInput(C.custody, 'unitIdentifier').fill('MSKU1234565');
-        await witnessInput(C.custody, 'sealIdentifier').fill('SL-778899');
-        await witnessInput(C.custody, 'occurredAt').fill('2026-07-23T08:00');
+        await witnessInput(page, C.custody, 'event-applied').check();
+        await witnessInput(page, C.custody, 'unitIdentifier').fill('MSKU1234565');
+        await witnessInput(page, C.custody, 'sealIdentifier').fill('SL-778899');
+        await witnessInput(page, C.custody, 'occurredAt').fill('2026-07-23T08:00');
         await executeWitness(C.custody, "the shipper's seal-applied custody event");
 
         // The inspector passes the goods — acceptance "conforming".
-        await openTimeline(INSPECTOR.address as Hex);
+        await openOrderPage(page, INSPECTOR.address as Hex, processId!);
         await expect(witnessCap(C.acceptance), 'the acceptance witness derives for the inspector').toBeVisible({ timeout: 30000 });
-        await witnessInput(C.acceptance, 'outcome-conforming').check();
-        await witnessInput(C.acceptance, 'occurredAt').fill('2026-07-23T09:00');
+        await witnessInput(page, C.acceptance, 'outcome-conforming').check();
+        await witnessInput(page, C.acceptance, 'occurredAt').fill('2026-07-23T09:00');
         await executeWitness(C.acceptance, "the inspector's conforming outcome");
 
         // The forwarder and the customs agent walk their process ladders.
         const merchantStages = ladderLabelsOf(C.merchant);
         const walkLadder = async (seller: Hex, clauseKey: Hex, stages: string[], label: string) => {
-            await openTimeline(seller);
+            await openOrderPage(page, seller, processId!);
             await walkLadderStages(page, clauseKey, stages, label);
         };
         await walkLadder(FORWARDER.address as Hex, C.merchant, merchantStages, 'the forwarder');
         await walkLadder(CUSTOMS.address as Hex, C.merchant, merchantStages, 'the customs agent');
 
         // The carrier: reefer period record, custody transfer, voyage emissions.
-        await openTimeline(CARRIER.address as Hex);
+        await openOrderPage(page, CARRIER.address as Hex, processId!);
         await expect(witnessCap(C.coldChain), 'the cold-chain witness derives for the carrier').toBeVisible({ timeout: 30000 });
-        await witnessInput(C.coldChain, 'periodStart').fill('2026-07-23T10:00');
-        await witnessInput(C.coldChain, 'periodEnd').fill('2026-07-23T22:00');
-        await witnessInput(C.coldChain, 'observedMinC').fill('3');
-        await witnessInput(C.coldChain, 'observedMaxC').fill('6');
+        await witnessInput(page, C.coldChain, 'periodStart').fill('2026-07-23T10:00');
+        await witnessInput(page, C.coldChain, 'periodEnd').fill('2026-07-23T22:00');
+        await witnessInput(page, C.coldChain, 'observedMinC').fill('3');
+        await witnessInput(page, C.coldChain, 'observedMaxC').fill('6');
         // The record's evidence is DEVICE-CAPTURED: the spec declares
         // `format: "evidence-capture"` on `evidenceUri`, so the same capture
         // affordance the proximity witness carries mounts here with zero
         // clause-specific code. Browsers read no thermometer — the observed
         // range above is typed/logger-derived; the capture witnesses WHERE the
         // record was filed (the reefer's cell at mechanism grain).
-        await witnessInput(C.coldChain, 'evidenceUri-capture-geolocation-cross-check').click();
-        await expect.poll(async () => witnessInput(C.coldChain, 'evidenceUri').inputValue(), {
+        await witnessInput(page, C.coldChain, 'evidenceUri-capture-geolocation-cross-check').click();
+        await expect.poll(async () => witnessInput(page, C.coldChain, 'evidenceUri').inputValue(), {
             timeout: 30000, message: "the captured evidence pins and its URI fills the reefer record's field",
         }).toMatch(/^ipfs:\/\/.+/);
-        const reeferEvidenceUri = await witnessInput(C.coldChain, 'evidenceUri').inputValue();
+        const reeferEvidenceUri = await witnessInput(page, C.coldChain, 'evidenceUri').inputValue();
         // Pre-type the custody transfer BEFORE the reefer record lands: the
         // post-action reload re-derives the model, and a second form typed
         // mid-flight must SURVIVE it (the bumpProcessReload remount bug —
         // orders now persist across a same-process refresh, so the rail never
         // unmounts and no form is wiped).
-        await witnessInput(C.custody, 'event-transferred').check();
-        await witnessInput(C.custody, 'unitIdentifier').fill('MSKU1234565');
-        await witnessInput(C.custody, 'occurredAt').fill('2026-07-23T10:30');
+        await witnessInput(page, C.custody, 'event-transferred').check();
+        await witnessInput(page, C.custody, 'unitIdentifier').fill('MSKU1234565');
+        await witnessInput(page, C.custody, 'occurredAt').fill('2026-07-23T10:30');
         await executeWitness(C.coldChain, "the carrier's reefer period record");
         await expect(
-            witnessInput(C.custody, 'unitIdentifier'),
+            witnessInput(page, C.custody, 'unitIdentifier'),
             'a second form typed mid-flight survives the post-action reload',
         ).toHaveValue('MSKU1234565', { timeout: 30000 });
         await executeWitness(C.custody, "the carrier's custody-transferred event");
-        await witnessInput(C.emissions, 'gramsCO2e').fill('480000');
+        await witnessInput(page, C.emissions, 'gramsCO2e').fill('480000');
         await executeWitness(C.emissions, "the carrier's voyage emissions disclosure");
 
         // The inland carrier witnesses the final hand-off (proximity band).
-        await openTimeline(INLAND.address as Hex);
+        await openOrderPage(page, INLAND.address as Hex, processId!);
         await expect(witnessCap(C.proximity), 'the hand-off witness derives for the inland carrier').toBeVisible({ timeout: 30000 });
-        await witnessInput(C.proximity, 'band-zone-wifi').check();
+        await witnessInput(page, C.proximity, 'band-zone-wifi').check();
         await executeWitness(C.proximity, "the inland carrier's hand-off witness");
 
         // ── RESOLVE: buyer dominance — one signature resolves six orders. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
-
-        const resolveEvents = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-        });
-        expect(resolveEvents, 'exactly one ProcessResolved for the process').toHaveLength(1);
+        // The step also reads that exactly one ProcessResolved names the process.
+        await resolveProcess(page, BUYER, processId!);
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──
@@ -278,15 +208,8 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             .toBe(base.get(core.toLowerCase())!);
 
         // ── AUDIT: the new clauses' evidence surfaces in the bundle. ──
-        await openAudit(page, processId!);
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
-        for (const text of ['Chain of custody', 'Acceptance criteria', 'Cold chain', 'Incoterms']) {
-            await expect(
-                evidence.getByText(text).first(),
-                `the "${text}" evidence leaf surfaces in the audit`,
-            ).toBeVisible({ timeout: 30000 });
-        }
+        const evidence = await openAuditEvidence(page, processId!);
+        await expectEvidenceLeaves(evidence, ['Chain of custody', 'Acceptance criteria', 'Cold chain', 'Incoterms']);
         // The reefer record DECODES: the published witness content resolves at
         // the keccak-CID its on-chain fingerprint derives, and renders with the
         // spec's own labels — observed range and the device-captured evidence

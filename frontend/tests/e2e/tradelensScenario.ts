@@ -15,18 +15,11 @@ import type { Page, Locator } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies,
-    designerPinnedToken,
-    latestMemberProfileURI,
-    pinJSONToIPFS,
-    resolveIpfsURI,
-    seedRegisteredMember,
-    memberProfileBindings,
-    keyOf,
-    anchoredProcessDesignHash,
-    isBindingOf,
+    discoverAnchoredAssemblies, designerPinnedToken, memberProfileBindings, keyOf, anchoredProcessDesignHash, isBindingOf, publishSealingKeys, pinnedCatalogOf, confirmAgreementPreviews,
+    checkoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { openCheckout, placeOrder, sendSealed, seedOneItemSeller } from './devnet-steps';
 
 const key = (i: number) => mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: i });
 
@@ -104,12 +97,6 @@ export async function findTradelensAssembly(): Promise<string | undefined> {
     )?.slug;
 }
 
-/** A checkout-view general-clause field control, suffix-matched (the testid is
- *  `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]`; order ids vary). */
-function checkoutFields(page: Page, clauseKey: Hex, fieldPath: string) {
-    return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
-}
-
 /** Apply an action to EVERY order's control for a clause-field — several
  *  Tradelens orders share handoff/proximity/geolocation. */
 async function forEachCheckoutField(
@@ -118,7 +105,7 @@ async function forEachCheckoutField(
     fieldPath: string,
     action: (control: Locator) => Promise<void>,
 ) {
-    const controls = checkoutFields(page, clauseKey, fieldPath);
+    const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
     const n = await controls.count();
     expect(n, `at least one checkout control for ${clauseKey}.${fieldPath}`).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) await action(controls.nth(i));
@@ -127,12 +114,12 @@ async function forEachCheckoutField(
 /** The buyer's transaction particulars — every general-clause fill the
  *  six-order chain needs (assemblies arrive value-free; catalog-sourced
  *  cargo/cold-chain/freight-class values fold from the items, never here). */
-export async function fillTradelensCheckout(page: Page): Promise<void> {
-    await checkoutFields(page, C.incoterms, 'incotermsRule-CIF').first().check();
-    await checkoutFields(page, C.incoterms, 'incotermsNamedPlace').first().fill('Port of Rotterdam');
-    await checkoutFields(page, C.custody, 'custodyScheme').first()
+async function fillTradelensCheckout(page: Page): Promise<void> {
+    await checkoutField(page, C.incoterms, 'incotermsRule-CIF').check();
+    await checkoutField(page, C.incoterms, 'incotermsNamedPlace').fill('Port of Rotterdam');
+    await checkoutField(page, C.custody, 'custodyScheme')
         .fill('ISO 17712 high-security bolt seal on ISO 6346 container');
-    await checkoutFields(page, C.acceptance, 'acceptanceBasis').first()
+    await checkoutField(page, C.acceptance, 'acceptanceBasis')
         .fill('AQL 2.5 per ISO 2859-1 against PO 4711');
     // Dispute resolution is the BUYER's choice at checkout, once for every
     // agreement of the process: a compact law TAG (the spec's format pattern —
@@ -140,9 +127,9 @@ export async function fillTradelensCheckout(page: Page): Promise<void> {
     // each is required once the designer composed the clause. The
     // property-transfer clause is designer-filled (design.fills) — nothing
     // for the buyer to fill there.
-    await checkoutFields(page, C.law, 'applicableLaw').first().fill('England-Wales');
-    await checkoutFields(page, C.law, 'forum').first().fill('LCIA-arbitration');
-    await checkoutFields(page, C.kleros, 'klerosCourt-general').first().check();
+    await checkoutField(page, C.law, 'applicableLaw').fill('England-Wales');
+    await checkoutField(page, C.law, 'forum').fill('LCIA-arbitration');
+    await checkoutField(page, C.kleros, 'klerosCourt-general').check();
     // The emissions methodology is committed at signing by the parties — not
     // catalog-sourced (no block.checkout.catalogueFills on the spec).
     await forEachCheckoutField(page, C.emissions, 'standard', (c) => c.fill('EN 16258'));
@@ -163,49 +150,62 @@ export async function fillTradelensCheckout(page: Page): Promise<void> {
     });
 }
 
+/**
+ * The importer-of-record signs the whole chain: the six sellers publish their
+ * sealing keys, the buyer opens the shipper's checkout, fills the particulars,
+ * places the order, confirms the six previews and sends the root sealed.
+ * `beforeFill` and `afterFill` read the checkout around the fill.
+ */
+export async function signTradelensChain(page: Page, read: { beforeFill?: () => Promise<void>; afterFill?: () => Promise<void> } = {}): Promise<void> {
+    // Every order goes sealed to its recipient's published key: each wallet
+    // this run sends an order to publishes one first, in this context.
+    await publishSealingKeys(page, [...COMMIT_ORDER.map((c) => c.who.address)]);
+    await openCheckout(page, TRADELENS_BUYER, SHIPPER.address);
+    await read.beforeFill?.();
+    await fillTradelensCheckout(page);
+    await read.afterFill?.();
+    await placeOrder(page);
+    try {
+        await confirmAgreementPreviews(page, 6);
+    } catch (cause) {
+        // The sign gate rejects silently into a transient toast — surface
+        // whatever error text the page holds before rethrowing.
+        const alerts = await page.locator('[role="alert"], [data-testid*="error"]').allTextContents();
+        const modalOpen = await page.getByTestId('agreement-preview-modal').isVisible().catch(() => false);
+        console.log(`[tradelens][stall] modalOpen=${modalOpen} alerts=${JSON.stringify(alerts)}`);
+        throw cause;
+    }
+    // Sub-orders auto-relay at sign; the ROOT relays from the share panel.
+    await sendSealed(page);
+}
+
 /** Onboard + bind the six sellers (idempotent re-assert): pinned catalog
  *  per seller (cargo master data on the shipper's ITEM — the fold channel;
  *  catalog-sourced cold-chain + freight-class on the carrier's), the
  *  shipper's binding carrying the five co-seller designations. */
-export async function seedTradelensSellers(slug: string, token: Hex): Promise<void> {
+export async function seedTradelensSellers(slug: string): Promise<void> {
     const processDesignHash = await anchoredProcessDesignHash(slug);
-    const seed = async (
+    const seed = (
         who: { address: Hex }, keyIndex: number, name: string, itemName: string, price: string,
         itemProps?: Record<string, unknown>,
         coSellerBindings: Array<{ clauseKey: Hex; addresses: string[] }> = [],
-    ) => {
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: who.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: `tradelens-${itemName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-                name: itemName,
-                description: `${itemName} — Tradelens scenario`,
-                price,
-                category: 'freight',
-                image: '🚢',
-                available: true,
-                ...(itemProps ?? {}),
-            }],
-        });
-        await seedRegisteredMember({
-            walletKey: ANVIL_KEYS[keyIndex] as Hex,
-            profile: {
-                name,
-                description: `${name} — seeded by the Tradelens scenario pair`,
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
-                defaultTokenAddress: token,
-                processBindings: [{
-                    bindingId: `tradelens-${who.address.slice(2, 8).toLowerCase()}`,
-                    subjectAddress: who.address,
-                    processDesignHash,
-                    coSellerBindings,
-                }],
-            },
-        });
-    };
+    ) => seedOneItemSeller(ANVIL_KEYS[keyIndex] as Hex, {
+        name,
+        description: `${name} — seeded by the Tradelens scenario pair`,
+        item: {
+            id: `tradelens-${itemName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+            name: itemName,
+            description: `${itemName} — Tradelens scenario`,
+            price,
+            category: 'freight',
+            image: '🚢',
+            ...(itemProps ?? {}),
+        },
+        symbol: 'MOCK',
+        bindingId: `tradelens-${who.address.slice(2, 8).toLowerCase()}`,
+        processDesignHash,
+        coSellerBindings,
+    });
 
     const conformant = async (): Promise<boolean> => {
         const bindings = await memberProfileBindings(SHIPPER.address as Hex);
@@ -214,12 +214,8 @@ export async function seedTradelensSellers(slug: string, token: Hex): Promise<vo
         // The cargo master data must ride the ITEM level (massGrams/volumeMl)
         // — the channel figaro-cargo folds from; a clauseValues copy does NOT
         // fold. Re-seed a stale catalog.
-        const profileURI = await latestMemberProfileURI(SHIPPER.address as Hex);
-        if (!profileURI) return false;
-        const profile = await (await fetch(resolveIpfsURI(profileURI))).json() as { catalogURI?: string };
-        if (!profile.catalogURI) return false;
-        const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as { items?: Array<{ massGrams?: number }> };
-        return (catalog.items ?? []).some((i) => (i.massGrams ?? 0) > 0);
+        const { catalog } = await pinnedCatalogOf<{ items?: Array<{ massGrams?: number }> }>(SHIPPER.address as Hex);
+        return (catalog?.items ?? []).some((i) => (i.massGrams ?? 0) > 0);
     };
 
     if (await conformant()) return;

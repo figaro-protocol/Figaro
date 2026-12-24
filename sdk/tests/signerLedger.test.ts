@@ -22,17 +22,19 @@ import { privateKeyToAccount, sign } from "viem/accounts";
 import { secp256k1 } from "@noble/curves/secp256k1";
 
 import {
-    ledgerCustody, encodeBip32Path, createSignerDaemon, signerHealth, socketSignerAccount,
-    validatePolicy, APPROVE_SELECTOR, type LedgerTransport,
+    ledgerCustody,
+    encodeBip32Path,
+    createSignerDaemon,
+    signerHealth,
+    socketSignerAccount,
+    APPROVE_SELECTOR,
+    type LedgerTransport,
 } from "../src/signer/index.js";
 import { buildCommitment, buildDomain } from "../src/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { COMMIT_SELECTOR, CORE, KEY, TOKEN, WALLET, policy } from "./signerFixtures.js";
 
-const KEY = ANVIL_KEYS[1] as Hex;
-const WALLET = privateKeyToAccount(KEY).address;
 const OTHER_KEY = ANVIL_KEYS[2] as Hex;
-const CORE = "0x1111111111111111111111111111111111111111" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 const PATH = "m/44'/60'/0'/0/0";
 
 /** A device that speaks the Ethereum app's APDUs over `exchange`. */
@@ -172,15 +174,9 @@ describe("ledger custody", () => {
     it("runs behind the same daemon and socket the keystore custody does", async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-ledger-"));
         const socketPath = path.join(dir, "signer.sock");
-        const r = validatePolicy({
-            chainId: 11155111, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: TOKEN,
-            ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-            egress: [], rpcUrl: "https://rpc.example",
-        });
-        if (!r.ok) throw new Error(r.errors.join("; "));
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
         const daemon = createSignerDaemon({
-            policy: r.policy, custody, socketPath,
+            policy: policy({ verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] }, egress: [] }), custody, socketPath,
             auditPath: path.join(dir, "audit.jsonl"), journalPath: path.join(dir, "window.jsonl"),
             simulate: async () => ({ reverted: false }),
         });
@@ -198,11 +194,7 @@ describe("ledger custody", () => {
 
     it("takes one custody, never both or neither", () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-ledger-one-"));
-        const r = validatePolicy({
-            chainId: 1, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: TOKEN,
-            ceilings: { perAction: "1", perPeriod: "1", periodSecs: 1 }, egress: [], rpcUrl: "https://rpc.example",
-        });
-        if (!r.ok) throw new Error("policy");
+        const r = { policy: policy() };
         const files = { socketPath: path.join(dir, "s.sock"), auditPath: path.join(dir, "a.jsonl"), journalPath: path.join(dir, "w.jsonl") };
         expect(() => createSignerDaemon({ policy: r.policy, ...files })).toThrow(/one custody/);
         expect(() => createSignerDaemon({

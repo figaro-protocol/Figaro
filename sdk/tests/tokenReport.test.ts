@@ -12,6 +12,7 @@ import {
 import {
     BLOCKLIST_SIGNATURES, UPGRADE_STORAGE_KEYS, codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
+import { word } from "./hex.js";
 
 const TOKEN: Address = "0x1111111111111111111111111111111111111111";
 const IMPL: Address = "0x2222222222222222222222222222222222222222";
@@ -19,7 +20,6 @@ const BEACON: Address = "0x3333333333333333333333333333333333333333";
 const HOLDER: Address = "0x4444444444444444444444444444444444444444";
 const ZERO: Address = "0x0000000000000000000000000000000000000000";
 const BLOCK = 77n;
-const word = (n: bigint) => numberToHex(n, { size: 32 });
 const addrWord = (a: Address) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
 
 /** Runtime code that pushes each selector as a PUSH4 constant, then stops. */

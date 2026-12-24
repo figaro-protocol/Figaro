@@ -10,7 +10,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { keccak256, toHex } from "viem";
 import { describe, expect, it } from "vitest";
 import {
     buildProvenanceInclusionProof,
@@ -22,6 +21,7 @@ import {
 import { orderFee, orderFeeShares, type OrderFeeRole } from "../src/orderFee.js";
 import type { Address, Hex } from "../src/types.js";
 import { writeHarvestedFixture } from "./harvest.js";
+import { labelHash } from "./hex.js";
 
 const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../test/fixtures/order-fee-vectors.json");
 
@@ -78,14 +78,13 @@ function feeCases(): FeeCase[] {
 }
 
 function provenanceCases(): ProvenanceCase[] {
-    const key = (label: string): Hex => keccak256(toHex(label));
-    const agreementHash = key("a registered agreement");
-    const processDesignHash = key("a registered process design");
+    const agreementHash = labelHash("a registered agreement");
+    const processDesignHash = labelHash("a registered process design");
     const signed = (clauses: number, seller: Address): Agreement => ({
         version: "a1",
         buyer: designer,
         seller,
-        clauses: Array.from({ length: clauses }, (_, i) => ({ clause: key(`clause ${i}`), data: { value: String(i) } })),
+        clauses: Array.from({ length: clauses }, (_, i) => ({ clause: labelHash(`clause ${i}`), data: { value: String(i) } })),
         provenance: { agreementHash, processDesignHash },
     });
     const opened = (agreement: Agreement): ProvenanceCase => ({
@@ -97,12 +96,12 @@ function provenanceCases(): ProvenanceCase[] {
     const honest = [1, 2, 3, 6].map((n) => opened(signed(n, dao)));
     const one = honest[3];
     const flipped = [...one.inclusionProof];
-    flipped[0] = key("another sibling");
+    flipped[0] = labelHash("another sibling");
     return [
         ...honest,
         // False: another design, the two hashes exchanged, a changed sibling,
         // a proof cut short, no proof, another order's root.
-        { ...one, processDesignHash: key("another process design") },
+        { ...one, processDesignHash: labelHash("another process design") },
         { ...one, agreementHash: processDesignHash, processDesignHash: agreementHash },
         { ...one, inclusionProof: flipped },
         { ...one, inclusionProof: one.inclusionProof.slice(0, -1) },

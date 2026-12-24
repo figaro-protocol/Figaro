@@ -19,7 +19,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { publishProbeAssembly } from './probeAssembly';
-import { discoverAnchoredAssemblies } from './devnet-helpers';
+import { discoverAnchoredAssemblies, DESIGNER_HUB_PATH } from './devnet-helpers';
 
 
 test.describe('PublishedList fork + inspect (devnet)', () => {
@@ -40,7 +40,7 @@ test.describe('PublishedList fork + inspect (devnet)', () => {
         expect(anchored, 'the published probe assembly is anchored on the list of keys under the process design kind').toBe(true);
 
         // ── The row appears on the designer index ────────────────────
-        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await page.getByTestId(`published-row-${slug}`).waitFor({ timeout: 30000 });
 
         // Fork is disabled until the assembly fetch resolves
@@ -54,7 +54,7 @@ test.describe('PublishedList fork + inspect (devnet)', () => {
         await expect(page.getByTestId('assembly-view-page')).toBeVisible({ timeout: 30000 });
 
         // ── Back to the index, Fork → /processes/designer/edit?slug=<forkSlug> ──
-        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId(`published-fork-${slug}`)).toBeEnabled({ timeout: 30000 });
 
         // No dialog: the fork lands under `${slug}-fork` (made unique) and goes
