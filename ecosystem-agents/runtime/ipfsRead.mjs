@@ -13,7 +13,7 @@
  * by whoever hands the bytes to a model.
  */
 
-import { parseIpfsUri, readCappedBytes } from "@figaro-protocol/sdk";
+import { cidOfUri, readCappedBytes } from "@figaro-protocol/sdk";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** 8 MiB. A gateway can serve an arbitrarily large block; a reader that does
@@ -39,18 +39,6 @@ export function ipfsGateways(env = process.env) {
  * honest thing to report and never the same claim as "it does not exist".
  */
 const UNRESOLVED = new Set([404, 408, 410, 451, 504, 524]);
-
-/**
- * The CID an `ipfs://CID`, `/ipfs/CID` or bare `CID` names, or `null` when it
- * names none. The SDK's `parseIpfsUri` reads the CID; this wrapper refuses a
- * path below it, since the bytes of a file alone cannot prove a directory's
- * CID.
- */
-export function cidOf(uri) {
-    if (typeof uri !== "string") return null;
-    const parsed = parseIpfsUri(uri);
-    return parsed !== null && parsed.path === "" ? parsed.cid : null;
-}
 
 /**
  * Fetch one CID's raw bytes. Returns `null` when a gateway ANSWERED but could
@@ -114,7 +102,7 @@ export async function fetchUriBytes(uri, options = {}) {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) && !uri.startsWith("ipfs://")) {
         throw new Error(`content ${uri}: the ${uri.split(":")[0]} scheme is not one this reader fetches (ipfs://, https://)`);
     }
-    const cid = cidOf(uri);
+    const cid = cidOfUri(uri);
     if (cid === null) throw new Error(`content ${uri}: names no CID, and no other scheme is one this reader fetches (ipfs://, https://)`);
     return fetchIpfsBytes(cid, options);
 }

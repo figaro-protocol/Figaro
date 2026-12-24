@@ -297,6 +297,7 @@ definition) constant is a **root** export.
 | `batchPayment` | `/agent` | What `submitCommit` sends beside a commit: the agreement's provenance leaf opened, and the delegation the wallet granted. |
 | `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with the hints of its `block` (`readProjectionHints`); null when a check fails, the document is not a spec, or its `block` is malformed. |
 | `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
+| `cidOfUri` | root | The CID a URI names (`ipfs://<cid>`, `/ipfs/<cid>` or a bare CID) with no path below it, or null: the bytes of a file alone cannot prove a directory's CID. |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |

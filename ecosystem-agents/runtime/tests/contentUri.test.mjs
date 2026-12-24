@@ -6,7 +6,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cidOf, fetchUriBytes, fetchUriText, fetchIpfsBytes, ipfsGateways } from "../ipfsRead.mjs";
+import { cidOfUri } from "@figaro-protocol/sdk";
+import { fetchUriBytes, fetchUriText, fetchIpfsBytes, ipfsGateways } from "../ipfsRead.mjs";
 
 /** Run `fn` with `fetch` answering every request from `answer(url)`. */
 async function withFetch(answer, fn) {
@@ -57,12 +58,12 @@ test("an ipfs:// URI that names no CID is refused before any gateway is asked", 
 
 test("the CID parser reads each multibase by its own alphabet and refuses a path below the CID", () => {
     const v0 = `Qm${"a".repeat(44)}`;
-    assert.equal(cidOf(`ipfs://${v0}`), v0);
-    assert.equal(cidOf(`/ipfs/${v0}`), v0);
-    assert.equal(cidOf("f01551b20" + "ab".repeat(32)), "f01551b20" + "ab".repeat(32));
+    assert.equal(cidOfUri(`ipfs://${v0}`), v0);
+    assert.equal(cidOfUri(`/ipfs/${v0}`), v0);
+    assert.equal(cidOfUri("f01551b20" + "ab".repeat(32)), "f01551b20" + "ab".repeat(32));
     // base 58 carries capitals.
-    assert.equal(cidOf("zb2rhe5P4gXftAwvA4eXQ5HJwsER2owDyS9sKaQRRVQPn93bA"), "zb2rhe5P4gXftAwvA4eXQ5HJwsER2owDyS9sKaQRRVQPn93bA");
-    assert.equal(cidOf(`ipfs://${v0}/file.json`), null);
-    assert.equal(cidOf("https://host.example/x"), null);
-    assert.equal(cidOf("Bafy"), null);
+    assert.equal(cidOfUri("zb2rhe5P4gXftAwvA4eXQ5HJwsER2owDyS9sKaQRRVQPn93bA"), "zb2rhe5P4gXftAwvA4eXQ5HJwsER2owDyS9sKaQRRVQPn93bA");
+    assert.equal(cidOfUri(`ipfs://${v0}/file.json`), null);
+    assert.equal(cidOfUri("https://host.example/x"), null);
+    assert.equal(cidOfUri("Bafy"), null);
 });

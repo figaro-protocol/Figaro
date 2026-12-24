@@ -28,7 +28,7 @@ const ASSEMBLY = {
 };
 
 /** The CID-shaped name a fixture document is served under: the reader
- *  refuses a URI that names no CID (`cidOf`, ipfsRead.mjs). */
+ *  refuses a URI that names no CID (the SDK's `cidOfUri`). */
 const toCid = (name) => `bafyfix${name.toLowerCase()}`;
 
 /** A gateway serving `bodies[name]` at /ipfs/<toCid(name)>; anything else 404s. */

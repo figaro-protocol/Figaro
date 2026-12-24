@@ -21,7 +21,7 @@
  *      it does not, they are read from the contract's public getters.
  */
 
-import { DEPLOYMENT_LINKS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
+import { DEPLOYMENT_LINKS, STATED_CONSTANTS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
 import type { ReleaseCodeFile, ReleaseContract } from "./releaseCodeFile";
@@ -174,20 +174,6 @@ export function compareCode(code: NetworkRead<Hex>, entries: readonly ReleaseEnt
 const e = (h: Hex): Hex => h.toLowerCase() as Hex;
 
 // ── The constants ──────────────────────────────────────────────────────────
-
-/** The fixed parameters the expected-values file states: [record key,
- *  public immutable, the path of its value in the file]. The same fields
- *  `scripts/check-deployment.mjs` reads. */
-const STATED: readonly (readonly [string, string, readonly string[]])[] = [
-    ["keyRegistry", "registrationDeposit", ["registries", "keyRegistrationDeposit"]],
-    ["membersRegistry", "registrationDeposit", ["registries", "membersRegistrationDeposit"]],
-    ["membersRegistry", "withdrawalCooldown", ["registries", "membersWithdrawalCooldown"]],
-    ["batchVerifier", "programVKey", ["batchVerifier", "programVKey"]],
-    // The swap coordinator's router and Permit2 are outside contracts, which
-    // no deployment record names: the expected-values file states them.
-    ["witnessSwapAndCommitCoordinator", "router", ["witnessSwapAndCommitCoordinator", "router"]],
-    ["witnessSwapAndCommitCoordinator", "permit2", ["witnessSwapAndCommitCoordinator", "permit2"]],
-];
 
 /** Where a constant's value was read. */
 export type ReadFrom = "code" | "getter";
@@ -376,7 +362,7 @@ function comparisonsOf(
     }
 
     if (expected) {
-        const stated = STATED.find(([from, getter]) => from === key && getter === name);
+        const stated = STATED_CONSTANTS.find(([from, getter]) => from === key && getter === name);
         if (stated) {
             const literal = literalOf(at(expected.raw, stated[2]), deployment, expected);
             if (literal) out.push(compare(word, `the expected-values file's ${stated[2].join(".")}`, literal));
