@@ -47,7 +47,7 @@ import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { saveBlob } from "@/lib/shared/download";
 import { Button } from "@/components/ui/Button";
 import { FilePick } from "@/components/ui/FilePick";
-import { CeremonyBatchPathLine, CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
+import { CeremonyAnchorVerdict, CeremonyPanelFrame, CeremonyRequestButton, CeremonyStatusLines } from "@/components/runtime/CeremonyPanelFrame";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
 export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path }: InteractionSurfaceProps) {
@@ -155,16 +155,12 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
                     <p className="text-[11px] font-mono text-ink-muted break-all" data-testid="interaction-content-hash">
                         {received.contentHash}
                     </p>
-                    {anchored === "verified" && (
-                        <p className="text-xs font-semibold text-success-fg" data-testid="interaction-content-verified">
-                            ✓ Rehash matches the on-chain completion evidence
-                        </p>
-                    )}
-                    {anchored === "missing" && (
-                        <p className="text-xs text-warning-fg" data-testid="interaction-content-unanchored">
-                            No on-chain completion evidence found for this artifact yet.
-                        </p>
-                    )}
+                    <CeremonyAnchorVerdict
+                        anchored={anchored}
+                        testIdPrefix="interaction-content"
+                        verified="Rehash matches the on-chain completion evidence"
+                        missing="No on-chain completion evidence found for this artifact yet."
+                    />
                     <Button
                         type="button"
                         size="compact"
@@ -198,20 +194,15 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
                     {busy && <p className="text-xs text-ink-muted">Encrypting + anchoring…</p>}
                 </div>
             )}
-            {path === "batch" && <CeremonyBatchPathLine testId="interaction-content-batch-path" />}
-            {!peerPubKey && !sent && !requested && !received && (
-                <p className="text-[11px] text-ink-muted" data-testid="interaction-content-waiting">
-                    Once either side requests, the other can deliver — encrypted to this
-                    order alone.
-                </p>
-            )}
-            {sent && (
-                <p className="text-xs font-semibold text-success-fg" data-testid="interaction-content-sent">
-                    ✓ Delivered privately — completion evidence anchored on-chain
-                </p>
-            )}
-
-            {error && <p className="text-xs text-error-fg" data-testid="interaction-content-error">{error}</p>}
+            <CeremonyStatusLines
+                testIdPrefix="interaction-content"
+                onBatchPath={path === "batch"}
+                waiting={!peerPubKey && !sent && !requested && !received}
+                waitingText="Once either side requests, the other can deliver — encrypted to this order alone."
+                sent={!!sent}
+                sentText="Delivered privately — completion evidence anchored on-chain"
+                error={error}
+            />
         </CeremonyPanelFrame>
     );
 }

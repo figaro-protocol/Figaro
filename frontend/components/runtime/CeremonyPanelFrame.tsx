@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import type { AnchorVerificationState } from "@/lib/data/handoff/handoffAnchorState";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 /**
@@ -73,5 +74,51 @@ export function CeremonyBatchPathLine({ testId }: { testId: string }) {
             attestation coordinator, which does not know a batched order, so no send is offered here.
             A request, and what the counterparty shares, still work.
         </p>
+    );
+}
+
+/**
+ * What a two-way ceremony panel says of the content it received against the
+ * chain: the sender's anchor was found and matches, or none is found yet.
+ * Nothing while the anchor is still being read. `testIdPrefix` is the
+ * panel's (`interaction-address`, `interaction-content`).
+ */
+export function CeremonyAnchorVerdict({ anchored, testIdPrefix, verified, missing }: {
+    anchored: AnchorVerificationState;
+    testIdPrefix: string;
+    verified: string;
+    missing: string;
+}) {
+    if (anchored === "verified") {
+        return <p className="text-xs font-semibold text-success-fg" data-testid={`${testIdPrefix}-verified`}>✓ {verified}</p>;
+    }
+    if (anchored === "missing") {
+        return <p className="text-xs text-warning-fg" data-testid={`${testIdPrefix}-unanchored`}>{missing}</p>;
+    }
+    return null;
+}
+
+/**
+ * The lines under a two-way ceremony panel's send: the batch path's line in
+ * place of the send, the line shown before either side has asked, the line
+ * shown once this side has sent, and the failure line.
+ */
+export function CeremonyStatusLines({ testIdPrefix, onBatchPath, waiting, waitingText, sent, sentText, error }: {
+    testIdPrefix: string;
+    onBatchPath: boolean;
+    /** Neither side has asked, and nothing was received or sent. */
+    waiting: boolean;
+    waitingText: string;
+    sent: boolean;
+    sentText: string;
+    error: string | null;
+}) {
+    return (
+        <>
+            {onBatchPath && <CeremonyBatchPathLine testId={`${testIdPrefix}-batch-path`} />}
+            {waiting && <p className="text-[11px] text-ink-muted" data-testid={`${testIdPrefix}-waiting`}>{waitingText}</p>}
+            {sent && <p className="text-xs font-semibold text-success-fg" data-testid={`${testIdPrefix}-sent`}>✓ {sentText}</p>}
+            {error && <p className="text-xs text-error-fg" data-testid={`${testIdPrefix}-error`}>{error}</p>}
+        </>
     );
 }
