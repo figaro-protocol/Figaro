@@ -160,6 +160,7 @@ jobs:
             # committed lockfile — the same thing a third party rebuilding from
             # source gets. Cache reuse would trade that away for minutes.
             - name: Build the guest reproducibly (docker), then the sequencer
+              id: build
               uses: ./.github/actions/box-build
               with:
                   commit: ${{ github.sha }}
@@ -173,21 +174,23 @@ jobs:
 
             # The vkey is the guest ELF's hash: the value DeployMainnet.s.sol
             # requires as SP1_PROGRAM_VKEY and FigaroBatchVerifier stores as its
-            # `programVKey` immutable. Derived through the sdk that verifies
-            # (the same SP1_VKEY_ONLY path build-guest.sh uses — the CLI's
-            # `cargo prove vkey` can disagree with the sdk across releases),
-            # and REQUIRED to equal every deployment record's: a release whose
-            # binary proves against a key a deployed verifier does not pin is
-            # not a release for that verifier.
-            - name: Compute guest program vkey and check it against the record
+            # `programVKey` immutable. The build step above read it twice
+            # through the sdk that verifies (from build-guest.sh's own
+            # SP1_VKEY_ONLY run, and from the built relay's `--vkey`; the
+            # CLI's `cargo prove vkey` can disagree with the sdk across
+            # releases) and failed unless the two were one key, so the key
+            # below is the one the packaged binary holds. It is REQUIRED to
+            # equal at least one deployment record's: a release whose binary
+            # proves against a key no deployed verifier pins is not a release
+            # for any verifier.
+            - name: Check the guest program vkey against the record
               id: vkey
               working-directory: ./prover
               env:
-                  SP1_SKIP_PROGRAM_BUILD: "true"
+                  VKEY: ${{ steps.build.outputs.relay-vkey }}
               run: |
                   test -f "$GUEST_ELF" || { echo "guest ELF missing at $GUEST_ELF"; exit 1; }
-                  vkey=$(SP1_VKEY_ONLY=1 cargo run --release --locked -p figaro-prove-test 2>&1 \
-                      | grep -oE 'SP1_PROGRAM_VKEY=0x[0-9a-fA-F]{64}' | tail -n 1 | cut -d= -f2)
+                  vkey="$VKEY"
                   # Fail loudly rather than publishing an empty or malformed key:
                   # a silently blank vkey would look like a successful release.
                   if ! [[ "$vkey" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
@@ -432,10 +435,11 @@ jobs:
                   record pinning another key is served by the release of that guest
                   generation (`scripts/check-release-vkey.mjs --vkey <key>` lists both). Every
                   binary in this release was checked to carry the same key; the workflow
-                  refuses to publish otherwise. Recompute it with:
+                  refuses to publish otherwise. The binary prints it, the downloaded one
+                  or one you rebuilt (`prover/target/release/sequencer`):
 
                   ```sh
-                  cd prover && cargo-prove prove vkey --elf __GUEST_ELF__
+                  ./sequencer --vkey
                   ```
 
                   ## Checksums
@@ -482,7 +486,6 @@ jobs:
                       -e "s|__SP1__|${SP1_VERSION}|g" \
                       -e "s|__VKEY__|${VKEY}|g" \
                       -e "s|__SERVED__|${SERVED}|g" \
-                      -e "s|__GUEST_ELF__|${GUEST_ELF}|g" \
                       notes.md
                   # A placeholder that reached the published body would be a silent
                   # failure that still looks like a successful release.
