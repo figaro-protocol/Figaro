@@ -95,6 +95,9 @@ export const MARKETING_MAP: NavDoor[] = [
 
 export const NAV_LINKS: NavLink[] = MARKETING_MAP.map((group) => ({ href: group.door, label: group.section }));
 
+/** A nav section's name as it stands in the `nav-tree-*` and `mobile-nav-*` ids: lower case, each run of other characters a hyphen. */
+export const navSectionSlug = (section: string) => section.toLowerCase().replace(/[^a-z]+/g, "-");
+
 /** The name of the app pages' own menu, on desktop and in both drawers. */
 export const WALLET_MENU = "Your wallet";
 

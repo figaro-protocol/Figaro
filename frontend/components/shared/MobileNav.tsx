@@ -9,7 +9,7 @@ import X from "@/components/icons/X";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import Link from "@/components/shared/Link";
 import { usePathname } from "next/navigation";
-import { NAV_LINKS, NavLink } from "@/components/shared/navLinks";
+import { NAV_LINKS, NavLink, navSectionSlug } from "@/components/shared/navLinks";
 import { navCurrent, navHolder } from "@/components/shared/navActive";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Button } from "@/components/ui/Button";
@@ -40,7 +40,7 @@ function groupLinks(links: NavLink[]): { ungrouped: NavLink[]; groups: NavGroup[
         if (link.isSectionHeader) {
             groups.push({
                 section: link.label,
-                slug: link.label.toLowerCase().replace(/[^a-z]+/g, "-"),
+                slug: navSectionSlug(link.label),
                 links: [],
             });
         } else if (groups.length === 0) {
