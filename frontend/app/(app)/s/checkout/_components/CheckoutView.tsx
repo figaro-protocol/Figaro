@@ -69,10 +69,11 @@ import {
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
 import { SwapFundingPanel } from "./SwapFundingPanel";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "./swapFundingAct";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
-import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
+import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FieldControl } from "@/components/runtime/FieldControl";
@@ -321,7 +322,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         party: buyer ?? undefined,
         currency: currency ?? undefined,
         fundingToken,
-        fundingSymbol: fundingCandidates.find((t) => hexEqual(t.address, fundingToken))?.symbol ?? "",
+        fundingSymbol: fundingSymbolOf(fundingCandidates, fundingToken),
     });
     // The buyer's own amounts, per listed price, in the denomination — a
     // decimal string as typed; absent = the venue quote stands.
@@ -725,13 +726,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     const lockedTotal: bigint | null = planTotal === null
         ? null
         : planTotal > 0n ? calculateBonds(planTotal, planTotal).buyerBond : 0n;
-    const hasInsufficientBalance = !!buyer && tokenBalance !== undefined && lockedTotal !== null && balance < lockedTotal;
+    const hasInsufficientBalance = !!buyer && shortOfBond(tokenBalance, lockedTotal);
     // What the buyer lacks of the process's lock, in its token: derived from
     // the balance read and the whole process's lock, and null while either is
     // unknown (a failed read or one in flight) or decimals() has not answered.
-    const buyerShortfall = hasInsufficientBalance && tokenBalance !== undefined && lockedTotal !== null && tokenDecimals !== undefined
-        ? { amount: lockedTotal - tokenBalance, decimals: tokenDecimals }
-        : null;
+    const buyerShortfall = buyer ? bondShortfall(tokenBalance, lockedTotal, tokenDecimals) : null;
     // Each order's buyer bond, one swap leg each. Every leg draws on the same
     // funding token and pulls its own cap from the one Permit2 allowance, so
     // the cap the panel asks the buyer to authorize is the sum of each leg's
@@ -742,14 +741,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     // maximum input (the funding token's units, not the bond's) — the one
     // derived state the funding panel shows and the place-order button obeys.
     const buyerFunding = swapFunding.authorizationFor(buyerMargin.maxInput);
-    const marginHeld = !!fundingToken && marginBlocksTheAct(buyerMargin);
-    const buyerFundingRequest = fundingToken
-        ? {
-            inputToken: fundingToken,
-            ...(buyerMargin.bps !== null ? { slippageBps: buyerMargin.bps } : {}),
-            ...(swapFunding.allowance !== undefined ? { approvedInput: swapFunding.allowance } : {}),
-        }
-        : undefined;
+    const marginHeld = marginHolds(fundingToken, buyerMargin);
+    const buyerFundingRequest = fundingRequestOf(fundingToken, buyerMargin, swapFunding.allowance);
 
     // Every order in the assembly — root + sub-orders — surfaced for review:
     // the buyer signs and bonds ALL of them. Each clause renders its COMPOSED
@@ -1514,11 +1507,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 shortfall={buyerShortfall}
                             />
                         )}
-                        {swapFunding.authorizeFailed && (
-                            <p className="text-error-fg text-xs" data-testid="funding-authorize-error">
-                                The funding token was not authorized: the wallet refused it or the transaction reverted.
-                            </p>
-                        )}
+                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
 
                         {/* A declared composition this frontend does not
                             perform: one line per clause, and no input. */}
@@ -1652,13 +1641,8 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     ? "Approving payment…"
                                     : placingOrder
                                         ? "Placing order…"
-                                        : buyerFunding === "needed"
-                                            ? "Authorize the funding token first"
-                                        : fundingBlocksTheAct(buyerFunding)
-                                            ? "Checking the funding authorization…"
-                                        : marginHeld
-                                            ? "Fix the slippage margin first"
-                                        : !currency
+                                        : fundingActLabel(buyerFunding, marginHeld)
+                                        ?? (!currency
                                             ? "Seller hasn't set a denomination"
                                             : checkoutRefusals.length > 0
                                                 ? "This order cannot be placed"
@@ -1668,7 +1652,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                     ? (clauseSpecsFailed ? "Place order" : "Reading the agreement terms…")
                                                     : missingFills.length > 0
                                                         ? "Fill the required terms above"
-                                                        : "Place order"}
+                                                        : "Place order")}
                         </Button>
                         )}
 

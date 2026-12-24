@@ -34,7 +34,6 @@ import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 

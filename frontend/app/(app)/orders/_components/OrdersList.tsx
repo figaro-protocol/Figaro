@@ -34,7 +34,7 @@
  */
 
 import Link from "@/components/shared/Link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { tokenFigure } from "@/lib/shared/utils";
@@ -45,7 +45,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
-import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
+import { awaitsOwnSellerSignature, chainStanding } from "@/lib/checkout/signState";
 import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
@@ -91,12 +91,43 @@ import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
+import { StatusPill, processTone } from "./StatusPill";
 import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 
+
+/** A section of the list: its title, then its rows. */
+function OrdersSection({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
+    return (
+        <section className="space-y-3" data-testid={testId}>
+            <p className="text-xs font-semibold text-ink-muted">{title}</p>
+            {children}
+        </section>
+    );
+}
+
+/** A row's heading: the counterparty's name, then the row's status pill. */
+function RowHeading({ name, children }: { name: string; children: ReactNode }) {
+    return (
+        <div className="flex items-baseline gap-3">
+            <h2 className="text-sm font-semibold text-ink-primary truncate">{name}</h2>
+            {children}
+        </div>
+    );
+}
+
+/** An order's payment, labelled, in its token's own decimals. */
+function OrderValue({ payment, decimals }: { payment: bigint; decimals: number | undefined }) {
+    return (
+        <>
+            <p className="text-xs text-ink-muted">Order value</p>
+            <p className="text-sm font-semibold text-ink-primary">{tokenFigure(payment, decimals)}</p>
+        </>
+    );
+}
 
 // ── Your-turn card: a relayed order whose next act is mine ──
 // Two acts reach this card, and they differ only in their words:
@@ -176,8 +207,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                 </div>
             </div>
             <div className="rounded border border-default bg-subtle p-3 text-xs text-ink-body space-y-1">
@@ -295,15 +325,9 @@ export function SignedUnsentRow({
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">{counterpartyName}</h2>
-                        <span
-                            className="inline-flex items-center rounded-full border border-default px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
-                            data-testid="order-unsent-status"
-                        >
-                            Signed, not yet sent
-                        </span>
-                    </div>
+                    <RowHeading name={counterpartyName}>
+                        <StatusPill tone="muted" testId="order-unsent-status">Signed, not yet sent</StatusPill>
+                    </RowHeading>
                     {sending ? (
                         <p className="mt-1 text-xs text-ink-muted" role="status" data-testid="order-unsent-sending">
                             Sending the signed order to {counterpartyName}. Waiting for the channel to accept it.
@@ -332,8 +356,7 @@ export function SignedUnsentRow({
                     )}
                 </div>
                 <div className="text-right shrink-0 space-y-2">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                     <div className="flex gap-2 justify-end">
                         <Button variant="secondary" size="sm" onClick={onDiscard} disabled={sending} data-testid="btn-discard-unsent">
                             Discard
@@ -437,15 +460,9 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
         <Card className="block rounded-lg p-4" data-testid={signedByBoth ? "order-signed-both-row" : "order-pending-row"}>
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">{counterpartyName}</h2>
-                        <span
-                            className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning-fg"
-                            data-testid="order-pending-status"
-                        >
-                            {signedByBoth ? "Signed by both" : "Awaiting acceptance"}
-                        </span>
-                    </div>
+                    <RowHeading name={counterpartyName}>
+                        <StatusPill tone="warning" testId="order-pending-status">{signedByBoth ? "Signed by both" : "Awaiting acceptance"}</StatusPill>
+                    </RowHeading>
                     <p className="mt-1 text-xs text-ink-muted" data-testid="order-pending-no-bond">
                         {signedByBoth
                             ? <>Signed by you and {counterpartyName}, and not yet seen on the chain. Nothing has moved: no bond is locked until the order is committed.</>
@@ -456,8 +473,7 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                 </div>
             </div>
             {signedByBoth && send && <SignedByBothSend payload={payload} address={address} send={send} />}
@@ -481,6 +497,29 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
     );
 }
 
+/** One act at a time over a list's rows, each row's failure kept beside its
+ *  own row (`useKeyedBusyAction` keeps one failure line for the whole list).
+ *  `run` clears the row's last failure, marks the row busy and awaits `act`;
+ *  a throw is handed to `failure`, whose text becomes the row's failure, or
+ *  null when the throw is told another way. */
+function useRowAct() {
+    const [busyKey, setBusyKey] = useState<string | null>(null);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const run = useCallback(async (key: string, act: () => Promise<void>, failure: (cause: unknown) => string | null) => {
+        setBusyKey(key);
+        setErrors((prev) => { const { [key]: _e, ...rest } = prev; return rest; });
+        try {
+            await act();
+        } catch (cause: unknown) {
+            const text = failure(cause);
+            if (text !== null) setErrors((prev) => ({ ...prev, [key]: text }));
+        } finally {
+            setBusyKey(null);
+        }
+    }, []);
+    return { busyKey, errors, run };
+}
+
 // ── On-chain process row (the wallet is buyer or seller on it) ──
 function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: ReadonlyArray<Listing> }) {
     const { decimals } = useTokenDecimals(row.currency as `0x${string}` | undefined);
@@ -492,28 +531,17 @@ function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: Reado
         >
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">
-                            {displayNameForAddress(listings, row.counterparty)}
-                        </h2>
-                        <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                                row.isResolved
-                                    ? "border-success/30 bg-success/10 text-success-fg"
-                                    : "border-info/30 bg-info/10 text-info-fg"
-                            }`}
-                            data-testid={`order-status-${row.processId}`}
-                        >
+                    <RowHeading name={displayNameForAddress(listings, row.counterparty)}>
+                        <StatusPill tone={processTone(row.isResolved)} testId={`order-status-${row.processId}`}>
                             {row.isResolved ? "Completed" : "In progress"}
-                        </span>
-                    </div>
+                        </StatusPill>
+                    </RowHeading>
                     <p className="mt-1 text-xs text-ink-muted font-mono">
                         Process {truncateHex(row.processId, { head: 10, tail: 6 })}
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(row.payment, decimals)}</p>
+                    <OrderValue payment={row.payment} decimals={decimals} />
                 </div>
             </div>
         </Link>
@@ -595,8 +623,7 @@ export function OrdersList() {
     const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
     const readSealingKey = useMemo(() => sealingKeyReaderFor(publicClient, chainId), [publicClient, chainId]);
-    const [sendingUnsent, setSendingUnsent] = useState<string | null>(null);
-    const [unsentError, setUnsentError] = useState<Record<string, string>>({});
+    const { busyKey: sendingUnsent, errors: unsentError, run: runUnsent } = useRowAct();
     // Per order: why the last send or copy held it back.
     const [unsentHold, setUnsentHold] = useState<Record<string, UnsentHold>>({});
     const holdUnsent = useCallback((orderId: string, hold: UnsentHold | null) => {
@@ -607,10 +634,8 @@ export function OrdersList() {
     }, []);
     const sendUnsent = useCallback(async (entry: SignedOrderCopy) => {
         if (!address || !chainId) return;
-        setSendingUnsent(entry.orderId);
-        setUnsentError((prev) => { const { [entry.orderId]: _e, ...rest } = prev; return rest; });
         holdUnsent(entry.orderId, null);
-        try {
+        await runUnsent(entry.orderId, async () => {
             await shareSignedOrder({
                 payload: entry.payload,
                 recipientAddress: counterpartyOf(partyRoleOf(address, entry.payload.commitment), entry.payload.commitment),
@@ -624,14 +649,13 @@ export function OrdersList() {
             // Sent: the tab keeps its own copy, which the sender cannot read
             // back from the channel, until the counterparty answers.
             keepSentOrder({ address, chainId, payload: entry.payload });
-        } catch (error) {
+        }, (error) => {
+            // A hold is told by its own line, not as a failure.
             const hold = unsentHoldOf(error);
             if (hold) holdUnsent(entry.orderId, hold);
-            else setUnsentError((prev) => ({ ...prev, [entry.orderId]: extractErrorMessage(error, "Failed to send the order.") }));
-        } finally {
-            setSendingUnsent(null);
-        }
-    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent]);
+            return hold ? null : extractErrorMessage(error, "Failed to send the order.");
+        });
+    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent, runUnsent]);
 
     // The pending lists above already drop every payload whose order is on-chain
     // (`usePendingSellerSignature`); the tab's copies go through the same
@@ -670,7 +694,7 @@ export function OrdersList() {
     useEffect(() => {
         if (!address || !chainId) return;
         for (const copy of sent) {
-            const committed = readsChain && uncommittedKnown && !isUncommitted(copy.payload);
+            const committed = chainStanding(copy.payload, { readsChain, known: uncommittedKnown, isUncommitted }) === "committed";
             const answered = awaitsCounterpartySignature(copy.payload, address) && answeredIds.has(copy.orderId.toLowerCase());
             if (committed || answered) forgetSentOrder({ address, chainId, orderId: copy.orderId });
         }
@@ -689,22 +713,15 @@ export function OrdersList() {
     // missing relay, checks a carried swap leg on the direct path, shows the
     // confirm, then runs the party's bond approval and sends. The copy stays
     // until the chain read returns the commit, which forgets it above.
-    const [sendingBoth, setSendingBoth] = useState<string | null>(null);
-    const [sendBothError, setSendBothError] = useState<Record<string, string>>({});
+    const { busyKey: sendingBoth, errors: sendBothError, run: runSendBoth } = useRowAct();
     const [sentBoth, setSentBoth] = useState<Record<string, "chain" | "relay">>({});
     const sendSignedByBoth = useCallback(async (copy: SignedOrderCopy, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
-        setSendingBoth(copy.orderId);
-        setSendBothError((prev) => { const { [copy.orderId]: _e, ...rest } = prev; return rest; });
-        try {
+        await runSendBoth(copy.orderId, async () => {
             const result = await commitOrder(copy.payload, { beforeBroadcast, relay });
             setSentBoth((prev) => ({ ...prev, [copy.orderId]: typeof result === "string" ? "chain" : "relay" }));
             reset();
-        } catch (cause: unknown) {
-            setSendBothError((prev) => ({ ...prev, [copy.orderId]: extractErrorMessage(cause, "Sending the order failed.") }));
-        } finally {
-            setSendingBoth(null);
-        }
-    }, [commitOrder, reset]);
+        }, (cause) => extractErrorMessage(cause, "Sending the order failed."));
+    }, [commitOrder, reset, runSendBoth]);
 
     // One row per order: the tab's copy, and a channel entry for an order the
     // tab does not hold (another builder's sender may relay one unsealed, and
@@ -767,8 +784,7 @@ export function OrdersList() {
             ) : (
                 <>
                     {!isMock && incoming.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-your-turn-section">
-                            <p className="text-xs font-semibold text-ink-muted">Your turn</p>
+                        <OrdersSection title="Your turn" testId="orders-your-turn-section">
                             <div className="space-y-3">
                                 {incoming.map((payload, index) => (
                                     <YourTurnCard
@@ -786,12 +802,11 @@ export function OrdersList() {
                             {(acceptError ?? flowError) && (
                                 <p className="text-sm text-error-fg" data-testid="orders-your-turn-error">{acceptError ?? flowError}</p>
                             )}
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {!isMock && readyToSubmit.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-ready-section">
-                            <p className="text-xs font-semibold text-ink-muted">Ready to submit</p>
+                        <OrdersSection title="Ready to submit" testId="orders-ready-section">
                             <div className="space-y-3">
                                 {readyToSubmit.map((payload, index) => (
                                     <YourTurnCard
@@ -808,12 +823,11 @@ export function OrdersList() {
                             {submitError && (
                                 <p className="text-sm text-error-fg" data-testid="orders-ready-error">{submitError}</p>
                             )}
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {visibleUnsent.length > 0 && address && (
-                        <section className="space-y-3" data-testid="orders-unsent-section">
-                            <p className="text-xs font-semibold text-ink-muted">Signed, not yet sent</p>
+                        <OrdersSection title="Signed, not yet sent" testId="orders-unsent-section">
                             <ul className="space-y-3" data-testid="orders-unsent">
                                 {visibleUnsent.map((entry) => (
                                     <li key={`unsent-${entry.orderId}`}>
@@ -832,12 +846,11 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {awaiting.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-pending-section">
-                            <p className="text-xs font-semibold text-ink-muted">Awaiting acceptance</p>
+                        <OrdersSection title="Awaiting acceptance" testId="orders-pending-section">
                             <ul className="space-y-3" data-testid="orders-pending">
                                 {awaiting.map((row) => (
                                     <li key={`pending-${row.id}`}>
@@ -845,12 +858,11 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {signedByBoth.length > 0 && address && (
-                        <section className="space-y-3" data-testid="orders-signed-both-section">
-                            <p className="text-xs font-semibold text-ink-muted">Signed by both, not yet on the chain</p>
+                        <OrdersSection title="Signed by both, not yet on the chain" testId="orders-signed-both-section">
                             <ul className="space-y-3" data-testid="orders-signed-both">
                                 {signedByBoth.map((copy) => (
                                     <li key={`signed-both-${copy.orderId}`}>
@@ -870,7 +882,7 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {nothing ? (
@@ -888,8 +900,7 @@ export function OrdersList() {
                         <NetworkReadFailedNotice what="the orders of this address" testId="orders-read-failed" />
                     ) : ordersRead.status === "absent" ? null : (
                         <>
-                            <section className="space-y-3" data-testid="orders-active-section">
-                                <p className="text-xs font-semibold text-ink-muted">In progress</p>
+                            <OrdersSection title="In progress" testId="orders-active-section">
                                 {ordersRead.status === "pending" ? (
                                     <p className="text-sm text-ink-muted" data-testid="orders-loading">Loading…</p>
                                 ) : activeRows.length === 0 ? (
@@ -903,17 +914,16 @@ export function OrdersList() {
                                         ))}
                                     </ul>
                                 )}
-                            </section>
+                            </OrdersSection>
 
                             {completedRows.length > 0 && (
-                                <section className="space-y-3" data-testid="orders-completed-section">
-                                    <p className="text-xs font-semibold text-ink-muted">Completed</p>
+                                <OrdersSection title="Completed" testId="orders-completed-section">
                                     <ul className="space-y-3" data-testid="orders-completed">
                                         {completedRows.map((row) => (
                                             <li key={row.processId}><OrderRow row={row} listings={listings} /></li>
                                         ))}
                                     </ul>
-                                </section>
+                                </OrdersSection>
                             )}
                         </>
                     )}

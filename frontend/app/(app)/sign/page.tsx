@@ -54,8 +54,9 @@ import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/compon
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "@/app/(app)/s/checkout/_components/swapFundingAct";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
-import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
+import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
@@ -72,6 +73,7 @@ import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
@@ -301,13 +303,7 @@ function SignPageContent() {
             // above). A chosen funding token adds the seller's witness-signed
             // on-ramp leg — swapped into the process denomination in the same
             // atomic swapAndCommit.
-            await acceptOrder(parsed, sellerFundingToken
-                ? {
-                    inputToken: sellerFundingToken,
-                    ...(sellerMargin.bps !== null ? { slippageBps: sellerMargin.bps } : {}),
-                    ...(swapFunding.allowance !== undefined ? { approvedInput: swapFunding.allowance } : {}),
-                }
-                : undefined, { relay: signRelay, ownPresentations });
+            await acceptOrder(parsed, fundingRequestOf(sellerFundingToken, sellerMargin, swapFunding.allowance), { relay: signRelay, ownPresentations });
         } catch {
             // Error state handled by the order commitment flow.
         }
@@ -486,23 +482,18 @@ function SignPageContent() {
         party: isSeller ? address : undefined,
         currency: approvalCurrency,
         fundingToken: sellerFundingToken,
-        fundingSymbol: sellerFundingCandidates.find((t) => hexEqual(t.address, sellerFundingToken))?.symbol ?? "",
+        fundingSymbol: fundingSymbolOf(sellerFundingCandidates, sellerFundingToken),
     }).marginFor(myBondAmount);
-    const marginHeld = !!sellerFundingToken && marginBlocksTheAct(sellerMargin);
+    const marginHeld = marginHolds(sellerFundingToken, sellerMargin);
     // Against the swap's maximum input in the funding token's units, not the bond's.
     const sellerFunding = swapFunding.authorizationFor(sellerMargin.maxInput);
     // A seller short of the denomination has no other way through accept —
     // insufficiency auto-opens the collapsed on-ramp.
-    const sellerShortOfDenomination = isSeller
-        && myDenominationBalance.status === "present"
-        && myBondAmount !== null
-        && myDenominationBalance.value < myBondAmount;
+    const sellerShortOfDenomination = isSeller && shortOfBond(presentValue(myDenominationBalance), myBondAmount);
     // What the seller lacks of its bond, in the process's token: derived from
     // the balance read and the seller's bond; null while the balance read
     // failed or is in flight, or decimals() has not answered.
-    const sellerShortfall = sellerShortOfDenomination && myBondAmount !== null && myDenominationBalance.status === "present" && tokenDecimals !== undefined
-        ? { amount: myBondAmount - myDenominationBalance.value, decimals: tokenDecimals }
-        : null;
+    const sellerShortfall = isSeller ? bondShortfall(presentValue(myDenominationBalance), myBondAmount, tokenDecimals) : null;
     const fundingNeedChanged = useDepsChanged([sellerShortOfDenomination, sellerFundingCandidates.length]);
     if (fundingNeedChanged && sellerShortOfDenomination && sellerFundingCandidates.length > 0) setFundingOpen(true);
 
@@ -823,7 +814,7 @@ function SignPageContent() {
                         {!isRoot && processCapacity && (
                             <div className="flex justify-between" data-testid="sign-process-capacity">
                                 <span>Process orders</span>
-                                <span className={processCapacity.remaining <= Math.max(1, Math.floor(processCapacity.cap / 20))
+                                <span className={nearResolveCeiling(processCapacity)
                                     ? "text-warning-fg font-semibold"
                                     : undefined}>
                                     {processCapacity.activeOrderCount} / {processCapacity.cap} resolvable
@@ -961,11 +952,7 @@ function SignPageContent() {
                                     shortfall={sellerShortfall}
                                 />
                             )}
-                            {fundingOpen && swapFunding.authorizeFailed && (
-                                <p className="text-error-fg text-xs" data-testid="funding-authorize-error">
-                                    The funding token was not authorized: the wallet refused it or the transaction reverted.
-                                </p>
-                            )}
+                            {fundingOpen && swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
                         </div>
                     )}
 
@@ -1057,10 +1044,7 @@ function SignPageContent() {
                         >
                             {step === "signing" ? "Signing…"
                                 : step === "committing" ? "Submitting…"
-                                : sellerFunding === "needed" ? "Authorize the funding token first"
-                                : fundingBlocksTheAct(sellerFunding) ? "Checking the funding authorization…"
-                                : marginHeld ? "Fix the slippage margin first"
-                                : "Counter-Sign & Submit"}
+                                : fundingActLabel(sellerFunding, marginHeld) ?? "Counter-Sign & Submit"}
                         </Button>
                     ))}
 
