@@ -15,6 +15,24 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The data explorer's wallet layer draws any wallet's belonging rosette
+
+- **Any wallet, not only a member.** The wallet layer of `/data/explore` draws the belonging rosette
+  for the address typed (`WalletBelonging` in `frontend/components/members/MemberBelonging.tsx`, placed
+  by `WalletView` in `frontend/components/data/DataExplorer.tsx`): the same rings, the same lists in
+  words and the same links to the market by token and by process design as on a member's page. A
+  wallet with no member profile shows what it took part in and the balances asked for, and the
+  profile's own line says it has none. The rosette's heading stands one level under the layer's, and a
+  line under it says what backs each source, since it is not one of the layer's rows.
+- **One reading, handed in.** `useMemberBelonging` (`frontend/lib/data/memberBelonging.ts`) takes the
+  page's read of the profile and the corpus as the page read it. The explorer hands in the corpus it
+  has read, so the orders are read once; a member's page reads the corpus as before. The profile is a
+  source with a state like the other two: failed, not read yet or with nothing to read, each said in
+  its own line, and a ring's line then says "profile not read". The balances are asked once the
+  profile and the corpus have each answered or failed, and with no token named no endpoint is opened.
+- Tests: `frontend/tests/lib/memberBelonging.test.ts`, `frontend/tests/components/MemberBelonging.test.tsx`,
+  `frontend/tests/components/DataExplorer.test.tsx`.
+
 ### SDK: a clause key stands at one level of a process design
 
 - **A design with one clause key at both levels is refused.** Clauses are assembled into an agreement

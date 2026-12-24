@@ -404,13 +404,15 @@ Who took part in what is one reading of the order events, asked from either side
 (`participationByMarket`), it gives the wallets of each market, which the explorer's
 market layer lists. Asked by wallet (`participationOfWallet`), it gives the process
 designs and the tokens of the processes a wallet took part in, as buyer or as seller,
-which a member's page (`/s/view`) draws as the wallet's belonging rosette: a heavy
-ring for each token, a light ring for each process design, every ring through the
+which a member's page (`/s/view`) and the explorer's wallet layer, for any wallet,
+draw as the wallet's belonging rosette: a heavy ring for each token, a light ring for each process design, every ring through the
 one wallet, and a process design a token gates drawn inside that token's ring. The
 page keeps three sources apart and says of each whether it was read: the tokens and
 process designs the member's profile names, the processes the wallet took part in
 among the orders the page read, and the balance of each token those two name. It
 asks no balance of any other token, so it does not show everything a wallet holds.
+A wallet with no member profile is told so in the profile's own line, and its rings
+are what it took part in. The explorer draws from the corpus it has already read.
 The rosette is stored nowhere and is no credential: another reader may draw it
 otherwise, and what the page did not read is unknown, not absent
 (`frontend/lib/data/memberBelonging.ts`).
