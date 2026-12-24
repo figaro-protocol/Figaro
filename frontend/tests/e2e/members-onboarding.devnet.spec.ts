@@ -41,8 +41,8 @@ import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
 import { type Hex } from "viem";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, localPublicClient } from "./devnet-helpers";
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI } from "./devnet-helpers";
+import { PROCESS_DESIGN_KIND, readUtilityTokenPin } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -98,7 +98,7 @@ async function onboardViaWizard(
     const slug = assembly.slug;
     // The registry call's URI exists only once the profile is pinned: its
     // send is held while the review is read for its gas cost.
-    const held = await holdWalletSend(page, (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry) as Hex);
+    const held = await holdWalletSend(page, membersRegistryAddress());
     await gotoAsWallet(page, SELLER.address, "/members/manage");
     await waitForMembersReady(page);
     await page.goto("/members/identity", { waitUntil: "domcontentloaded" });
@@ -310,8 +310,6 @@ test.setTimeout(240_000);
 test.describe("member registration wizard (devnet)", () => {
     test("a wallet registers through the wizard — anchored on MembersRegistry, pinned, surfacing", async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
-        const publicClient = localPublicClient();
 
         // The single-order seed assembly, discovered from the live registry by
         // SHAPE (never a hardcoded slug): the blank one-order composition.
@@ -324,26 +322,11 @@ test.describe("member registration wizard (devnet)", () => {
         // wizard when this wallet isn't registered yet — or when its CURRENT
         // profile doesn't match the scenario premise (exactly the single-order
         // binding): the wizard runs in update mode and repairs the bindings.
-        const latestProfileURI = async (): Promise<string | undefined> => {
-            const [registrations, updates] = await Promise.all([
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: "MemberRegistered",
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: "MemberProfileUpdated",
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-            ]);
-            return [...registrations, ...updates]
-                .sort((a, b) => Number(a.blockNumber - b.blockNumber))
-                .at(-1)?.args.metadataURI as string | undefined;
-        };
+        const latestProfileURI = () => latestMemberProfileURI(SELLER.address);
         const uriBefore = await latestProfileURI();
         let conformant = false;
         if (uriBefore) {
-            const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
-            const doc = await (await fetch(`${gateway}/ipfs/${uriBefore.slice("ipfs://".length)}`)).json();
+            const doc = await (await fetch(resolveIpfsURI(uriBefore))).json();
             const bindings = (doc.processBindings ?? []) as Array<{ processDesignHash?: string }>;
             // Premise: exactly the single-order binding AND both devnet tokens
             // accepted (the permit token is the swap-funded leg's input set —
@@ -373,8 +356,7 @@ test.describe("member registration wizard (devnet)", () => {
         // ── The buyer half landed in the pinned document — read OUT-OF-BAND
         // from IPFS, never from the screen that claims to have written it.
         {
-            const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
-            const doc = await (await fetch(`${gateway}/ipfs/${profileURI!.slice("ipfs://".length)}`)).json();
+            const doc = await (await fetch(resolveIpfsURI(profileURI!))).json();
             const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
             expect(buyerSubs.length, "the buyer's process design subscription is in the pinned profile").toBeGreaterThanOrEqual(1);
             const tokens = (doc.acceptedTokens ?? []) as Array<{ address?: string }>;
@@ -418,15 +400,7 @@ test.describe("member registration wizard (devnet)", () => {
         // design the list of keys holds. Computed from chain — never a name
         // roster: a member WITHOUT an anchored binding must be present too.
         const [published, allSellers] = await Promise.all([
-            publicClient.getContractEvents({
-                address: (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? "") as Hex,
-                // The REAL ABI — a hand-written event signature silently
-                // matches zero logs and judges every seller non-conformant.
-                abi: KEY_REGISTRY_ABI,
-                eventName: "Registered",
-                args: { kind: PROCESS_DESIGN_KIND },
-                fromBlock: 0n,
-            }),
+            registeredKeys(PROCESS_DESIGN_KIND),
             discoverMembers(),
         ]);
         const anchoredHashes = new Set(published.map((e) => (e.args.key as string).toLowerCase()));

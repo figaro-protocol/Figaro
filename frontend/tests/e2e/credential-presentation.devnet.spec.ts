@@ -24,7 +24,7 @@
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import { PRESENTATION_REQUEST_FORMAT, type ClauseSpec } from '@figaro-protocol/sdk/clauses';
-import { keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, registryClause, openOrderRegistry, canvasOrders, openNewDesign, saveDraft, reopenDraft } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 
 /** The registered clause that declares one committed field of the request
@@ -47,15 +47,11 @@ test.describe('A credential presentation request at design time (devnet)', () =>
     test.setTimeout(180_000);
 
     test('the designer fills the request from its parts; a broken part is refused; the request survives save and reload', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        const toggle = page.getByTestId(`drawer-registry-clause-${REQUEST_CLAUSE.key}`);
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
+        const toggle = registryClause(page, REQUEST_CLAUSE.key);
         await expect(toggle, 'the drawer surfaces the clause').toHaveCount(1, { timeout: 20000 });
         await toggle.check();
 
@@ -69,17 +65,11 @@ test.describe('A credential presentation request at design time (devnet)', () =>
         await page.getByTestId(`${base}-issuers`).fill('https://issuer.example');
         await expect(page.getByTestId(`${base}-refused`), 'a whole request is accepted').toHaveCount(0);
 
-        await page.getByTestId('designer-save').click();
-        await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
-        const row = page.locator('[data-testid^="draft-row-"]').first();
-        await row.waitFor({ state: 'visible', timeout: 15000 });
-        const slug = (await row.getAttribute('data-testid'))!.replace(/^draft-row-/, '');
+        const slug = await saveDraft(page);
 
-        await page.goto(`/processes/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
+        await reopenDraft(page, slug);
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
         await expect(page.getByTestId(`${base}-standard`), 'the request survives save and reload').toHaveValue('ietf-sd-jwt-vc', { timeout: 20000 });
         await expect(page.getByTestId(`${base}-issuers`)).toHaveValue('https://issuer.example');
     });

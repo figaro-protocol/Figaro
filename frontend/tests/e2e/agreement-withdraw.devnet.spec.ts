@@ -54,32 +54,19 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { keccak256, stringToHex, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
-    memberProfileBindings,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    readAgreementBinding,
-    seedRegisteredMember,
-    waitForConnected,
-    RPC_URL,
-    LOCAL_ANVIL,
-    publishSealingKeys,
-    canvasOrders,
-    openOrderRegistry, localPublicClient,
+    confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
+    publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, registryClause, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
-import { KEY_REGISTRY_ABI, AGREEMENT_KIND } from '@figaro-protocol/sdk';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolvedProcesses, resolveProcess } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -94,22 +81,32 @@ const DESIGNER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 9 }).address 
 
 // The blocked-gate test's own wallets: keys derived from this file's name and
 // the role, so a re-run signs as the same two wallets and no other spec does.
-const GATE_DESIGNER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:designer'));
-const GATE_SELLER_KEY = keccak256(stringToHex('agreement-withdraw.devnet.spec.ts:seller'));
+const GATE_DESIGNER_KEY = specKey('agreement-withdraw.devnet.spec.ts', 'designer');
+const GATE_SELLER_KEY = specKey('agreement-withdraw.devnet.spec.ts', 'seller');
+
+/**
+ * The designer's row for the agreement `agreementHash` in the registered-
+ * agreements list of the designer landing (RegisteredAgreementsReclaim →
+ * ReclaimStakeRow, test ids `agreement-reclaim-row-<key>` /
+ * `agreement-reclaim-state-<key>` / `agreement-withdraw-button` /
+ * `agreement-withdraw-caveat`), opened as `designer` and reading live.
+ */
+async function openReclaimRow(page: Page, designer: Hex, agreementHash: Hex): Promise<Locator> {
+    await gotoAsWallet(page, designer, DESIGNER_HUB_PATH);
+    await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
+    await waitForConnected(page);
+    const row = page.getByTestId(`agreement-reclaim-row-${agreementHash}`);
+    await row.waitFor({ state: 'visible', timeout: 30000 });
+    await expect(page.getByTestId(`agreement-reclaim-state-${agreementHash}`), 'the registration reads live').toHaveText('live');
+    return row;
+}
 
 test.describe('The list of keys (agreement kind) withdraw — the designer reclaims an agreement stake (devnet)', () => {
     test.setTimeout(240_000);
 
     test('designer registers an agreement from the drawer, reclaims it on the designer landing; registry refunds exactly the deposit', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        expect(registry, 'the list of keys (agreement kind) address is configured').toBeTruthy();
-        const publicClient = localPublicClient();
-        const deposit = await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
-        }) as bigint;
+        expect(keyRegistryAddress(), 'the list of keys (agreement kind) address is configured').toBeTruthy();
 
         // ── PROBE CLAUSE: the per-run nonce lives in a fresh clause spec, so
         //    the composed agreement's key is new every run. Registered by the
@@ -122,10 +119,8 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // ── COMPOSE (design time, the designer's verb): a blank canvas, the
         //    root order's drawer, the probe clause composed on its registry tab. ──
-        await gotoAsWallet(page, DESIGNER, '/processes/designer/new?fresh=1&e2e=devnet');
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
+        await openNewDesign(page, DESIGNER);
         await waitForConnected(page);
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
 
         // The name the canvas gives the pinned agreement document
         // (`${name} · order ${index + 1}` — DesignerCanvas registerOrderAgreement).
@@ -133,22 +128,17 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         await canvasOrders(page).openRoot();
         await openOrderRegistry(page);
-        const probe = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+        const probe = registryClause(page, clauseKey);
         await expect(probe, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
         await probe.check();
 
         // ── REGISTER ON ITS OWN (staked intent): the drawer's agreements tab
         //    (AgreementDrawer presentArticles: identity, agreements, registry). ──
-        await page.getByTestId('drawer-tab-agreements').click();
-        await page.getByTestId('drawer-section-agreements').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderAgreements(page);
         const registerBtn = page.getByTestId('drawer-register-agreement');
         await expect(registerBtn, 'one composed clause → the register action is open').toBeEnabled({ timeout: 10000 });
 
-        const registerFrom = await publicClient.getBlockNumber();
-        const [registryEth0, designerEth0] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: DESIGNER }),
-        ]);
+        const registerStake = await stakeBaseline(DESIGNER);
         await registerBtn.click();
 
         // The order now BINDS the registered key; the bound hash's title is the
@@ -160,43 +150,19 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         expect(drawerHash, 'the bound key is a full agreementHash').toMatch(/^0x[0-9a-fA-F]{64}$/);
 
         // The chain fact: exactly one Registered by the designer since
-        // the pre-click head (pattern 17), keyed by the drawer's hash.
-        const registeredEvents = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
-            args: { kind: AGREEMENT_KIND, registeredBy: DESIGNER }, fromBlock: registerFrom + 1n,
+        // the pre-click head (pattern 17), keyed by the drawer's hash. Value
+        // leg (register): the stake left the designer and reached the
+        // registry — exact, gas-accounted on the designer's side.
+        const { key: agreementHash } = await registerStake.expectDeposited(AGREEMENT_KIND, {
+            one: 'exactly one Registered for this run', paid: 'designer paid exactly the deposit plus gas',
         });
-        expect(registeredEvents, 'exactly one Registered for this run').toHaveLength(1);
-        const agreementHash = registeredEvents[0].args.key as Hex;
         expect(agreementHash.toLowerCase(), 'the registered key is the one the drawer bound').toBe(drawerHash.toLowerCase());
         const binding = await readAgreementBinding(agreementHash);
         expect(binding?.registeredBy.toLowerCase(), 'the binding names the designer of record').toBe(DESIGNER.toLowerCase());
         expect(binding?.stakeWithdrawn, 'the stake is live').toBe(false);
 
-        // Value leg (register): the stake left the designer and reached the
-        // registry — exact, gas-accounted on the designer's side.
-        const registerReceipt = await publicClient.getTransactionReceipt({ hash: registeredEvents[0].transactionHash });
-        expect(registerReceipt.status, 'the registration transaction succeeded').toBe('success');
-        const registerGas = registerReceipt.gasUsed * registerReceipt.effectiveGasPrice;
-        const [registryEth1, designerEth1] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: DESIGNER }),
-        ]);
-        expect(registryEth1 - registryEth0, 'registry escrow increased by exactly the deposit').toBe(deposit);
-        expect(designerEth0 - designerEth1, 'designer paid exactly the deposit plus gas').toBe(deposit + registerGas);
-
-        // ── RECLAIM SURFACE: the designer landing's registered-agreements list
-        //    (RegisteredAgreementsReclaim → ReclaimStakeRow, test ids
-        //    `agreement-reclaim-row-<key>` / `agreement-reclaim-state-<key>` /
-        //    `agreement-withdraw-button` / `agreement-withdraw-caveat`). ──
-        await gotoAsWallet(page, DESIGNER, '/processes/designer?e2e=devnet');
-        await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const row = page.getByTestId(`agreement-reclaim-row-${agreementHash}`);
-        await row.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(
-            page.getByTestId(`agreement-reclaim-state-${agreementHash}`),
-            'the registration reads live',
-        ).toHaveText('live');
+        // ── RECLAIM SURFACE: the designer landing's registered-agreements list. ──
+        const row = await openReclaimRow(page, DESIGNER, agreementHash);
         // The row is labeled by its pinned document's name, read and verified
         // against its key (fetchRegisteredAgreement).
         await expect(row, "the row names this run's agreement document").toContainText(`${assemblyName} · order 1`, { timeout: 30000 });
@@ -212,33 +178,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // Foreign in-flight orders (an active order of an unresolved process)
         // are never witnessed by this fresh context → the caveat strip renders
         // iff any exist. Determined out of band from the same chain state.
-        const [allCommitted, allResolved] = await Promise.all([
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-        ]);
-        const resolvedProcesses = new Set(allResolved.map((e) => (e.args.processId as string).toLowerCase()));
-        const foreignInFlight = allCommitted.filter(
-            (e) => !resolvedProcesses.has((e.args.processId as string).toLowerCase()),
-        ).length;
-        const caveat = row.getByTestId('agreement-withdraw-caveat');
-        // The chain read above decides the one right outcome: a foreign
-        // in-flight trade renders the party-private caveat (informational, not
-        // blocking), and none renders no caveat at all.
-        const caveatCount = foreignInFlight > 0 ? 1 : 0;
-        await expect(
-            caveat.filter({ hasText: /could not be checked/ }).filter({ hasText: /party-private/ }),
-            `${foreignInFlight} foreign in-flight trade(s) → ${caveatCount} party-private caveat`,
-        ).toHaveCount(caveatCount, { timeout: 30000 });
-        await expect(caveat, 'no other caveat renders').toHaveCount(caveatCount);
+        await expectForeignInFlightCaveat(row.getByTestId('agreement-withdraw-caveat'));
 
         // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands; the registry
         //    escrow drops by exactly the deposit and the designer's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
-        const withdrawFrom = await publicClient.getBlockNumber();
-        const [registryEth2, designerEth2] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: DESIGNER }),
-        ]);
+        const reclaimStake = await stakeBaseline(DESIGNER);
 
         await reclaimBtn.click();
         await expect(reclaimBtn, 'the affordance reflects the reclaim').toHaveText('Stake reclaimed', { timeout: 60000 });
@@ -246,26 +191,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await expect(page.getByTestId('agreement-withdraw-error')).toHaveCount(0);
 
         // The event, from strictly after the pre-click head (pattern 17), keyed
-        // by THIS run's agreementHash.
-        const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { kind: AGREEMENT_KIND, key: agreementHash }, fromBlock: withdrawFrom + 1n,
-        });
-        expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
-        expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(DESIGNER.toLowerCase());
-        expect(withdrawnEvents[0].args.amount, 'the event carries the exact deposit').toBe(deposit);
-
-        // Registry escrow: exact, gas-free side.
-        const registryEth3 = await publicClient.getBalance({ address: registry });
-        expect(registryEth2 - registryEth3, 'registry escrow decreased by exactly the deposit').toBe(deposit);
-
-        // Designer wallet: exact, gas-accounted — the withdraw is the designer's
-        // only transaction between the two reads.
-        const withdrawReceipt = await publicClient.getTransactionReceipt({ hash: withdrawnEvents[0].transactionHash });
-        expect(withdrawReceipt.status, 'the withdraw transaction succeeded').toBe('success');
-        const withdrawGas = withdrawReceipt.gasUsed * withdrawReceipt.effectiveGasPrice;
-        const designerEth3 = await publicClient.getBalance({ address: DESIGNER });
-        expect(designerEth3 - designerEth2, 'designer received exactly the deposit minus gas').toBe(deposit - withdrawGas);
+        // by THIS run's agreementHash; the registry escrow, exact and gas-free;
+        // the designer wallet, exact and gas-accounted (the withdraw is its
+        // only transaction between the two reads).
+        const { gas: withdrawGas, receipt: withdrawReceipt } = await reclaimStake.expectReclaimed(
+            AGREEMENT_KIND, agreementHash, 'designer received exactly the deposit minus gas',
+        );
 
         // The binding is permanent; only the stake moved.
         const after = await readAgreementBinding(agreementHash);
@@ -273,7 +204,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         expect(after?.stakeWithdrawn, 'the binding records the reclaim').toBe(true);
         test.info().annotations.push({
             type: 'DepositWithdrawn',
-            description: `agreement=${agreementHash} deposit=${deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
+            description: `agreement=${agreementHash} deposit=${reclaimStake.deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
         });
 
         // ── CHAIN-DERIVED REFLECTION: a fresh read of the landing folds
@@ -296,12 +227,6 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
     test('a verified in-flight trade composed from the agreement disables the reclaim; the buyer\'s resolution enables it', async ({ page }) => {
         test.setTimeout(360_000);
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const agreementRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = localPublicClient();
-
         const designer = privateKeyToAccount(GATE_DESIGNER_KEY);
         const seller = privateKeyToAccount(GATE_SELLER_KEY);
         // The designer is the buyer: the gate verifies only an order its own
@@ -315,14 +240,11 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── PUBLISH: the designer publishes an assembly carrying a per-run
         //    probe clause through the canvas; the publish registers the
         //    assembly's one new agreement under the designer first. ──
-        const publishFrom = await publicClient.getBlockNumber();
+        const publishFrom = await localPublicClient().getBlockNumber();
         await gotoAsWallet(page, designer.address, '/?e2e=devnet');
         const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page);
 
-        const registered = await publicClient.getContractEvents({
-            address: agreementRegistry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
-            args: { kind: AGREEMENT_KIND, registeredBy: designer.address }, fromBlock: publishFrom + 1n,
-        });
+        const registered = await registeredKeys(AGREEMENT_KIND, { registeredBy: designer.address, fromBlock: publishFrom + 1n });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
         const agreementHash = registered[0].args.key as Hex;
         const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
@@ -335,30 +257,13 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // ── BIND: the seller's profile binds exactly this run's assembly and
         //    lists one item, priced in the devnet token. ──
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: seller.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe assembly',
-                price: '1', category: 'digital', available: true,
-            }],
-        });
-        await seedRegisteredMember({
-            walletKey: GATE_SELLER_KEY,
-            profile: {
-                name: 'Agreement gate seller',
-                description: 'Seeded by agreement-withdraw.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: token,
-                processBindings: [{
-                    bindingId: `agreement-gate-${slug}`,
-                    subjectAddress: seller.address,
-                    processDesignHash,
-                    coSellerBindings: [],
-                }],
-            },
+        await seedOneItemSeller(GATE_SELLER_KEY, {
+            name: 'Agreement gate seller',
+            description: 'Seeded by agreement-withdraw.devnet.spec.ts',
+            item: { id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe assembly', price: '1', category: 'digital' },
+            symbol: 'MOCK',
+            bindingId: `agreement-gate-${slug}`,
+            processDesignHash,
         });
         expect(
             (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
@@ -383,24 +288,13 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await sendSealed(page);
 
         await acceptNextOrder(page, seller.address);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'the order commits on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = (await queryCommitted()).at(-1)!;
+        const committed = await nextCommitted(queryCommitted, committedBefore, 'the order commits on-chain');
         expect(committed.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(seller.address.toLowerCase());
         const processId = committed.args.processId!;
 
         // ── GATE, BLOCKED: the designer's registered-agreements list. The row's
         //    reclaim is disabled and its reason names the one verified trade. ──
-        const designerRowButton = async () => {
-            await gotoAsWallet(page, designer.address, '/processes/designer?e2e=devnet');
-            await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const row = page.getByTestId(`agreement-reclaim-row-${agreementHash}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await expect(page.getByTestId(`agreement-reclaim-state-${agreementHash}`), 'the registration reads live').toHaveText('live');
-            return row.getByTestId('agreement-withdraw-button');
-        };
+        const designerRowButton = async () => (await openReclaimRow(page, designer.address, agreementHash)).getByTestId('agreement-withdraw-button');
         const blockedBtn = await designerRowButton();
         await expect(blockedBtn, 'the reason names the one verified in-flight trade').toHaveAttribute(
             'title', /^Cannot reclaim the stake yet: 1 in-flight trade still composes this registration\./, { timeout: 60000 },

@@ -17,10 +17,9 @@
  * `keyOf` ever sees two specs carrying it.
  */
 import { test, expect } from './devnet-multi-test';
-import { type Hex } from 'viem';
-import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
+import { CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, openOrderRegistry, localPublicClient } from './devnet-helpers';
+import { discoverAnchoredAssemblies, readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
@@ -48,33 +47,24 @@ test.describe('clause lookalike (devnet)', () => {
 
         // Out-of-band: the registry holds BOTH, each under its own key — first
         // write wins on a key, and the lookalike took nothing from the original.
-        const config = readLocalDeploymentConfig();
-        const pub = localPublicClient();
-        const clauseRegistry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         for (const key of [originalKey, lookalikeKey]) {
-            expect((await pub.readContract({
-                address: clauseRegistry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, key],
-            }))[1], `${key} is a live registration`).toBeGreaterThan(0n);
+            expect((await readKeyBinding(CLAUSE_KIND, key)).registeredAt, `${key} is a live registration`).toBeGreaterThan(0n);
         }
 
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await openOrderRegistry(page);
+        await openNewDesign(page);
+        await canvasOrders(page).openRoot();
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
 
         // Two registrations, two rows — each under its own key, each labeled
         // by its OWN spec's title and version (identical labels: the key is
         // what tells them apart, and the row carries it).
-        const originalBox = page.getByTestId(`drawer-registry-clause-${originalKey}`);
-        const lookalikeBox = page.getByTestId(`drawer-registry-clause-${lookalikeKey}`);
+        const originalBox = registryClause(page, originalKey);
+        const lookalikeBox = registryClause(page, lookalikeKey);
         await expect(originalBox, 'the original row surfaces').toHaveCount(1, { timeout: 20000 });
         await expect(lookalikeBox, 'the lookalike row surfaces beside it').toHaveCount(1, { timeout: 20000 });
         for (const key of [originalKey, lookalikeKey]) {
-            const row = page.locator('label', { has: page.getByTestId(`drawer-registry-clause-${key}`) });
+            const row = page.locator('label', { has: registryClause(page, key) });
             await expect(row, 'the row is labeled by its spec title').toContainText(title);
             await expect(row, 'and its spec version').toContainText(`v${original.version}`);
             await expect(row.locator(`[title="${key}"]`), 'and carries its own key').toHaveCount(1);

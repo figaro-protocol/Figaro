@@ -19,7 +19,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, openFreshDesigner, canvasOrders, openOrderRegistry } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, openFreshDesigner, canvasOrders, openOrderRegistry, composeCommerceOn, registryClause, composeClauseOn } from './devnet-helpers';
 
 let PROCESS_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -44,11 +44,9 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
 
         // The root order composes the commerce clause, as any clause: an
         // order composing no clause does not build.
-        await openOrderRegistry(page, rootId);
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
+        await composeCommerceOn(page, [rootId]);
 
-        await openOrderRegistry(page, subId);
-        await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).check();
+        await composeClauseOn(page, PROCESS_CLAUSE, subId);
 
         await page.getByTestId('designer-name-input').fill('Assist round trip');
         // The export is the assembly publish would anchor.
@@ -91,12 +89,11 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
         // The clause selection survived: the non-root node's registry tab
         // shows the process clause checked.
         const importedIds = await canvas.ids();
-        await orderNodes.first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        await canvas.openRoot();
         let found = false;
         for (const id of importedIds) {
             await openOrderRegistry(page, id);
-            if (await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).isChecked()) {
+            if (await registryClause(page, PROCESS_CLAUSE).isChecked()) {
                 found = true;
                 break;
             }

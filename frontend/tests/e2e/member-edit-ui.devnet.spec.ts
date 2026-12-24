@@ -30,13 +30,14 @@ import {
     type Hex,
 } from 'viem';
 import {
-    chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, readLocalDeploymentConfig, referenceProcessDesignHash, seedRegisteredMember,
-    localPublicClient,
+    chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, referenceProcessDesignHash, seedRegisteredMember, localPublicClient, LOCAL_ANVIL,
+    keyRegistryAddress, membersRegistryAddress,
 } from './devnet-helpers';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
+import { ensureDesignBound } from './devnet-steps';
 
 
 // A wallet no other spec uses: the edits never touch the suite's default
@@ -48,16 +49,6 @@ function requireEnv(name: string): Hex {
     const v = process.env[name] as Hex | undefined;
     if (!v || v.length !== 42) throw new Error(`${name} not set — run ./deploy-local.sh`);
     return v;
-}
-
-function getMembersRegistry(): Hex {
-    const config = readLocalDeploymentConfig();
-    return (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry ?? '') as Hex;
-}
-
-function getProcessRegistry(): Hex {
-    const config = readLocalDeploymentConfig();
-    return (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as Hex;
 }
 
 /**
@@ -78,7 +69,7 @@ async function waitForOneUpdateEvent(
     initialURI: string,
     timeoutMs = 60_000,
 ): Promise<{ metadataURI: string }> {
-    const registry = getMembersRegistry();
+    const registry = membersRegistryAddress();
     const publicClient = localPublicClient();
     // eth_getLogs is fromBlock-INCLUSIVE, and `blockBefore` (the pre-test
     // head) is usually the exact block carrying the PREVIOUS test's or
@@ -153,7 +144,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             profile: {
                 name: 'Initial Name',
                 description: 'Initial description.',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -161,7 +152,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
 
         // The update's URI exists only once the save has pinned the profile:
         // its send is held while the page is read for its gas cost.
-        const held = await holdWalletSend(page, getMembersRegistry());
+        const held = await holdWalletSend(page, membersRegistryAddress());
         await gotoAsWallet(page, SELLER, '/members/edit/identity?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // Wallet auto-connects via ?e2e=devnet. The form mounts once the
@@ -212,7 +203,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             profile: {
                 name: 'Seller with Catalog',
                 catalogURI,
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -252,7 +243,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Agent Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -291,7 +282,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         const publicClient = localPublicClient();
         const processDesignHash = referenceProcessDesignHash('pos.json');
         const [registeredBy, , withdrawn] = await publicClient.readContract({
-            address: getProcessRegistry(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],
+            address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],
         });
         expect(registeredBy, 'the point-of-sale process design is registered — run the deploy and the seeding first').not.toBe(ZERO_ADDRESS);
         expect(withdrawn, 'its stake is live, so the edit form offers it').toBe(false);
@@ -303,19 +294,14 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Assemblies Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
 
-        await gotoAsWallet(page, SELLER, '/members/edit/processes?e2e=devnet', { waitUntil: 'domcontentloaded' });
-
-        // The assembly row carries `seller-assembly-row-<slug>` testid.
-        const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);
-        await expect(assemblyRow).toBeVisible({ timeout: 30000 });
-        await assemblyRow.locator('input[type="checkbox"]').first().check();
-
-        await page.getByRole('button', { name: 'Save changes' }).click();
+        // The seeded profile binds nothing, so the step binds the design on
+        // the editor: the row `seller-assembly-row-<slug>` checked, then Save.
+        await ensureDesignBound(page, SELLER, slug);
         const { metadataURI } = await waitForOneUpdateEvent(seller, blockBefore, seeded.profileURI);
 
         // Out-of-band: the pinned profile binds the assembly the spec toggled on.

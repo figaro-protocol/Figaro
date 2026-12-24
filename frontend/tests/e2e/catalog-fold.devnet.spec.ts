@@ -46,9 +46,9 @@
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAuditEvidence, verifyAgreementOnAudit } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -80,28 +80,21 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         // ── COMPOSE: author a single-node assembly carrying figaro-cargo on the REAL
         //    canvas. The clause appears because the drawer read it from the live
         //    registry → IPFS (event-driven), exactly like any other clause. ──
-        await openFreshDesigner(page);
-
-        await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        // The designer composes the commerce clause, as any clause.
-        await composeCommerceOn(page);
-        // figaro-cargo — a protocol clause; composed exactly like any other.
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-cargo')}`).check();
-
-        // Stable editorial name: identity is the composition, not the name.
-        const assemblyName = 'Cargo fold';
-        const handle = await reviewDraft(page, {
-            name: assemblyName,
-            summary: 'Catalog→leaf fold: authored physical data lands on the cargo leaf.',
-            description: 'Single-node assembly carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.',
-        });
-
+        // The designer composes the commerce clause, as any clause. Stable
+        // editorial name: identity is the composition, not the name.
+        //
         // Publish or ADOPT: the binding, read from the chain, decides — unbound,
         // the receipt names the content slug; bound (first-write-wins), the
         // Review screen names the anchored slug. Either way the slug comes from
         // the network's answer.
-        const slug = await publishOrAdoptReviewed(page, handle);
+        const slug = await publishSingleOrderDesign(page, {
+            name: 'Cargo fold',
+            summary: 'Catalog→leaf fold: authored physical data lands on the cargo leaf.',
+            description: 'Single-node assembly carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.',
+        }, async () => {
+            // figaro-cargo — a protocol clause; composed exactly like any other.
+            await registryClause(page, keyOf('figaro-cargo')).check();
+        });
 
         // ── CATALOG: onboard anvil[15] and author an item carrying mass, volume,
         //    and packaged dimensions through the REAL catalog form (the P1 floor
@@ -171,10 +164,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         //    registered figaro-cargo spec title. There is NO "cargo page", no BoL/invoice
         //    genre — the folded leaf is just another committed leaf. Then the merkle
         //    verifier recomputes the root over EVERY leaf to match the on-chain hash. ──
-        await openAudit(page, processId);
-
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await openAuditEvidence(page, processId);
         await expect(evidence.getByText('Commerce terms'), 'the commerce leaf surfaces generically').toBeVisible({ timeout: 30000 });
         await expect(
             evidence.getByRole('heading', { name: 'Cargo', exact: true }),
@@ -182,12 +172,6 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         ).toBeVisible({ timeout: 15000 });
 
         // Merkle proof: the whole committed tree (cargo included) ties to the on-chain root.
-        await page.getByTestId('verify-mode-agreement').click();
-        await page.getByTestId('verify-agreement-input').fill(agreementJson);
-        await page.getByTestId('verify-agreement-expected').fill(checkoutHash);
-        await expect(
-            page.getByTestId('verify-result-status'),
-            'the recomputed root over every leaf — cargo included — matches the on-chain checkoutHash',
-        ).toHaveText(/Matches expected hash/, { timeout: 15000 });
+        await verifyAgreementOnAudit(page, agreementJson, checkoutHash, 'the recomputed root over every leaf — cargo included — matches the on-chain checkoutHash');
     });
 });

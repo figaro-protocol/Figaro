@@ -24,8 +24,8 @@
 import type { Hex } from 'viem';
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { composedClauseChip, publishProbeAssembly } from './probeAssembly';
-import { discoverAnchoredAssemblies, localPublicClient, readLocalDeploymentConfig } from './devnet-helpers';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
+import { discoverAnchoredAssemblies, readKeyBinding, reviewDraft } from './devnet-helpers';
+import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 
 
@@ -84,23 +84,18 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         //    screen reads the binding at the edge and says so before the wallet. ──
         // The fork carries the composition, not the prose: the designer names and
         // describes it (the founder's edit) — editorial text is outside the hash.
-        await page.getByTestId('designer-name-input').fill(`${name} (fork)`);
-        await page.getByTestId('designer-summary-input').fill('The same composition under a new name.');
-        await page.getByTestId('designer-description-input').fill('Only the name and the descriptions changed.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
+        await reviewDraft(page, {
+            name: `${name} (fork)`,
+            summary: 'The same composition under a new name.',
+            description: 'Only the name and the descriptions changed.',
+        });
         await page.waitForURL(/\/processes\/designer\/view\/?\?slug=.*intent=publish/, { timeout: 15000 });
         await expect(page.getByTestId('review-banner')).toBeVisible({ timeout: 30000 });
         const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as Hex;
         expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
         // The chain fact, read out-of-band — never from the screen that claims it:
         // the binding under the reviewed hash exists, and it is the one just published.
-        const [registeredBy, registeredAt] = await localPublicClient().readContract({
-            address: readLocalDeploymentConfig().keyRegistry as Hex,
-            abi: KEY_REGISTRY_ABI,
-            functionName: 'bindings',
-            args: [PROCESS_DESIGN_KIND, reviewedHash],
-        }) as readonly [Hex, bigint, boolean, string];
+        const { registeredBy, registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
         expect(registeredAt, 'the list of keys (process design kind) binds the reviewed hash').toBeGreaterThan(0n);
         expect(deriveProcessDesignSlug(reviewedHash), 'the unchanged fork is the published composition').toBe(slug);
         expect(registeredBy.toLowerCase(), 'anchored by the publishing wallet').toBe(ANVIL_ACCOUNTS[0].toLowerCase());

@@ -58,11 +58,11 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, publishOrAdoptReviewed, waitForConnected, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, localPublicClient } from './devnet-helpers';
+import { waitForConnected, publishSealingKeys, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec } from './probeAssembly';
-import { computeClauseKey, KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
+import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, inFlightOrders, nextCommitted } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat } from './devnet-steps';
 
 
 
@@ -76,10 +76,6 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
     test.setTimeout(360_000);
 
     test('author registers a clause through the UI, the page holds the reclaim back while a composed trade is in flight, resolution frees it, the registry refunds the deposit', async ({ page }) => {
-
-        const config = readLocalDeploymentConfig();
-        const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
-        const publicClient = localPublicClient();
 
         // Per-run nonce → per-run spec name → different pinned bytes → a fresh
         // clause key (first-write-wins) every run and every retry. The spec shape is the shared probe (a
@@ -122,14 +118,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         await registerBtn.waitFor({ state: 'visible', timeout: 30000 });
 
         // Value-leg baselines, taken immediately before the ONE author tx.
-        const deposit = await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
-        }) as bigint;
-        const registerBlockBefore = await publicClient.getBlockNumber();
-        const [registryEthBefore, authorEthBefore] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: AUTHOR }),
-        ]);
+        const registerStake = await stakeBaseline(AUTHOR);
 
         await registerBtn.click();
         const receiptPanel = page.getByTestId('clause-register-receipt');
@@ -142,24 +131,13 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
 
         // Value leg (register): the registration event from strictly after the
         // pre-click head (pattern 17), its tx receipt for the exact gas.
-        const registeredEvents = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered',
-            args: { kind: CLAUSE_KIND, registeredBy: AUTHOR }, fromBlock: registerBlockBefore + 1n,
+        const { key: registeredKey, gas: registerGas, receipt: registerReceipt } = await registerStake.expectDeposited(CLAUSE_KIND, {
+            one: 'exactly one Registered for the author this run', paid: 'author paid exactly deposit + gas',
         });
-        expect(registeredEvents, 'exactly one Registered for the author this run').toHaveLength(1);
-        expect(registeredEvents[0].args.key?.toLowerCase(), 'the registration names the key of the pinned spec').toBe(idHash.toLowerCase());
-        const registerReceipt = await publicClient.getTransactionReceipt({ hash: registeredEvents[0].transactionHash });
-        expect(registerReceipt.status, 'the registration transaction succeeded').toBe('success');
-        const registerGas = registerReceipt.gasUsed * registerReceipt.effectiveGasPrice;
-        const [registryEthAfterReg, authorEthAfterReg] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: AUTHOR }),
-        ]);
-        expect(registryEthAfterReg - registryEthBefore, 'registry escrow increased by exactly the deposit').toBe(deposit);
-        expect(authorEthBefore - authorEthAfterReg, 'author paid exactly deposit + gas').toBe(deposit + registerGas);
+        expect(registeredKey.toLowerCase(), 'the registration names the key of the pinned spec').toBe(idHash.toLowerCase());
         test.info().annotations.push({
             type: 'Registered',
-            description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${deposit} gas=${registerGas} tx=${registerReceipt.transactionHash}`,
+            description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${registerStake.deposit} gas=${registerGas} tx=${registerReceipt.transactionHash}`,
         });
 
         // ── INVENTORY REACTION (the CTA's round-trip promise): the live
@@ -179,25 +157,19 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
 
         // ── COMPOSE: author an assembly carrying the new clause on the real
         //    canvas (the drawer surfaces it from the live registry), publish. ──
-        await openFreshDesigner(page);
-        await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
-        await composeCommerceOn(page);
-        const drawerClause = page.getByTestId(`drawer-registry-clause-${idHash}`);
-        await expect(
-            drawerClause,
-            'the drawer surfaces the UI-registered clause from the live registry',
-        ).toHaveCount(1, { timeout: 20000 });
-        await drawerClause.check();
-
-        const assemblyName = `Authored-clause assembly ${runNonce}`;
-        const handle = await reviewDraft(page, {
-            name: assemblyName,
+        const slug = await publishSingleOrderDesign(page, {
+            name: `Authored-clause assembly ${runNonce}`,
             summary: 'Clause-authoring coverage: an order composing the UI-registered clause.',
             description: `Single-node assembly carrying ${CLAUSE_ID}.`,
+        }, async () => {
+            const drawerClause = registryClause(page, idHash);
+            await expect(
+                drawerClause,
+                'the drawer surfaces the UI-registered clause from the live registry',
+            ).toHaveCount(1, { timeout: 20000 });
+            await drawerClause.check();
         });
-        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── BIND: onboard the dedicated member, unbind-all then bind THIS
         //    run's assembly (self-contained on the persisted devnet). ──
@@ -241,20 +213,15 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         //    reclaim row for THIS run's idHash shows the button disabled,
         //    reason naming the ONE verified in-flight trade (the clause gate
         //    counts committed-unresolved ORDERS composing the clause). ──
+        /** The reclaim row of this run's clause, once the page it is on has loaded. */
+        const reclaimRowOf = async () => {
+            await waitForConnected(page);
+            const row = page.getByTestId(`clause-reclaim-row-${idHash}`);
+            await row.waitFor({ state: 'visible', timeout: 60000 });
+            return row;
+        };
         await gotoAsWallet(page, AUTHOR, '/clauses/register?e2e=devnet');
-        await waitForConnected(page);
-        const reclaimRow = page.getByTestId(`clause-reclaim-row-${idHash}`);
-        await reclaimRow.waitFor({ state: 'visible', timeout: 60000 });
-        const reclaimBtn = reclaimRow.getByTestId('clause-withdraw-button');
-        await expect(
-            reclaimBtn,
-            'the reclaim is disabled while the composed trade is in flight',
-        ).toBeDisabled();
-        await expect(
-            reclaimBtn,
-            'the disabled reason names the verified in-flight count',
-        ).toHaveAttribute('title', /Cannot reclaim the stake yet: 1 in-flight trade still composes this registration/, { timeout: 60000 });
-        await expect(reclaimBtn).toBeDisabled();
+        await expectReclaimHeldInFlight((await reclaimRowOf()).getByTestId('clause-withdraw-button'));
 
         // ── RESOLVE (buyer dominance, atomic): the author-as-buyer resolves the
         //    process through the UI. ──
@@ -270,35 +237,19 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         //    band from the same chain state the gate reads (the clause gate
         //    counts ORDERS, so the condition is per-order). ──
         await gotoAsWallet(page, AUTHOR, '/clauses/register?e2e=devnet');
-        await waitForConnected(page);
-        const rowAfter = page.getByTestId(`clause-reclaim-row-${idHash}`);
-        await rowAfter.waitFor({ state: 'visible', timeout: 60000 });
+        const rowAfter = await reclaimRowOf();
         const reclaimBtnAfter = rowAfter.getByTestId('clause-withdraw-button');
         await expect(
             reclaimBtnAfter,
             'every composed trade resolved → the reclaim is enabled',
         ).toBeEnabled({ timeout: 60000 });
 
-        const foreignInFlight = await inFlightOrders();
-        const caveat = rowAfter.getByTestId('clause-withdraw-caveat');
-        // The chain read above decides the one right outcome: a foreign
-        // in-flight order renders the party-private caveat (informational, not
-        // blocking), and none renders no caveat at all.
-        const caveatCount = foreignInFlight > 0 ? 1 : 0;
-        await expect(
-            caveat.filter({ hasText: /could not be checked/ }).filter({ hasText: /party-private/ }),
-            `${foreignInFlight} foreign in-flight order(s) → ${caveatCount} party-private caveat`,
-        ).toHaveCount(caveatCount, { timeout: 30000 });
-        await expect(caveat, 'no other caveat renders').toHaveCount(caveatCount);
+        await expectForeignInFlightCaveat(rowAfter.getByTestId('clause-withdraw-caveat'), 'order');
 
         // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands for this run's
         //    idHash; the registry escrow drops by exactly the deposit and the
         //    author's ETH rises by exactly deposit − gas. ──
-        const withdrawBlockBefore = await publicClient.getBlockNumber();
-        const [registryEthBeforeW, authorEthBeforeW] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: AUTHOR }),
-        ]);
+        const reclaimStake = await stakeBaseline(AUTHOR);
 
         await reclaimBtnAfter.click();
         await expect(
@@ -309,35 +260,19 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
 
         // The event, from strictly after the pre-click head (pattern 17),
         // keyed by THIS run's clause key (the event's indexed key topic).
-        const withdrawnEvents = await publicClient.getContractEvents({
-            address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn',
-            args: { kind: CLAUSE_KIND, key: idHash }, fromBlock: withdrawBlockBefore + 1n,
-        });
-        expect(withdrawnEvents, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
-        expect((withdrawnEvents[0].args.registeredBy as string).toLowerCase()).toBe(AUTHOR.toLowerCase());
-        expect(withdrawnEvents[0].args.amount, 'the event carries the exact deposit').toBe(deposit);
-
-        const withdrawReceipt = await publicClient.getTransactionReceipt({ hash: withdrawnEvents[0].transactionHash });
-        expect(withdrawReceipt.status, 'the withdraw transaction succeeded').toBe('success');
-        const withdrawGas = withdrawReceipt.gasUsed * withdrawReceipt.effectiveGasPrice;
-        const [registryEthAfterW, authorEthAfterW] = await Promise.all([
-            publicClient.getBalance({ address: registry }),
-            publicClient.getBalance({ address: AUTHOR }),
-        ]);
-        expect(registryEthBeforeW - registryEthAfterW, 'registry escrow decreased by exactly the deposit').toBe(deposit);
-        expect(authorEthAfterW - authorEthBeforeW, 'author received exactly the deposit minus gas').toBe(deposit - withdrawGas);
+        const { gas: withdrawGas, receipt: withdrawReceipt } = await reclaimStake.expectReclaimed(
+            CLAUSE_KIND, idHash, 'author received exactly the deposit minus gas',
+        );
         test.info().annotations.push({
             type: 'DepositWithdrawn',
-            description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
+            description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${reclaimStake.deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
         });
 
         // ── DE-SURFACE REFLECTION: a fresh read of the page derives the
         //    withdrawn state from the chain (the DepositWithdrawn fold), not
         //    session state. ──
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForConnected(page);
-        const reloadedRow = page.getByTestId(`clause-reclaim-row-${idHash}`);
-        await reloadedRow.waitFor({ state: 'visible', timeout: 60000 });
+        const reloadedRow = await reclaimRowOf();
         await expect(
             reloadedRow.getByTestId(`clause-reclaim-state-${idHash}`),
             'the row state is chain-derived: stake reclaimed',

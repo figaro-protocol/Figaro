@@ -27,7 +27,7 @@
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import type { Page } from '@playwright/test';
-import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, waitForDesignerCanvas, openNewDesign } from './devnet-helpers';
 import { composedClauseChip } from './probeAssembly';
 
 let GEO_CLAUSE_KEY: Hex;
@@ -46,7 +46,7 @@ async function composeOn(page: Page, orderId: string, clauseKey: Hex) {
     await page.locator(`[data-order-id="${orderId}"]`).first().click();
     await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
     await openOrderRegistry(page, orderId);
-    const box = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+    const box = registryClause(page, clauseKey);
     await expect(box, `the drawer surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
     await box.check();
 }
@@ -55,9 +55,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
     test.setTimeout(180_000);
 
     test('the Review screen states the canvas composition before any navigation, after a reload, and the back button returns the same design to the canvas', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
         // ── COMPOSE: a root and a child, a clause on each, one assembly term,
         //    the editorial identity. ──
@@ -119,8 +117,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         // ── BACK: the browser's back button returns the design to the canvas. ──
         await page.goBack({ waitUntil: 'domcontentloaded' });
         await expect(page).toHaveURL(/\/processes\/designer\/new\/?(\?|$)/);
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await waitForDesignerCanvas(page);
         await expect(canvas.nodes, 'after the back button: both orders').toHaveCount(2, { timeout: 10000 });
         expect((await canvas.ids()).sort(), 'after the back button: the same orders').toEqual([rootId, childId].sort());
         await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'after the back button: the root\'s clause').toHaveCount(1, { timeout: 30000 });

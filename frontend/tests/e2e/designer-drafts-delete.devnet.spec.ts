@@ -10,6 +10,8 @@
  * accepts the dialog so the delete proceeds.
  */
 import { test, expect } from './devnet-multi-test';
+import { DRAFT_INDEX_KEY } from '@/lib/designer/syntheticDesignStore';
+import { DESIGNER_HUB_PATH } from './devnet-helpers';
 
 test.describe('Designer DraftsList delete (devnet)', () => {
     test('clicking draft-delete-<slug> removes the row and the localStorage entry', async ({ page }) => {
@@ -17,17 +19,17 @@ test.describe('Designer DraftsList delete (devnet)', () => {
         const doomedSlug = 'devnet-doomed';
 
         // Pre-seed two drafts: one we'll delete, one we'll keep.
-        await page.addInitScript((slugs: { kept: string; doomed: string }) => {
+        await page.addInitScript((slugs: { kept: string; doomed: string; indexKey: string }) => {
             try {
                 const now = Date.now();
                 const index = [
                     { slug: slugs.kept, name: 'Keep this', updatedAt: now, orderCount: 1 },
                     { slug: slugs.doomed, name: 'Delete me', updatedAt: now - 1000, orderCount: 1 },
                 ];
-                window.localStorage.setItem('figaro:designer:drafts', JSON.stringify(index));
+                window.localStorage.setItem(slugs.indexKey, JSON.stringify(index));
                 for (const slug of [slugs.kept, slugs.doomed]) {
                     window.localStorage.setItem(
-                        `figaro:designer:drafts:${slug}`,
+                        `${slugs.indexKey}:${slug}`,
                         JSON.stringify({
                             slug,
                             name: slug === slugs.kept ? 'Keep this' : 'Delete me',
@@ -41,9 +43,9 @@ test.describe('Designer DraftsList delete (devnet)', () => {
                     );
                 }
             } catch { /* noop */ }
-        }, { kept: keptSlug, doomed: doomedSlug });
+        }, { kept: keptSlug, doomed: doomedSlug, indexKey: DRAFT_INDEX_KEY });
 
-        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('drafts-list').waitFor({ timeout: 15000 });
 
         // Both rows render.
@@ -60,16 +62,16 @@ test.describe('Designer DraftsList delete (devnet)', () => {
         // localStorage assertions: index no longer references the
         // doomed slug; the per-slug snapshot is removed.
         const { indexHasDoomed, snapshotExists, indexHasKept } = await page.evaluate(
-            ({ kept, doomed }) => {
-                const rawIndex = window.localStorage.getItem('figaro:designer:drafts');
+            ({ kept, doomed, indexKey }) => {
+                const rawIndex = window.localStorage.getItem(indexKey);
                 const index = rawIndex ? JSON.parse(rawIndex) as Array<{ slug: string }> : [];
                 return {
                     indexHasDoomed: index.some((e) => e.slug === doomed),
                     indexHasKept: index.some((e) => e.slug === kept),
-                    snapshotExists: !!window.localStorage.getItem(`figaro:designer:drafts:${doomed}`),
+                    snapshotExists: !!window.localStorage.getItem(`${indexKey}:${doomed}`),
                 };
             },
-            { kept: keptSlug, doomed: doomedSlug },
+            { kept: keptSlug, doomed: doomedSlug, indexKey: DRAFT_INDEX_KEY },
         );
         expect(indexHasDoomed).toBe(false);
         expect(snapshotExists).toBe(false);

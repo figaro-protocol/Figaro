@@ -55,16 +55,16 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, waitForConnected, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAudit, verifyAgreementOnAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
 
 
 
@@ -134,11 +134,11 @@ interface ClauseRung {
  *  prefix+suffix matched — the assembly-local order id varies per assembly). */
 const checkoutFill = (name: string, field: string, value: string) =>
     async (page: Page) =>
-        page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf(name)}-${field}"]`).first().fill(value);
+        checkoutField(page, keyOf(name), field).fill(value);
 /** Checkout-time general-clause enum radio / enum-array checkbox. */
 const checkoutPick = (name: string, field: string, option: string) =>
     async (page: Page) =>
-        page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf(name)}-${field}-${option}"]`).first().check();
+        checkoutField(page, keyOf(name), `${field}-${option}`).check();
 /** Assembly-terms panel checkbox (`assembly-terms-clause-<clauseKey>`): compose an
  *  ASSEMBLY-SCOPED clause with no design fills — its values are the buyer's at
  *  checkout, once for every agreement of the process. */
@@ -158,10 +158,10 @@ const all = (...steps: Array<(page: Page) => Promise<unknown>>) =>
 
 /** Witness-form scalar input on the rail (`capability-input-<clauseKey>-<field>`). */
 const witnessFill = (name: string, field: string, value: string) =>
-    async (page: Page) => page.getByTestId(`capability-input-${keyOf(name)}-${field}`).fill(value);
+    async (page: Page) => witnessInput(page, keyOf(name), field).fill(value);
 /** Witness-form enum radio on the rail. */
 const witnessPick = (name: string, field: string, option: string) =>
-    async (page: Page) => page.getByTestId(`capability-input-${keyOf(name)}-${field}-${option}`).check();
+    async (page: Page) => witnessInput(page, keyOf(name), `${field}-${option}`).check();
 
 /** The affixed document's canonical text — its keccak256 is the committed
  *  anchor the rung asserts on the leaf. */
@@ -478,7 +478,6 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
     for (const rung of RUNGS) {
         test(`${rung.clauseId}: drawer → encode → commit → audit through the generic pipeline`, async ({ page }) => {
 
-            const config = readLocalDeploymentConfig();
             const publicClient = localPublicClient();
             // The rung's clause, by KEY — located by its spec's name over the
             // specs the chain registered.
@@ -488,20 +487,11 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    the target clause surfaced from the live registry and filled
             //    through the generic field editors. Editorial name is STABLE:
             //    identity is the composition, and the composition is fixed. ──
-            const assemblyName = `Coverage: ${rung.clauseId}`;
-            await openFreshDesigner(page);
-
-            const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-            await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-
+            //
             // The designer composes the commerce clause on the root order, as
             // any clause: nothing is written in, and an order composing no
             // clause does not publish.
-            await rootNode.click();
-            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-            await openOrderRegistry(page);
-            await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
-
+            //
             // PROCESS-SCOPED clauses (design.scope: "process") compose ONCE on the AssemblyTermsPanel, never per
             // order — AgreementDrawer's registry list excludes them by design
             // (AgreementDrawer.tsx / AssemblyTermsPanel.tsx partition the live
@@ -511,35 +501,19 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             /** Opens the root order's drawer on its registry tab, checks the
              *  clauses the rung composes first, and returns the rung's own box. */
             const drawerCheckbox = async () => {
-                await rootNode.click();
-                await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+                await canvasOrders(page).openRoot();
                 await openOrderRegistry(page);
 
                 for (const host of rung.composeFirst ?? []) {
-                    await page.getByTestId(`drawer-registry-clause-${keyOf(host)}`).check();
+                    await registryClause(page, keyOf(host)).check();
                 }
                 return rung.nestedUnder
                     ? page
                         .getByTestId(`drawer-nested-${rung.nestedUnder}-${rungKey}`)
                         .getByTestId(`drawer-registry-clause-${rungKey}`)
-                    : page.getByTestId(`drawer-registry-clause-${rungKey}`);
+                    : registryClause(page, rungKey);
             };
             const assemblyScoped = clauseIsAssemblyScoped(rungKey);
-            const checkbox = assemblyScoped
-                ? page.getByTestId(`assembly-terms-clause-${rungKey}`)
-                : await drawerCheckbox();
-            await expect(
-                checkbox,
-                `the ${assemblyScoped ? 'assembly-terms panel' : 'drawer'} surfaces ${rung.clauseId} from the live registry (drawer leg)`,
-            ).toHaveCount(1, { timeout: 20000 });
-            await checkbox.check();
-            if (rung.design) await rung.design(page);
-
-            const handle = await reviewDraft(page, {
-                name: assemblyName,
-                summary: `Per-clause coverage rung: ${rung.clauseId}.`,
-                description: `Single-node assembly composing ${rung.clauseId} for the coverage suite.`,
-            });
 
             // ── PUBLISH OR ADOPT: on a fresh deployment the publish anchors the
             //    assembly (receipt names the content slug); on a re-run the
@@ -549,7 +523,21 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    fact, read out-of-band, decides which branch to expect; either
             //    way the slug comes from the network's answer, never derived
             //    locally. ──
-            const slug = await publishOrAdoptReviewed(page, handle);
+            const slug = await publishSingleOrderDesign(page, {
+                name: `Coverage: ${rung.clauseId}`,
+                summary: `Per-clause coverage rung: ${rung.clauseId}.`,
+                description: `Single-node assembly composing ${rung.clauseId} for the coverage suite.`,
+            }, async () => {
+                const checkbox = assemblyScoped
+                    ? page.getByTestId(`assembly-terms-clause-${rungKey}`)
+                    : await drawerCheckbox();
+                await expect(
+                    checkbox,
+                    `the ${assemblyScoped ? 'assembly-terms panel' : 'drawer'} surfaces ${rung.clauseId} from the live registry (drawer leg)`,
+                ).toHaveCount(1, { timeout: 20000 });
+                await checkbox.check();
+                if (rung.design) await rung.design(page);
+            });
 
             // ── BIND: onboard anvil[16] through the REAL wizard — one catalog
             //    item (plus the rung's catalog-authored clause values) and
@@ -586,11 +574,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // assembly arrived value-free by construction.
             if (rung.checkout) await rung.checkout(page);
             await placeOrder(page);
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
             // The signing moment — a rung may assert what the preview tells
             // the party before the signature (e.g. the consent-terms notice).
-            if (rung.preview) await rung.preview(page);
-            await page.getByTestId('preview-confirm').click();
+            await confirmPreview(page, async () => { await rung.preview?.(page); });
             await sendSealed(page);
 
             await acceptNextOrder(page, SELLER);
@@ -628,23 +614,16 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 expect(declaredStages.length, 'one witness stage per rung (extend the fills for more)').toBe(1);
                 witnessStage = declaredStages[0];
 
-                const attestationsBefore = (await publicClient.getContractEvents({
-                    address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-                    eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-                })).length;
+                const attestationsBefore = (await attestations({ processId })).length;
 
-                await gotoAsWallet(page, SELLER, `/orders/view?process=${processId}&e2e=devnet`);
-                await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-                await waitForConnected(page);
-                const witnessCap = page.locator(
-                    `[data-testid="capability-submit-clause-attestation"][data-clause-key="${rungKey}"]`,
-                );
+                await openOrderPage(page, SELLER, processId);
+                const witnessCap = witnessCapability(page, rungKey);
                 await expect(
                     witnessCap,
                     `the rail derives ${rung.clauseId}'s witness capability from its declared stages`,
                 ).toBeVisible({ timeout: 30000 });
                 await rung.witness!.fill(page);
-                const witnessBtn = witnessCap.getByTestId('capability-execute-submit-clause-attestation');
+                const witnessBtn = witnessExecute(witnessCap);
                 await expect(witnessBtn, 'the filled witness form is executable').toBeEnabled({ timeout: 15000 });
                 await witnessBtn.click();
 
@@ -668,10 +647,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 // Out-of-band: the Attestation event landed at the declared
                 // stage, attested by the seller — read fresh from the chain.
                 await expect.poll(async () => {
-                    const events = await publicClient.getContractEvents({
-                        address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-                        eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-                    });
+                    const events = await attestations({ processId });
                     return events.length > attestationsBefore
                         && events.slice(attestationsBefore).some((e) =>
                             e.args.stage === witnessStage
@@ -689,13 +665,8 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    clause's row and certify ON THE WIRE, from the tx calldata
             //    the UI sent, that content === clauseData. ──
             const reassertCommittedClause = async () => {
-                const reassertBaseline = (await publicClient.getContractEvents({
-                    address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-                    eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-                })).length;
-                await gotoAsWallet(page, SELLER, `/orders/view?process=${processId}&e2e=devnet`);
-                await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-                await waitForConnected(page);
+                const reassertBaseline = (await attestations({ processId })).length;
+                await openOrderPage(page, SELLER, processId);
                 // One card per party per order: this rung's process carries
                 // one order, so the seller sees exactly one.
                 const reassertCard = page.getByTestId('capability-reassert-committed-clauses');
@@ -732,10 +703,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 const rungClauseKey = rungKey.toLowerCase();
                 let reassertTxHash: Hex | undefined;
                 await expect.poll(async () => {
-                    const events = await publicClient.getContractEvents({
-                        address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-                        eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-                    });
+                    const events = await attestations({ processId });
                     const fresh = events.slice(reassertBaseline).find((e) =>
                         e.args.stage === 0
                         && (e.args.clauseId as string).toLowerCase() === rungClauseKey
@@ -782,9 +750,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // ── AUDIT: the target clause's committed leaf surfaces, labeled
             //    from its spec, and the merkle root over ALL leaves matches the
             //    on-chain checkoutHash. ──
-            await openAudit(page, processId);
-            const evidence = page.getByTestId('audit-clause-evidence');
-            await evidence.waitFor({ state: 'visible', timeout: 30000 });
+            const evidence = await openAuditEvidence(page, processId);
             await expect(evidence.getByText('Commerce terms'), 'the commerce leaf value surfaces').toBeVisible({ timeout: 30000 });
             for (const text of rung.auditTexts) {
                 await expect(
