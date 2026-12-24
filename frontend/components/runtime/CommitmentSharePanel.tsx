@@ -32,7 +32,7 @@ import { useQrCode } from "@/lib/shared/useQrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import {
@@ -283,7 +283,7 @@ export function CommitmentSharePanel({
                 </div>
                 <div className="flex justify-between">
                     <span>Payment</span>
-                    <span>{tokenFigure(commitment.payment, tokenDecimals)} tokens</span>
+                    <span>{tokenFigureWithSymbol(commitment.payment, tokenDecimals, "tokens")}</span>
                 </div>
                 {!isRoot && (
                     <div className="flex justify-between">
