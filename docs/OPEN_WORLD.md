@@ -274,7 +274,7 @@ and never a tenant inside a registry. Beyond the five conditions, its shape:
    with a comment naming its source (the 2× bond multiplier in
    `WitnessSwapAndCommitCoordinator`).
 3. The arrow points one way. The Core never names a coordinator, and the name of an outside
-   service (a forum, a swap venue, a lender) stands at the edge: in the composing contract, in a
+   service (a forum, a swap venue) stands at the edge: in the composing contract, in a
    clause, in a frontend.
 
 The test before building anything beside the Core: can it be a parallel contract that reads
