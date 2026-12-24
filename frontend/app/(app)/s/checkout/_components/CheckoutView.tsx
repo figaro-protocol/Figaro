@@ -761,17 +761,14 @@ export function CheckoutView({ sellerAddress }: Props) {
     // and every required field is filled.
     const termsReady = clauseSpecsLoaded && missingFills.length === 0;
 
+    // Mass and volume are declared in grams and millilitres; a seller that
+    // declares no unit system has them shown as declared, which is the metric form.
     const cartUnitSystem = memberCatalog.unitSystem ?? "metric";
-    const cartMassGrams = cartItems.reduce((sum, cartItem) => {
-        const catalogItem = memberCatalog.items.find((m) => m.id === cartItem.catalogItemId);
-        if (!catalogItem?.massGrams) return sum;
-        return sum + catalogItem.massGrams * cartItem.quantity;
-    }, 0);
-    const cartVolumeMl = cartItems.reduce((sum, cartItem) => {
-        const catalogItem = memberCatalog.items.find((m) => m.id === cartItem.catalogItemId);
-        if (!catalogItem?.volumeMl) return sum;
-        return sum + catalogItem.volumeMl * cartItem.quantity;
-    }, 0);
+    const catalogItemOf = (catalogItemId: string) => memberCatalog.items.find((m) => m.id === catalogItemId);
+    const cartMeasure = (measure: "massGrams" | "volumeMl") =>
+        cartItems.reduce((sum, cartItem) => sum + (catalogItemOf(cartItem.catalogItemId)?.[measure] ?? 0) * cartItem.quantity, 0);
+    const cartMassGrams = cartMeasure("massGrams");
+    const cartVolumeMl = cartMeasure("volumeMl");
 
     // ONE walk-params construction — the race's dry draft walks and the final
     // commit walk MUST build from identical inputs (the walk's digest
@@ -816,7 +813,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 unitPrice: cartUnitAmount(item)!.toString(),
                 // The catalog item as the seller lists it now: a composed
                 // clause's declared catalog measures read from it.
-                catalogItem: memberCatalog.items.find((m) => m.id === item.catalogItemId),
+                catalogItem: catalogItemOf(item.catalogItemId),
                 clauseValues: item.clauseValues,
             })),
             assembly: pickedAssembly,

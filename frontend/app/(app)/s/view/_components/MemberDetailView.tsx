@@ -146,10 +146,9 @@ export function MemberDetailView({ sellerAddress }: Props) {
     const cartCount = cartItems.reduce((sum, it) => sum + it.quantity, 0);
     // The item's mass and volume are declared in grams and milliliters
     // (`massGrams`, `volumeMl`); they are converted only to a display system
-    // the seller declared, and otherwise shown in the unit they were declared in.
-    const declaredUnitSystem = memberCatalog.unitSystem;
-    const showMass = (grams: number) => (declaredUnitSystem ? formatMass(grams, declaredUnitSystem) : `${grams} g`);
-    const showVolume = (ml: number) => (declaredUnitSystem ? formatVolume(ml, declaredUnitSystem) : `${ml} ml`);
+    // the seller declared, and otherwise shown in the unit they were declared
+    // in, which is the metric form.
+    const unitSystem = memberCatalog.unitSystem ?? "metric";
 
     // `category` is optional on a catalog item; items without one form one
     // group with no heading — never a placeholder label the seller did not
@@ -252,8 +251,8 @@ export function MemberDetailView({ sellerAddress }: Props) {
                                                                     className="text-[11px] text-ink-muted mb-2 flex flex-wrap gap-x-2"
                                                                     data-testid={`catalog-item-logistics-${catalogItem.id}`}
                                                                 >
-                                                                    {catalogItem.massGrams ? <span>{showMass(catalogItem.massGrams)}</span> : null}
-                                                                    {catalogItem.volumeMl ? <span>· {showVolume(catalogItem.volumeMl)}</span> : null}
+                                                                    {catalogItem.massGrams ? <span>{formatMass(catalogItem.massGrams, unitSystem)}</span> : null}
+                                                                    {catalogItem.volumeMl ? <span>· {formatVolume(catalogItem.volumeMl, unitSystem)}</span> : null}
                                                                 </p>
                                                             )}
                                                             <div className="flex items-center justify-between">

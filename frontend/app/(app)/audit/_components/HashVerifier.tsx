@@ -98,6 +98,32 @@ export function HashVerifier({ processOrders }: { processOrders?: NetworkRead<Or
 
 // ── Result display ─────────────────────────────────────────────────────────
 
+/** One labelled field a hash, a proof or a document is pasted into: a text
+ *  area when it is given rows, else one line. */
+function PasteField({ label, value, onChange, testId, rows, placeholder = "0x…" }: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    testId: string;
+    rows?: number;
+    placeholder?: string;
+}) {
+    const field = {
+        value,
+        placeholder,
+        "data-testid": testId,
+        className: "mt-1 font-mono text-xs",
+    };
+    return (
+        <label className="block text-xs font-semibold text-ink-body">
+            {label}
+            {rows === undefined
+                ? <Input {...field} onChange={(e) => onChange(e.target.value)} />
+                : <Textarea {...field} rows={rows} onChange={(e) => onChange(e.target.value)} />}
+        </label>
+    );
+}
+
 function HashResult({ computed, expected, label }: {
     computed: string | undefined;
     expected: string;
@@ -185,27 +211,8 @@ function AgreementMode() {
                 The recomputed merkle root is shown below — compare to the on-chain
                 `OrderCommitted.checkoutHash` event field.
             </p>
-            <label className="block text-xs font-semibold text-ink-body">
-                Agreement JSON
-                <Textarea
-                    value={json}
-                    onChange={(e) => setJson(e.target.value)}
-                    rows={12}
-                    placeholder='{"version":"a1","buyer":"0x...","seller":"0x...","clauses":[...]}'
-                    data-testid="verify-agreement-input"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
-            <label className="block text-xs font-semibold text-ink-body">
-                Expected checkoutHash (optional)
-                <Input
-                    value={expected}
-                    onChange={(e) => setExpected(e.target.value)}
-                    placeholder="0x…"
-                    data-testid="verify-agreement-expected"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
+            <PasteField label="Agreement JSON" value={json} onChange={setJson} testId="verify-agreement-input" rows={12} placeholder='{"version":"a1","buyer":"0x...","seller":"0x...","clauses":[...]}' />
+            <PasteField label="Expected checkoutHash (optional)" value={expected} onChange={setExpected} testId="verify-agreement-expected" />
             {result.kind === "error" && <ErrorBox message={result.message} />}
             {result.kind === "ok" && (
                 <HashResult computed={result.hash} expected={expected.trim()} label="Recomputed agreement merkle root" />
@@ -291,52 +298,14 @@ function ClauseMode() {
                 the audit-bundle hash appendix, or check it against the
                 order&apos;s `checkoutHash` with the leaf&apos;s inclusion proof.
             </p>
-            <label className="block text-xs font-semibold text-ink-body">
-                Clause JSON
-                <Textarea
-                    value={json}
-                    onChange={(e) => setJson(e.target.value)}
-                    rows={8}
-                    placeholder='{"clause":"0x<clause key>","data":{"<field>":"<value>"}} or {"clause":"0x<clause key>","dataHash":"0x…"}'
-                    data-testid="verify-clause-input"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
-            <label className="block text-xs font-semibold text-ink-body">
-                Expected leaf hash (optional)
-                <Input
-                    value={expected}
-                    onChange={(e) => setExpected(e.target.value)}
-                    placeholder="0x…"
-                    data-testid="verify-clause-expected"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
+            <PasteField label="Clause JSON" value={json} onChange={setJson} testId="verify-clause-input" rows={8} placeholder='{"clause":"0x<clause key>","data":{"<field>":"<value>"}} or {"clause":"0x<clause key>","dataHash":"0x…"}' />
+            <PasteField label="Expected leaf hash (optional)" value={expected} onChange={setExpected} testId="verify-clause-expected" />
             {result.kind === "error" && <ErrorBox message={result.message} />}
             {result.kind === "ok" && (
                 <HashResult computed={result.hash} expected={expected.trim()} label="Recomputed clause leaf hash" />
             )}
-            <label className="block text-xs font-semibold text-ink-body">
-                The order&apos;s checkoutHash (optional)
-                <Input
-                    value={checkoutHash}
-                    onChange={(e) => setCheckoutHash(e.target.value)}
-                    placeholder="0x…"
-                    data-testid="verify-clause-checkout-hash"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
-            <label className="block text-xs font-semibold text-ink-body">
-                The leaf&apos;s inclusion proof: its sibling hashes, as a JSON array or one per line
-                <Textarea
-                    value={proof}
-                    onChange={(e) => setProof(e.target.value)}
-                    rows={4}
-                    placeholder='["0x…","0x…"]'
-                    data-testid="verify-clause-proof"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
+            <PasteField label="The order's checkoutHash (optional)" value={checkoutHash} onChange={setCheckoutHash} testId="verify-clause-checkout-hash" />
+            <PasteField label="The leaf's inclusion proof: its sibling hashes, as a JSON array or one per line" value={proof} onChange={setProof} testId="verify-clause-proof" rows={4} placeholder='["0x…","0x…"]' />
             {inclusion.kind === "error" && <ErrorBox message={inclusion.message} />}
             {inclusion.kind === "ok" && (
                 <div
@@ -446,16 +415,7 @@ function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; s
                 to chase a hash from the bundle PDF&apos;s hash appendix to its
                 on-chain source.
             </p>
-            <label className="block text-xs font-semibold text-ink-body">
-                Hash to look up
-                <Input
-                    value={hash}
-                    onChange={(e) => setHash(e.target.value)}
-                    placeholder="0x…"
-                    data-testid="verify-search-input"
-                    className="mt-1 font-mono text-xs"
-                />
-            </label>
+            <PasteField label="Hash to look up" value={hash} onChange={setHash} testId="verify-search-input" />
             {hash.trim() && ordersRead.status === "present" && hits.length === 0 && (
                 <div className="rounded border border-default bg-subtle p-4 text-xs text-ink-body" data-testid="verify-search-no-hits">
                     No match in locally-loaded orders + agreements. Try modes A or B

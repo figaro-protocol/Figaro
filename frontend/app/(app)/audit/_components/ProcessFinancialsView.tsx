@@ -28,7 +28,7 @@ import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { DocumentView, type DocumentBacking } from "./DocumentView";
+import { DocumentView, HeaderRows, type DocumentBacking } from "./DocumentView";
 import type { Order } from "@/lib/core/store";
 
 interface Props {
@@ -89,18 +89,13 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     </div>
                     <DownloadAuditBundleButton processId={processId} orders={orders} />
                 </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono text-ink-body mt-3">
-                    <div>
-                        <dt className="text-ink-muted">processId</dt>
-                        <dd className="break-all" data-testid="financials-process-id">{processId}</dd>
-                    </div>
-                    {buyer && (
-                        <div>
-                            <dt className="text-ink-muted">buyer</dt>
-                            <dd className="break-all">{buyer}</dd>
-                        </div>
-                    )}
-                </dl>
+                <HeaderRows
+                    className="mt-3"
+                    rows={[
+                        { label: "processId", value: processId, testId: "financials-process-id" },
+                        ...(buyer ? [{ label: "buyer", value: buyer }] : []),
+                    ]}
+                />
                 <p className="text-[11px] text-ink-muted max-w-2xl mt-3">
                     One statement per seller, holding that seller&apos;s own position, plus
                     one consolidated statement for the process. Cash-basis projection of on-chain commit + resolve
