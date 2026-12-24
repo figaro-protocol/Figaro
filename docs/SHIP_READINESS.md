@@ -304,10 +304,12 @@ Before anything is registered on a public chain:
 
 ### Task 15: Finish the code
 
-- **Duplicates.** Read the whole repository for copies again, logic written twice
-  included. Then have one checker read every language and refuse a pull request
-  that adds a copy. Check: a planted copy in Rust, a script, a workflow and a test
-  each fails.
+- **Duplicates.** A pull request that adds a copy of code the repository already
+  holds fails CI, in any language (`scripts/check-no-new-copies.mjs`, whose own
+  tests plant a copy in Rust, a script, a workflow and a test). Left: the copies
+  that were there before the check, which
+  `node scripts/check-no-new-copies.mjs --count` counts, and logic written twice
+  in different words, which no tool sees and a reader has to find.
 - **One name.** *Assembly* is the old word for a process design. It still stands in
   about 400 files of the site, the SDK and the documents.
 - **Test gaps:** the address and content

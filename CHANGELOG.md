@@ -27,6 +27,13 @@ the reader to sort by a column, and this change adds none. The order is in
 `frontend/lib/data/explorer.ts` (`marketRows`, `overlayRows`, `denominationRows`) and is tested in
 `frontend/tests/lib/dataExplorer.test.ts`, where a row with the higher count is given first and must
 not come out first.
+### No copy of existing code is added
+
+A pull request that adds a copy of code the repository already holds fails CI
+(`scripts/check-no-new-copies.mjs`, the `no-new-copies` job of `guards-ci.yml`). A copy is eight
+consecutive lines of code standing in two places, in any language: contracts, Rust, TypeScript, scripts,
+workflows and tests. The check compares the change with the branch it merges into and keeps no list of
+allowed copies; a copy that was there before passes until it is removed.
 
 ### The two Nash equilibria
 
