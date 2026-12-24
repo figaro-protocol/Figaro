@@ -4,42 +4,38 @@
  *
  * The section shows only what the registry and the pinned documents gave: a
  * design with questions is a group under its name with a link to the design;
- * a design with none, or whose document did not verify, is absent; with no
+ * a design with none, or whose document did not verify (the hydrated list
+ * leaves it out), is absent; with no
  * group at all the section is absent.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import { AssemblyFaqs } from "@/components/assemblies/AssemblyFaqs";
+import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { assemblyChoice } from "../support/assemblyChoice";
 
-type Read = { status: "pending" } | { status: "failed"; error: string } | { status: "present"; value: { slug: string; contentURI: string; processDesignHash: string }[] };
+type Read = { status: "pending" } | { status: "failed"; error: string } | { status: "present"; value: AssemblyChoice[] };
 
 const m = vi.hoisted(() => ({ read: { status: "pending" } as unknown, fetchAssembly: vi.fn() }));
 
-vi.mock("@/lib/registries/useProcessRegistry", () => ({
-    useAllPublishedAssemblies: () => ({ read: m.read }),
-    fetchAssembly: m.fetchAssembly,
-}));
+// The section reads the one hydrated list (`useAssemblyChoices`) and fetches no
+// document of its own: a design whose document did not verify is not in that list.
+vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: m.read }) }));
+vi.mock("@/lib/registries/useProcessRegistry", () => ({ fetchAssembly: m.fetchAssembly }));
+
+/** A listed design whose document verified, carrying `doc`'s name and questions. */
+const loaded = (slug: string, doc: { name?: string; faq: { question: string; answer: string }[] }): AssemblyChoice =>
+    assemblyChoice({ slug, name: doc.name ?? slug, hydratedAssembly: { assembly: doc } as unknown as AssemblyChoice["hydratedAssembly"] });
 
 const ROWS = [
-    { slug: "escrow-a1", contentURI: "ipfs://escrow", processDesignHash: "0x01" },
-    { slug: "data sale/b2", contentURI: "ipfs://data", processDesignHash: "0x02" },
-    { slug: "silent-c3", contentURI: "ipfs://silent", processDesignHash: "0x03" },
-    { slug: "tampered-d4", contentURI: "ipfs://tampered", processDesignHash: "0x04" },
+    loaded("escrow-a1", { name: "Escrowed delivery", faq: [{ question: "When is the courier paid?", answer: "When the buyer resolves." }] }),
+    loaded("data sale/b2", { faq: [{ question: "Who holds the file?", answer: "The seller, until disclosed." }, { question: "Can it be resold?", answer: "By its holder." }] }),
+    loaded("silent-c3", { name: "No questions", faq: [] }),
+    // Listed and still being read: named by its slug, no document yet.
+    assemblyChoice({ slug: "loading-d4", name: "loading-d4", state: "loading", hydratedAssembly: null }),
 ];
 
-const DOCUMENTS: Record<string, unknown> = {
-    "ipfs://escrow": { name: "Escrowed delivery", faq: [{ question: "When is the courier paid?", answer: "When the buyer resolves." }] },
-    "ipfs://data": { faq: [{ question: "Who holds the file?", answer: "The seller, until disclosed." }, { question: "Can it be resold?", answer: "By its holder." }] },
-    "ipfs://silent": { name: "No questions", faq: [] },
-    "ipfs://tampered": null,
-};
-
-const present = (value: typeof ROWS): Read => ({ status: "present", value });
-
-beforeEach(() => {
-    m.fetchAssembly.mockReset();
-    m.fetchAssembly.mockImplementation(async (uri: string) => DOCUMENTS[uri]);
-});
+const present = (value: AssemblyChoice[]): Read => ({ status: "present", value });
 
 describe("AssemblyFaqs", () => {
     it.each([
@@ -52,26 +48,23 @@ describe("AssemblyFaqs", () => {
         expect(m.fetchAssembly).not.toHaveBeenCalled();
     });
 
-    it("shows nothing for a registry with no design", async () => {
+    it("shows nothing for a registry with no design", () => {
         m.read = present([]);
         const { container } = render(<AssemblyFaqs />);
-        await act(async () => undefined);
         expect(container).toBeEmptyDOMElement();
     });
 
-    it("shows nothing when no design's document has a question", async () => {
+    it("shows nothing when no design's document has a question", () => {
         m.read = present([ROWS[2], ROWS[3]]);
         const { container } = render(<AssemblyFaqs />);
-        await waitFor(() => expect(m.fetchAssembly).toHaveBeenCalledTimes(2));
-        await act(async () => undefined);
         expect(container).toBeEmptyDOMElement();
     });
 
-    it("fetches each design's document against its anchored hash", async () => {
+    it("takes each design's document from the hydrated list, which checked it against its anchored hash, and fetches none itself", async () => {
         m.read = present(ROWS);
         render(<AssemblyFaqs />);
         await screen.findAllByTestId("assembly-faq");
-        expect(m.fetchAssembly.mock.calls).toEqual(ROWS.map((r) => [r.contentURI, r.processDesignHash]));
+        expect(m.fetchAssembly).not.toHaveBeenCalled();
     });
 
     it("shows one group per design that has questions: its name, each question with its answer, and a link to the design", async () => {
@@ -107,7 +100,7 @@ describe("AssemblyFaqs", () => {
         expect(document.getElementById("assemblies")).not.toBeNull();
     });
 
-    it("leaves out a design whose document does not verify, beside one that does", async () => {
+    it("leaves out a design whose document has not been read, beside one whose document has", async () => {
         m.read = present([ROWS[3], ROWS[0]]);
         render(<AssemblyFaqs />);
         const groups = await screen.findAllByTestId("assembly-faq");
@@ -115,18 +108,14 @@ describe("AssemblyFaqs", () => {
         expect(within(groups[0]).getByRole("heading", { name: "Escrowed delivery" })).toBeInTheDocument();
     });
 
-    it("a late answer for an earlier list of designs does not replace the groups of the list read after it", async () => {
-        let answerFirst: (doc: unknown) => void = () => undefined;
-        m.fetchAssembly.mockImplementation((uri: string) => uri === "ipfs://escrow"
-            ? new Promise((resolve) => { answerFirst = resolve; })
-            : Promise.resolve(DOCUMENTS[uri]));
-        m.read = present([ROWS[0]]);
+    it("a group appears when its design's document arrives, and the groups follow the list read last", async () => {
+        m.read = present([ROWS[0], ROWS[3]]);
         const { rerender } = render(<AssemblyFaqs />);
-        m.read = present([ROWS[1]]);
-        rerender(<AssemblyFaqs />);
-        expect(within(await screen.findByTestId("assembly-faq")).getByRole("heading", { name: "data sale/b2" })).toBeInTheDocument();
-        await act(async () => { answerFirst(DOCUMENTS["ipfs://escrow"]); });
         expect(screen.getAllByTestId("assembly-faq")).toHaveLength(1);
+        // The design still being read is now read, and the earlier one is gone from the list.
+        m.read = present([loaded("loading-d4", { name: "Late arrival", faq: [{ question: "Who pays?", answer: "The buyer." }] })]);
+        rerender(<AssemblyFaqs />);
+        expect(within(screen.getByTestId("assembly-faq")).getByRole("heading", { name: "Late arrival" })).toBeInTheDocument();
         expect(screen.queryByRole("heading", { name: "Escrowed delivery" })).toBeNull();
     });
 });
