@@ -132,8 +132,10 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
             mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
             render(<OrdersListPage />);
             // The orders answered empty, so the list is settled; the pending state did not answer,
-            // so the page shows its in-progress section and never the plain empty state.
-            expect(await screen.findByTestId("orders-active-empty")).toBeInTheDocument();
+            // so the page shows its Active section and never the plain empty state.
+            expect((await screen.findByTestId("orders-active-empty")).textContent).toBe("No active orders.");
+            // "Active" is the one word for an unresolved process, here as on the process's own page.
+            expect(screen.getByTestId("orders-active-section").firstElementChild!.textContent).toBe("Active");
             expect(screen.queryByTestId("orders-empty")).toBeNull();
             expect(document.body.textContent).not.toMatch(/haven.t placed or received any orders/);
         } finally {
@@ -176,6 +178,8 @@ describe("/orders?wallet= — no wallet, read present", () => {
                 }));
             const { container } = render(<OrdersListPage />);
             await screen.findByTestId(`order-row-${PROCESS}`);
+            expect(screen.getByTestId(`order-status-${PROCESS}`).textContent).toBe("Active");
+            expect(screen.getByTestId("orders-active-section")).toContainElement(screen.getByTestId(`order-row-${PROCESS}`));
             expect(screen.queryByTestId("wallet-gate")).toBeNull();
             expect(container.textContent).not.toMatch(CONNECT_PROMPT);
         } finally {

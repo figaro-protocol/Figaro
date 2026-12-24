@@ -25,7 +25,7 @@
  *                            its place once the commit is read. Before its
  *                            deadline, by the chain's time, the party may
  *                            send it itself (Send to the chain).
- *   4. In progress         — active on-chain processes (buyer OR seller).
+ *   4. Active              — unresolved on-chain processes (buyer OR seller).
  *   5. Completed           — resolved processes (buyer OR seller).
  *
  * "Needs my action" is a DERIVED view, not a notification system. The header
@@ -524,7 +524,7 @@ function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: Reado
                 <div className="min-w-0 flex-1">
                     <RowHeading name={displayNameForAddress(listings, row.counterparty)}>
                         <StatusPill tone={processTone(row.isResolved)} testId={`order-status-${row.processId}`}>
-                            {row.isResolved ? "Completed" : "In progress"}
+                            {row.isResolved ? "Completed" : "Active"}
                         </StatusPill>
                     </RowHeading>
                     <p className="mt-1 text-xs text-ink-muted font-mono">
@@ -891,12 +891,12 @@ export function OrdersList() {
                         <NetworkReadFailedNotice what="the orders of this address" testId="orders-read-failed" />
                     ) : ordersRead.status === "absent" ? null : (
                         <>
-                            <OrdersSection title="In progress" testId="orders-active-section">
+                            <OrdersSection title="Active" testId="orders-active-section">
                                 {ordersRead.status === "pending" ? (
                                     <p className="text-sm text-ink-muted" data-testid="orders-loading">Loading…</p>
                                 ) : activeRows.length === 0 ? (
                                     <div className="rounded-lg border border-default bg-paper p-5 text-sm text-ink-muted" data-testid="orders-active-empty">
-                                        No orders in progress.
+                                        No active orders.
                                     </div>
                                 ) : (
                                     <ul className="space-y-3" data-testid="orders-active">

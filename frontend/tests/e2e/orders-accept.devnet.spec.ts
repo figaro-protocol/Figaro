@@ -5,7 +5,7 @@
  * bound to a published assembly and relays the commitment over the coordination
  * channel; the SELLER then sees it in the "Your turn" clause on `/orders` (the
  * surface that replaced the separate inbox), accepts it THERE, and the order
- * commits on-chain and moves to "In progress". No inbox, no notification feed,
+ * commits on-chain and moves to "Active". No inbox, no notification feed,
  * no toast — one actor-neutral orders surface carrying the action.
  *
  * The commit goes with the order fee, in one Multicall3 transaction (the
@@ -179,7 +179,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // then assert THAT exact order's row in the UI.)
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
 
-        // ── UI reaction: THIS order's row reaches In progress on /orders with NO
+        // ── UI reaction: THIS order's row reaches Active on /orders with NO
         // reload — the live watcher path (regression guard: unstable onLogs refs
         // recreated the wagmi event filter every render, so an in-page commit
         // never surfaced and /orders sat on the empty state until a remount). ──
@@ -190,8 +190,8 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         ).toBeVisible({ timeout: 30000 });
         await expect(
             page.getByTestId(`order-status-${processId}`),
-            'the accepted order shows In progress',
-        ).toHaveText('In progress', { timeout: 15000 });
+            'the accepted order shows Active',
+        ).toHaveText('Active', { timeout: 15000 });
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller')
             .toBe(SELLER.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
