@@ -10,7 +10,9 @@ export const LEAD = "0x2222222222222222222222222222222222222222" as const;
 export const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 /** A design of two orders: `agreement-0`, the root, composing `root`, and `agreement-1`, which follows it, composing `sub`. */
-export function rootAndSubDesign(root: Record<string, object>, sub: Record<string, object>): HydratedProcessDesign {
+type Clauses = Parameters<typeof agreementHashOf>[0]["clauses"];
+
+export function rootAndSubDesign(root: Clauses, sub: Clauses): HydratedProcessDesign {
     const rootHash = agreementHashOf({ clauses: root });
     const subHash = agreementHashOf({ clauses: sub });
     return {
