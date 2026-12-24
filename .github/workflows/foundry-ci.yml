@@ -205,8 +205,8 @@ jobs:
             # forge 1.5.1 compiles on the legacy un-optimized build whatever the profile
             # says (--ir-minimum is not passed: under coverage instrumentation that path
             # fails stack-too-deep in the batch verifier's decoder). It also excludes
-            # the five gas-anchor tests calibrated for non-instrumented bytecode
-            # (see the script's own comment). --report lcov writes lcov.info at
+            # the gas-anchor tests calibrated for non-instrumented bytecode, which
+            # the script names (see its own comment). --report lcov writes lcov.info at
             # the repo root alongside the printed summary table.
             - name: Run forge coverage
               run: bash scripts/coverage.sh --report lcov --report summary
