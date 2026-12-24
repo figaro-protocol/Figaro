@@ -2546,7 +2546,9 @@ need.
 and evidence reports read the fee from the calldata of the transaction that
 committed the order (`orderFeePaidIn`): the amount, who paid it and each
 address paid, on the commit's line of the timeline, and in the financial
-statements a row in ETH for the account that paid. They state a payment, as
+statements a row in ETH for the account that paid. A bundle that allows a
+transfer to fail is named unread, with the reason: Multicall3 goes on past
+such a call when it fails, so its calldata does not say what was paid. They state a payment, as
 they state a bond; the fee's rule is told at the checkout's confirmation and
 here. A batched order's fee is paid in the transaction that lands its batch,
 which the reports read too (`batchOrderFeesPaidIn`), by the order's place

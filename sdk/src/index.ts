@@ -232,6 +232,7 @@ export {
     coreCommittingCall,
     planOrderFee,
     orderFeePaidIn,
+    type OrderFeeUnread,
     orderFeeBundleIn,
     isEthTransfer,
     readBaseFee,

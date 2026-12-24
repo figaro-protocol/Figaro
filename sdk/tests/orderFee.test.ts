@@ -387,9 +387,15 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
     const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+    /** The fee a bundle sent to Multicall3 paid, which the test expects to be read. */
+    const read = (c: readonly Call3Value[]) => {
+        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(c) });
+        if (paid === null || "unread" in paid) throw new Error(`no fee was read: ${JSON.stringify(paid)}`);
+        return paid;
+    };
 
     it("gives the sender, each transfer and their sum, and names no role", () => {
-        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(calls) })!;
+        const paid = read(calls);
         expect(paid.payer).toBe(SENDER);
         expect(paid.fee).toBe(1000n);
         // The calldata carries no case: the addresses come back checksummed.
@@ -415,23 +421,34 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
         expect(orderFeeBundleIn(input(calls))).not.toBeNull();
     });
 
-    // What a landed transaction carried is read as it is: the fee's rule is
-    // the signer's gate's, before a bundle is signed
-    // (`signerGateOrderFee.test.ts` refuses each of these three).
-    it("reads what a landed bundle carried, held to none of the gate's rules: a call allowed to fail, a transfer of nothing, a fourth transfer", () => {
+    // What a landed transaction carried is read as it is: the count and the
+    // amounts of the fee's rule are the signer's gate's, before a bundle is
+    // signed (`signerGateOrderFee.test.ts` refuses each of these two).
+    it("reads what a landed bundle carried, held to neither the gate's count nor its amounts: a transfer of nothing, a fourth transfer", () => {
         const commit = calls.at(-1)!;
-        const mayFail = calls.map((c, i) => (i === 1 ? { ...c, allowFailure: true } : c));
-        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(mayFail) })!.fee).toBe(1000n);
         const nothing = calls.map((c, i) => (i === 0 ? { ...c, value: 0n } : c));
-        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(nothing) })!.transfers.map((t) => t.value)).toEqual([0n, 300n, 100n]);
+        expect(read(nothing).transfers.map((t) => t.value)).toEqual([0n, 300n, 100n]);
         const four = [{ target: SENDER, allowFailure: false, value: 1n, callData: "0x" as Hex }, ...calls];
-        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(four) })!;
+        const paid = read(four);
         expect([paid.fee, paid.transfers.length]).toEqual([1001n, 4]);
         // Two transfers to one address, a share paid to the DAO beside the DAO's own, stay two.
         const toDao = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).calls;
-        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(toDao) })!.transfers.map((t) => [t.to.toLowerCase(), t.value]))
-            .toEqual([[DAO, 600n], [DAO, 300n], [FOUNDER, 100n]]);
+        expect(read(toDao).transfers.map((t) => [t.to.toLowerCase(), t.value])).toEqual([[DAO, 600n], [DAO, 300n], [FOUNDER, 100n]]);
         expect(commit.callData).not.toBe("0x");
+    });
+
+    // Multicall3 goes on past a call that fails when the call is allowed to:
+    // the transaction lands, the commit with it, and the transfer was not paid.
+    it("states no fee for a bundle with a transfer allowed to fail: it is unread, with the reason, whichever transfer it is", () => {
+        for (const at of [0, 1, 2]) {
+            const mayFail = calls.map((c, i) => (i === at ? { ...c, allowFailure: true } : c));
+            const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(mayFail) });
+            expect(paid, `transfer ${at}`).toEqual({ unread: expect.stringContaining("allows a transfer to fail") });
+        }
+        // The committing call's own flag is no transfer's: the reader is given
+        // the transaction that committed the order, so that call succeeded.
+        const commitMayFail = calls.map((c, i) => (i === calls.length - 1 ? { ...c, allowFailure: true } : c));
+        expect(read(commitMayFail).fee).toBe(1000n);
     });
 });
 

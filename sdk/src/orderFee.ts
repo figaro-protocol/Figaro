@@ -251,11 +251,21 @@ export interface OrderFeePaid {
     transfers: { to: Address; value: bigint }[];
 }
 
+/** A fee the transaction's calldata does not settle, with the reason. */
+export interface OrderFeeUnread {
+    unread: string;
+}
+
+const A_TRANSFER_MAY_HAVE_FAILED = "its bundle allows a transfer to fail, and Multicall3 goes on past a call that fails when it is allowed to, so the transaction's calldata does not say whether that transfer was paid";
+
 /**
  * The order fee a transaction paid beside its commit, or null when the
  * transaction is no order fee's bundle: one not sent to Multicall3, one that
  * does not decode as `aggregate3Value`, or one with a call before its last
- * that is no plain ETH transfer. The transfers leave no event, so this is
+ * that is no plain ETH transfer. A bundle with a transfer that is allowed to
+ * fail is `unread`, with the reason: Multicall3 goes on past such a call
+ * when it fails, so the calldata does not say whether that transfer was
+ * paid, and nothing is stated in its place. The transfers leave no event, so this is
  * how an account reads the fee back: from the calldata of the transaction
  * that committed its order. The bundle names no role, so none is given: each
  * transfer is an address and an amount. A bundle that paid no fee, at a base
@@ -264,17 +274,19 @@ export interface OrderFeePaid {
  * It states what the transaction carried, not whether that is the fee this
  * release would send: the signer's gate holds a bundle to the fee's rule
  * before it is signed (at most three transfers, none of nothing, no call
- * allowed to fail), and this reader holds a landed one to none of them.
+ * allowed to fail), and this reader holds a landed one to the count and the
+ * amounts of none of them.
  */
 export function orderFeePaidIn(
     tx: { from: Address; to?: Address | null; input: Hex },
     multicall3: Address = MULTICALL3_ADDRESS,
-): OrderFeePaid | null {
+): OrderFeePaid | OrderFeeUnread | null {
     if (!tx.to || tx.to.toLowerCase() !== multicall3.toLowerCase()) return null;
     const bundle = orderFeeBundleIn(tx.input);
     if (!bundle || bundle.committing === null) return null;
     const { transfers } = bundle;
     if (!transfers.every(isEthTransfer)) return null;
+    if (transfers.some((c) => c.allowFailure)) return { unread: A_TRANSFER_MAY_HAVE_FAILED };
     return {
         payer: tx.from,
         fee: transfers.reduce((sum, c) => sum + c.value, 0n),
