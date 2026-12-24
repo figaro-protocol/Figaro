@@ -16,6 +16,12 @@
  *   evidence → OUT OF BAND: the verifier's root moved, the buyer bond left the
  *              buyer (read from the token), and the verifier's OrderCommitted
  *              names the order
+ *   fee      → the order fee read back from the landing transaction with the
+ *              SDK's `batchOrderFeesPaidIn`: the buyer paid it, and the order
+ *              names no process design, so the designer's share and the
+ *              DAO's own are two transfers to the DAO and the third is the
+ *              founder's; each balance rose by exactly those amounts in that
+ *              transaction
  *   attest   → the seller signs an attestation of a process-log clause of the
  *              agreement and the relay lands it; the verifier emits the
  *              `Attestation`, the coordinator emits none
@@ -48,6 +54,12 @@
  * `OrderResolved` and `ProcessResolved`, and both parties' balances at the
  * commit and after the resolve.
  *
+ * A second test commits, the same way, an order that names a registered
+ * process design: a designer publishes one through the canvas
+ * (`publishProbeAssembly`), the order's agreement names it, and the landing
+ * transaction pays the designer, the DAO and the founder, each balance read
+ * from the chain.
+ *
  * Wallets: keys derived from this spec's name and the role, funded by
  * `fundDevnetWallets` and signed for in the browser through the local-key
  * signer bridge, so no other spec moves their balances.
@@ -58,26 +70,36 @@
  * populate-test-data, as every devnet spec does; needs nothing it seeds.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, maxUint256, parseEther, stringToHex, type Hex } from 'viem';
+import { createWalletClient, http, keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { grantAllowance, installAccountCode } from './allowanceWallet';
+import { publishProbeAssembly } from './probeAssembly';
 import { requireRelayBinary, startRelay } from './relayProcess';
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
     ERC20_ABI,
     batchOrderCost,
+    batchOrderFeesPaidIn,
     buildCommitment,
     buildDomain,
     buildOrderAgreement,
     buildSignedClauseInclusionProof,
     calculateBonds,
+    computeCheckoutHash,
     computeCommitmentProcessId,
     computeOrderHash,
     hashClauseData,
+    orderFee,
+    orderFeeShares,
+    readProcessDesigner,
     RESOLVE_PROCESS_TYPES,
+    type Agreement,
+    type OrderFeePaid,
+    type OrderFeeShare,
+    type ProcessDesignerReader,
 } from '@figaro-protocol/sdk';
 import { ATTEST_SELLER_TYPES, SequencerClient, batchPayment } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
@@ -92,8 +114,36 @@ const keyFor = (role: string) => keccak256(stringToHex(`batch-events.devnet.spec
 const BUYER = privateKeyToAccount(keyFor('buyer'));
 const SELLER = privateKeyToAccount(keyFor('seller'));
 const RELAY_SIGNER_KEY = keyFor('relay');
+// The second test's own: the designer of the design its order names, and the order's parties.
+const DESIGNER = privateKeyToAccount(keyFor('designer'));
+const DESIGN_BUYER = privateKeyToAccount(keyFor('design-buyer'));
+const DESIGN_SELLER = privateKeyToAccount(keyFor('design-seller'));
 
 const PAYMENT = 1n * 10n ** 18n;
+
+/** The order fee the commit of `orderHash` paid, read back from the transaction that
+ *  landed its batch as the reports read it (`batchOrderFeesPaidIn`), with that
+ *  transaction's hash. The fee is the order fee, of an order that opens its process,
+ *  at one base fee: the one the relay planned at. */
+async function orderFeeReadBack(publicClient: PublicClient, verifier: Hex, orderHash: Hex): Promise<{ paid: OrderFeePaid; landingHash: Hex }> {
+    const [committed] = await publicClient.getContractEvents({
+        address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { orderHash }, fromBlock: 0n,
+    });
+    const landingHash = committed.transactionHash;
+    const landing = await publicClient.getTransaction({ hash: landingHash });
+    const batchCommits = (await publicClient.getContractEvents({
+        address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', fromBlock: committed.blockNumber, toBlock: committed.blockNumber,
+    })).filter((log) => log.transactionHash === landingHash);
+    const read = batchOrderFeesPaidIn(landing, verifier, batchCommits.map((log) => ({ buyer: log.args.buyer!, seller: log.args.seller! })));
+    if (!read || !('fees' in read)) throw new Error(`the landing transaction ${landingHash} is not read as a relay's: ${read?.unread ?? 'it carries no payment'}`);
+    const paid = read.fees[batchCommits.findIndex((log) => log.args.orderHash === orderHash)];
+    const plannedBaseFee = paid.fee / orderFee(true, 1n);
+    expect(plannedBaseFee > 0n && paid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee at one base fee').toBe(true);
+    return { paid, landingHash };
+}
+
+/** Transfers, or shares, as addresses in lower case and amounts, in their order. */
+const paidTo = (transfers: readonly { to: string; value: bigint }[]) => transfers.map((t) => ({ to: t.to.toLowerCase(), value: t.value }));
 
 // The batch path's typed data (the verifier's EIP-712 domain) is the SDK's
 // (`RESOLVE_PROCESS_TYPES`, `ATTEST_SELLER_TYPES`): the signature replaces
@@ -186,6 +236,23 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             expect([committed[0].args.processId, committed[0].args.seller?.toLowerCase(), committed[0].args.payment, committed[0].args.runningTotal],
                 'the order as signed: its process, its seller, its payment and its running total')
                 .toEqual([processId, SELLER.address.toLowerCase(), PAYMENT, PAYMENT]);
+
+            // ── The order fee, read back from the transaction that landed the batch, as the
+            //    reports read it (`batchOrderFeesPaidIn`), and held to the chain's own balances. ──
+            const { paid, landingHash } = await orderFeeReadBack(publicClient as PublicClient, verifier, orderHash);
+            expect(paid.payer.toLowerCase(), 'the buyer, whose delegation was redeemed, paid the order fee').toBe(BUYER.address.toLowerCase());
+            // The agreement names no process design, so the designer's share is paid to the
+            // DAO: three transfers, the designer's share and the DAO's own each to the DAO,
+            // and the founder's.
+            const shares: OrderFeeShare[] = orderFeeShares(paid.fee, { dao: quote.dao, founder: quote.founder });
+            expect(shares.map((share) => [share.role, share.to.toLowerCase()]), 'the fee\'s rule pays the designer\'s share to the DAO, beside the DAO\'s own')
+                .toEqual([['designer', quote.dao.toLowerCase()], ['dao', quote.dao.toLowerCase()], ['founder', quote.founder.toLowerCase()]]);
+            expect(paidTo(paid.transfers), 'the designer\'s share and the DAO\'s to the DAO, the founder\'s to the founder').toEqual(paidTo(shares));
+            expect(quote.dao.toLowerCase(), 'the relay pays the devnet\'s own DAO').toBe(config.daoTreasury!.toLowerCase());
+            // CHAIN FACT, out of band: each recipient's balance rose by exactly what it was
+            // paid in the landing transaction, the only one of its block; the DAO's by the
+            // designer's share and its own together.
+            await expectOrderFeeSharesReceived(publicClient as PublicClient, landingHash, shares);
 
             // ── The seller's attestation, through the relay. ──
             const processClause = keyOf('figaro-merchant-process');
@@ -365,6 +432,90 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             expect(sellerPaid - await balanceOf(SELLER.address), 'the seller paid exactly the split total').toBe(splitTotal);
             expect(await allowanceToRouter(), 'the seller authorized the payout-routing contract for exactly the split total')
                 .toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= splitTotal ? allowance0 - splitTotal : 0n);
+        } finally {
+            await relay.stop();
+        }
+    });
+
+    test('an order that names a registered process design, sent through a relay: the landing transaction pays its designer, the DAO and the founder exactly their shares', async ({ page }) => {
+        requireRelayBinary();
+        const config = readLocalDeploymentConfig();
+        const verifier = config.batchVerifier as Hex;
+        const token = config.tokenAddress as Hex;
+        const publicClient = localPublicClient();
+        await fundDevnetWallets([DESIGNER.address, DESIGN_BUYER.address, DESIGN_SELLER.address, privateKeyToAccount(RELAY_SIGNER_KEY).address]);
+        await attachLocalSigner(page.context(), {
+            accounts: [DESIGNER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: DESIGNER.address,
+        });
+
+        // ── A registered process design with a designer: published through the canvas, as
+        //    relay-transport.devnet.spec.ts publishes its own. ──
+        await gotoAsWallet(page, DESIGNER.address, '/?e2e=devnet');
+        const { slug, clauseKey } = await publishProbeAssembly(page);
+        const design = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
+        expect(design, 'the published design is read back from the chain').toBeTruthy();
+        const designer = await readProcessDesigner(publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, design!.processDesignHash);
+        expect([designer?.registeredBy.toLowerCase(), designer?.depositWithdrawn], 'the list of keys names this spec\'s designer for the design, and its deposit stands')
+            .toEqual([DESIGNER.address.toLowerCase(), false]);
+
+        const relay = await startRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-events-design-' });
+        try {
+            const client = new SequencerClient({ url: relay.url });
+            const settledBefore = (await client.status()).batches_settled;
+
+            // ── Both parties approve their bonds to the verifier (`fundDevnetWallets` gave each the tokens). ──
+            const bonds = calculateBonds(PAYMENT, PAYMENT);
+            for (const [who, bond] of [[DESIGN_BUYER, bonds.buyerBond], [DESIGN_SELLER, bonds.sellerBond]] as const) {
+                const wallet = createWalletClient({ account: who, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+                await publicClient.waitForTransactionReceipt({ hash: await wallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bond] }) });
+            }
+
+            // ── The order's agreement carries the design's clause and names the design in its
+            //    provenance leaf, which the relay opens against the signed checkoutHash. ──
+            await primeRegisteredClauseSpecs();
+            const built = buildOrderAgreement(DESIGN_BUYER.address, DESIGN_SELLER.address, { [clauseKey]: { probeStage: 'probe-opened' } }, specSource());
+            const agreement: Agreement = {
+                ...built.agreement,
+                provenance: { agreementHash: design!.agreements[0].agreementHash, processDesignHash: design!.processDesignHash },
+            };
+            const { commitment, typedData } = buildCommitment({
+                processId: `0x${'0'.repeat(64)}` as Hex,
+                buyer: DESIGN_BUYER.address,
+                seller: DESIGN_SELLER.address,
+                token,
+                payment: PAYMENT,
+                runningTotal: PAYMENT,
+                checkoutHash: computeCheckoutHash(agreement),
+                salt: BigInt(Date.now()),
+                commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
+            }, buildDomain(31337, verifier));
+            const buyerSig = await DESIGN_BUYER.signTypedData(typedData);
+            const sellerSig = await DESIGN_SELLER.signTypedData(typedData);
+            // The buyer grants the relay's operator what this order costs.
+            const quote = await client.quote();
+            await installAccountCode(DESIGN_BUYER, LOCAL_ANVIL, RPC_URL);
+            const delegation = await grantAllowance(DESIGN_BUYER, quote.operator, batchOrderCost(quote, true).allowance, LOCAL_ANVIL.id, Number(commitment.commitDeadline));
+            const payment = batchPayment(agreement, delegation);
+            expect(payment.provenance?.process_design_hash, 'the payment names the order\'s process design').toBe(design!.processDesignHash);
+            const submitted = await client.submitCommit(commitment, buyerSig, sellerSig, payment);
+            expect(typeof submitted.id, 'the relay admits the commit').toBe('number');
+            await expect.poll(async () => (await client.status()).batches_settled, {
+                timeout: 120_000, message: 'the relay lands the batch that carries the commit',
+            }).toBeGreaterThanOrEqual(settledBefore + 1);
+
+            // ── The order fee, read back from the landing transaction: three transfers, to the
+            //    designer, the DAO and the founder, in that order. ──
+            const orderHash = computeOrderHash(commitment, 31337, verifier);
+            const { paid, landingHash } = await orderFeeReadBack(publicClient as PublicClient, verifier, orderHash);
+            expect(paid.payer.toLowerCase(), 'the buyer, whose delegation was redeemed, paid the order fee').toBe(DESIGN_BUYER.address.toLowerCase());
+            const shares = orderFeeShares(paid.fee, { designer: DESIGNER.address, dao: quote.dao, founder: quote.founder });
+            expect(shares.map((share) => [share.role, share.to.toLowerCase()]), 'each share is its own recipient\'s')
+                .toEqual([['designer', DESIGNER.address.toLowerCase()], ['dao', quote.dao.toLowerCase()], ['founder', quote.founder.toLowerCase()]]);
+            expect(paidTo(paid.transfers), 'the designer\'s share to the designer, the DAO\'s to the DAO, the founder\'s to the founder').toEqual(paidTo(shares));
+            expect(quote.dao.toLowerCase(), 'the relay pays the devnet\'s own DAO').toBe(config.daoTreasury!.toLowerCase());
+            // CHAIN FACT, out of band: the designer's, the DAO's and the founder's ETH balances
+            // each rose by exactly its share in the landing transaction, the only one of its block.
+            await expectOrderFeeSharesReceived(publicClient as PublicClient, landingHash, shares);
         } finally {
             await relay.stop();
         }

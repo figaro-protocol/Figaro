@@ -128,11 +128,11 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
         m.fees = async () => ({ byOrder: new Map(), missing: [] });
     });
 
-    it("a batched order's fee is named unread", async () => {
+    it("a fee the reader could not read is named, with its reason", async () => {
         m.orders = orders(OrderState.Active);
-        m.fees = async () => ({ byOrder: new Map(), missing: [{ part: "Order fee of order 0xb", reason: "the order was committed in a batch" }] });
+        m.fees = async () => ({ byOrder: new Map(), missing: [{ part: "Order fee of order 0xb", reason: "the read of its commit transaction 0xc1 failed" }] });
         const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
-        expect((await findByTestId("financials-fees-unread")).textContent).toBe("Order fee of order 0xb: the order was committed in a batch.");
+        expect((await findByTestId("financials-fees-unread")).textContent).toBe("Order fee of order 0xb: the read of its commit transaction 0xc1 failed.");
         m.fees = async () => ({ byOrder: new Map(), missing: [] });
     });
 });

@@ -215,8 +215,8 @@ export interface SequencerPayment {
      *  designer's share goes to the DAO. */
     provenance?: SequencerProvenance;
     /** The delegation a party of the order granted the relay's operator
-     *  (`requestOrderAllowance`). Absent only where the operator is itself a
-     *  party of the order. */
+     *  (`requestOrderAllowance`). Not needed, and not redeemed, where the
+     *  operator is itself the order's buyer or its seller. */
     delegation?: Hex;
 }
 

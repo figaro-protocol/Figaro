@@ -9,11 +9,16 @@
  * party paid, to which addresses; the fee's rule is told elsewhere.
  *
  * On the batch path the fee is paid in the transaction that lands the batch,
- * through the relay operator's own account. This reader does not read that
- * transaction, and names each batched order's fee as unread.
+ * the relay operator's call to its own account, which pays three transfers
+ * for each order in the order of the commits. This reader takes each order's
+ * by its place among the verifier's commit events of that transaction
+ * (`batchOrderFeesPaidIn`). A batch landed by a transaction of another layout,
+ * a relay built from other source, has its fees named as unread, with the
+ * reason. The order's share of the batch's gas, which the operator keeps, is
+ * no part of the fee.
  */
-import { formatEther } from "viem";
-import { orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
+import { formatEther, parseEventLogs } from "viem";
+import { EV_ORDER_COMMITTED, batchOrderFeesPaidIn, orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { getBatchVerifier } from "@/lib/core/contracts";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
@@ -22,35 +27,78 @@ import { hexEqual } from "@/lib/shared/evm";
 
 type Hex = `0x${string}`;
 
-/** The one read this module makes of a transaction. */
+/** The reads this module makes of a transaction: the transaction itself and,
+ *  for one that landed a batch, the logs of its receipt. */
 export interface TransactionReader {
     getTransaction(args: { hash: Hex }): Promise<{ from: Hex; to: Hex | null; input: Hex }>;
+    getTransactionReceipt(args: { hash: Hex }): Promise<{ logs: readonly { address: Hex; topics: readonly Hex[]; data: Hex }[] }>;
 }
 
-const BATCHED = "the order was committed in a batch, whose fee is paid in the transaction that landed the batch; this report does not read it";
+/** What one transaction that landed a batch holds: each commit's order hash,
+ *  in the order of the verifier's `OrderCommitted` logs, and what the
+ *  transaction paid for each. */
+interface Landing {
+    orderHashes: string[];
+    paid: ReturnType<typeof batchOrderFeesPaidIn>;
+}
 
-/** Why a batched order's fee is not in a report. */
-export function batchedOrderFeeUnread(orderHash: string): Unread {
-    return { part: `Order fee of order ${orderHash}`, orderHash, reason: BATCHED };
+/** The batch path's reads of one pass over a report: the verifier whose
+ *  commit events name the batched orders, and each landing transaction read
+ *  once, however many of the report's orders it committed. */
+export interface BatchLandings {
+    verifier: Hex;
+    read: Map<string, Promise<Landing>>;
+}
+
+/** The reads of one pass, none made yet. */
+export const batchLandings = (verifier: Hex): BatchLandings => ({ verifier, read: new Map() });
+
+/** The landing transaction `transactionHash`, read once a pass through `batch`. */
+function landingOf(client: TransactionReader, transactionHash: Hex, batch: BatchLandings): Promise<Landing> {
+    const key = transactionHash.toLowerCase();
+    let landing = batch.read.get(key);
+    if (!landing) {
+        landing = (async () => {
+            const [tx, receipt] = await Promise.all([client.getTransaction({ hash: transactionHash }), client.getTransactionReceipt({ hash: transactionHash })]);
+            const commits = parseEventLogs({ abi: [EV_ORDER_COMMITTED], logs: receipt.logs as never })
+                .filter((log) => hexEqual(log.address, batch.verifier))
+                .map((log) => log.args);
+            return { orderHashes: commits.map((c) => c.orderHash), paid: batchOrderFeesPaidIn(tx, batch.verifier, commits) };
+        })();
+        batch.read.set(key, landing);
+    }
+    return landing;
 }
 
 /**
- * The fee the direct-path commit in `transactionHash` paid: null when that
- * transaction carried none (a commit sent to the Core itself, or through
- * another contract). A failed read is pushed to `missing` and gives null.
+ * The fee the commit in `transactionHash` paid: null when that transaction
+ * carried none (a commit sent to the Core itself or through another contract,
+ * a batch landed by the `settleBatch` call alone). `batch` is given for a
+ * batched order, whose transaction is the one that landed its batch; without
+ * it the order is a direct-path one. A failed read, and a landing transaction
+ * of a layout this report does not read, are pushed to `missing` and give
+ * null.
  */
 export async function readOrderFeePaid(
     client: TransactionReader,
     transactionHash: Hex,
     orderHash: string,
     missing: Unread[],
+    batch?: BatchLandings,
 ): Promise<OrderFeePaid | null> {
+    const part = `Order fee of order ${orderHash}`;
     try {
-        const tx = await client.getTransaction({ hash: transactionHash });
-        return orderFeePaidIn(tx);
+        if (!batch) return orderFeePaidIn(await client.getTransaction({ hash: transactionHash }));
+        const { orderHashes, paid } = await landingOf(client, transactionHash, batch);
+        const at = orderHashes.findIndex((h) => hexEqual(h, orderHash));
+        const read = at < 0 ? { unread: "the receipt of the transaction that landed its batch holds no commit event of this order" } : paid;
+        if (read === null) return null;
+        if ("fees" in read) return read.fees[at];
+        missing.push({ part, orderHash, reason: `${read.unread}; the transaction is ${transactionHash}` });
+        return null;
     } catch {
         missing.push({
-            part: `Order fee of order ${orderHash}`,
+            part,
             orderHash,
             reason: `the read of its commit transaction ${transactionHash} failed, so no fee is shown; the order may have paid one`,
         });
@@ -81,7 +129,8 @@ export interface OrderFeesPaid {
 /**
  * The fees the commits of `orderHashes` paid, on the page's own deployment.
  * A failed scan of the commit events rejects; a failed read of one
- * transaction is named in `missing`.
+ * transaction, and a batch landed by a transaction of a layout this report
+ * does not read, are named in `missing`.
  */
 export async function readOrderFeesPaid(
     chainId: number,
@@ -91,16 +140,14 @@ export async function readOrderFeesPaid(
     const view = options.view ?? (await openHistoryView());
     const all = await getAllOrderCommitted(chainId, { view });
     const verifier = getBatchVerifier();
+    const landings = verifier ? batchLandings(verifier as Hex) : undefined;
     const byOrder = new Map<string, OrderFeePaid>();
     const missing: Unread[] = [];
     for (const orderHash of orderHashes) {
         const log = all.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
         if (!log?.transactionHash) continue;
-        if (verifier && hexEqual(log.address as string, verifier)) {
-            missing.push(batchedOrderFeeUnread(orderHash));
-            continue;
-        }
-        const paid = await readOrderFeePaid(view.client as unknown as TransactionReader, log.transactionHash as Hex, orderHash, missing);
+        const batched = landings && hexEqual(log.address as string, landings.verifier) ? landings : undefined;
+        const paid = await readOrderFeePaid(view.client as unknown as TransactionReader, log.transactionHash as Hex, orderHash, missing, batched);
         if (paid) byOrder.set(orderHash.toLowerCase(), paid);
     }
     return { byOrder, missing };

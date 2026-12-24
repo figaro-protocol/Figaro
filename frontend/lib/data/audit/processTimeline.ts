@@ -27,7 +27,7 @@ import { readProcessDecimals } from "./tokenDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import { batchedOrderFeeUnread, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
+import { batchLandings, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 
 // ---------------------------------------------------------------------------
@@ -212,6 +212,8 @@ export async function buildProcessTimeline(
 
     // ── OrderCommitted ─────────────────────────────────────────────
     const committedLogs = await scanBoth(coreAddress, CORE_ABI, "OrderCommitted");
+    // Each landing transaction is read once, whatever number of this process's orders it committed.
+    const landings = verifierAddr ? batchLandings(verifierAddr) : undefined;
 
     // One currency per process (the Core's rule), so one decimals() read covers every amount,
     // from whichever commit exists, direct or batched.
@@ -247,13 +249,11 @@ export async function buildProcessTimeline(
         const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         orderCount++;
         totalPayment += BigInt(a.payment ?? 0);
-        // The order fee the commit's sender paid beside it, read from the
-        // commit's own transaction; a batched order's is named unread.
+        // The order fee paid for the commit, read from the transaction that
+        // carried it: the commit's own, or the one that landed its batch.
         let feeDetails: Record<string, string> = {};
-        if (log.universe === "batch") {
-            missing.push(batchedOrderFeeUnread(a.orderHash ?? ""));
-        } else if (log.transactionHash) {
-            feeDetails = orderFeeDetails(await readOrderFeePaid(client as unknown as TransactionReader, log.transactionHash, a.orderHash ?? "", missing));
+        if (log.transactionHash) {
+            feeDetails = orderFeeDetails(await readOrderFeePaid(client as unknown as TransactionReader, log.transactionHash, a.orderHash ?? "", missing, log.universe === "batch" ? landings : undefined));
         }
         if (a.buyer) participantSet.add(a.buyer.toLowerCase());
 

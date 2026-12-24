@@ -2233,8 +2233,8 @@ mod tests {
     }
 
     /// The paid landing is the relay's transaction to its own account, whose
-    /// own code draws the party's allowance, pays the three shares and calls
-    /// `settleBatch`, in that order: never a call to Multicall3, which would
+    /// own code draws the party's allowance, pays three transfers for each
+    /// order and calls `settleBatch`, in that order: never a call to Multicall3, which would
     /// draw the allowances of whoever named it for anyone. Each order pays
     /// its fee and the estimate over the batch's commits.
     #[tokio::test]
@@ -2298,6 +2298,22 @@ mod tests {
                 .fold(U256::ZERO, |sum, c| sum + c.value)
         };
         assert_eq!(paid(gate.dao) + paid(gate.founder), fee * U256::from(2u64));
+        // Three transfers for each order, in the order designer, DAO,
+        // founder: these name no designer, whose share is paid to the DAO
+        // at its own value, beside the DAO's own.
+        let part = |pct: u64| fee * U256::from(pct) / U256::from(100u64);
+        let order = [
+            (gate.dao, part(60)),
+            (gate.dao, part(30)),
+            (gate.founder, fee - part(60) - part(30)),
+        ];
+        assert_eq!(
+            calls[3..calls.len() - 1]
+                .iter()
+                .map(|c| (c.target, c.value))
+                .collect::<Vec<_>>(),
+            [order, order].concat()
+        );
         assert_eq!(
             calls.last().unwrap().target,
             VERIFIER,

@@ -146,21 +146,34 @@ const FEE_ROLE_NAME = { designer: "Designer", dao: "DAO", founder: "Founder" } a
 /** How long an allowance stands, in words: whole minutes, rounded up. */
 const inMinutes = (secs: number) => `${Math.ceil(secs / 60)} minutes`;
 
-/** What the wallet pays for an order on the batch path: the fee and the
- *  order's share of the batch's gas, drawn by the relay's operator, and the
- *  allowance the wallet is asked for next. */
+/** What an order on the batch path pays: the fee and the order's share of
+ *  the batch's gas, drawn by the relay's operator from this wallet with the
+ *  allowance it is asked for next, or paid by an operator that is a party of
+ *  the order from its own account. */
 function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost }) {
+    const fee = <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(feeWei)}</span>;
+    const gasShare = <span className="font-mono text-xs" data-testid="preview-order-gas-share">{feeInEther(batch.gasShareWei)}</span>;
     return (
         <div className="text-sm text-ink-body mb-2 space-y-2" data-testid="preview-order-fee-batch">
-            <p>
-                The relay&apos;s operator draws this fee from your wallet in the transaction that lands
-                your order: a third of the gas this order&apos;s commit and resolve would take on the
-                direct path, about{" "}
-                <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(feeWei)}</span>{" "}
-                at the current base fee. It also draws the order&apos;s share of the batch&apos;s gas, at most{" "}
-                <span className="font-mono text-xs" data-testid="preview-order-gas-share">{feeInEther(batch.gasShareWei)}</span>{" "}
-                at that base fee. Both are worked out again when the batch lands.
-            </p>
+            {batch.allowanceWei === null ? (
+                <p data-testid="preview-order-fee-operator-pays">
+                    The relay&apos;s operator{" "}
+                    <span className="font-mono text-xs text-ink-primary break-all">{batch.operator}</span>{" "}
+                    is a party of this order, so it pays this fee from its own account in the transaction
+                    that lands the order, and no allowance is asked of a wallet: a third of the gas this
+                    order&apos;s commit and resolve would take on the direct path, about {fee} at the current
+                    base fee. The order&apos;s share of the batch&apos;s gas is the operator&apos;s too, at most{" "}
+                    {gasShare} at that base fee. Both are worked out again when the batch lands.
+                </p>
+            ) : (
+                <p>
+                    The relay&apos;s operator draws this fee from your wallet in the transaction that lands
+                    your order: a third of the gas this order&apos;s commit and resolve would take on the
+                    direct path, about {fee} at the current base fee. It also draws the order&apos;s share of
+                    the batch&apos;s gas, at most {gasShare} at that base fee. Both are worked out again when
+                    the batch lands.
+                </p>
+            )}
             {batch.allowanceWei !== null && (
                 <p>
                     After you sign, your wallet asks you to allow the operator{" "}

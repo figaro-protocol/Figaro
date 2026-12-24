@@ -222,10 +222,11 @@ the same allowance with `signOrderAllowance`, from an account that carries
 The fee is the same for every order of the same gas, whoever receives it. An
 order that names no process design, one nobody registered, or one whose
 designer withdrew the registration's deposit, has no designer to pay, and the
-designer's share goes to the DAO. The bundle is simulated
+designer's share is paid to the DAO: its own transfer, at its own value,
+beside the DAO's own share and never added to it. The bundle is simulated
 first: when the designer's or the founder's transfer fails there (a contract
-that refuses ETH), that share goes to the DAO too, reported in `refused`, so
-a refusing recipient never blocks the commit. A designer that refuses ETH is
+that refuses ETH), that share is paid to the DAO in the same way, reported in
+`refused`, so a refusing recipient never blocks the commit. A designer that refuses ETH is
 not paid for its design. When the DAO's transfer fails, nothing is sent. A
 chain where Multicall3 has no code at its usual address is refused; pass
 another address as the last argument. A chain this release states no founder
@@ -440,7 +441,8 @@ definition) constant is a **root** export.
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
 | `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle. The transfers leave no event, so this is how a report reads the fee back. |
-| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding; the designer's share, and any share named to it, to the DAO; the shares always add up to the fee. |
+| `batchOrderFeesPaidIn` | root | The order fee each commit of a batch paid, read from the calldata of the transaction that landed the batch (`BATCH_LANDING_ABI`, `EXECUTIONS_PARAMETERS`): each order's transfers and their sum, and as payer the account whose delegation was redeemed. Each order is read by its place among the batch's commits: three transfers, one of zero wei left out, and as payer the operator where it is the order's buyer or seller, otherwise the delegator of the next redemption (`DELEGATIONS_PARAMETERS`). A transaction laid out otherwise is returned as unread with the reason. Null for the `settleBatch` call itself. |
+| `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding. With no designer the designer's share is paid to the DAO, and so is any share named to it: each stays its own share (`role`), at its own value, with the DAO as `to`, beside the DAO's own. The shares always add up to the fee; one of zero wei is left out. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit with the order fee (`commitWithOrderFee`). |
 | `openSealed` | `/handoff` | Open a message `sealToKey` sealed, with the recipient's private key and the thread id it arrived on; throws `SealedOpenError` (`cannot-open`, `malformed`, `wrong-version`, `wrong-recipient`, `wrong-key`, `wrong-thread`) and returns the payload and the reply key with its sender's signature, checked for shape only (`openSealedOrder` checks the signature). |
 | `parseAttestationLogs` | root | Decode `Attestation` logs — filter by contract ADDRESS; the topic hash is shared with the batch path. |

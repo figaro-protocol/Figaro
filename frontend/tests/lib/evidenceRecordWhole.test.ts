@@ -115,6 +115,9 @@ function client() {
         // Each direct commit was sent to the Core itself, with no order fee,
         // unless a test names the transaction of one that paid.
         getTransaction: async ({ hash }: { hash: string }) => feeBundles[hash] ?? { from: BUYER, to: CORE, input: "0x" },
+        // A batched order's fee is read with the receipt of the transaction
+        // that landed its batch: it holds that transaction's commit events.
+        getTransactionReceipt: async ({ hash }: { hash: string }) => ({ logs: COMMITS.filter((l) => l.transactionHash === hash) }),
     };
 }
 
@@ -180,7 +183,7 @@ describe("the evidence file holds the process's events, once each", () => {
         expect(data.timeline!.summary).toMatchObject({ orderCount: 3, resolvedCount: 3, totalPayment: "10" });
     });
 
-    it("holds one bundle per order, each with its own attestations tagged by path, and names only the batched order's fee as unread", async () => {
+    it("holds one bundle per order, each with its own attestations tagged by path, and names once the batched order's fee it could not read", async () => {
         const data = await build();
         expect(data.perOrderBundles.map((b) => b.contract.orderHash)).toEqual([ORDER_A, ORDER_B, ORDER_C]);
         const entries = (orderHash: string) => data.perOrderBundles.find((b) => b.contract.orderHash === orderHash)!
@@ -190,11 +193,12 @@ describe("the evidence file holds the process's events, once each", () => {
         expect(entries(ORDER_C)).toEqual([["batch", REF_C, attestations[1].transactionHash]]);
         expect(data.tokenDecimals).toBe(6);
         // The batched order's fee is paid in the transaction that landed its
-        // batch, which the file does not read, and says so once.
+        // batch. The stand-in's is no relay operator's landing, so the file
+        // does not read a fee from it, and says so once.
         expect(data.missing).toEqual([{
             part: `Order fee of order ${ORDER_C}`,
             orderHash: ORDER_C,
-            reason: "the order was committed in a batch, whose fee is paid in the transaction that landed the batch; this report does not read it",
+            reason: `the transaction that landed its batch is not laid out as this project's relay lays one out (the operator's call to its own account, a redemption for each order the operator is no party of, three transfers for each order, then settleBatch), so this report reads no fee from it; the transaction is ${ORDER_C}`,
         }]);
     });
 

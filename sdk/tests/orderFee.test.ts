@@ -86,22 +86,34 @@ describe("the shares", () => {
         }
     });
 
-    it("give the designer's share to the DAO when there is no designer, so the fee is the same", () => {
+    it("pay the designer's share to the DAO when there is no designer, as its own share beside the DAO's, so the fee is the same", () => {
         expect(orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).toEqual([
-            { role: "dao", to: DAO, value: 900n },
+            { role: "designer", to: DAO, value: 600n },
+            { role: "dao", to: DAO, value: 300n },
             { role: "founder", to: FOUNDER, value: 100n },
         ]);
-        expect(orderFeeShares(7n, { dao: DAO, founder: FOUNDER }).map((s) => s.value)).toEqual([6n, 1n]);
+        expect(orderFeeShares(7n, { dao: DAO, founder: FOUNDER }).map((s) => [s.role, s.value])).toEqual([["designer", 4n], ["dao", 2n], ["founder", 1n]]);
     });
 
-    it("give the DAO the share of each role named to it, and always add up to the fee", () => {
+    it("pay the DAO the share of each role named to it, each at its own value and never added to another, and always add up to the fee", () => {
         const all = { designer: DESIGNER, dao: DAO, founder: FOUNDER };
         expect(orderFeeShares(1000n, all, ["designer"])).toEqual([
-            { role: "dao", to: DAO, value: 900n },
+            { role: "designer", to: DAO, value: 600n },
+            { role: "dao", to: DAO, value: 300n },
             { role: "founder", to: FOUNDER, value: 100n },
         ]);
-        expect(orderFeeShares(1000n, all, ["founder"]).map((s) => [s.role, s.value])).toEqual([["designer", 600n], ["dao", 400n]]);
-        expect(orderFeeShares(1000n, all, ["designer", "founder"]).map((s) => [s.role, s.value])).toEqual([["dao", 1000n]]);
+        expect(orderFeeShares(1000n, all, ["founder"])).toEqual([
+            { role: "designer", to: DESIGNER, value: 600n },
+            { role: "dao", to: DAO, value: 300n },
+            { role: "founder", to: DAO, value: 100n },
+        ]);
+        expect(orderFeeShares(1000n, all, ["designer", "founder"]).map((s) => [s.role, s.to, s.value])).toEqual([["designer", DAO, 600n], ["dao", DAO, 300n], ["founder", DAO, 100n]]);
+        // A share named to the DAO has the value it has when its recipient takes it.
+        for (const fee of [1n, 7n, 101n, 137_666_666_666_666n]) {
+            const values = (toDao: readonly ("designer" | "founder")[]) => orderFeeShares(fee, all, toDao).map((s) => [s.role, s.value]);
+            expect(values(["designer", "founder"])).toEqual(values([]));
+            expect(orderFeeShares(fee, { dao: DAO, founder: FOUNDER }).map((s) => [s.role, s.value])).toEqual(values([]));
+        }
         for (const toDao of [[], ["designer"], ["founder"], ["designer", "founder"]] as const) {
             for (const fee of [1n, 7n, 101n, 137_666_666_666_666n]) {
                 const sum = orderFeeShares(fee, all, toDao).reduce((t, x) => t + x.value, 0n);
@@ -227,7 +239,8 @@ describe("commitWithOrderFee", () => {
         const out = await commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);
         expect(out.refused).toEqual(["designer"]);
         expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
-            [DAO, (97_200n + 48_600n) * GWEI],
+            [DAO, 97_200n * GWEI],
+            [DAO, 48_600n * GWEI],
             [FOUNDER, 16_200n * GWEI],
             [CORE, 0n],
         ]);
@@ -239,7 +252,12 @@ describe("commitWithOrderFee", () => {
         const { publicClient, walletClient, sent } = stubs(GWEI, [FOUNDER]);
         const out = await commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);
         expect(out.refused).toEqual(["founder"]);
-        expect(sent[0].calls.map((c) => c.target)).toEqual([DESIGNER, DAO, CORE]);
+        expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
+            [DESIGNER, 97_200n * GWEI],
+            [DAO, 48_600n * GWEI],
+            [DAO, 16_200n * GWEI],
+            [CORE, 0n],
+        ]);
         expect(sent[0].value).toBe(out.fee);
     });
 
@@ -279,7 +297,7 @@ describe("commitWithOrderFee", () => {
     });
 
     it("sends the designer's share to the DAO when the order names no design, nobody registered it, or its deposit was withdrawn: the fee is the same", async () => {
-        const toDao = [[DAO, (97_200n + 48_600n) * GWEI], [FOUNDER, 16_200n * GWEI], [CORE, 0n]];
+        const toDao = [[DAO, 97_200n * GWEI], [DAO, 48_600n * GWEI], [FOUNDER, 16_200n * GWEI], [CORE, 0n]];
         const unnamed = stubs(GWEI);
         const out = await commitWithOrderFee(unnamed.walletClient, unnamed.publicClient, ADDRESSES, ROOT, SIG, SIG);
         expect(out.fee).toBe(162_000n * GWEI);
@@ -335,10 +353,10 @@ describe("planOrderFee", () => {
         expect(plan.calls).toEqual(orderFeeBundle(plan.shares, SWAP_AND_COMMIT).calls);
     });
 
-    it("moves a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
+    it("pays a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
         const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { designer: DESIGNER, dao: DAO });
         expect(plan.refused).toEqual(["founder"]);
-        expect(plan.shares.map((sh) => sh.role)).toEqual(["designer", "dao"]);
+        expect(plan.shares.map((sh) => [sh.role, sh.to])).toEqual([["designer", DESIGNER], ["dao", DAO], ["founder", DAO]]);
         expect(plan.value).toBe(plan.fee);
         await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { dao: DAO })).rejects.toThrow(/DAO's address/);
     });

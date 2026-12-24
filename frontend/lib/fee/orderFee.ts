@@ -114,8 +114,9 @@ export interface OrderFeeConfirmation {
     feeWei: bigint;
     shares: OrderFeeShare[];
     checks: FeeRecipientCheck[];
-    /** Present on the batch path: what the relay's operator draws from this
-     *  wallet beside the fee, and the allowance the wallet is asked for. */
+    /** Present on the batch path: the order's share of the batch's gas, and
+     *  the allowance the wallet is asked for, where the operator draws them
+     *  from this wallet. */
     batch?: BatchPathCost;
 }
 
@@ -125,8 +126,9 @@ export interface BatchPathCost {
     operator: Address;
     /** The most the order's share of the batch's gas comes to now. */
     gasShareWei: bigint;
-    /** The allowance the wallet is asked for; null where this wallet is the
-     *  operator and grants none. */
+    /** The allowance the wallet is asked for; null where the operator is the
+     *  order's buyer or its seller, pays for the order from its own account
+     *  and draws on none. */
     allowanceWei: bigint | null;
     /** How long the allowance stands, in seconds. */
     landingSecs: number;

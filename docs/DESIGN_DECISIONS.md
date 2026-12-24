@@ -2441,8 +2441,11 @@ derives; the founder from the release's own expectations file,
 `deployments/<chainId>.expected.json`, `wallets.founder`, which the SDK
 carries as `FOUNDER_BY_CHAIN`, so that no caller names a recipient. A share whose
 designer is missing, withdrawn or refuses ETH, and a founder's that is
-refused, goes to the DAO; when the DAO's transfer would fail, or the chain
-states no DAO or no founder, nothing is sent.
+refused, is paid to the DAO: its own transfer, at its own value and in its
+own place, beside the DAO's own share and never added to it. With no
+designer the bundle has the designer's 60% to the DAO, the DAO's 30% to the
+DAO and the founder's 10% to the founder. When the DAO's transfer would fail,
+or the chain states no DAO or no founder, nothing is sent.
 
 On the batch path the party that sends a commit pays the relay's operator, in
 the transaction that lands its batch: the fee above, and the order's share of
@@ -2450,7 +2453,14 @@ the batch's gas. It grants the operator's address an allowance in ETH, a
 delegation from its own account (ERC-7710) that its EIP-7702 code honors. The
 operator's account redeems the delegations, pays each order's three shares and
 calls `settleBatch` in one transaction to itself, through the `execute` of its
-own EIP-7702 code. The recipients are the same: the designer is read from the
+own EIP-7702 code. Each commit has three transfers there, in the order of the
+commits: the designer's, the DAO's and the founder's. A share paid to the DAO
+for want of its recipient is there at its own value, as on the direct path:
+one rule divides the fee for both (`orderFeeShares`, `order_fee_shares`). A
+share of zero wei, at a base fee of zero or a fee too small for its
+percentage, is a transfer of zero wei to the DAO in its place. Each commit has one
+redemption, in the same order, unless the operator is its buyer or its seller.
+The recipients are the same: the designer is read from the
 process design the order's provenance leaf names, which the party opens against
 the signed `checkoutHash`; the DAO and the founder are the operator's
 configuration, which its `GET /quote` states and the site refuses when they are
@@ -2507,7 +2517,9 @@ need.
    redemptions stand between the two hooks of the Delegation Framework's
    `NativeBalanceChangeEnforcer`: account code that answers and pays nothing
    reverts the transaction. The one exception is an operator that is itself a
-   party of the order, which pays from its own account.
+   party of the order, which pays from its own account: no delegation is
+   redeemed for that order, whether or not one came beside it, and the site
+   asks the other party for no allowance.
 8. **The operator's own address redeems, never Multicall3.** Multicall3 calls
    for whoever asks, so a delegation to it could be redeemed by anyone. The
    relay refuses a delegation to any other address than its operator's, the
@@ -2537,7 +2549,14 @@ address paid, on the commit's line of the timeline, and in the financial
 statements a row in ETH for the account that paid. They state a payment, as
 they state a bond; the fee's rule is told at the checkout's confirmation and
 here. A batched order's fee is paid in the transaction that lands its batch,
-which the reports do not read yet and name as unread.
+which the reports read too (`batchOrderFeesPaidIn`), by the order's place
+among the batch's commits, the verifier's `OrderCommitted` logs of that
+transaction: its three transfers are its shares, one of zero wei left out, and
+its payer is the operator where the operator is its buyer or its seller, and
+otherwise the party whose delegation the next redemption draws on. The gas
+share the operator keeps is no part of the fee. A batch landed by a
+transaction laid out otherwise, a relay built from other source, has its fees
+named as unread, with the reason; nothing is estimated or divided.
 
 **Accepted residuals**: a party that registers a process design of its own,
 a fork of another's included, and runs its orders on it receives the
@@ -2568,10 +2587,11 @@ signs of a bundle); `frontend/tests/lib/orderFeeSend.test.tsx`
 (both commit sites: the shares, the order of the calls, the same fee without
 a designer, with a withdrawn stake or a refusing designer, a refusing or
 missing DAO, typed reverts); `frontend/tests/components/AgreementPreviewModalOrderFee.test.tsx`
-(what the confirm shows). No test sends the bundle with a commit on a chain;
-Multicall3's code, as `scripts/deploy-local.sh` sets it on a local chain
-(`scripts/fixtures/multicall3-runtime-code.json`), was run there with value
-transfers alone. The batch path: `test/fixtures/order-fee-vectors.json`, one set of
+(what the confirm shows). On a local chain, where `scripts/deploy-local.sh`
+sets Multicall3's code (`scripts/fixtures/multicall3-runtime-code.json`),
+`frontend/tests/e2e/orders-accept.devnet.spec.ts` sends the bundle with a
+commit through the site and holds its three transfers to the designer's, the
+DAO's and the founder's balances. The batch path: `test/fixtures/order-fee-vectors.json`, one set of
 fees, shares and provenance proofs the SDK
 (`sdk/tests/orderFeeVectors.test.ts`) and the relay (`prover/sequencer/src/fee.rs`)
 both read; the relay's own tests in `prover/sequencer/src/payment.rs` and
@@ -2580,7 +2600,16 @@ both read; the relay's own tests in `prover/sequencer/src/payment.rs` and
 wallet is asked for); `frontend/tests/lib/orderCommitmentFlowBatchPath.test.tsx`
 (the confirm, the allowance, a wallet that cannot grant one); and on a local
 chain `sdk/tests/batch-e2e.test.ts` (the shares and the gas share paid by the
-batch that lands the order).
+batch that lands the order). What the reports read of a landing transaction:
+`sdk/tests/orderPayment.test.ts` and `frontend/tests/lib/orderFeesPaid.test.ts`,
+on transactions built in TypeScript to the relay's layout, which
+`the_bundle_pulls_what_it_pays_and_settles_last` states
+(`prover/sequencer/src/payment.rs`); and
+`frontend/tests/e2e/batch-events.devnet.spec.ts`, on the transactions a relay
+sent on a local chain, held to the recipients' balances: one for an order
+that names no process design, whose designer's share and DAO's share are two
+transfers to the DAO, and one for an order that names a registered design,
+which pays its designer, the DAO and the founder.
 
 ---
 

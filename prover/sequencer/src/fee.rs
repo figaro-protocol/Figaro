@@ -67,34 +67,33 @@ pub struct FeeShare {
 /// The fee divided among its recipients, in the order designer, DAO,
 /// founder. The designer's and the DAO's percentages round down and the
 /// founder takes the rest. A share with no designer to take it, and the
-/// share of each address in `refuses`, goes to the DAO, so the shares always
-/// add up to the fee; one of zero wei is left out.
+/// share of each address in `refuses`, is paid to the DAO as that share, at
+/// its own value and in its own place, so the shares always add up to the
+/// fee; one of zero wei is left out.
 pub fn order_fee_shares(
     fee: U256,
     recipients: &FeeRecipients,
     refuses: &[Address],
 ) -> Vec<FeeShare> {
     let part = |pct: u64| fee * U256::from(pct) / U256::from(100u64);
-    let mut designer = part(DESIGNER_SHARE_PCT);
-    let mut dao = part(DAO_SHARE_PCT);
-    let mut founder = fee - designer - dao;
-    let designer_to = recipients.designer.filter(|to| !refuses.contains(to));
-    if designer_to.is_none() {
-        dao += designer;
-        designer = U256::ZERO;
-    }
-    if refuses.contains(&recipients.founder) {
-        dao += founder;
-        founder = U256::ZERO;
-    }
+    let designer = part(DESIGNER_SHARE_PCT);
+    let dao = part(DAO_SHARE_PCT);
+    let founder = fee - designer - dao;
+    let taker = |to: Address| {
+        if refuses.contains(&to) {
+            recipients.dao
+        } else {
+            to
+        }
+    };
     [
         (
             FeeRole::Designer,
-            designer_to.unwrap_or(recipients.dao),
+            recipients.designer.map_or(recipients.dao, taker),
             designer,
         ),
         (FeeRole::Dao, recipients.dao, dao),
-        (FeeRole::Founder, recipients.founder, founder),
+        (FeeRole::Founder, taker(recipients.founder), founder),
     ]
     .into_iter()
     .filter(|(_, _, value)| !value.is_zero())

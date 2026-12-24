@@ -2,7 +2,8 @@
  * Before this wallet sends a direct-path commit, the confirm shows the order
  * fee the send carries: the total, each share with its recipient's address,
  * and how the page checked each address. A designer the order lacks shows no
- * address and says its share goes to the DAO. On the batch path it shows the
+ * address, and its share is shown at its own amount with the words that it
+ * goes to the DAO. On the batch path it shows the
  * fee, the order's share of the batch's gas and the allowance the wallet is
  * asked for next. With no fee (a sign whose send is the counterparty's), the
  * confirm shows none.
@@ -62,13 +63,15 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
         expect(founder).toContain("deployments/31337.expected.json");
     });
 
-    it("with no designer, shows the designer's share inside the DAO's, the same total, and no designer address", () => {
+    it("with no designer, shows the designer's share at its own amount as going to the DAO, the DAO's own beside it, the same total, and no designer address", () => {
         render(modal("sign", fee(false)));
         expect(screen.getByTestId("preview-order-fee-total").textContent).toBe("0.001 ETH");
         const designer = screen.getByTestId("preview-order-fee-designer").textContent ?? "";
         expect(designer).not.toContain("0x");
+        expect(designer).toContain("0.0006 ETH");
         expect(designer).toContain("goes to the DAO");
-        expect(screen.getByTestId("preview-order-fee-dao").textContent).toContain("0.0009 ETH");
+        expect(screen.getByTestId("preview-order-fee-dao").textContent).toContain("0.0003 ETH");
+        expect(screen.getByTestId("preview-order-fee-founder").textContent).toContain("0.0001 ETH");
     });
 
     it("on the batch path, shows the fee, the gas share and the allowance to the operator, and no send in the same transaction", () => {
@@ -84,10 +87,13 @@ describe("the confirm shows the order fee a direct-path commit carries", () => {
         expect(screen.getByTestId("preview-order-fee-designer").textContent).toContain("0.0006 ETH");
     });
 
-    it("on the batch path, a wallet that is the operator is told of no allowance", () => {
+    it("on the batch path, an order the operator is a party of is said to be paid by the operator, with no allowance", () => {
         render(modal("sign", { ...fee(true), batch: { operator: DAO, gasShareWei: 1n, allowanceWei: null, landingSecs: 3600 } }));
         expect(screen.queryByTestId("preview-order-allowance")).toBeNull();
         expect(screen.getByTestId("preview-order-gas-share")).toBeTruthy();
+        const text = screen.getByTestId("preview-order-fee-operator-pays").textContent ?? "";
+        expect(text).toContain(`The relay's operator ${DAO} is a party of this order, so it pays this fee from its own account`);
+        expect(screen.getByTestId("preview-order-fee-batch").textContent).not.toContain("from your wallet");
     });
 
     it("shows no fee when the send carries none", () => {

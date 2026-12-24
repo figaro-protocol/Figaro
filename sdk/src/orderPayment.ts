@@ -23,9 +23,10 @@
  * `redeemDelegations` takes (https://eips.ethereum.org/EIPS/eip-7710).
  */
 
-import { encodeAbiParameters, encodePacked, parseAbiParameters, toHex, type LocalAccount } from "viem";
+import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodePacked, parseAbi, parseAbiParameters, toHex, type LocalAccount } from "viem";
 import type { SequencerQuote } from "./agent/sequencer.js";
-import { orderFee } from "./orderFee.js";
+import { BATCH_VERIFIER_ABI } from "./abis.js";
+import { orderFee, type OrderFeePaid } from "./orderFee.js";
 import { isPlainRecord, type Address, type Hex } from "./types.js";
 
 /** What an order costs its party on the batch path, in wei. */
@@ -185,6 +186,15 @@ const DELEGATION_TYPES = {
     ],
 } as const;
 
+/** A delegation as `redeemDelegations` takes it, from the leaf, whose
+ *  delegate redeems, to the root, whose delegator's ETH moves
+ *  (`src/utils/Types.sol` of the framework). */
+export const DELEGATIONS_PARAMETERS = parseAbiParameters([
+    "Delegation[]",
+    "struct Delegation { address delegate; address delegator; bytes32 authority; Caveat[] caveats; uint256 salt; bytes signature; }",
+    "struct Caveat { address enforcer; bytes terms; bytes args; }",
+]);
+
 /**
  * The allowance {@link requestOrderAllowance} asks a wallet for, signed by a
  * key its program holds, for an agent whose wallet has no person to ask:
@@ -214,12 +224,134 @@ export async function signOrderAllowance(
         primaryType: "Delegation",
         message: delegation,
     });
-    return encodeAbiParameters(
-        parseAbiParameters([
-            "Delegation[]",
-            "struct Delegation { address delegate; address delegator; bytes32 authority; Caveat[] caveats; uint256 salt; bytes signature; }",
-            "struct Caveat { address enforcer; bytes terms; bytes args; }",
-        ]),
-        [[{ ...delegation, signature }]],
-    );
+    return encodeAbiParameters(DELEGATIONS_PARAMETERS, [[{ ...delegation, signature }]]);
+}
+
+// ── Reading it back ─────────────────────────────────────────────────────────
+
+/** The two functions of the transaction that lands a paid batch, as the relay
+ *  calls them (`bundle_calldata`, `prover/sequencer/src/payment.rs`): the
+ *  `execute` of the operator account's own EIP-7702 code (ERC-7579) and the
+ *  DelegationManager's `redeemDelegations` (ERC-7710). */
+export const BATCH_LANDING_ABI = parseAbi([
+    "function execute(bytes32 mode, bytes executionCalldata) payable",
+    "function redeemDelegations(bytes[] permissionContexts, bytes32[] modes, bytes[] executionCallDatas)",
+]);
+
+/** The calls `execute` carries in its batch mode (ERC-7579). */
+export const EXECUTIONS_PARAMETERS = parseAbiParameters([
+    "Execution[]",
+    "struct Execution { address target; uint256 value; bytes callData; }",
+]);
+
+/** ERC-7579's mode for a batch that reverts whole when one call fails. */
+const MODE_BATCH: Hex = `0x01${"00".repeat(31)}`;
+/** ERC-7579's mode for one call that must succeed. */
+const MODE_SINGLE: Hex = `0x${"00".repeat(32)}`;
+
+/** The transfers of one order in a landing transaction: the designer's, the
+ *  DAO's and the founder's, in that order. */
+const TRANSFERS_PER_ORDER = 3;
+
+/** One order a batch committed, as the verifier's `OrderCommitted` states it. */
+export interface BatchCommit {
+    buyer: Address;
+    seller: Address;
+}
+
+/** Why {@link batchOrderFeesPaidIn} reads no fee from a transaction. */
+const NOT_THIS_RELAYS_LANDING = "the transaction that landed its batch is not laid out as this project's relay lays one out (the operator's call to its own account, a redemption for each order the operator is no party of, three transfers for each order, then settleBatch), so this report reads no fee from it";
+
+/** What {@link batchOrderFeesPaidIn} reads: each commit's fee, in the order of
+ *  `commits`, or why the transaction is not read. */
+export type BatchOrderFeesPaid = { fees: OrderFeePaid[] } | { unread: string };
+
+/**
+ * The order fee each commit of a batch paid, read from the transaction that
+ * landed the batch. `commits` are the orders the batch committed, in the
+ * order of the verifier's `OrderCommitted` logs in that transaction. Null
+ * when the transaction is the `settleBatch` call itself, which carries no
+ * payment.
+ *
+ * The transaction is the operator's call to its own account, as this
+ * project's relay builds it (`bundle_calldata`,
+ * `prover/sequencer/src/payment.rs`): the two hooks around one
+ * `redeemDelegations` when any order has a redemption, then three transfers
+ * for each commit, in the order of the commits, then `settleBatch`.
+ * - The shares are read by position: an order's three transfers are the
+ *   designer's, the DAO's and the founder's. A share paid to the DAO for
+ *   want of its recipient is there at its own value. One of zero wei, to the
+ *   DAO, stands for a share of zero wei, and is left out of `transfers`.
+ * - The payer is read by walking the commits: the operator (`tx.from`) where
+ *   it is the order's buyer or its seller, and otherwise the account whose
+ *   delegation the next redemption draws on, which is one of the two.
+ *
+ * A transaction of any other layout, a relay built from other source, is
+ * `unread`: nothing is estimated or divided. A redemption draws the order's
+ * fee and its share of the batch's gas, which the operator keeps: the gas
+ * share is no part of the fee read here.
+ */
+export function batchOrderFeesPaidIn(
+    tx: { from: Address; to?: Address | null; input: Hex },
+    verifier: Address,
+    commits: readonly BatchCommit[],
+    delegationManager: Address = DELEGATION_FRAMEWORK.delegationManager,
+): BatchOrderFeesPaid | null {
+    const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase();
+    if (tx.to && same(tx.to, verifier)) return null;
+    const unread = { unread: NOT_THIS_RELAYS_LANDING };
+    if (!tx.to || !same(tx.to, tx.from)) return unread;
+
+    const operatorPays = commits.map((c) => same(tx.from, c.buyer) || same(tx.from, c.seller));
+    const redemptions = operatorPays.filter((pays) => !pays).length;
+    let calls: readonly { target: Address; value: bigint; callData: Hex }[];
+    const redeemed: { payer: Address; value: bigint }[] = [];
+    try {
+        const execute = decodeFunctionData({ abi: BATCH_LANDING_ABI, data: tx.input });
+        if (execute.functionName !== "execute" || execute.args[0] !== MODE_BATCH) return unread;
+        [calls] = decodeAbiParameters(EXECUTIONS_PARAMETERS, execute.args[1]);
+        const settle = calls[calls.length - 1];
+        if (!settle || !same(settle.target, verifier) || settle.value !== 0n) return unread;
+        if (decodeFunctionData({ abi: BATCH_VERIFIER_ABI, data: settle.callData }).functionName !== "settleBatch") return unread;
+        calls = calls.slice(0, -1);
+        // The redemptions stand between the balance enforcer's two hooks.
+        if (redemptions > 0) {
+            const [before, redeem, after] = calls;
+            if (!redeem || !after || !same(redeem.target, delegationManager) || !same(before.target, after.target)) return unread;
+            if (before.value !== 0n || redeem.value !== 0n || after.value !== 0n) return unread;
+            const call = decodeFunctionData({ abi: BATCH_LANDING_ABI, data: redeem.callData });
+            if (call.functionName !== "redeemDelegations") return unread;
+            const [contexts, modes, executions] = call.args;
+            if (contexts.length !== redemptions || modes.length !== redemptions || executions.length !== redemptions) return unread;
+            for (const [i, context] of contexts.entries()) {
+                const [chain] = decodeAbiParameters(DELEGATIONS_PARAMETERS, context);
+                // One transfer with no calldata: 20 bytes of target, 32 of value.
+                const execution = executions[i];
+                if (modes[i] !== MODE_SINGLE || chain.length === 0 || execution.length !== 2 + 2 * 52 || !same(`0x${execution.slice(2, 42)}`, tx.from)) return unread;
+                redeemed.push({ payer: chain[chain.length - 1].delegator, value: BigInt(`0x${execution.slice(42)}`) });
+            }
+            calls = calls.slice(3);
+        }
+    } catch {
+        return unread;
+    }
+    if (calls.length !== commits.length * TRANSFERS_PER_ORDER || calls.some((c) => c.callData !== "0x")) return unread;
+
+    const fees: OrderFeePaid[] = [];
+    let next = 0;
+    for (const [i, commit] of commits.entries()) {
+        const transfers = calls
+            .slice(i * TRANSFERS_PER_ORDER, (i + 1) * TRANSFERS_PER_ORDER)
+            .filter((c) => c.value > 0n)
+            .map((c) => ({ to: c.target, value: c.value }));
+        const fee = transfers.reduce((sum, t) => sum + t.value, 0n);
+        if (operatorPays[i]) {
+            fees.push({ payer: tx.from, fee, transfers });
+            continue;
+        }
+        const { payer, value } = redeemed[next++];
+        if ((!same(payer, commit.buyer) && !same(payer, commit.seller)) || value < fee) return unread;
+        fees.push({ payer, fee, transfers });
+    }
+    return { fees };
 }

@@ -11,8 +11,9 @@
  * (`statementsDocument`), through the one generic `DocumentView`. The statements are documents like any other (the same
  * `RenderedDocument` shape the invoice and bill of lading use), derived from
  * commit and resolve, and the order fee each commit's sender paid beside it,
- * read from the commit's transaction (`readOrderFeesPaid`) and counted to
- * whoever paid it, in ETH. There
+ * read from the transaction that committed the order, its own or the one that
+ * landed its batch (`readOrderFeesPaid`), and counted to whoever paid it, in
+ * ETH. There
  * is no bespoke financials layout and no per-order "line item" breakdown — the
  * per-seller line detail is the invoice document, carried in the audit bundle.
  *
@@ -112,7 +113,7 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     One statement per seller, holding that seller&apos;s own position, plus
                     one consolidated statement for the process. Cash-basis projection of on-chain commit + resolve
                     events. Each line traces to one or more on-chain events. An order fee, in ETH, is
-                    read from the transaction that committed the order and counted to the account that sent it. Not an
+                    read from the transaction that committed the order and counted to the account that paid it. Not an
                     audited statement under any accounting standard — interpretation
                     under GAAP/IFRS requires accountant judgment. Amounts displayed in
                     the currency&apos;s smallest unit; reconcile against chain from the
