@@ -15,6 +15,22 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
+
+- **A refused process design is worded as refused.** A design the SDK refuses (`ProcessDesignRefusedError`:
+  one clause key in the design's own clauses and in an agreement) showed as a network read that failed, with
+  a retry. `hydrateOrReject` (`frontend/lib/registries/useAgreementRegistry.ts`) keeps the SDK's reason under
+  the design's hash, and `ProcessDesignRefusedNotice` words it on checkout, the designer's view, the design's
+  page and the `/sign` review. No commitment is built from such a design.
+- **`/sign` offers no bond approval past the order's deadline.** The counter-sign step offered the approval
+  past the deadline, and while the chain's time was unread; a party then paid gas for an approval it could
+  not use. No token was lost. It is gated through `useCommitActReads`, as the `/orders` act card is, and says
+  why.
+- **"Active" is the one word for an unresolved process.** The orders list said "In progress" where the
+  process's own page and the topology figure said "Active".
+- The explorer's rosette carries its own test id, `wallet-belonging`.
+- The site's coverage floors rise to 88.7 lines, 86.2 statements, 86.2 functions and 80.4 branches.
+
 ### The data explorer's wallet layer draws any wallet's belonging rosette
 
 - **Any wallet, not only a member.** The wallet layer of `/data/explore` draws the belonging rosette
