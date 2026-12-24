@@ -86,19 +86,46 @@ pub fn hex_value(bytes: &[u8]) -> Value {
     Value::String(format!("0x{}", hex::encode(bytes)))
 }
 
-/// An `eth_call`'s target and input.
-pub fn call_of(params: &Value) -> (Address, Vec<u8>) {
-    let tx = &params[0];
-    let to: Address = tx["to"]
+/// An `eth_call`'s target: all there is to read of a transfer that carries
+/// no input.
+pub fn callee_of(params: &Value) -> Address {
+    params[0]["to"]
         .as_str()
         .expect("an eth_call names its target")
         .parse()
-        .unwrap();
+        .unwrap()
+}
+
+/// An `eth_call`'s target and input.
+pub fn call_of(params: &Value) -> (Address, Vec<u8>) {
+    let tx = &params[0];
+    let to = callee_of(params);
     let input = tx["input"]
         .as_str()
         .or(tx["data"].as_str())
         .expect("an eth_call carries input");
     (to, hex::decode(input).unwrap())
+}
+
+/// What an `eth_sendRawTransaction` carried: the raw bytes, and the signed
+/// transaction they encode.
+pub fn sent_transaction(params: &Value) -> (Vec<u8>, alloy::consensus::TxEnvelope) {
+    use alloy::eips::eip2718::Decodable2718;
+    let raw = hex::decode(params[0].as_str().expect("a raw transaction")).unwrap();
+    let tx = alloy::consensus::TxEnvelope::decode_2718(&mut raw.as_slice())
+        .expect("a signed transaction");
+    (raw, tx)
+}
+
+/// The base fee of the block the doubles answer (`block_at`), in wei.
+pub const BASE_FEE: u64 = 1_000_000_000;
+
+/// The gas the doubles answer an `eth_estimateGas` with.
+pub const GAS_ESTIMATE: u64 = 0x100000;
+
+/// `GAS_ESTIMATE` as a node answers it.
+pub fn gas_estimate_answer() -> Answer {
+    Ok(Value::String(format!("0x{GAS_ESTIMATE:x}")))
 }
 
 /// The answer to a method the test does not serve.
@@ -131,7 +158,7 @@ pub fn block_at(timestamp: u64) -> Value {
         "extraData": "0x",
         "mixHash": alloy::primitives::B256::ZERO,
         "nonce": "0x0000000000000000",
-        "baseFeePerGas": "0x3b9aca00",
+        "baseFeePerGas": format!("0x{BASE_FEE:x}"),
         "uncles": [],
         "transactions": [],
     })

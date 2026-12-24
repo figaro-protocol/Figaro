@@ -741,20 +741,21 @@ pub(crate) fn test_delegation(delegate: Address, delegator: Address, mark: u8) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc_double::{block_at, call_of, hex_value, reverted, serve, unserved, RpcDouble};
-    use crate::test_support::test_gate;
+    use crate::rpc_double::{
+        block_at, call_of, callee_of, hex_value, reverted, serve, unserved, RpcDouble, BASE_FEE,
+    };
+    use crate::test_support::{
+        commitment_of, ids_of, signed_canonical_commit, test_gate, MULTICALL3, UNREACHABLE_RPC,
+    };
     use alloy_primitives::keccak256;
     use figaro_kernel::kernel::format_leaf;
 
-    /// The base fee of `block_at`.
-    const BASE_FEE: u64 = 1_000_000_000;
     const DESIGNER: Address = Address::repeat_byte(0xde);
 
     fn commit(salt: u64, checkout_hash: B256) -> KernelOp {
-        figaro_prove_test::signed_commit_of(&Commitment {
-            salt: U256::from(salt),
-            checkout_hash,
-            ..figaro_prove_test::canonical_commitment()
+        signed_canonical_commit(|c| {
+            c.salt = U256::from(salt);
+            c.checkout_hash = checkout_hash;
         })
     }
 
@@ -762,13 +763,6 @@ mod tests {
         PendingOp {
             payment,
             ..crate::test_support::pending(id, op)
-        }
-    }
-
-    fn commitment(op: &KernelOp) -> &Commitment {
-        match op {
-            KernelOp::Commit { commitment, .. } => commitment,
-            other => panic!("a commit, got {other:?}"),
         }
     }
 
@@ -802,11 +796,12 @@ mod tests {
         standing: Vec<(B256, bool)>,
         refuse: Vec<Address>,
     ) -> RpcDouble {
+        let gate = test_gate(String::new());
         serve(move |method, params| match method {
             "eth_getBlockByNumber" => Ok(block_at(1)),
             "eth_call" => {
-                let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
-                if to == Address::repeat_byte(0x6e) {
+                let to = callee_of(params);
+                if to == gate.key_registry {
                     let (_, input) = call_of(params);
                     let ask = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
                     assert_eq!(ask.kind, PROCESS_DESIGN_KIND);
@@ -817,7 +812,7 @@ mod tests {
                     };
                     return Ok(hex_value(&answer.abi_encode()));
                 }
-                if to != Address::repeat_byte(0x0f) {
+                if to != gate.operator {
                     // A share's own transfer.
                     return if refuse.contains(&to) {
                         reverted()
@@ -860,7 +855,7 @@ mod tests {
     #[test]
     fn only_a_party_of_the_order_pays_and_only_this_operator_redeems() {
         let op = commit(1, B256::ZERO);
-        let c = commitment(&op);
+        let c = commitment_of(&op);
         let gate = test_gate(String::new());
         for party in [c.buyer, c.seller] {
             assert_eq!(
@@ -900,14 +895,13 @@ mod tests {
         }
         // ANY_DELEGATE of the framework's Constants.sol, and Multicall3.
         let anyone = address!("0000000000000000000000000000000000000a11");
-        let multicall3 = address!("cA11bde05977b3631167028862bE2a173976CA11");
         for (delegation, why) in [
             (
                 test_delegation(gate.operator, Address::repeat_byte(0x99), 1),
                 "neither the order's buyer nor its seller",
             ),
             (test_delegation(anyone, c.buyer, 1), "redeems as"),
-            (test_delegation(multicall3, c.buyer, 1), "redeems as"),
+            (test_delegation(MULTICALL3, c.buyer, 1), "redeems as"),
             (
                 Vec::<Delegation>::new().abi_encode().into(),
                 "holds no delegation",
@@ -930,14 +924,14 @@ mod tests {
     async fn the_door_refuses_a_false_provenance_leaf_and_a_short_allowance() {
         let (proof, root) = provenance(B256::repeat_byte(0x01));
         let op = commit(1, root);
-        let c = commitment(&op);
-        let delegation = test_delegation(Address::repeat_byte(0x0f), c.buyer, 1);
+        let c = commitment_of(&op);
+        let delegation = test_delegation(test_gate(String::new()).operator, c.buyer, 1);
         let pays = |provenance| OrderPayment {
             provenance: Some(provenance),
             delegation: Some(delegation.clone()),
         };
 
-        let unreachable = test_gate("http://127.0.0.1:1".to_string());
+        let unreachable = test_gate(UNREACHABLE_RPC.to_string());
         let false_proof = ProvenanceProof {
             process_design_hash: B256::repeat_byte(0x02),
             ..proof.clone()
@@ -975,8 +969,8 @@ mod tests {
     /// against them.
     #[tokio::test]
     async fn an_unpaid_commit_is_left_out_of_the_batch() {
-        let party = commitment(&commit(1, B256::ZERO)).buyer;
-        let operator = Address::repeat_byte(0x0f);
+        let party = commitment_of(&commit(1, B256::ZERO)).buyer;
+        let operator = test_gate(String::new()).operator;
         let (good, bad, once) = (
             test_delegation(operator, party, 1),
             test_delegation(operator, party, 2),
@@ -1002,8 +996,7 @@ mod tests {
         )
         .await;
         let paid = filter_paid_commits(Some(&test_gate(double.url.clone())), ops.clone()).await;
-        let ids = |ops: &[PendingOp]| ops.iter().map(|p| p.id).collect::<Vec<_>>();
-        assert_eq!(ids(&paid.kept), vec![2, 4, 6]);
+        assert_eq!(ids_of(&paid.kept), vec![2, 4, 6]);
         assert_eq!(
             paid.unpaid
                 .iter()
@@ -1013,9 +1006,9 @@ mod tests {
         );
         assert!(paid.unread.is_empty());
 
-        let down = test_gate("http://127.0.0.1:1".to_string());
+        let down = test_gate(UNREACHABLE_RPC.to_string());
         let paid = filter_paid_commits(Some(&down), ops[1..].to_vec()).await;
-        assert_eq!(ids(&paid.kept), vec![6]);
+        assert_eq!(ids_of(&paid.kept), vec![6]);
         assert!(paid.unpaid.is_empty());
         assert_eq!(paid.unread.len(), 4);
     }
@@ -1088,7 +1081,7 @@ mod tests {
     /// asked, and one that refuses sends nothing.
     #[tokio::test]
     async fn the_dao_is_asked_where_the_fee_gives_it_no_share() {
-        let dao = Address::repeat_byte(0xda);
+        let dao = test_gate(String::new()).dao;
         for refuses in [false, true] {
             let double = serve(move |method, params| match method {
                 "eth_getBlockByNumber" => {
@@ -1097,8 +1090,7 @@ mod tests {
                     Ok(block)
                 }
                 "eth_call" => {
-                    let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
-                    assert_eq!(to, dao, "the one account asked");
+                    assert_eq!(callee_of(params), dao, "the one account asked");
                     if refuses {
                         reverted()
                     } else {

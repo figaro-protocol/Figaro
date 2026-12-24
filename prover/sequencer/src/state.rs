@@ -300,14 +300,7 @@ pub async fn held_state_for(mirror: &StateMirror, store: &StateStore, root: B256
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn unique(tag: &str) -> String {
-        format!(
-            "figaro-state-test-{tag}-{}-{}",
-            std::process::id(),
-            crate::prover::unique_nanos()
-        )
-    }
+    use crate::test_support::temp_path;
 
     #[tokio::test]
     async fn the_mirror_holds_an_order_active_only_while_it_is_committed() {
@@ -333,7 +326,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_state_file_under_a_bare_name_is_written_whole() {
-        let name = unique("bare");
+        let name = temp_path("state-test-bare")
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let path = PathBuf::from(&name);
         assert!(path.parent().is_some_and(|p| p.as_os_str().is_empty()));
         let result = write_whole(&path, b"{}").await;
@@ -346,7 +343,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_state_file_that_is_there_and_cannot_be_read_is_refused() {
-        let dir = std::env::temp_dir().join(unique("unreadable-state"));
+        let dir = temp_path("state-test-unreadable-state");
         std::fs::create_dir_all(&dir).unwrap();
         // A directory where the state file stands: present, and no read of it succeeds.
         let path = dir.join("state.json");
@@ -361,7 +358,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_journal_that_is_there_and_cannot_be_read_is_refused() {
-        let dir = std::env::temp_dir().join(unique("unreadable-journal"));
+        let dir = temp_path("state-test-unreadable-journal");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.json");
         std::fs::create_dir(next_journal(&path)).unwrap();
@@ -378,7 +375,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_store_with_no_files_yet_opens_empty() {
-        let dir = std::env::temp_dir().join(unique("absent"));
+        let dir = temp_path("state-test-absent");
         std::fs::create_dir_all(&dir).unwrap();
         let opened = StateStore::open(Some(dir.join("state.json"))).await;
         let _ = std::fs::remove_dir_all(&dir);

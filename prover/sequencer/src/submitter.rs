@@ -436,7 +436,7 @@ sol! {
 }
 
 /// ERC-1271's magic value.
-const ERC1271_MAGIC_VALUE: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
+pub(crate) const ERC1271_MAGIC_VALUE: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
 
 /// What the verifier asks a wallet-code operation's party: the party, the
 /// digest under the verifier's domain, and the bytes. For a resolve, the
@@ -1107,9 +1107,12 @@ pub async fn read_program_vkey(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::pending;
+    use crate::test_support::{
+        commitment_of, never_applying_resolve, pending, unsigned_commit, UNREACHABLE_RPC,
+    };
     use alloy::primitives::{B256, U256};
     use figaro_kernel::types::Commitment;
+    use figaro_test_support::CHAIN_ID;
 
     /// The key a provider URL carries never reaches a log line or `/status`:
     /// every RPC error text this module formats passes through the one URL
@@ -1233,22 +1236,7 @@ mod tests {
 
         c.running_total = U256::from(1u8) << 255;
         assert_eq!(bonds_of(&c), None, "the seller's bond passes 2^256");
-        let op = pending(
-            7,
-            KernelOp::Commit {
-                commitment: c.clone(),
-                buyer_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-                seller_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-            },
-        );
+        let op = pending(7, unsigned_commit(c.clone()));
         let mut funds = HashMap::new();
         funds.insert((c.token, c.buyer), (U256::MAX, U256::MAX));
         funds.insert((c.token, c.seller), (U256::MAX, U256::MAX));
@@ -1265,19 +1253,7 @@ mod tests {
     /// passes everything through, and never touches the (unreachable) rpc.
     #[tokio::test]
     async fn funding_filter_is_a_pass_through_without_a_verifier() {
-        let ops = vec![pending(
-            1,
-            KernelOp::Resolve {
-                process_id: B256::ZERO,
-                running_total: alloy::primitives::U256::ZERO,
-                commitments: vec![],
-                buyer_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-            },
-        )];
+        let ops = vec![pending(1, never_applying_resolve(B256::ZERO))];
         let (valid, dropped) = filter_funded_commits(None, ops).await;
         assert_eq!(valid.len(), 1);
         assert!(dropped.is_empty());
@@ -1287,7 +1263,7 @@ mod tests {
     /// start), never a default chain.
     #[tokio::test]
     async fn the_chain_id_is_read_from_the_rpc_and_never_defaulted() {
-        let err = read_chain_id("http://127.0.0.1:1").await.unwrap_err();
+        let err = read_chain_id(UNREACHABLE_RPC).await.unwrap_err();
         assert!(err.starts_with("chain id read failed"), "{err}");
         let err = read_chain_id("not a url").await.unwrap_err();
         assert!(err.starts_with("invalid RPC_URL"), "{err}");
@@ -1299,33 +1275,16 @@ mod tests {
     #[tokio::test]
     async fn funding_filter_drops_a_commit_it_cannot_verify() {
         let gate = FundingGate {
-            rpc_url: "http://127.0.0.1:1".to_string(),
+            rpc_url: UNREACHABLE_RPC.to_string(),
             verifier: Address::repeat_byte(0x02),
-            chain_id: 31337,
-        };
-        let sig = figaro_kernel::types::Signature {
-            v: 27,
-            r: B256::ZERO,
-            s: B256::ZERO,
+            chain_id: CHAIN_ID,
         };
         let ops = vec![
             pending(
                 1,
-                KernelOp::Commit {
-                    commitment: order_of(Address::repeat_byte(0x11), B256::ZERO, 1),
-                    buyer_sig: sig.clone(),
-                    seller_sig: sig.clone(),
-                },
+                unsigned_commit(order_of(Address::repeat_byte(0x11), B256::ZERO, 1)),
             ),
-            pending(
-                2,
-                KernelOp::Resolve {
-                    process_id: B256::ZERO,
-                    running_total: alloy::primitives::U256::ZERO,
-                    commitments: vec![],
-                    buyer_sig: sig,
-                },
-            ),
+            pending(2, never_applying_resolve(B256::ZERO)),
         ];
         let (valid, dropped) = filter_funded_commits(Some(&gate), ops).await;
         assert_eq!(valid.len(), 1, "the resolve passes");
@@ -1357,21 +1316,7 @@ mod tests {
             c.running_total = U256::from(10u64);
             c
         };
-        let sig = figaro_kernel::types::Signature {
-            v: 27,
-            r: B256::ZERO,
-            s: B256::ZERO,
-        };
-        let op = |id: u64, commitment: Commitment| {
-            pending(
-                id,
-                KernelOp::Commit {
-                    commitment,
-                    buyer_sig: sig.clone(),
-                    seller_sig: sig.clone(),
-                },
-            )
-        };
+        let op = |id: u64, commitment: Commitment| pending(id, unsigned_commit(commitment));
         let unread = c(Address::repeat_byte(0x21), 1);
         let short = c(Address::repeat_byte(0x22), 2);
         let mut overflow = c(Address::repeat_byte(0x23), 3);
@@ -1448,8 +1393,8 @@ mod tests {
 
     fn dummy_config() -> SubmitterConfig {
         SubmitterConfig {
-            chain_id: 31337,
-            rpc_url: "http://127.0.0.1:1".to_string(),
+            chain_id: CHAIN_ID,
+            rpc_url: UNREACHABLE_RPC.to_string(),
             verifier_address: Address::ZERO,
             private_key: String::new(),
         }
@@ -1548,7 +1493,7 @@ mod tests {
         FundingGate {
             rpc_url,
             verifier: VERIFIER,
-            chain_id: 31337,
+            chain_id: CHAIN_ID,
         }
     }
 
@@ -1575,7 +1520,7 @@ mod tests {
         assert_eq!(check_wallet_code(&gate, &op).await, Ok(Ok(())));
         let asked = double.calls_to("eth_call");
         assert_eq!(asked.len(), 1);
-        let (_, digest, bytes) = wallet_code_question(31337, VERIFIER, &op).unwrap();
+        let (_, digest, bytes) = wallet_code_question(CHAIN_ID, VERIFIER, &op).unwrap();
         let (to, input) = crate::rpc_double::call_of(&asked[0]);
         assert_eq!(to, yes, "the buyer's own account is asked");
         assert_eq!(
@@ -1696,7 +1641,7 @@ mod tests {
         );
 
         let (valid, dropped) =
-            filter_wallet_code_ops(Some(&gate("http://127.0.0.1:1".to_string())), ops()).await;
+            filter_wallet_code_ops(Some(&gate(UNREACHABLE_RPC.to_string())), ops()).await;
         assert_eq!(valid.iter().map(|p| p.id).collect::<Vec<_>>(), vec![3]);
         assert_eq!(dropped.len(), 2);
         for (_, why) in &dropped {
@@ -1738,7 +1683,7 @@ mod tests {
         let op = wallet_code_attestation(yes);
         assert_eq!(check_wallet_code(&gate, &op).await, Ok(Ok(())));
         let asked = double.calls_to("eth_call");
-        let (_, digest, _) = wallet_code_question(31337, VERIFIER, &op).unwrap();
+        let (_, digest, _) = wallet_code_question(CHAIN_ID, VERIFIER, &op).unwrap();
         let (to, input) = crate::rpc_double::call_of(&asked[0]);
         assert_eq!(to, yes, "the seller's own account is asked");
         assert_eq!(
@@ -1796,7 +1741,7 @@ mod tests {
         serve(move |method, params| match method {
             "eth_estimateGas" => match chain {
                 Chain::RefusesAtEstimate => reverted(),
-                _ => Ok(serde_json::json!("0x100000")),
+                _ => crate::rpc_double::gas_estimate_answer(),
             },
             "eth_getTransactionReceipt" => Ok(landed_receipt(
                 &params[0],
@@ -1838,8 +1783,7 @@ mod tests {
     #[tokio::test]
     async fn the_batch_is_sent_signed_to_the_verifier_with_the_proved_arguments() {
         use alloy::consensus::transaction::SignerRecoverable;
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
+        use alloy::consensus::Transaction;
         use alloy::sol_types::SolCall;
 
         let double = submit_double(Chain::Lands).await;
@@ -1850,13 +1794,12 @@ mod tests {
 
         let sent = double.calls_to("eth_sendRawTransaction");
         assert_eq!(sent.len(), 1, "one transaction is sent");
-        let raw = alloy::primitives::hex::decode(sent[0][0].as_str().unwrap()).unwrap();
+        let (raw, tx) = sent_transaction(&sent[0]);
         assert_eq!(
             hash,
             alloy::primitives::keccak256(&raw),
             "the returned hash is the sent transaction's"
         );
-        let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).expect("a signed transaction");
         let relay: PrivateKeySigner = SIGNING_KEY.parse().unwrap();
         assert_eq!(
             tx.recover_signer().unwrap(),
@@ -1864,7 +1807,7 @@ mod tests {
             "signed by the relay's key"
         );
         assert_eq!(tx.to(), Some(VERIFIER), "sent to the verifier");
-        assert_eq!(tx.chain_id(), Some(31337), "on the RPC's chain");
+        assert_eq!(tx.chain_id(), Some(CHAIN_ID), "on the RPC's chain");
         let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input())
             .expect("a settleBatch call");
         assert_eq!(call.proof.as_ref(), result.proof_bytes.as_slice());
@@ -1954,20 +1897,14 @@ mod tests {
     /// A root commit of its own process, the canonical order's with `salt`,
     /// signed by both parties: commits of distinct salts apply together.
     fn signed_root_commit(salt: u64) -> KernelOp {
-        figaro_prove_test::signed_commit_of(&Commitment {
-            salt: U256::from(salt),
-            ..figaro_prove_test::canonical_commitment()
-        })
+        crate::test_support::signed_canonical_commit(|c| c.salt = U256::from(salt))
     }
 
     fn salt_of(op: &KernelOp) -> u64 {
-        match op {
-            KernelOp::Commit { commitment, .. } => commitment.salt.to::<u64>(),
-            other => panic!("a commit, got {other:?}"),
-        }
+        commitment_of(op).salt.to::<u64>()
     }
 
-    use crate::rpc_double::block_at;
+    use crate::rpc_double::{block_at, sent_transaction, BASE_FEE, GAS_ESTIMATE};
 
     fn landed_receipt(hash: &serde_json::Value, status: bool) -> serde_json::Value {
         serde_json::json!({
@@ -1997,12 +1934,12 @@ mod tests {
             "eth_getTransactionCount" => Some(Ok(serde_json::json!("0x0"))),
             "eth_feeHistory" => Some(Ok(serde_json::json!({
                 "oldestBlock": "0x1",
-                "baseFeePerGas": ["0x3b9aca00", "0x3b9aca00"],
+                "baseFeePerGas": [format!("0x{BASE_FEE:x}"), format!("0x{BASE_FEE:x}")],
                 "gasUsedRatio": [0.5],
                 "reward": [["0x1"]],
             }))),
             "eth_sendRawTransaction" => {
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
+                let (raw, _) = sent_transaction(params);
                 Some(Ok(serde_json::json!(alloy::primitives::keccak256(&raw))))
             }
             "eth_blockNumber" => Some(Ok(serde_json::json!("0x2"))),
@@ -2046,10 +1983,7 @@ mod tests {
     }
 
     fn payer() -> Address {
-        match signed_root_commit(1) {
-            KernelOp::Commit { commitment, .. } => commitment.buyer,
-            other => panic!("a commit, got {other:?}"),
-        }
+        commitment_of(&signed_root_commit(1)).buyer
     }
 
     /// The allowance of the tick double's chain that pays nothing.
@@ -2069,7 +2003,7 @@ mod tests {
         use alloy::sol_types::{SolCall, SolValue};
         serve(move |method, params| match method {
             "eth_call" => {
-                let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
+                let to = crate::rpc_double::callee_of(params);
                 if to == relay_account() {
                     // The payments' simulation: an allowance marked 0xbad pays nothing.
                     let (_, input) = call_of(params);
@@ -2109,14 +2043,12 @@ mod tests {
                 } else if ops.iter().any(|op| chain.offenders.contains(&salt_of(op))) {
                     reverted()
                 } else {
-                    Ok(serde_json::json!("0x100000"))
+                    crate::rpc_double::gas_estimate_answer()
                 }
             }
             "eth_sendRawTransaction" => {
-                use alloy::consensus::{Transaction, TxEnvelope};
-                use alloy::eips::eip2718::Decodable2718;
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                use alloy::consensus::Transaction;
+                let (raw, tx) = sent_transaction(params);
                 let call = settle_of(tx.input());
                 let pv = figaro_kernel::types::PublicValues::abi_decode(&call.publicValues)
                     .expect("public values");
@@ -2182,15 +2114,12 @@ mod tests {
 
     /// The salts of every commit the double's verifier took, sorted.
     fn landed_salts(double: &crate::rpc_double::RpcDouble) -> Vec<u64> {
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
-        use alloy::sol_types::SolCall;
+        use alloy::consensus::Transaction;
         let mut landed: Vec<u64> = double
             .calls_to("eth_sendRawTransaction")
             .iter()
             .flat_map(|p| {
-                let raw = alloy::primitives::hex::decode(p[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                let (_, tx) = sent_transaction(p);
                 let call = settle_of(tx.input());
                 let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
@@ -2265,8 +2194,7 @@ mod tests {
     /// its fee and the estimate over the batch's commits.
     #[tokio::test]
     async fn a_paid_batch_lands_through_the_operators_own_account_and_never_multicall3() {
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
+        use alloy::consensus::Transaction;
         let double = tick_double(tick_chain(1_000, vec![], 0)).await;
         let gate = paid_gate(double.url.clone());
         let mempool = queued([]).await;
@@ -2293,8 +2221,7 @@ mod tests {
         assert_eq!(landed_salts(&double), vec![1, 2]);
         let sent = double.calls_to("eth_sendRawTransaction");
         assert_eq!(sent.len(), 1, "one transaction pays and settles");
-        let raw = alloy::primitives::hex::decode(sent[0][0].as_str().unwrap()).unwrap();
-        let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+        let (_, tx) = sent_transaction(&sent[0]);
         assert_eq!(
             tx.to(),
             Some(relay_account()),
@@ -2302,14 +2229,13 @@ mod tests {
         );
         assert_eq!(tx.value(), U256::ZERO);
         let calls = payment::calls_of(tx.input());
-        let multicall3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11"
-            .parse()
-            .unwrap();
-        assert!(calls.iter().all(|c| c.target != multicall3));
-        let base_fee = U256::from(1_000_000_000u64);
-        let fee = crate::fee::order_fee(true, 1_000_000_000);
+        assert!(calls
+            .iter()
+            .all(|c| c.target != crate::test_support::MULTICALL3));
+        let base_fee = U256::from(BASE_FEE);
+        let fee = crate::fee::order_fee(true, BASE_FEE);
         // The double's estimate over the two commits.
-        let gas_share = U256::from(0x100000u64 / 2) * base_fee;
+        let gas_share = U256::from(GAS_ESTIMATE / 2) * base_fee;
         assert_eq!(
             payment::redemptions_of(&calls),
             vec![
@@ -2327,18 +2253,21 @@ mod tests {
         // Three transfers for each order, in the order designer, DAO,
         // founder: these name no designer, whose share is paid to the DAO
         // at its own value, beside the DAO's own.
-        let part = |pct: u64| fee * U256::from(pct) / U256::from(100u64);
-        let order = [
-            (gate.dao, part(60)),
-            (gate.dao, part(30)),
-            (gate.founder, fee - part(60) - part(30)),
-        ];
+        let recipients = crate::fee::FeeRecipients {
+            designer: None,
+            dao: gate.dao,
+            founder: gate.founder,
+        };
+        let order: Vec<(Address, U256)> = crate::fee::order_fee_shares(fee, &recipients, &[])
+            .iter()
+            .map(|share| (share.to, share.value))
+            .collect();
         assert_eq!(
             calls[3..calls.len() - 1]
                 .iter()
                 .map(|c| (c.target, c.value))
                 .collect::<Vec<_>>(),
-            [order, order].concat()
+            [order.clone(), order].concat()
         );
         assert_eq!(
             calls.last().unwrap().target,
@@ -2591,10 +2520,8 @@ mod tests {
         let double = serve(move |method, params| match method {
             "eth_estimateGas" => Ok(serde_json::json!(format!("0x{estimate:x}"))),
             "eth_sendRawTransaction" => {
-                use alloy::consensus::{Transaction, TxEnvelope};
-                use alloy::eips::eip2718::Decodable2718;
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                use alloy::consensus::Transaction;
+                let (raw, tx) = sent_transaction(params);
                 *seen.lock().unwrap() = tx.gas_limit();
                 Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
             }

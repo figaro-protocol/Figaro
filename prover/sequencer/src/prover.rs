@@ -151,9 +151,12 @@ pub fn proof_calldata_len() -> usize {
     }
     match proof_mode() {
         Ok(ProofMode::Plonk) => 1_536,
-        _ => 356,
+        _ => GROTH16_PROOF_BYTES,
     }
 }
+
+/// The bytes of a Groth16 proof as `settleBatch` carries it.
+pub const GROTH16_PROOF_BYTES: usize = 356;
 
 pub fn proof_mode() -> Result<ProofMode, String> {
     match std::env::var("SP1_PROOF_MODE") {
@@ -262,8 +265,8 @@ fn dir_is_private(dir: &std::path::Path) -> bool {
 }
 
 /// Nanoseconds since the epoch, to make a file name no other run uses.
-#[cfg(any(unix, test))]
-pub(crate) fn unique_nanos() -> u128 {
+#[cfg(unix)]
+fn unique_nanos() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -475,18 +478,14 @@ mod proof_mode_tests {
 
 #[cfg(all(test, unix))]
 mod vkey_cache_tests {
-    use super::{read_cached_vkey, unique_nanos, write_cached_vkey};
+    use super::{read_cached_vkey, write_cached_vkey};
     use alloy_primitives::B256;
     use std::os::unix::fs::{symlink, DirBuilderExt, PermissionsExt};
     use std::path::PathBuf;
 
     /// A fresh directory of this test's own, at `mode`.
     fn fresh_dir(tag: &str, mode: u32) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "figaro-vkey-cache-test-{tag}-{}-{}",
-            std::process::id(),
-            unique_nanos()
-        ));
+        let dir = crate::test_support::temp_path(&format!("vkey-cache-test-{tag}"));
         std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
         dir

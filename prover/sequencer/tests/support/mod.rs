@@ -7,14 +7,16 @@
 //! of the relay. The crate's own tests name the crate `figaro_sequencer`, as
 //! the integration tests do (`src/lib.rs`).
 
-use alloy_primitives::{Address, B256};
+use alloy_primitives::{address, Address, B256, U256};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use figaro_kernel::types::KernelOp;
+use figaro_kernel::types::{Commitment, KernelOp, Signature};
 use figaro_sequencer::api::{AppState, FailureLog, RelayIdentity};
 use figaro_sequencer::mempool::{Mempool, PendingOp};
 use figaro_sequencer::state::StateMirror;
-use figaro_test_support::{CHAIN_ID, CORE};
+use figaro_test_support::{
+    domain, make_signing_key, sign_resolve, zero_signature, BUYER_KEY, CHAIN_ID, CORE,
+};
 use tower::util::ServiceExt;
 
 /// An RPC URL nothing listens at: a gate built on it is never read, or its
@@ -113,4 +115,93 @@ pub fn pending(id: u64, op: KernelOp) -> PendingOp {
         behind: Vec::new(),
         payment: None,
     }
+}
+
+/// Multicall3, which calls for whoever asks: the relay never lands a
+/// payment through it.
+pub const MULTICALL3: Address = address!("cA11bde05977b3631167028862bE2a173976CA11");
+
+/// The ids of `ops`, in their order.
+pub fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
+    ops.iter().map(|p| p.id).collect()
+}
+
+/// The commitment `op` commits.
+pub fn commitment_of(op: &KernelOp) -> &Commitment {
+    match op {
+        KernelOp::Commit { commitment, .. } => commitment,
+        other => panic!("a commit, got {other:?}"),
+    }
+}
+
+/// A commit of `commitment` nobody signed: for code that never reads the
+/// signatures.
+pub fn unsigned_commit(commitment: Commitment) -> KernelOp {
+    KernelOp::Commit {
+        commitment,
+        buyer_sig: zero_signature(),
+        seller_sig: zero_signature(),
+    }
+}
+
+/// A resolve of `process_id` listing nothing, signed by no one: it never
+/// applies, and anyone may submit one free.
+pub fn never_applying_resolve(process_id: B256) -> KernelOp {
+    KernelOp::Resolve {
+        process_id,
+        running_total: U256::ZERO,
+        commitments: vec![],
+        buyer_sig: zero_signature(),
+    }
+}
+
+/// The canonical order with `change` made to it, signed by both parties.
+pub fn signed_canonical_commit(change: impl FnOnce(&mut Commitment)) -> KernelOp {
+    let mut commitment = figaro_prove_test::canonical_commitment();
+    change(&mut commitment);
+    figaro_prove_test::signed_commit_of(&commitment)
+}
+
+/// The canonical root commitment, and a second order on the same process
+/// (same buyer, same seller, the running total carried forward), with the
+/// buyer's resolve signature over the process holding both: the two commits,
+/// the two commitments, the process id and that signature.
+pub fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Signature) {
+    let root = figaro_prove_test::canonical_commitment();
+    let domain = domain();
+    let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, &root);
+    let payment = U256::from(7u64);
+    let sub = Commitment {
+        process_id,
+        payment,
+        running_total: root.payment + payment,
+        salt: root.salt + U256::from(1u64),
+        ..root.clone()
+    };
+    let buyer_sig = sign_resolve(
+        &process_id,
+        &sub.running_total,
+        &domain,
+        &make_signing_key(BUYER_KEY),
+    );
+    (
+        figaro_prove_test::build_canonical_batch_input()
+            .operations
+            .swap_remove(0),
+        figaro_prove_test::signed_commit_of(&sub),
+        root,
+        sub,
+        process_id,
+        buyer_sig,
+    )
+}
+
+/// A path under the system's temporary directory that no other run and no
+/// other test uses: `figaro-<tag>-<process id>-<nanoseconds>`.
+pub fn temp_path(tag: &str) -> std::path::PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    std::env::temp_dir().join(format!("figaro-{tag}-{}-{nanos}", std::process::id()))
 }
