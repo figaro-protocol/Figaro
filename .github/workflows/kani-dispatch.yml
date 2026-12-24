@@ -59,7 +59,7 @@ jobs:
         timeout-minutes: 5
         outputs:
             sha: ${{ steps.commit.outputs.sha }}
-            runner: ${{ steps.commit.outputs.runner }}
+            runner: ${{ steps.v.outputs.runner }}
         steps:
             # Only the shared actions, from the ref the workflow was started from.
             - name: Checkout the shared actions
@@ -68,13 +68,20 @@ jobs:
                   persist-credentials: false
                   sparse-checkout: .github/actions
 
-            - name: Validate the commit and runner inputs
+            - name: Validate the commit input
               id: commit
               uses: ./.github/actions/validate-commit
               with:
                   commit: ${{ inputs.commit }}
-                  # An emptied input is passed as two words, which no label is.
-                  runner: ${{ inputs.runner || 'no label' }}
+
+            - name: Validate inputs
+              id: v
+              env:
+                  RUNNER: ${{ inputs.runner }}
+              run: |
+                  set -euo pipefail
+                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
+                  echo "runner=$RUNNER" >> "$GITHUB_OUTPUT"
 
     kani:
         name: cargo kani (${{ inputs.harness }})

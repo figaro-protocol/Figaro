@@ -132,7 +132,7 @@ jobs:
             sha: ${{ steps.commit.outputs.sha }}
             verifier: ${{ steps.v.outputs.verifier }}
             record: ${{ steps.v.outputs.record }}
-            runner: ${{ steps.commit.outputs.runner }}
+            runner: ${{ steps.v.outputs.runner }}
             swap_gb: ${{ steps.v.outputs.swap_gb }}
         steps:
             # Only the shared actions, from the ref the workflow was started from.
@@ -142,28 +142,29 @@ jobs:
                   persist-credentials: false
                   sparse-checkout: .github/actions
 
-            - name: Validate the commit and runner inputs
+            - name: Validate the commit input
               id: commit
               uses: ./.github/actions/validate-commit
               with:
                   commit: ${{ inputs.commit }}
-                  # An emptied input is passed as two words, which no label is.
-                  runner: ${{ inputs.runner || 'no label' }}
 
             - name: Validate inputs
               id: v
               env:
                   VERIFIER: ${{ inputs.verifier }}
                   RECORD: ${{ inputs.deployment_record }}
+                  RUNNER: ${{ inputs.runner }}
                   SWAP_GB: ${{ inputs.swap_gb }}
               run: |
                   set -euo pipefail
                   [[ "$VERIFIER" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "::error::verifier must be an address"; exit 1; }
                   [[ -z "$RECORD" || "$RECORD" =~ ^deployments/[A-Za-z0-9._-]+\.json$ ]] || { echo "::error::deployment_record must be a file directly under deployments/, or empty"; exit 1; }
+                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
                   [[ "$SWAP_GB" =~ ^[0-9]{1,3}$ ]] || { echo "::error::swap_gb must be a whole number"; exit 1; }
                   {
                       echo "verifier=$VERIFIER"
                       echo "record=$RECORD"
+                      echo "runner=$RUNNER"
                       echo "swap_gb=$SWAP_GB"
                   } >> "$GITHUB_OUTPUT"
 
