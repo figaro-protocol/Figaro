@@ -53,6 +53,7 @@ import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked } from './devnet-steps';
+import { WIZARD_MEMBER } from './test-helpers';
 
 
 // anvil[3] — this scenario's dedicated buyer (anvil[0] stays the fixture
@@ -60,7 +61,7 @@ import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommit
 const BUYER = ANVIL_ACCOUNTS[3] as Hex;
 const BUYER_KEY = ANVIL_KEYS[3];
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
-const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
+const SELLER = WIZARD_MEMBER;
 // anvil[4] — the drain sink (per-spec baselines make the extra balance inert).
 const SINK = ANVIL_ACCOUNTS[4] as Hex;
 

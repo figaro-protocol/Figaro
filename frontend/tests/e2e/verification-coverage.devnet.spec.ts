@@ -32,6 +32,7 @@ import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForCo
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
 import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted, tokenBalance, openAudit } from './devnet-steps';
+import { WIZARD_MEMBER } from './test-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -43,7 +44,7 @@ test.beforeAll(async () => {
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
 // The wizard seller the devnet-authoring gate registers (anvil[13]), bound
 // to the seed assembly — the same producing pair the payment-token specs use.
-const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
+const SELLER = WIZARD_MEMBER;
 
 test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence reader, verifier modes B/C (devnet)', () => {
     test.setTimeout(300_000);

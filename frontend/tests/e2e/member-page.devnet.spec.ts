@@ -55,8 +55,8 @@ async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     return events[events.length - 1].args.key as Hex;
 }
 
-const SELLER_KEY = ANVIL_KEYS[1];
-const SELLER_ADDR = ANVIL_ACCOUNTS[1];
+const SELLER_KEY = ANVIL_KEYS[35];
+const SELLER_ADDR = ANVIL_ACCOUNTS[35];
 
 interface SeededSeller {
     address: Hex;

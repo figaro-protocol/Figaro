@@ -40,19 +40,19 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { type Hex } from "viem";
 import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND, readUtilityTokenPin } from '@figaro-protocol/sdk';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
 import { sellerPageHref } from '@/lib/registries/memberListing';
+import { WIZARD_MEMBER } from './test-helpers';
 
 // The wizard-test member — this test's own input data. anvil[13]: an unlocked
 // signer outside the buyer range (0..4) and outside every other test's seller
 // set, so the wizard always runs (the wallet is never pre-registered elsewhere).
 const SELLER = {
-    address: "0x1cbd3b2770909d4e10f157cabc84c7264073c9ec" as Hex,
+    address: WIZARD_MEMBER,
     name: "Wizard Test Bakery",
     specialty: "test bakery",
     geohash: "9q8yyk8yu",

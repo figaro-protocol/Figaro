@@ -15,7 +15,7 @@
  *   /members/edit/agents     — set MCP endpoint, submit
  *   /members/edit/processes — toggle a registered assembly on, submit
  *
- * Each test seeds anvil[23], a wallet no other spec uses, as a registered
+ * Each test seeds anvil[38], a wallet no other spec uses, as a registered
  * member with a fresh
  * profile pinned to IPFS, then drives the edit form. Each assertion
  * verifies exactly one new `MemberProfileUpdated` event with a
@@ -42,8 +42,8 @@ import { ensureDesignBound } from './devnet-steps';
 
 // A wallet no other spec uses: the edits never touch the suite's default
 // buyer's profile.
-const SELLER_KEY = ANVIL_KEYS[23];
-const SELLER = ANVIL_ACCOUNTS[23] as Hex;
+const SELLER_KEY = ANVIL_KEYS[38];
+const SELLER = ANVIL_ACCOUNTS[38] as Hex;
 
 function requireEnv(name: string): Hex {
     const v = process.env[name] as Hex | undefined;
@@ -124,7 +124,7 @@ async function anchoredProfile(seller: Hex, metadataURI: string): Promise<Member
 
 test.describe('Seller edit UI surfaces (devnet)', () => {
     // PERSISTED, like mainnet: no chain snapshot/revert. Each test re-seeds
-    // anvil[23]'s profile to its baseline via the idempotent seeder (register
+    // anvil[38]'s profile to its baseline via the idempotent seeder (register
     // once, updateProfile thereafter) and leaves its edits behind.
     let blockBefore: bigint;
 

@@ -26,10 +26,11 @@ import { calculateBonds } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance, committedOrders, confirmPreview, authorizeIfAsked } from './devnet-steps';
+import { WIZARD_MEMBER } from './test-helpers';
 
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
-const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
+const SELLER = WIZARD_MEMBER;
 // anvil[0] — the fixture's default buyer.
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 
