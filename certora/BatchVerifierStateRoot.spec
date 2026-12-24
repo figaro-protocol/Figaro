@@ -11,9 +11,11 @@
 // constructor's initial root to the current `stateRoot`, numbered 1, 2, 3, …
 // with no gap — a state that cannot be reached is proved here, not watched.
 //
-// The contract is read through `certora/harness/FigaroBatchVerifierHarness.sol`,
-// which adds only `decodedRoots`: the two roots, decoded from the public
-// values by the contract's own `_decodePV`.
+// The contract is read through `certora/harness/FigaroBatchVerifierHarness.sol`:
+// `test/helpers/VerifierSteps.sol`, which makes three internal steps callable
+// (`decode`, `walk`, `executePositions`; rule 3 ranges over them too), plus
+// `decodedRoots`: the two roots, decoded from the public values by the
+// contract's own `_decodePV`.
 //
 // Summarized (none of these writes the verifier's storage):
 //   verifyProof        — the SP1 verifier; NONDET: any proof is accepted, so
