@@ -36,8 +36,11 @@ esac
 # (`SP1_CIRCUIT_VERSION` at the SP1 repo tag of that version — e.g. sdk 6.3.1
 # and 6.4.0 both embed v6.1.0), NOT the sdk's own version and NOT `v<major>.0.0`
 # (that guess would have pointed the 6.x line at the v6.0.0 verifier: wrong).
-PROVER_VERSION=$(awk '/^name = "sp1-prover"$/{getline; sub(/version = "/,""); sub(/"/,""); print; exit}' "$ROOT/prover/Cargo.lock")
-[ -n "$PROVER_VERSION" ] || { echo "❌ cannot read the sp1-prover version from prover/Cargo.lock"; exit 1; }
+# The release is read by scripts/prover-box/sp1-version.sh, the one read of it
+# (the sp1-sdk entry of prover/Cargo.lock, as the tag v<version>).
+SP1_TAG=$(bash "$ROOT/scripts/prover-box/sp1-version.sh") \
+  || { echo "❌ cannot read the SP1 release from prover/Cargo.lock"; exit 1; }
+PROVER_VERSION="${SP1_TAG#v}"
 CONTRACTS_TAG=$(curl -sf -m 30 "https://raw.githubusercontent.com/succinctlabs/sp1/v${PROVER_VERSION}/SP1_CIRCUIT_VERSION" | tr -d '[:space:]') \
   || { echo "❌ cannot read SP1_CIRCUIT_VERSION for sp1 v${PROVER_VERSION} from the SP1 repo — refusing to guess"; exit 1; }
 [ -n "$CONTRACTS_TAG" ] || { echo "❌ empty SP1_CIRCUIT_VERSION for sp1 v${PROVER_VERSION}"; exit 1; }
