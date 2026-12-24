@@ -71,6 +71,8 @@ import {
     RPC_URL,
     LOCAL_ANVIL,
     publishSealingKeys,
+    canvasOrders,
+    openOrderRegistry,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
@@ -130,12 +132,8 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // (`${name} · order ${index + 1}` — DesignerCanvas registerOrderAgreement).
         await page.getByTestId('designer-name-input').fill(assemblyName);
 
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await canvasOrders(page).openRoot();
+        await openOrderRegistry(page);
         const probe = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
         await expect(probe, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
         await probe.check();

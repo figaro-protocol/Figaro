@@ -54,6 +54,7 @@ import {
     readRegisteredAgreementDocument,
     waitForConnected,
     reviewDraft,
+    openOrderRegistry,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -118,9 +119,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
 
         // Sub-order: compose the commerce clause and the probe clause — a new
         // agreement carrying exactly those two.
-        await page.getByTestId(`drawer-node-tab-${subId}`).click();
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page, subId);
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
         await page.getByTestId(`drawer-registry-clause-${probeKey}`).check();
 
@@ -243,8 +242,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
         // One order on the canvas: the drawer is already on it (the per-order
         // tab row renders only with two or more orders).
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page);
         await page.getByTestId(`drawer-registry-clause-${probeKey}`).check();
         await page.getByTestId('designer-name-input').fill(`Alone ${nonce}`);
 

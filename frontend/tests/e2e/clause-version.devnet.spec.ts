@@ -20,7 +20,7 @@ import { test, expect } from './devnet-multi-test';
 import { createPublicClient, http, type Hex } from 'viem';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL, reviewDraft } from './devnet-helpers';
+import { discoverAnchoredAssemblies, readAgreementBinding, readLocalDeploymentConfig, publishOrAdoptReviewed, composeCommerceOn, RPC_URL, LOCAL_ANVIL, reviewDraft, openOrderRegistry } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
@@ -62,8 +62,7 @@ test.describe('clause lookalike (devnet)', () => {
         const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
         await rootNode.click();
         await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
 

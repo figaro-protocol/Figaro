@@ -35,11 +35,10 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     expectRelayedOrder,
-    composeCommerceOn,
-    openFreshDesigner,
     onboardSeller,
     publishSealingKeys,
     reviewDraft,
+    drawTwoOrderDesign,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
@@ -117,28 +116,9 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         // The canvas steps run only when the chain does not hold the design yet;
         // the check after them runs on every run.
         const authorRateAssembly = async (): Promise<string> => {
-            await openFreshDesigner(page);
-
-            const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-            await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-            const rootTestId = await orderNodes.first().getAttribute('data-testid');
-            const rootId = rootTestId!.replace('order-node-', '');
-
-            await orderNodes.first().click();
-            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-
-            // The hauled leg is DRAWN — a second co-equal order under the root.
-            await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-            await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-            const nodeIds = await orderNodes.evaluateAll((els) =>
-                els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-            const subId = nodeIds.find((id) => id !== rootId)!;
+            // The hauled leg is DRAWN: a second co-equal order under the root.
             // Each order composes the commerce clause, as any clause.
-            await composeCommerceOn(page, [rootId, subId]);
-
-            await page.getByTestId(`drawer-node-tab-${subId}`).click();
-            await page.getByTestId('drawer-tab-registry').click();
-            await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+            await drawTwoOrderDesign(page);
             await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).check();
             // Design time is STRUCTURAL: the geolocation
             // clause is SELECTED here; the endpoints are the buyer's, at checkout.
