@@ -20,6 +20,10 @@
 //! committed clauseData's hash and the inclusion proof, as the coordinator
 //! takes them. The builder loads the canonical spec from `clauses/` on the
 //! host only to derive the clause key, `keccak256` of those bytes.
+//!
+//! The order, its signatures, the attestations, the resolve and the batch
+//! around them are `figaro_test_support`'s builders, which the rules crate's
+//! tests and the relay's tests build theirs with too.
 
 use alloy_primitives::keccak256;
 

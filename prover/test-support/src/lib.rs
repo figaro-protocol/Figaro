@@ -64,6 +64,30 @@ pub fn fixture(name: &str) -> serde_json::Value {
     read_json(&repo_root().join("test/fixtures").join(name))
 }
 
+// ── Clause specs ────────────────────────────────────────────────────
+
+pub mod canonical;
+pub use canonical::canonicalize;
+
+/// Load a clause's spec from `clauses/` at the repo root as the witness
+/// carries it: the canonical serialization of the spec without its
+/// top-level `block` — the bytes its clause key hashes (the SDK's
+/// `clauseKeyPreimage`). `prover/script/tests/clause_keys.rs` holds every
+/// spec's result to the SDK's key.
+pub fn load_spec_json(clause_id_str: &str) -> String {
+    let mut value = read_json(
+        &repo_root()
+            .join("clauses")
+            .join(format!("{clause_id_str}.json")),
+    );
+    if let Some(spec) = value.as_object_mut() {
+        spec.remove("block");
+    }
+    canonicalize(&value)
+}
+
+// ── A committed file held to what this build writes ────────────────
+
 /// The environment variable that makes a fixture-comparing test write its
 /// fixture before it compares: `FIGARO_WRITE_FIXTURES=1 cargo test -p
 /// <crate> --test <file>`.
@@ -108,28 +132,6 @@ pub fn committed_fixture_is(name: &str, produced: &serde_json::Value) {
 /// `n` tokens of 18 decimals, in the token's smallest unit.
 pub fn ether(n: u64) -> U256 {
     U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
-}
-
-// ── Clause specs ────────────────────────────────────────────────────
-
-pub mod canonical;
-pub use canonical::canonicalize;
-
-/// Load a clause's spec from `clauses/` at the repo root as the witness
-/// carries it: the canonical serialization of the spec without its
-/// top-level `block` — the bytes its clause key hashes (the SDK's
-/// `clauseKeyPreimage`). `prover/script/tests/clause_keys.rs` holds every
-/// spec's result to the SDK's key.
-pub fn load_spec_json(clause_id_str: &str) -> String {
-    let mut value = read_json(
-        &repo_root()
-            .join("clauses")
-            .join(format!("{clause_id_str}.json")),
-    );
-    if let Some(spec) = value.as_object_mut() {
-        spec.remove("block");
-    }
-    canonicalize(&value)
 }
 
 // ── The single-clause agreement ─────────────────────────────────────
