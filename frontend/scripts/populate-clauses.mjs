@@ -135,6 +135,7 @@
  *                           when a pin service is used; empty disables.
  */
 import { loadAppPublishing } from './contentPublish.mjs';
+import { readEnvLocal } from './env-local.mjs';
 import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -596,21 +597,6 @@ async function pinAndRegister({ publicClient, walletClient, registry, ipfsApiUrl
         nonce: BigInt(key), what: `the registration of ${what}`, log,
     });
     return contentURI;
-}
-
-/** Read frontend/.env.local into a flat key→value map. */
-export function readEnvLocal() {
-    const envPath = path.resolve(__dirname, '../.env.local');
-    const out = {};
-    if (!fs.existsSync(envPath)) return out;
-    for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const eq = trimmed.indexOf('=');
-        if (eq === -1) continue;
-        out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
-    }
-    return out;
 }
 
 /** The pinning service the environment names (`IPFS_PIN_SERVICE_JWT` with
