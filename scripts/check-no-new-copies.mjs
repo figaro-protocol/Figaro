@@ -3,6 +3,7 @@
 //
 //   node scripts/check-no-new-copies.mjs [--base <git ref>]     default base: origin/main
 //   node scripts/check-no-new-copies.mjs --count                 print what the tree holds now
+//   node scripts/check-no-new-copies.mjs --list [folder]         print each copy the tree holds, by its places
 //
 // The rule: a run of WINDOW consecutive lines of code that stands in two places
 // is a copy. The check reads the tree at the base and the tree as it is now,
@@ -166,6 +167,31 @@ if (isProgram(import.meta.url)) {
     if (args.includes("--count")) {
         const tree = treeAt(null);
         console.log(`${copiedLines(tree)} lines of ${tree.size} files stand in a copy.`);
+        process.exit(0);
+    }
+    if (args.includes("--list")) {
+        const under = args[args.indexOf("--list") + 1] ?? "";
+        // Windows that overlap are one run: each run of lines, with the other files that hold it.
+        const runs = new Map();
+        for (const at of copies(treeAt(null)).values()) {
+            for (const p of at) {
+                if (!p.file.startsWith(under)) continue;
+                const others = at.filter((o) => o !== p).map((o) => o.file);
+                const of = runs.get(p.file) ?? [];
+                const run = of.find((r) => p.from <= r.to + 1 && p.to >= r.from - 1);
+                if (run) {
+                    run.from = Math.min(run.from, p.from);
+                    run.to = Math.max(run.to, p.to);
+                    for (const o of others) run.others.add(o);
+                } else {
+                    of.push({ from: p.from, to: p.to, others: new Set(others) });
+                }
+                runs.set(p.file, of);
+            }
+        }
+        for (const [file, of] of [...runs].sort(([a], [b]) => a.localeCompare(b))) {
+            for (const r of of.sort((a, b) => a.from - b.from)) console.log(`${file}:${r.from}-${r.to}  also in ${[...r.others].sort().join(", ")}`);
+        }
         process.exit(0);
     }
     const base = args.includes("--base") ? args[args.indexOf("--base") + 1] : "origin/main";
