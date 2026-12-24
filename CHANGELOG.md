@@ -15,6 +15,24 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Contract tests and formal harnesses: each helper stands once
+
+A third search for repeated code in the contract tests, the mocks, the Echidna harness and the Certora
+harnesses. No deployed contract changed. The verifier's stream walk refuses an undefined tag in two
+passes, and one mutant of that refusal survived two mutation runs because the test's entry was too short
+for the attestation branch to accept: `OperationStreamVectorsTest` now sends a whole attestation under an
+unknown tag, which fails against the mutant (`docs/VERIFICATION_MAP.md` § 14). The Certora harnesses call
+the contracts' own code for the order hash (`CommitmentTypes.orderHashOf`) and for the verifier's steps
+(`VerifierSteps`), in place of copies of both. The Echidna harness's `echidna_` declarations are the one
+list of its properties, and a Foundry test compares `echidna.yaml` and the two runner scripts with it;
+`echidna.yaml` had left out `echidna_valid_calls_land`. In the tests, the empty batch and the mock
+program key stand in `test/helpers/BatchHashes.sol`; one-order and two-order lists, the commitment's JSON
+and the harvest step in `SigningTestHelper` and `FigaroCoreFixture`; the swap coordinator's order and
+signed leg in the new `test/helpers/WitnessSwapLegs.sol`; the reentering receiver and the ether rejecter
+of the registry tests in `src/mocks/`. `MockWitnessPermit2` takes Permit2's structs from the
+coordinator's interface. Four tests that scanned recorded logs for an event now state all its fields
+with `vm.expectEmit`.
+
 ### The contracts' coverage floor counts deployed contracts only
 
 The Foundry coverage figure counted test files, deploy scripts, mocks and the Echidna harness beside the
