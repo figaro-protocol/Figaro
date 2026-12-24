@@ -143,67 +143,39 @@ contract EchidnaFuzzer {
 
     /// @notice Create a new root order with buyer2 (cross-buyer coverage).
     function action_commitRoot_buyer2(uint8 sellerIdx, uint256 payment) external {
-        if (trackedOrders.length >= MAX_TRACKED_ORDERS) return;
-        if (processIds.length >= MAX_TRACKED_PROCESSES) return;
-
-        uint256 p = _bound(payment, 1, MAX_PAYMENT);
-        uint256 sIdx = sellerIdx % 3;
-        address seller = sellers[sIdx];
-
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer2,
-            seller: seller,
-            token: address(token),
-            payment: p,
-            runningTotal: p,
-            checkoutHash: keccak256(abi.encodePacked("fuzz-b2", saltCounter)),
-            salt: ++saltCounter,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = _digest(structHash);
-
-        bytes memory buyerSig = _sign(BUYER2_KEY, digest);
-        bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
-
-        bool admissible = _canBond(c);
-        try core.commit(c, buyerSig, sellerSig) returns (bytes32 processId, bytes32 orderHash) {
-            processIds.push(processId);
-            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
-            _updateStatus(orderHash);
-            _landed(c);
-        } catch {
-            if (admissible) validCallRefused = true;
-        }
+        _commitRootBy(buyer2, BUYER2_KEY, "fuzz-b2", sellerIdx, payment);
     }
 
     /// @notice Create a new root order (new process).
     function action_commitRoot(uint8 sellerIdx, uint256 payment) external {
+        _commitRootBy(buyer, BUYER_KEY, "fuzz", sellerIdx, payment);
+    }
+
+    /// @dev A new root order of `rootBuyer`, signed with `buyerKey`, whose
+    ///      agreement is named after `tag`.
+    function _commitRootBy(address rootBuyer, uint256 buyerKey, string memory tag, uint8 sellerIdx, uint256 payment)
+        internal
+    {
         if (trackedOrders.length >= MAX_TRACKED_ORDERS) return;
         if (processIds.length >= MAX_TRACKED_PROCESSES) return;
 
         uint256 p = _bound(payment, 1, MAX_PAYMENT);
         uint256 sIdx = sellerIdx % 3;
-        address seller = sellers[sIdx];
 
         CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
             processId: bytes32(0), // root order
-            buyer: buyer,
-            seller: seller,
+            buyer: rootBuyer,
+            seller: sellers[sIdx],
             token: address(token),
             payment: p,
             runningTotal: p, // root: cumVal == payment
-            checkoutHash: keccak256(abi.encodePacked("fuzz", saltCounter)),
+            checkoutHash: keccak256(abi.encodePacked(tag, saltCounter)),
             salt: ++saltCounter,
             commitDeadline: block.timestamp + 1 hours
         });
 
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = _digest(structHash);
-
-        bytes memory buyerSig = _sign(BUYER_KEY, digest);
+        bytes32 digest = _digest(c.hashStruct());
+        bytes memory buyerSig = _sign(buyerKey, digest);
         bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
 
         bool admissible = _canBond(c);

@@ -74,17 +74,15 @@ abstract contract WitnessForkBase is Test {
         bytes32 commitmentHash
     ) internal view returns (bytes32) {
         bytes32 witness = coord.swapWitness(inputToken, maxInput, swapData, commitmentHash, 0);
-        bytes32 typeHash = keccak256(
-            abi.encodePacked(
-                "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,",
-                "SwapWitness witness)SwapWitness(address router,address inputToken,uint256 maxInput,bytes32 swapDataHash,bytes32 commitmentHash,uint8 role)TokenPermissions(address token,uint256 amount)"
-            )
+        return SigningTestHelper.permitWitnessDigest(
+            IPermit2DomainSeparator(PERMIT2).DOMAIN_SEPARATOR(),
+            address(coord),
+            witness,
+            inputToken,
+            maxInput,
+            nonce,
+            deadline
         );
-        bytes32 tokenPermissionsHash =
-            keccak256(abi.encode(keccak256("TokenPermissions(address token,uint256 amount)"), inputToken, maxInput));
-        bytes32 structHash =
-            keccak256(abi.encode(typeHash, tokenPermissionsHash, address(coord), nonce, deadline, witness));
-        return SigningTestHelper.typedDataHash(IPermit2DomainSeparator(PERMIT2).DOMAIN_SEPARATOR(), structHash);
     }
 
     /// @dev The buyer's funding leg: `swapData` is what the leg carries,

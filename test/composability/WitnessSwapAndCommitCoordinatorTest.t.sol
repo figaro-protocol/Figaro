@@ -105,17 +105,9 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         bytes memory swapData
     ) internal view returns (bytes32) {
         bytes32 witness = coord.swapWitness(inputToken, maxInput, swapData, c.hashStruct(), role);
-        bytes32 typeHash = keccak256(
-            abi.encodePacked(
-                "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,",
-                "SwapWitness witness)SwapWitness(address router,address inputToken,uint256 maxInput,bytes32 swapDataHash,bytes32 commitmentHash,uint8 role)TokenPermissions(address token,uint256 amount)"
-            )
+        return SigningTestHelper.permitWitnessDigest(
+            permit2.DOMAIN_SEPARATOR(), address(coord), witness, inputToken, maxInput, nonce, deadline
         );
-        bytes32 tokenPermissionsHash =
-            keccak256(abi.encode(keccak256("TokenPermissions(address token,uint256 amount)"), inputToken, maxInput));
-        bytes32 structHash =
-            keccak256(abi.encode(typeHash, tokenPermissionsHash, address(coord), nonce, deadline, witness));
-        return SigningTestHelper.typedDataHash(permit2.DOMAIN_SEPARATOR(), structHash);
     }
 
     /// @dev A witness-signed swap-funding leg: swaps `amountIn` of `input` to the

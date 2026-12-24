@@ -10,63 +10,21 @@ import "src/mocks/MockERC20FeeOnTransfer.sol";
 import "src/mocks/MockERC20DonatesOnTransfer.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title FigaroCore_RevertBranch — Negative-path coverage for the
 ///        enforcement-only FigaroCore. No SelfDeal tests (removed from FigaroCore).
-contract FigaroCore_RevertBranch is Test {
+contract FigaroCore_RevertBranch is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore internal core;
-    /// @dev The Core's domain, read from it once deployed: a signature made
-    ///      after a cheatcode (`vm.prank`, `vm.expectRevert`) reads no contract,
-    ///      so the cheatcode reaches the call under test.
-    bytes32 internal coreDomain;
-    MockPermitToken internal token;
-
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    uint256 internal constant OUTSIDER_KEY = 0xBAD;
-
-    address internal buyer;
-    address internal seller1;
-    address internal seller2;
-    address internal outsider;
-
-    uint256 internal constant INITIAL_BALANCE = 100_000 ether;
-
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        outsider = vm.addr(OUTSIDER_KEY);
-
-        token = new MockPermitToken();
-        core = new FigaroCore();
-        coreDomain = core.DOMAIN_SEPARATOR();
-
-        address[4] memory participants = [buyer, seller1, seller2, outsider];
-        for (uint256 i = 0; i < participants.length; i++) {
-            token.mint(participants[i], INITIAL_BALANCE);
-            vm.prank(participants[i]);
-            token.approve(address(core), type(uint256).max);
-        }
+        _deployCoreAndFundParties();
     }
 
     // ── Helpers ───────────────────────────────────────────────────
 
-    function _rootCommitment(uint256 payment, uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("test"),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
+    function _rootCheckoutHash() internal pure override returns (bytes32) {
+        return keccak256("test");
     }
 
     /// @dev A second order of `processId`, by `seller2`. A test changes the one field it is about.
@@ -82,24 +40,12 @@ contract FigaroCore_RevertBranch is Test {
         c.checkoutHash = keccak256("sub");
     }
 
-    /// @dev Commit `c` signed by the buyer and by the seller holding `sellerKey`.
-    function _commitSigned(CommitmentTypes.Commitment memory c, uint256 sellerKey)
-        internal
-        returns (bytes32 processId, bytes32 orderHash)
-    {
-        return core.commit(
-            c,
-            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, c, sellerKey)
-        );
-    }
-
-    function _commitRoot(uint256 payment, uint256 salt)
-        internal
-        returns (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c)
-    {
-        c = _rootCommitment(payment, salt);
-        (processId, orderHash) = _commitSigned(c, SELLER1_KEY);
+    /// @dev A token whose transfer donates, which the buyer and `seller1` hold
+    ///      and have approved the Core for.
+    function _donatingToken() internal returns (MockERC20DonatesOnTransfer donating) {
+        donating = new MockERC20DonatesOnTransfer("Donating", "DON");
+        _fund(address(donating), buyer);
+        _fund(address(donating), seller1);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -267,13 +213,7 @@ contract FigaroCore_RevertBranch is Test {
     /// A token whose own transfer adds to the recipient's balance makes the pull
     /// deliver more than the amount, and the commit is refused as a short one is.
     function test_commit_aTokenThatDonatesDuringItsTransfer_reverts() public {
-        MockERC20DonatesOnTransfer donating = new MockERC20DonatesOnTransfer("Donating", "DON");
-        donating.mint(buyer, INITIAL_BALANCE);
-        donating.mint(seller1, INITIAL_BALANCE);
-        vm.prank(buyer);
-        donating.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        donating.approve(address(core), type(uint256).max);
+        MockERC20DonatesOnTransfer donating = _donatingToken();
 
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         c.token = address(donating);
@@ -286,14 +226,8 @@ contract FigaroCore_RevertBranch is Test {
     /// donates only on a transfer from the seller, the buyer's pull is exact and
     /// the commit is still refused.
     function test_commit_aTokenThatDonatesOnTheSellersPullAlone_reverts() public {
-        MockERC20DonatesOnTransfer donating = new MockERC20DonatesOnTransfer("Donating", "DON");
+        MockERC20DonatesOnTransfer donating = _donatingToken();
         donating.setDonatesOnlyFrom(seller1);
-        donating.mint(buyer, INITIAL_BALANCE);
-        donating.mint(seller1, INITIAL_BALANCE);
-        vm.prank(buyer);
-        donating.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        donating.approve(address(core), type(uint256).max);
 
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         c.token = address(donating);
@@ -338,12 +272,8 @@ contract FigaroCore_RevertBranch is Test {
     function test_commit_feeOnTransferToken_reverts() public {
         MockERC20FeeOnTransfer feeToken = new MockERC20FeeOnTransfer("FeeToken", "FT");
 
-        feeToken.mint(buyer, INITIAL_BALANCE);
-        feeToken.mint(seller1, INITIAL_BALANCE);
-        vm.prank(buyer);
-        feeToken.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        feeToken.approve(address(core), type(uint256).max);
+        _fund(address(feeToken), buyer);
+        _fund(address(feeToken), seller1);
 
         CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
             processId: bytes32(0),
@@ -525,8 +455,7 @@ contract FigaroCore_RevertBranch is Test {
     function test_resolve_notBuyer_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         vm.prank(outsider);
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
@@ -536,8 +465,7 @@ contract FigaroCore_RevertBranch is Test {
     function test_resolve_noActiveOrders_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -555,8 +483,7 @@ contract FigaroCore_RevertBranch is Test {
         _commitSigned(subC, SELLER2_KEY);
 
         // Only provide 1 of 2
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.IncompleteOrderList.selector, 2, 1));
@@ -570,8 +497,7 @@ contract FigaroCore_RevertBranch is Test {
         CommitmentTypes.Commitment memory tampered = rootC;
         tampered.salt = 999;
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = tampered;
+        CommitmentTypes.Commitment[] memory commitments = _only(tampered);
 
         bytes32 tamperedHash = keccak256(abi.encodePacked(processId, CommitmentTypes.hashStruct(tampered)));
         vm.prank(buyer);

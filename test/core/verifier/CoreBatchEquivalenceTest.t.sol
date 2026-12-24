@@ -250,17 +250,7 @@ contract CoreBatchEquivalenceTest is Test {
     ///      of a buyer's payout to its seller diverges, and on tokens.
     function test_aBrokenPayoutDivergesOnTokens() public {
         breakPayout = true;
-        try this.replayOne(0) {
-            fail();
-        } catch (bytes memory reason) {
-            assertEq(bytes4(reason), ObservableDiverges.selector, "a divergence, not another revert");
-            bytes memory args = new bytes(reason.length - 4);
-            for (uint256 i = 0; i < args.length; i++) {
-                args[i] = reason[i + 4];
-            }
-            (string memory observable,,) = abi.decode(args, (string, uint256, uint256));
-            assertEq(observable, "tokens: batch wallet");
-        }
+        _assertFirstTraceDivergesOn("tokens: batch wallet");
     }
 
     /// @dev The guest lists a batch's net positions ascending by (token, user)
@@ -295,6 +285,12 @@ contract CoreBatchEquivalenceTest is Test {
     ///      same, diverge on the sequence.
     function test_aSwappedEventOrderDivergesOnTheSequence() public {
         breakOrder = true;
+        _assertFirstTraceDivergesOn("events: the ordered sequence");
+    }
+
+    /// @dev The replay of the first trace stops on a divergence, and the
+    ///      observable it names is `expected`.
+    function _assertFirstTraceDivergesOn(string memory expected) internal {
         try this.replayOne(0) {
             fail();
         } catch (bytes memory reason) {
@@ -304,7 +300,7 @@ contract CoreBatchEquivalenceTest is Test {
                 args[i] = reason[i + 4];
             }
             (string memory observable,,) = abi.decode(args, (string, uint256, uint256));
-            assertEq(observable, "events: the ordered sequence");
+            assertEq(observable, expected);
         }
     }
 
