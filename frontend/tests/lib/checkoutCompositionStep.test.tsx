@@ -19,6 +19,7 @@ import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSou
 import { executeAssemblyCheckout, type AssemblyCheckoutDeps } from "@/lib/checkout/assemblyCheckout";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const LEAD = "0x2222222222222222222222222222222222222222" as const;
@@ -28,24 +29,7 @@ const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 // A stranger's clause that composes a contract under an interface no one in
 // the repository has named, and asks for two composition inputs, one required.
-const COMPOSING = pinSpec({
-    clauseId: "zq-escrow-bridge-7",
-    version: 1,
-    title: "Bridge escrow",
-    description: "A clause from outside the repository that composes a contract it names by interface.",
-    fields: [],
-    block: {
-        design: { article: "zq-article", scope: "agreement", nestsUnder: null, fills: [], composes: { interface: "zq-bridge-escrow" } },
-        checkout: {
-            catalogueFills: [], profileFills: [],
-            compositionFields: [
-                { name: "zqBridgeTarget", type: "string", required: true },
-                { name: "zqMemo", type: "string", required: false },
-            ],
-        },
-        runtime: { interaction: null },
-    },
-});
+const COMPOSING = bridgeEscrowClause();
 // A second stranger's clause the lead seller binds a co-seller under.
 const BINDING = pinSpec({
     clauseId: "zq-leg-binding-7",

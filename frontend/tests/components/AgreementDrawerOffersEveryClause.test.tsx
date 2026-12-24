@@ -20,26 +20,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { computeClauseKey, canonicalize, type Hex } from "@figaro-protocol/sdk";
 
-vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>();
-    return {
-        ...actual,
-        usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
-        fetchRegisteredAgreement: async (key: `0x${string}`) => actual.getRegisteredAgreement(key) ?? null,
-        warmRegisteredAgreement: () => undefined,
-    };
-});
-vi.mock("@/lib/registries/useClauseRegistry", async () => {
-    const { listKnownClauses } = await import("@/lib/shared/clauseSpecSource");
-    return {
-        useAllRegisteredClauses: () => ({
-            read: {
-                status: "present",
-                value: listKnownClauses().map((c) => ({ clauseKey: c.clauseKey, contentURI: "", stakeWithdrawn: false })),
-            },
-        }),
-    };
-});
+vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
+    (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
+vi.mock("@/lib/registries/useClauseRegistry", async () => (await import("../support/designerRegistriesMock")).knownClausesMock());
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";

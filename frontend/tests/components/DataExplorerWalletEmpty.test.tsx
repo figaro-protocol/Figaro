@@ -8,26 +8,11 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
-import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
 import { present } from "@/lib/shared/networkRead";
-import type { GraphCorpus } from "@/lib/data/graphCorpus";
+import { emptyCorpus } from "../support/emptyCorpus";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
-const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
-const EMPTY_CORPUS = {
-    chainId: 31337,
-    process: projectProcessGraph(NO_EVENTS),
-    resolution: projectResolutionGraph(NO_EVENTS),
-    overlays: [],
-    valueFlow: { boundary: "composition-derived", nodes: [], edges: [] },
-    market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
-    substance: { attempted: 0, recovered: 0, total: 0 },
-    tokenMeta: new Map(),
-    fundingUnread: { receipts: 0, transactions: 0 },
-    assemblyNames: new Map(),
-    attributionByProcess: new Map(),
-    contestedProcesses: new Set(),
-} as unknown as GraphCorpus;
+const EMPTY_CORPUS = emptyCorpus();
 
 vi.mock("next/navigation", () => ({
     useSearchParams: () => new URLSearchParams({ view: "wallet", wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" }),

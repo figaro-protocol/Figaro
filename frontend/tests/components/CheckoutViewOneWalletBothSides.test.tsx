@@ -22,23 +22,8 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.buyer }));
-vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
-    const { catalogsMock, kitchen, courier } = await import("../support/checkoutPageMock");
-    const rides = [{ id: "ride", name: "Ride", price: "2", available: true }];
-    return catalogsMock(kitchen({ items: [{ id: "meal", name: "Meal", price: "5", available: true }] }), courier(() => rides));
-});
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => ({
-        status: "present",
-        value: [{
-            slug: "plain",
-            name: "Plain",
-            hydratedAssembly: { assembly: { agreements: m.agreements, processClauses: {} } },
-            coSellerBindings: [],
-        }],
-    }),
-    withBoundCoSellers: (a: unknown) => a,
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).mealAndRideCatalogsMock());
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => m.agreements));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     readUtilityTokenPin: () => DENOM,
@@ -48,15 +33,10 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/checkoutPageQuiet";
+import "../support/checkoutPageIdle";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";

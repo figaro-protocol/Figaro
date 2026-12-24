@@ -16,13 +16,7 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import {
-    AGREEMENT_KIND,
-    PROCESS_DESIGN_KIND,
-    canonicalize,
-    processDesignHashOf,
-    type Hex,
-} from "@figaro-protocol/sdk";
+import { PROCESS_DESIGN_KIND, canonicalize, type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { present } from "@/lib/shared/networkRead";
 
@@ -61,7 +55,8 @@ vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: ()
 import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, keyRegistered, keyWithdrawn, memberRegistered, net, pin, pinText } from "../support/registryNet";
+import { clearNet, keyWithdrawn, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
+import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 
 const CART_LINE = { sellerId: SELLER.toLowerCase(), catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 };
 
@@ -78,19 +73,10 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         page.cart = [CART_LINE];
 
         // The designer's registrations: each agreement, then the process design over them.
-        const { assembly, agreements } = referenceAssembly("pos.json");
-        let block = 10n;
-        for (const [agreementHash, doc] of Object.entries(agreements)) {
-            keyRegistered(AGREEMENT_KIND, agreementHash as Hex, pinText(canonicalize(doc)), block++);
-        }
-        designHash = processDesignHashOf(assembly);
-        keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(assembly)), block++);
+        designHash = registerReferenceDesign("pos.json");
 
         // The seller's registration: a profile that binds the design and names a catalog.
-        const catalogURI = pin({
-            subjectAddress: SELLER, version: "1",
-            items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
-        });
+        const catalogURI = pinMealCatalog(SELLER);
         memberRegistered(SELLER, pin({
             name: "Kitchen",
             defaultTokenAddress: CURRENCY,

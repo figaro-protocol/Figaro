@@ -34,6 +34,7 @@ import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFina
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
 import type { RenderedDocument } from "@/lib/data/audit/documentProjection";
+import { shownEntry, shownLine } from "../support/statementRows";
 
 const PROCESS = `0x${"ab".repeat(32)}` as const;
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
@@ -63,21 +64,6 @@ it("the fixture's sub-order separates the running total from the payment", () =>
     expect(SUB.sellerBond).toBe(10n);
     expect(SUB.sellerBond).not.toBe(2n * 2n);
 });
-
-/** The figure a statement shows beside `label`, read from the page. */
-function shownEntry(statement: HTMLElement, label: string): string | undefined {
-    const row = within(statement).getAllByText(label, { exact: true })[0]?.parentElement;
-    return row?.querySelectorAll("span")[1]?.textContent ?? undefined;
-}
-
-/** The cash-flow row of `kind` for one order, read from the page's table. */
-function shownLine(statement: HTMLElement, kind: string, orderHash: string): string | undefined {
-    const row = Array.from(statement.querySelectorAll("tbody tr")).find((tr) => {
-        const cells = tr.querySelectorAll("td");
-        return cells[0]?.textContent === kind && cells[1]?.textContent === orderHash;
-    });
-    return row?.querySelectorAll("td")[3]?.textContent ?? undefined;
-}
 
 describe("/audit/view — the financial statements show the SDK's bonds and payouts", () => {
     it("open orders: each bond, summed, as the SDK computes them, and the balance held equal to the claims", async () => {

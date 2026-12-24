@@ -11,6 +11,7 @@ vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => decimalsState }))
 import { AgreementReview, fullDumpClauses, pricedLineItems, withheldLeafNotice } from "@/components/runtime/AgreementReview";
 import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { reviewedCommitment } from "../support/reviewedCommitment";
 
 /**
  * Regression for the signing-integrity finding (frontend security audit,
@@ -119,17 +120,7 @@ describe("AgreementReview renders every committed clauseEntry (finding 1)", () =
     });
 
     it("shows the lines' sum beside the payment, and says nothing holds the two equal", () => {
-        const commitment: Commitment = {
-            processId: ZERO_BYTES32,
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            token: "0x3333333333333333333333333333333333333333",
-            payment: 1000n,
-            runningTotal: 1000n,
-            checkoutHash: `0x${"ab".repeat(32)}`,
-            salt: 1n,
-            commitDeadline: 1_900_000_000n,
-        };
+        const commitment = reviewedCommitment({ payment: 1000n, runningTotal: 1000n });
         render(<AgreementReview commitment={commitment} agreement={agreement} />);
         expect(screen.getByTestId("preview-line-items-sum").textContent).toContain("raw: 1019");
         expect(screen.getByTestId("preview-line-items-not-held-equal").textContent).toMatch(/Nothing holds the line items equal to the amount.*Here the two differ\./);

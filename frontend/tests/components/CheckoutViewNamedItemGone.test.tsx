@@ -26,15 +26,10 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/checkoutPageQuiet";
+import "../support/checkoutPageIdle";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 describe("CheckoutView — the item a seller named for a co-seller is no longer offered", () => {

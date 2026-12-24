@@ -7,7 +7,8 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { calculateBonds, ZERO_BYTES32, type Commitment } from "@figaro-protocol/sdk";
+import { calculateBonds, ZERO_BYTES32 } from "@figaro-protocol/sdk";
+import { reviewedCommitment } from "../support/reviewedCommitment";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/components/ui/ModalChrome", () => ({
@@ -17,17 +18,8 @@ vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tok
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
 
-const commitment: Commitment = {
-    processId: `0x${"cd".repeat(32)}`,
-    buyer: "0x1111111111111111111111111111111111111111",
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: 1_000_000n,
-    runningTotal: 4_000_000n, // earlier orders added 3 before this one
-    checkoutHash: `0x${"ab".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 1_900_000_000n,
-};
+// Earlier orders added 3 to the running total before this one.
+const commitment = reviewedCommitment({ processId: `0x${"cd".repeat(32)}`, payment: 1_000_000n, runningTotal: 4_000_000n, salt: 7n });
 
 describe("the signing modal shows the token, the payment and the bonds", () => {
     it("shows each before the wallet opens", () => {

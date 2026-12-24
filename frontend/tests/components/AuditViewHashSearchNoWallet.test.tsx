@@ -27,14 +27,8 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     usePathname: () => "/audit/view",
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: async (_chainId: number, opts: { address: string; eventName: string }) =>
-        (opts.address.toLowerCase() === CORE ? (net.logs[opts.eventName] ?? []) : []),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).coreLogsCacheMock(CORE, () => net.logs));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: CORE, batchVerifier: "" }, batchVerifier: () => null, coordinator: () => "0x3333333333333333333333333333333333333333",

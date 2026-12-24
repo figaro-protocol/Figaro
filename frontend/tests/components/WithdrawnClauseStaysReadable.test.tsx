@@ -19,34 +19,15 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ZERO_BYTES32, type Agreement, type Commitment } from "@figaro-protocol/sdk";
+import type { Agreement } from "@figaro-protocol/sdk";
+import { reviewedCommitment } from "../support/reviewedCommitment";
 
 const withdrawn = vi.hoisted(() => new Set<string>());
 
-vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>();
-    return {
-        ...actual,
-        usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
-        fetchRegisteredAgreement: async (key: `0x${string}`) => actual.getRegisteredAgreement(key) ?? null,
-        warmRegisteredAgreement: () => undefined,
-    };
-});
-vi.mock("@/lib/registries/useClauseRegistry", async () => {
-    const { listKnownClauses } = await import("@/lib/shared/clauseSpecSource");
-    return {
-        useAllRegisteredClauses: () => ({
-            read: {
-                status: "present",
-                value: listKnownClauses().map((c) => ({
-                    clauseKey: c.clauseKey,
-                    contentURI: "",
-                    stakeWithdrawn: withdrawn.has(c.clauseKey.toLowerCase()),
-                })),
-            },
-        }),
-    };
-});
+vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
+    (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
+vi.mock("@/lib/registries/useClauseRegistry", async () =>
+    (await import("../support/designerRegistriesMock")).knownClausesMock((clauseKey) => withdrawn.has(clauseKey.toLowerCase())));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 
@@ -83,17 +64,7 @@ describe("a withdrawn clause leaves the offer for a new composition", () => {
 
 describe("a withdrawn clause stays readable on an order that committed it", () => {
     const WINDOW = { windowStart: "2031-03-01T09:00:00Z", windowEnd: "2031-03-01T17:00:00Z" };
-    const commitment: Commitment = {
-        processId: ZERO_BYTES32,
-        buyer: "0x1111111111111111111111111111111111111111",
-        seller: "0x2222222222222222222222222222222222222222",
-        token: "0x3333333333333333333333333333333333333333",
-        payment: 10n,
-        runningTotal: 10n,
-        checkoutHash: `0x${"ab".repeat(32)}`,
-        salt: 1n,
-        commitDeadline: 1_900_000_000n,
-    };
+    const commitment = reviewedCommitment({ payment: 10n, runningTotal: 10n });
 
     it("the review shows its committed values, and its spec still names it", () => {
         const clause = keyOf("figaro-schedule");

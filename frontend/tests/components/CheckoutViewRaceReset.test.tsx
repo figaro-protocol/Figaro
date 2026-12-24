@@ -13,7 +13,7 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { privateGradeClause } from "../support/privateGradeClause";
 import { SELLER, subOrderPlan } from "../support/checkoutPageMock";
 
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
@@ -79,16 +79,7 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFund
 import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
-const PRIVATE = pinSpec({
-    clauseId: "test-race-reset-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value with few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
-    ],
-});
+const PRIVATE = privateGradeClause("test-race-reset-private");
 
 beforeAll(async () => {
     PRIVATE_KEY.key = PRIVATE.clauseKey;

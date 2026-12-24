@@ -13,6 +13,8 @@
  * names no endpoint and keeps no cursor, so no read scope is ever stated
  * (`coreReadScope`).
  */
+import { vi } from "vitest";
+
 const NONE: readonly never[] = [];
 
 export function historyViewMock(client: () => unknown = () => undefined) {
@@ -24,5 +26,23 @@ export function historyViewMock(client: () => unknown = () => undefined) {
         subscribeHistoryDisagreements: () => () => undefined,
         scanServiceHost: () => null,
         scannedThrough: () => null,
+    };
+}
+
+/**
+ * `historyViewMock` beside the Core's logs alone, the whole of a
+ * `vi.mock("@/lib/core/eventCache", …)` factory: a scan of `core` answers
+ * `logs()` by event name and a scan of any other address answers nothing. No
+ * new head arrives, so a watcher scans once, at mount.
+ *
+ *     vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).coreLogsCacheMock(CORE, () => net.logs));
+ */
+export function coreLogsCacheMock(core: string, logs: () => Record<string, unknown[]>) {
+    return {
+        ...historyViewMock(),
+        cachedGetLogs: async (_chainId: number, opts: { address: string; eventName: string }) =>
+            (opts.address.toLowerCase() === core ? (logs()[opts.eventName] ?? []) : []),
+        cachedGetReceiptLogs: vi.fn(),
+        watchScanHead: () => () => undefined,
     };
 }

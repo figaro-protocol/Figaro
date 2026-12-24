@@ -94,6 +94,7 @@ import { contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { connectedWallet } from "../support/recordingChannel";
 
 let contentKey: string;
 let addressKey: string;
@@ -112,13 +113,7 @@ function freshOrder(): Hex {
     return `0x${(0xce00 + orderSeq).toString(16).padStart(64, "0")}` as Hex;
 }
 
-function connect(account: PrivateKeyAccount) {
-    net.connected = {
-        address: account.address,
-        signMessage: ({ message }) => account.signMessage({ message }),
-        signTypedData: (typed) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
-    };
-}
+const connect = (account: PrivateKeyAccount) => { net.connected = connectedWallet(account); };
 
 beforeEach(() => {
     cleanup();

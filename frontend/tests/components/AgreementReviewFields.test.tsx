@@ -16,7 +16,8 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { calculateBonds, ZERO_BYTES32, type Commitment } from "@figaro-protocol/sdk";
+import { calculateBonds } from "@figaro-protocol/sdk";
+import { reviewedCommitment } from "../support/reviewedCommitment";
 
 const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefined, ready: false, loading: true }));
 vi.mock("@/lib/core/useTokenDecimals", () => ({
@@ -26,17 +27,7 @@ vi.mock("@/lib/core/useTokenDecimals", () => ({
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 
 const PAYMENT = 1_500_000n; // 1.5 of a 6-decimal token
-const commitment: Commitment = {
-    processId: ZERO_BYTES32,
-    buyer: "0x1111111111111111111111111111111111111111",
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: PAYMENT,
-    runningTotal: PAYMENT,
-    checkoutHash: `0x${"ab".repeat(32)}`,
-    salt: 42n,
-    commitDeadline: 1_900_000_000n,
-};
+const commitment = reviewedCommitment({ payment: PAYMENT, runningTotal: PAYMENT, salt: 42n });
 
 afterEach(() => {
     cleanup();

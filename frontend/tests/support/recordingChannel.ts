@@ -57,3 +57,12 @@ export function asWireMessage(m: SentMessage): AuthenticatedEcdhMessage {
         ? { type: "ECDH_PUBKEY", orderId: m.orderId, pubKeyHex: m.value, senderAddress: m.senderAddress, sig: m.sig, ts: m.ts }
         : { type: "ECDH_WRAPPED_KEY", orderId: m.orderId, wrappedKeyB64: m.value, senderAddress: m.senderAddress, sig: m.sig, ts: m.ts };
 }
+
+/** The wallet a page under test is connected with: `account`'s address and its two signing acts. */
+export function connectedWallet(account: PrivateKeyAccount) {
+    return {
+        address: account.address as string,
+        signMessage: ({ message }: { message: string }) => account.signMessage({ message }),
+        signTypedData: (typed: unknown) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
+    };
+}
