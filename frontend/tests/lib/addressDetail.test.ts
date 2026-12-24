@@ -23,7 +23,7 @@ import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
 import { TEST_DEPLOYMENT, asWireMessage, channelSigner, recordingChannel } from "../support/recordingChannel";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 // Deterministic test wallets (anvil #1 / #2) — addresses DERIVED from the

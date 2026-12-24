@@ -15,6 +15,7 @@ import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { cidOf } from "./contentAddress";
 import { registeredLog } from "./registeredLog";
+import { CHAIN_ID } from "./parties";
 
 type Contracts = typeof import("@/lib/registries/contracts");
 type IpfsService = typeof import("@/lib/shared/ipfsService");
@@ -80,7 +81,7 @@ export function registryContracts(actual: Contracts) {
 export function bindingsClient() {
     return {
         publicClient: {
-            chain: { id: 31337 },
+            chain: { id: CHAIN_ID },
             readContract: async ({ args }: { args: [string, string] }) =>
                 net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`) ?? [ZERO_ADDRESS, 0n, false, ""],
         },

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { validate } from "@/app/(tools)/clauses/register/_components/RegisterClauseForm";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 const WELL_FORMED = {
     clauseId: "figaro-my-clause",

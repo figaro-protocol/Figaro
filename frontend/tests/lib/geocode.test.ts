@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { geocodeAddress } from "@/lib/registries/geocode";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 const fetchMock = vi.fn();
 const originalFetch = globalThis.fetch;

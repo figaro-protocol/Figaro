@@ -14,7 +14,7 @@ import {
     hydrateImportedAssembly,
     parseAssemblyJson,
 } from "@/lib/designer/assemblyToDraft";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 /** A two-order assembly over the loaded commerce key, the second following the first. */
 const authoredOf = () => ({

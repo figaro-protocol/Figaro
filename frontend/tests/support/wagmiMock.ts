@@ -19,6 +19,7 @@
  * (`useWriteContract`, `useReadContract`, …), and replaces any of these on a
  * name clash.
  */
+import { CHAIN_ID } from "./parties";
 
 const NO_CONNECTORS: readonly unknown[] = [];
 
@@ -32,7 +33,7 @@ export interface WagmiMockOptions {
 }
 
 export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, unknown> = {}) {
-    const chainId = options.chainId ?? 31337;
+    const chainId = options.chainId ?? CHAIN_ID;
     return {
         useAccount: () => {
             const address = options.address?.();

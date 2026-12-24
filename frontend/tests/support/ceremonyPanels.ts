@@ -42,14 +42,11 @@ export function resetCeremony() {
     ceremony.attesterOverride = undefined;
 }
 
-vi.mock("wagmi", () => {
+vi.mock("wagmi", async () => {
     const publicClient = {};
-    return {
-        useAccount: () => ({ address: ceremony.connected?.address }),
+    return (await import("./wagmiMock")).wagmiMock({ address: () => ceremony.connected?.address, client: () => publicClient, chainId: CHAIN_ID }, {
         useWalletClient: () => ({ data: ceremony.connected ? { signMessage: ceremony.connected.signMessage, signTypedData: ceremony.connected.signTypedData } : undefined }),
-        useChainId: () => CHAIN_ID,
-        usePublicClient: () => publicClient,
-    };
+    });
 });
 vi.mock("@/lib/core/attestationIndexer", () => ({
     getAttestationsByOrder: async (_id: number, orderHash: string) =>

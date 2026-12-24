@@ -55,7 +55,7 @@ import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
 import { createSyntheticRootOrder, createSyntheticSubOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 const REGISTRANT = "0x0000000000000000000000000000000000005e11";
 
