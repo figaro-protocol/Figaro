@@ -24,16 +24,15 @@
  * the published assembly and the bound seller must already exist. Iterate with
  * `--no-deps` once the gate has seeded the chain.
  */
-import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
 import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies, expectOrderFeeSharesReceived, referenceAssemblySlug, pinJSONToIPFS, readLocalDeploymentConfig, seedRegisteredMember, memberProfileBindings, holdIpfsApi,
-    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, isBindingOf, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient,
+    discoverAnchoredAssemblies, expectOrderFeeSharesReceived, referenceAssemblySlug, readLocalDeploymentConfig, memberProfileBindings, holdIpfsApi, primeRegisteredClauseSpecs,
+    anchoredProcessDesignHash, isBindingOf, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials } from './devnet-steps';
+import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, seedOneItemSeller } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -66,40 +65,25 @@ async function findPosAssembly(): Promise<string> {
     expect(anchored, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
-async function ensurePosSeller(token: Hex): Promise<Hex> {
+async function ensurePosSeller(): Promise<Hex> {
     const slug = await findPosAssembly();
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const bound = (await memberProfileBindings(POS_SELLER)).some((b) => isBindingOf(b, processDesignHash));
     if (!bound) {
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: POS_SELLER,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
+        await seedOneItemSeller(ANVIL_KEYS[31] as Hex, {
+            name: 'Corner Counter',
+            description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
+            item: {
                 id: 'pos-counter-sale',
                 name: 'Counter sale',
                 description: 'One item, sold at the counter — the pos reference scenario.',
                 price: '1',
                 category: 'retail',
                 image: '🧾',
-                available: true,
-            }],
-        });
-        await seedRegisteredMember({
-            walletKey: ANVIL_KEYS[31] as Hex,
-            profile: {
-                name: 'Corner Counter',
-                description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
-                defaultTokenAddress: token,
-                processBindings: [{
-                    bindingId: 'pos-reference',
-                    subjectAddress: POS_SELLER,
-                    processDesignHash,
-                    coSellerBindings: [],
-                }],
             },
+            symbol: 'MOCK',
+            bindingId: 'pos-reference',
+            processDesignHash,
         });
         await expect.poll(async () =>
             (await memberProfileBindings(POS_SELLER)).some((b) => isBindingOf(b, processDesignHash)), {
@@ -118,7 +102,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const SELLER = await ensurePosSeller(token);
+        const SELLER = await ensurePosSeller();
         const publicClient = localPublicClient();
         // The POS seller is a DEDICATED index (31) past Deploy.s.sol's mint range
         // (anvil[0..19]), so it holds no MOCK — mint it enough to lock its 2×
@@ -127,10 +111,8 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await mintTestTokens([SELLER], parseEther('1000'));
         // `seller` is NOT indexed in OrderCommitted (FigaroCore hit the EVM 3-index
         // limit with orderHash/processId/buyer) — filter on the indexed `buyer`.
-        const committedBefore = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
+        const committedBefore = await queryCommitted();
         // Bond escrow baseline — FigaroCore pulls bonds in the payment token.
         const balances = await tradeBalances(BUYER, SELLER);
 
@@ -145,9 +127,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await openCheckout(page, BUYER, SELLER);
         // The pos reference's transaction particulars: the buyer takes the
         // goods at the counter — consume-onsite, origin = destination.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-consume-onsite"]`).first().check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first().fill('9q8yyk');
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('9q8yyk');
+        await fillPosCheckout(page, 'consume-onsite');
         const place = page.getByTestId('btn-place-order');
         await place.waitFor({ state: 'visible', timeout: 20000 });
         // The label tells the truth: "Connect wallet to order" (not connected) /
@@ -178,36 +158,25 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await expect(page.getByTestId('commitment-send-pending'), 'the answer replaces the pending line').toHaveCount(0);
 
         // ── Switch to the discovered seller → /orders "Your turn" ──
-        await gotoAsWallet(page, SELLER, '/orders?e2e=devnet');
-        await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const yourTurn = page.getByTestId('order-your-turn-card').first();
-        await yourTurn.waitFor({ state: 'visible', timeout: 30000 });
-
         // ── Accept on /orders → terms confirm → counter-sign → approve bond → commit ──
         // The seller's allowance to the Core before the accept: the approval is
         // sent only after the terms confirm, so a seller who declines on reading
         // the terms has sent no transaction and left no allowance.
-        const allowanceOf = () => publicClient.readContract({
-            address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [SELLER, core],
-        }) as Promise<bigint>;
+        const allowanceOf = () => tokenAllowance(token, SELLER, core);
         const allowanceBefore = await allowanceOf();
-        await page.getByTestId('btn-accept-order').first().click();
         // Accept opens the agreement sign-preview ("Review before signing") FIRST.
-        await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-        expect(await allowanceOf(), 'no bond allowance is approved while the terms are being read')
-            .toBe(allowanceBefore);
         // Confirm → counter-sign → approve the seller's bond (when the allowance
         // is short) → broadcast (the on-chain commit).
-        await page.getByTestId('preview-confirm').click();
+        await acceptNextOrder(page, SELLER, {
+            onPreview: async () => {
+                expect(await allowanceOf(), 'no bond allowance is approved while the terms are being read')
+                    .toBe(allowanceBefore);
+            },
+        });
         // ── On-chain truth FIRST: exactly one NEW OrderCommitted for the buyer.
         // (Pattern 14: on a persisted devnet a generic row locator can match a
         // PRIOR run's order — confirm the action by the chain event it lands,
         // then assert THAT exact order's row in the UI.)
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER }, fromBlock: 0n,
-        });
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
 
         // ── UI reaction: THIS order's row reaches In progress on /orders with NO

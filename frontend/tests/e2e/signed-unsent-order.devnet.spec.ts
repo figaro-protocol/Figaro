@@ -19,15 +19,9 @@
 // signed payload and its hand-off to the channel, both read from the page.
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
-import { holdIpfsApi, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys } from './devnet-helpers';
+import { holdIpfsApi, waitForConnected, publishSealingKeys, fillPosCheckout } from './devnet-helpers';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { confirmPreview, openCheckout } from './devnet-steps';
-
-// Clause keys are located by the names their specs carry (`keyOf`), over
-// the specs the chain registered — primed once per file.
-test.beforeAll(async () => {
-    await primeRegisteredClauseSpecs();
-});
 
 const STATIONER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 5 }).address;
 const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
@@ -43,9 +37,7 @@ test.describe('signed, not yet sent (devnet)', () => {
         await waitForConnected(page);
         // The point-of-sale reference's particulars: the buyer collects at the
         // counter; the geolocation endpoints carry jurisdiction, typed.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).first().check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).first().fill('9q8yyk');
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).first().fill('9q8yyk');
+        await fillPosCheckout(page, 'pickup');
         const place = page.getByTestId('btn-place-order');
         await expect(place).toHaveText(/Place order/, { timeout: 30_000 });
         await place.click();

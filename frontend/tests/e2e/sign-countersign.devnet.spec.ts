@@ -22,11 +22,10 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { maxUint256, type Hex } from 'viem';
-import { calculateBonds, ERC20_ABI } from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
 import { readLocalDeploymentConfig, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { openCheckout, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
+import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance, committedOrders, confirmPreview, authorizeIfAsked } from './devnet-steps';
 
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
@@ -44,14 +43,10 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
         // `seller` is NOT indexed in OrderCommitted — filter on the indexed `buyer`.
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = await queryCommitted();
         const balances = await tradeBalances(BUYER, SELLER);
-        const allowanceOf = () =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] }) as Promise<bigint>;
+        const allowanceOf = () => tokenAllowance(token, SELLER, core);
         const allowanceBefore = await allowanceOf();
 
         // Every order goes sealed to its recipient's published key: each wallet
@@ -71,11 +66,10 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
             .toContainText('Approve your bond');
         await place.click();
         // The buyer's sign runs through the shared confirm gate (sign intent).
-        const buyerModal = page.getByTestId('agreement-preview-modal');
-        await buyerModal.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(buyerModal, 'the buyer gate words itself as a SIGN review')
-            .toContainText('Review before signing');
-        await page.getByTestId('preview-confirm').click();
+        await confirmPreview(page, async (buyerModal) => {
+            await expect(buyerModal, 'the buyer gate words itself as a SIGN review')
+                .toContainText('Review before signing');
+        });
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         await expect(buyerStrip.locator('[aria-current="step"]'), 'signed: the strip moves to sending it to the seller')
             .toContainText('Send it to the seller');
@@ -113,19 +107,12 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         //    suffices (it renders no button and flips approvalDone), so the
         //    authorize click is conditional on the button appearing. ──
         const counterSign = page.getByTestId('btn-counter-sign');
-        const authorize = page.getByRole('button', { name: /Authorize Payment/ });
-        await expect(counterSign.or(authorize), 'either the authorize step or the counter-sign renders')
-            .toBeVisible({ timeout: 60000 });
-        if (await authorize.isVisible()) {
-            await authorize.click();
-        }
-        await counterSign.waitFor({ state: 'visible', timeout: 60000 });
+        await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
         await counterSign.click();
-        const sellerModal = page.getByTestId('agreement-preview-modal');
-        await sellerModal.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(sellerModal, 'the seller gate words itself as a SIGN review')
-            .toContainText('Review before signing');
-        await page.getByTestId('preview-confirm').click();
+        await confirmPreview(page, async (sellerModal) => {
+            await expect(sellerModal, 'the seller gate words itself as a SIGN review')
+                .toContainText('Review before signing');
+        });
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');

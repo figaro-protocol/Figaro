@@ -26,9 +26,9 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, publishSealingKeys, mockBusMessageTypes, localPublicClient } from './devnet-helpers';
+import { readLocalDeploymentConfig, waitForConnected, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted, resolvedProcesses, openCheckout, resolveProcess } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked } from './devnet-steps';
 
 // anvil[13] — the wizard-registered seller, bound to the seed assembly.
 const SELLER = '0x1cbd3b2770909d4e10f157cabc84c7264073c9ec' as Hex;
@@ -44,7 +44,6 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const committedEvents = () => committedOrders(BUYER);
         const committedBefore = await committedEvents();
@@ -85,12 +84,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await expect(page.getByTestId('sign-agreement-verified'), 'the linked terms verify against the signed hash')
             .toBeVisible();
         const counterSign = page.getByTestId('btn-counter-sign');
-        const authorize = page.getByRole('button', { name: /Authorize Payment/ });
-        await expect(counterSign.or(authorize)).toBeVisible({ timeout: 60000 });
-        if (await authorize.isVisible()) {
-            await authorize.click();
-        }
-        await counterSign.waitFor({ state: 'visible', timeout: 60000 });
+        await authorizeIfAsked(page, counterSign);
         await counterSign.click();
         await confirmPreview(page);
 

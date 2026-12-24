@@ -30,17 +30,9 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    VENUE_ABI,
-    latestMemberProfileURI,
-    localPublicClient,
-    readLocalDeploymentConfig,
-    resolveIpfsURI,
-    setVenueRate,
-    swapCoordinatorStated,
-    waitForConnected,
+    LOCAL_ANVIL, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, waitForConnected, venueRate, pinnedCatalogOf,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, seedSingleOrderTrade, openCheckout, specKey } from './devnet-steps';
+import { seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenDecimals, tokenSymbol, checkoutLockedTotal } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-payment-quote.devnet.spec.ts', 'buyer');
@@ -60,12 +52,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
         expect(quoteToken, 'the deployment names a second token to quote in (run ./scripts/deploy-local.sh)').toBeTruthy();
         expect(quoteToken.toLowerCase(), 'the quote token is not the payment\'s token').not.toBe(token.toLowerCase());
         const chain = localPublicClient();
-        const [decimals, symbol, quoteDecimals, quoteSymbol] = await Promise.all([
-            chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }).then(Number),
-            chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }).then(String),
-            chain.readContract({ address: quoteToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }).then(Number),
-            chain.readContract({ address: quoteToken, abi: TEST_TOKEN_ABI, functionName: 'symbol' }).then(String),
-        ]);
+        const [decimals, quoteDecimals, quoteSymbol] = await Promise.all([tokenDecimals(token), tokenDecimals(quoteToken), tokenSymbol(quoteToken)]);
         // The venue the page reads: the router the coordinator states on the chain.
         const { router } = await swapCoordinatorStated(chain);
 
@@ -74,26 +61,19 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
             sellerName: 'Payment quote seller',
             seededBy: 'checkout-payment-quote.devnet.spec.ts',
             item: { id: ITEM_ID, name: 'Payment quote item', description: 'One item, quoted in another token', price: ITEM_PRICE },
-            symbol,
             bindingId: 'payment-quote',
         });
         // The listed price, read back from the seller's pinned catalog (chain → IPFS).
-        const profileURI = await latestMemberProfileURI(seller.address);
-        expect(profileURI, 'the seller has a pinned profile').toBeTruthy();
-        const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI?: string };
-        const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI!))).json() as { items?: Array<{ id: string; price: string }> };
-        const listed = catalog.items?.find((i) => i.id === ITEM_ID);
+        expect(await latestMemberProfileURI(seller.address), 'the seller has a pinned profile').toBeTruthy();
+        const listed = (await pinnedCatalogOf(seller.address)).catalog?.items?.find((i) => i.id === ITEM_ID);
         expect(listed, 'the pinned catalog lists the item').toBeTruthy();
         const payment = parseUnits(listed!.price, decimals);
 
-        const [rateNumBefore, rateDenBefore] = await Promise.all([
-            chain.readContract({ address: router, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-            chain.readContract({ address: router, abi: VENUE_ABI, functionName: 'rateDenominator' }),
-        ]);
+        const [rateNumBefore, rateDenBefore] = await venueRate(router);
         // A rate that is not one to one, so the figure is a real quote: 3 out per 7 in.
         await setVenueRate(3n, 7n, router);
         try {
-            const allowanceBefore = await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] });
+            const allowanceBefore = await tokenAllowance(token, buyer.address, core);
 
             // ── NAME the quote token on /endpoints ──
             await gotoAsWallet(page, buyer.address, '/endpoints?e2e=devnet');
@@ -120,15 +100,12 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
             await waitForConnected(page);
             await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
 
-            const lockedTotal = parseUnits((await page.getByTestId('checkout-locked-total').textContent({ timeout: 30_000 }))?.trim() ?? '', decimals);
+            const lockedTotal = await checkoutLockedTotal(page, decimals);
             expect(lockedTotal, 'the buyer locks twice the listed price').toBe(2n * payment);
 
             // The venue's own read, out of band: the input of the quote token
             // that buys exactly the payment, rounded up (amountIn = ceil(out·den/num)).
-            const [num, den] = await Promise.all([
-                chain.readContract({ address: router, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-                chain.readContract({ address: router, abi: VENUE_ABI, functionName: 'rateDenominator' }),
-            ]);
+            const [num, den] = await venueRate(router);
             expect([num, den], 'the venue holds the rate this spec set').toEqual([3n, 7n]);
             const expected = (payment * den + num - 1n) / num;
 
@@ -145,8 +122,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
             await expect(quote, 'one quote, of the payment alone').toHaveCount(1);
 
             // A quote sends nothing.
-            expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }),
-                'showing the quote moved no allowance').toBe(allowanceBefore);
+            expect(await tokenAllowance(token, buyer.address, core), 'showing the quote moved no allowance').toBe(allowanceBefore);
         } finally {
             await setVenueRate(rateNumBefore, rateDenBefore, router);
         }

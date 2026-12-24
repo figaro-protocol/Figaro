@@ -40,13 +40,11 @@ import { parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies, referenceAssemblySlugWithLiveCurrency, readLocalDeploymentConfig, seedRegisteredMember, memberProfileBindings, pinJSONToIPFS, localPublicClient,
-    latestMemberProfileURI, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, isBindingOf, swapCoordinatorStated, publishSealingKeys, pinnedAgreementText,
-    VENUE_ABI,
+    discoverAnchoredAssemblies, referenceAssemblySlugWithLiveCurrency, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
+    isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, seedOneItemSeller } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -79,41 +77,30 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const bound = (await memberProfileBindings(SELLER)).some((b) => isBindingOf(b, processDesignHash));
     if (!bound) {
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: SELLER,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
+        await seedOneItemSeller(SELLER_KEY, {
+            name: 'Focal Point Rentals',
+            description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',
+            item: {
                 id: ITEM_ID,
                 name: 'Camera kit — day rate',
                 description: 'A mirrorless camera kit, hired for the equipment-hire reference scenario.',
                 price: '1',
                 category: 'equipment',
-                available: true,
-            }],
-        });
-        await seedRegisteredMember({
-            walletKey: SELLER_KEY,
-            profile: {
-                name: 'Focal Point Rentals',
-                description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',
-                catalogURI,
+            },
+            symbol: 'MOCK',
+            bindingId: 'equipment-hire-reference',
+            processDesignHash,
+            extra: {
                 // BOTH devnet tokens accepted — the picker would normally
                 // render (more than one accepted token); the assembly's pin
                 // must suppress it regardless. The default is deliberately
                 // the OTHER token, so the pin is shown to override the
                 // seller's own default too, not just coincide with it.
                 acceptedTokens: [
-                    { address: mockToken, symbol: 'MOCK', chainId: 31337 },
-                    { address: permitToken, symbol: 'MPMT', chainId: 31337 },
+                    { address: mockToken, symbol: 'MOCK', chainId: LOCAL_ANVIL.id },
+                    { address: permitToken, symbol: 'MPMT', chainId: LOCAL_ANVIL.id },
                 ],
                 defaultTokenAddress: permitToken,
-                processBindings: [{
-                    bindingId: 'equipment-hire-reference',
-                    subjectAddress: SELLER,
-                    processDesignHash,
-                    coSellerBindings: [],
-                }],
             },
         });
         await expect.poll(async () =>
@@ -133,23 +120,19 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const mockToken = config.tokenAddress as Hex;
         const permitToken = config.permitTokenAddress as Hex;
         const SELLER_ADDR = await ensureEquipmentHireSeller(mockToken, permitToken);
-        const publicClient = localPublicClient();
-        const balanceOf = (token: Hex, who: Hex) =>
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
 
         // The seller sits past Deploy.s.sol's mint range (anvil[0..19]) — mint
         // enough MOCK to lock its 2× bond (the pin's token; permissionless
         // MockERC20.mint). Without this the accept reverts on the bond pull.
         await mintTestTokens([SELLER_ADDR], parseEther('1000'), mockToken);
 
-        const committedBefore = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
+        const committedBefore = await queryCommitted();
         // Bond escrow baseline, in the PIN's token — the token every leg
         // below must move in, regardless of what the seller's accepted array
         // or default happens to be.
         const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            balanceOf(mockToken, BUYER), balanceOf(mockToken, SELLER_ADDR), balanceOf(mockToken, core),
+            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
         ]);
 
         // Every order goes sealed to its recipient's published key: each wallet
@@ -187,8 +170,8 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // the renter collects, origin = destination. The design has one
         // agreement, so each control renders once (a strict locator).
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill('9q8yyk');
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill('9q8yyk');
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill(DELIVERY_DEVICE.destination);
+        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill(DELIVERY_DEVICE.destination);
         await placeOrder(page);
         await confirmPreview(page);
         await sendSealed(page);
@@ -198,7 +181,6 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // card, so the accept is this order's (a strict locator).
         await acceptNextOrder(page, SELLER_ADDR, { only: true });
 
-        const queryCommitted = () => committedOrders(BUYER);
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
 
@@ -212,19 +194,10 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         //    quote of the listed price — listed in MPMT on the seller's
         //    pinned catalog (IPFS), quoted exact-output at the venue's rate
         //    (read from the venue) — and the catalog price is untouched. ──
-        const listedPrice = await (async () => {
-            const profileURI = await latestMemberProfileURI(SELLER_ADDR);
-            const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI?: string };
-            const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI!))).json() as { items?: Array<{ id: string; price: string }> };
-            return catalog.items?.find((i) => i.id === ITEM_ID)?.price;
-        })();
+        const listedPrice = (await pinnedCatalogOf(SELLER_ADDR)).catalog?.items?.find((i) => i.id === ITEM_ID)?.price;
         expect(listedPrice, 'the catalog price stays in the seller\'s default on IPFS').toBe('1');
-        const { router: venue } = await swapCoordinatorStated(publicClient);
-        const [permitDecimals, mockDecimals, rateNum, rateDen] = await Promise.all([
-            publicClient.readContract({ address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-            publicClient.readContract({ address: mockToken, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateDenominator' }),
+        const [permitDecimals, mockDecimals, [rateNum, rateDen]] = await Promise.all([
+            tokenDecimals(permitToken), tokenDecimals(mockToken), venueRate(),
         ]);
         const listedAmount = parseUnits(listedPrice!, permitDecimals);
         expect(event.args.payment, 'the committed payment is the venue quote of the listed price')
@@ -237,7 +210,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // Value leg at commit — the bond LOCK, in the pin's token.
         const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
         const [buyerAfterCommit, sellerAfterCommit, coreAfterCommit] = await Promise.all([
-            balanceOf(mockToken, BUYER), balanceOf(mockToken, SELLER_ADDR), balanceOf(mockToken, core),
+            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
         ]);
         expect(buyerBefore - buyerAfterCommit, 'buyer balance decreased by the buyer bond, in the pinned token').toBe(buyerBond);
         expect(sellerBefore - sellerAfterCommit, 'seller balance decreased by the seller bond, in the pinned token').toBe(sellerBond);
@@ -269,14 +242,14 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         //    +payment, escrow returns to baseline — ALL in the pinned token. ──
         const payment = event.args.payment!;
         const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-            balanceOf(mockToken, BUYER), balanceOf(mockToken, SELLER_ADDR), balanceOf(mockToken, core),
+            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
         ]);
         expect(buyerBefore - buyerFinal, 'buyer net paid exactly the payment, in the pinned token').toBe(payment);
         expect(sellerFinal - sellerBefore, 'seller net earned exactly the payment, in the pinned token').toBe(payment);
         expect(coreFinal, 'FigaroCore escrow returned to its baseline').toBe(coreBefore);
         // The seller's permit-token balance never moved — the pin, not the
         // seller's default, governed resolution end to end.
-        expect(await balanceOf(permitToken, SELLER_ADDR), 'the seller\'s OTHER accepted token is untouched')
+        expect(await tokenBalance(permitToken, SELLER_ADDR), 'the seller\'s OTHER accepted token is untouched')
             .toBe(0n);
 
         // ── Audit: the financial statements render for the resolved process. ──

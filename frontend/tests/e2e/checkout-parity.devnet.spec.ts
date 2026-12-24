@@ -42,25 +42,11 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    fillFreelancerChainCheckout,
-    findFreelancerChainAssembly,
-    fundDevnetWallets,
-    isBindingOf,
-    keyOf,
-    memberProfileBindings,
-    pinJSONToIPFS,
-    primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    waitForConnected,
-    publishSealingKeys, localPublicClient,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fillFreelancerChainCheckout, findFreelancerChainAssembly, fundDevnetWallets, isBindingOf, keyOf,
+    memberProfileBindings, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');
@@ -84,10 +70,8 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
+        const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
         const figure = (amount: bigint) => formatUnits(amount, decimals);
 
         const buyer = privateKeyToAccount(BUYER_KEY);
@@ -113,30 +97,22 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         //    assembly; the lead designates the two contributors by the content
         //    clause the sub-orders compose (the per-clause cursor). ──
         for (const s of SELLERS) {
-            const { uri: catalogURI } = await pinJSONToIPFS({
-                subjectAddress: s.address,
-                version: '1.0.0',
-                unitSystem: 'metric' as const,
-                items: [{
+            await seedOneItemSeller(s.key, {
+                name: s.name,
+                description: `${s.role}, seeded by checkout-parity.devnet.spec.ts`,
+                item: {
                     id: `parity-${s.role}`, name: s.item, description: `${s.item}, priced for the checkout parity spec`,
-                    price: s.price, category: 'digital', available: true,
-                }],
-            });
-            await seedRegisteredMember({
-                walletKey: s.key,
-                profile: {
-                    name: s.name,
-                    description: `${s.role}, seeded by checkout-parity.devnet.spec.ts`,
-                    catalogURI,
-                    acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                    defaultTokenAddress: token,
+                    price: s.price, category: 'digital',
+                },
+                symbol,
+                bindingId: `parity-${s.role}`,
+                processDesignHash,
+                extra: s !== lead ? undefined : {
                     processBindings: [{
                         bindingId: `parity-${s.role}`,
                         subjectAddress: s.address,
                         processDesignHash,
-                        coSellerBindings: s === lead
-                            ? [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }]
-                            : [],
+                        coSellerBindings: [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }],
                     }],
                 },
             });
@@ -259,10 +235,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             const s = SELLERS.find((x) => x.address.toLowerCase() === p.seller)!;
             const before = (await queryCommitted()).length;
             await acceptNextOrder(page, s.address);
-            await expect.poll(async () => (await queryCommitted()).length, {
-                timeout: 60000, message: `${s.role}'s accept lands OrderCommitted`,
-            }).toBe(before + 1);
-            const event = (await queryCommitted()).at(-1)!;
+            const event = await nextCommitted(queryCommitted, before, `${s.role}'s accept lands OrderCommitted`);
             expect(event.args.seller?.toLowerCase(), `${s.role} committed`).toBe(p.seller);
             processId ??= event.args.processId as Hex;
             expect(event.args.processId, `${s.role} extends the same process`).toBe(processId);

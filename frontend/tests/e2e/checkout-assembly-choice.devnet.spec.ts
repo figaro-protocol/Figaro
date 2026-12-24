@@ -25,12 +25,10 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
-import { discoverSeedAssemblies, readLocalDeploymentConfig, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { discoverSeedAssemblies, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient, memberProfileBindings } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted } from './devnet-steps';
+import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, placeOrder } from './devnet-steps';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
@@ -80,9 +78,6 @@ test.setTimeout(240_000);
 
 test.describe('checkout assembly choice — two bindings force the buyer to pick (devnet)', () => {
     test('the buyer picks among the seller\'s bound assemblies and the order commits', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
         const publicClient = localPublicClient();
 
         // The two bindings, adopted from the live registry by SHAPE: the
@@ -98,39 +93,13 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
         // Mainnet semantics: register ONCE and persist. Walk the wizard only
         // when this wallet isn't registered yet or its bindings don't match
         // the scenario premise (exactly these two).
-        const latestProfileURI = async (): Promise<string | undefined> => {
-            const [registrations, updates] = await Promise.all([
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered',
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberProfileUpdated',
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-            ]);
-            return [...registrations, ...updates]
-                .sort((a, b) => Number(a.blockNumber - b.blockNumber))
-                .at(-1)?.args.metadataURI as string | undefined;
-        };
-        const uriBefore = await latestProfileURI();
-        let conformant = false;
-        if (uriBefore) {
-            const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080';
-            const doc = await (await fetch(`${gateway}/ipfs/${uriBefore.slice('ipfs://'.length)}`)).json();
-            const bound = ((doc.processBindings ?? []) as Array<{ processDesignHash?: string }>).map((b) => b.processDesignHash?.toLowerCase());
-            conformant = bound.length === 2 && targetHashes.every((h) => bound.includes(h));
-        }
-        const wizardRan = !uriBefore || !conformant;
-        if (wizardRan) {
+        const bound = (await memberProfileBindings(SELLER.address)).map((b) => b.processDesignHash.toLowerCase());
+        if (!(bound.length === 2 && targetHashes.every((h) => bound.includes(h)))) {
             await onboardViaWizard(page, targetSlugs);
         }
 
         // Chain baselines for the value legs + the commit event.
-        const queryCommitted = () => publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: BUYER }, fromBlock: 0n,
-        });
+        const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = await queryCommitted();
         const balances = await tradeBalances(BUYER, SELLER.address);
 
@@ -162,8 +131,7 @@ test.describe('checkout assembly choice — two bindings force the buyer to pick
 
         // The buyer picks the single-order assembly; checkout becomes ready.
         await methodSelect.selectOption(singleOrderSlug!);
-        await expect(place, 'pick made → "Place order"').toHaveText(/Place order/, { timeout: 20_000 });
-        await place.click();
+        await placeOrder(page, 'pick made → "Place order"');
 
         // ── Sign through the shared gate, relay to the seller ──
         await confirmPreview(page);

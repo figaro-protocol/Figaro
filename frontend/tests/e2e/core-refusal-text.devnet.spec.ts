@@ -43,7 +43,7 @@ import {
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
-import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey } from './devnet-steps';
+import { acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenBalance } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('core-refusal-text.devnet.spec.ts', 'buyer');
@@ -61,7 +61,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         const token = config.tokenAddress as Hex;
         const emitters = [core, config.batchVerifier].filter((a): a is Hex => !!a);
         const chain = localPublicClient();
-        const symbol = String(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
         const refusal = FIGARO_ERROR_MESSAGES.DeadlineExpired;
         expect(refusal, 'the table of texts holds one for DeadlineExpired').toBeTruthy();
 
@@ -70,7 +69,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
             sellerName: 'Core refusal seller',
             seededBy: 'core-refusal-text.devnet.spec.ts',
             item: { id: 'core-refusal-item', name: 'Refusal item', description: 'One item, sent past its deadline', price: '1' },
-            symbol,
             bindingId: 'core-refusal',
         });
 
@@ -95,7 +93,7 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         await advanceChainClock(DEADLINE_WINDOW_SECONDS + 120n);
         const now = (await chain.getBlock({ blockTag: 'latest' })).timestamp;
         expect(now, 'the chain\'s clock is past every deadline the checkout could have signed').toBeGreaterThan(sentAt + DEADLINE_WINDOW_SECONDS);
-        const sellerBalanceBefore = await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] });
+        const sellerBalanceBefore = await tokenBalance(token, seller.address);
 
         // ── ACCEPT: the seller confirms the terms; the commit is refused ──
         await acceptNextOrder(page, seller.address);
@@ -106,7 +104,6 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
 
         // ── CHAIN FACTS, out of band ──
         expect(await committedForBuyer(), 'no order of this buyer was committed on either path').toBe(committedBefore);
-        expect(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [seller.address] }),
-            'no bond left the seller').toBe(sellerBalanceBefore);
+        expect(await tokenBalance(token, seller.address), 'no bond left the seller').toBe(sellerBalanceBefore);
     });
 });

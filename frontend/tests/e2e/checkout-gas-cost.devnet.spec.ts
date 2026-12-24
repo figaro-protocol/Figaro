@@ -27,14 +27,11 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect } from './devnet-multi-test';
-import { createWalletClient, formatEther, http, parseUnits, type Hex } from 'viem';
+import { formatEther, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    readLocalDeploymentConfig,
-    waitForConnected, localPublicClient,
+    readLocalDeploymentConfig, waitForConnected, localPublicClient,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade, specKey } from './devnet-steps';
+import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-gas-cost.devnet.spec.ts', 'buyer');
@@ -48,25 +45,19 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
+        const decimals = await tokenDecimals(token);
 
         // ── SEED: the seller binds the seeded single-order process design. ──
         const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
             sellerName: 'Gas cost seller',
             seededBy: 'checkout-gas-cost.devnet.spec.ts',
             item: { id: 'gas-cost-item', name: 'Gas cost item', description: 'One item, priced for the checkout gas cost spec', price: '1' },
-            symbol,
             bindingId: 'gas-cost',
         });
 
         // The approval is owed on every run: the buyer's allowance to
         // FigaroCore is zero on the chain before the checkout opens.
-        const buyerClient = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const reset = await buyerClient.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n] });
-        await publicClient.waitForTransactionReceipt({ hash: reset });
-        expect(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }))
-            .toBe(0n);
+        await resetAllowance(buyer, core);
 
         // ── CHECKOUT: the buyer adds the item and opens the checkout. ──
         await openCheckout(page, buyer.address, seller.address);
@@ -74,8 +65,7 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
 
         // ── FIGURE: beside Place order, before any click. ──
-        const lockedText = (await page.getByTestId('checkout-locked-total').textContent({ timeout: 30_000 }))?.trim() ?? '';
-        const lockedTotal = parseUnits(lockedText, decimals);
+        const lockedTotal = await checkoutLockedTotal(page, decimals);
         expect(lockedTotal, 'the checkout locks a bond').toBeGreaterThan(0n);
         await expect(page.getByTestId('btn-place-order')).toBeVisible();
         const figure = page.getByTestId('checkout-approval-gas-cost-figure');
@@ -93,7 +83,6 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         await expect(page.getByTestId('checkout-approval-gas-cost')).toContainText('tokens of the chain’s native token');
 
         // Nothing was sent by showing it: the allowance on the chain is still zero.
-        expect(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [buyer.address, core] }))
-            .toBe(0n);
+        expect(await tokenAllowance(token, buyer.address, core)).toBe(0n);
     });
 });
