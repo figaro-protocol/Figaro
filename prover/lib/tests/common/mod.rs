@@ -91,6 +91,15 @@ pub fn signature(v: &serde_json::Value) -> Signature {
     }
 }
 
+/// An attestation's witness as a fixture object writes it: the committed
+/// clauseData's hash and the inclusion proof.
+pub fn attestation_witness(o: &serde_json::Value) -> AttestationWitness {
+    AttestationWitness {
+        clause_data_hash: b256(&o["clauseDataHash"]),
+        inclusion_proof: words(&o["inclusionProof"]),
+    }
+}
+
 /// A commitment as a fixture object writes it, its own process id under
 /// `process_id_key` (the Foundry streams write `commitmentProcessId`, beside
 /// the derived `processId`; the SDK's vectors write `processId`).
@@ -162,6 +171,17 @@ pub fn commitment(seed: u8) -> Commitment {
         checkout_hash: keccak256([seed]),
         salt: U256::from(seed) << 200,
         commit_deadline: U256::from(1000u64),
+    }
+}
+
+/// A process of the parity buyer in the parity token, at `running_total`
+/// with one open order.
+pub fn one_order_process(running_total: U256) -> ProcessState {
+    ProcessState {
+        root_buyer: BUYER,
+        token: TOKEN,
+        running_total,
+        active_order_count: 1,
     }
 }
 
