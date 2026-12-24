@@ -29,7 +29,7 @@ import { useCallback, useMemo, useState } from "react";
 import { canonicalize, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { snapshotToAssembly } from "@/lib/designer/draftToAssembly";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import { copyToClipboard } from "@/lib/shared/clipboard";
+import { useCopied } from "@/lib/shared/clipboard";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { hydrateImportedAssembly, parseAssemblyJson } from "@/lib/designer/assemblyToDraft";
 import { ModalChrome } from "@/components/ui/ModalChrome";
@@ -66,7 +66,7 @@ function serializeDraft(snapshot: DesignSnapshot | null): { json: string | null;
 
 export function CompositionAssist({ getSnapshot, onImportAssembly }: CompositionAssistProps) {
     const [open, setOpen] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const { copied, copy } = useCopied();
     const [importText, setImportText] = useState("");
     const [importError, setImportError] = useState<string | null>(null);
 
@@ -80,12 +80,8 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
 
     const handleCopy = useCallback(() => {
         if (!draft.json) return;
-        void copyToClipboard(draft.json).then((ok) => {
-            if (!ok) return;
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        });
-    }, [draft.json]);
+        void copy(draft.json);
+    }, [draft.json, copy]);
 
     const handleImport = useCallback(async () => {
         const parsed = parseAssemblyJson(importText);

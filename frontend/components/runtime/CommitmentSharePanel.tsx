@@ -48,7 +48,7 @@ import { PresentationAttachPanel } from "@/components/runtime/PresentationAttach
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import { copyToClipboard } from "@/lib/shared/clipboard";
+import { useCopied } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { truncateHex } from "@/lib/shared/formatHex";
 import {
@@ -117,7 +117,7 @@ export function CommitmentSharePanel({
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
     const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
     const [qrUnavailable, setQrUnavailable] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const { copied, copy } = useCopied();
     const [transportStatus, setTransportStatus] = useState<TransportStatus>("idle");
     const [transportError, setTransportError] = useState<string | null>(null);
     const [transportRecipient, setTransportRecipient] = useState<string | null>(null);
@@ -242,11 +242,9 @@ export function CommitmentSharePanel({
 
     const handleCopy = useCallback(async () => {
         if (!serialized) return;
-        if (!(await copyToClipboard(serialized))) return;
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        if (!(await copy(serialized))) return;
         onCopyLink?.();
-    }, [serialized, onCopyLink]);
+    }, [serialized, onCopyLink, copy]);
 
     const handleSendToWallet = useCallback(async () => {
         if (!outgoing || !address || !recipientAddress) {

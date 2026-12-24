@@ -68,7 +68,7 @@ import {
     sealingKeyReaderFor,
     type SealingKeyReader,
 } from "@/lib/data/handoff/sealedOrders";
-import { copyToClipboard } from "@/lib/shared/clipboard";
+import { useCopied } from "@/lib/shared/clipboard";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { CONTRACTS } from "@/lib/core/contracts";
@@ -318,7 +318,7 @@ export function SignedUnsentRow({
     // The signed order as the counterparty's /sign page reads it: the way to
     // hand it over when no push channel carries it. It is the sealed message;
     // to a counterparty that publishes no sealing key nothing is copied.
-    const [copied, setCopied] = useState(false);
+    const { copied, copy } = useCopied();
     const handleCopy = useCallback(async () => {
         let text: string;
         try {
@@ -334,10 +334,8 @@ export function SignedUnsentRow({
             return;
         }
         onHold(null);
-        if (!(await copyToClipboard(text))) return;
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    }, [entry.payload, entry.orderId, counterparty, readKey, chainId, onHold]);
+        await copy(text);
+    }, [entry.payload, entry.orderId, counterparty, readKey, chainId, onHold, copy]);
     return (
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
