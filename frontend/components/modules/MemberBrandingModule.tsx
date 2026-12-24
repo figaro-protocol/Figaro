@@ -4,8 +4,7 @@
  */
 "use client";
 
-import { useState } from "react";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { ContentImage } from "@/components/shared/ContentImage";
 import { InitialsAvatar } from "@/components/shared/InitialsAvatar";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
@@ -42,13 +41,7 @@ export function MemberLogo({
     // IPFS-only: a raw http(s) branding locator is attacker-authorable and
     // hotlinking it deanonymizes the viewer (finding 3). Non-IPFS logos resolve
     // to null and fall through to the initials / neutral placeholder below.
-    const logoSrc = branding?.logoURI ? resolveMemberDocumentUri(branding.logoURI) : null;
-    const [imageFailed, setImageFailed] = useState(false);
-
-    // A new logo gets a fresh load, reset during render on the render it
-    // changes (`useDepsChanged`).
-    const logoChanged = useDepsChanged([logoSrc]);
-    if (logoChanged) setImageFailed(false);
+    const logoURI = branding?.logoURI && resolveMemberDocumentUri(branding.logoURI) ? branding.logoURI : null;
 
     if (isLoading) {
         return (
@@ -62,21 +55,25 @@ export function MemberLogo({
         );
     }
 
-    if (logoSrc && !imageFailed) {
+    // The logo itself is the shared image (`ContentImage`), which shows the
+    // fallback below when the load fails and tries a new logo afresh.
+    if (logoURI) {
         return (
-            // eslint-disable-next-line @next/next/no-img-element -- Seller branding uses arbitrary IPFS assets with runtime fallback handling.
-            <img
-                src={logoSrc}
+            <ContentImage
+                src={logoURI}
                 alt="Seller logo"
-                width={size}
-                height={size}
+                size={size}
                 className={className}
-                style={{ objectFit: "cover" }}
-                onError={() => setImageFailed(true)}
+                fallback={<LogoFallback fallbackName={fallbackName} fallbackEmoji={fallbackEmoji} className={className} size={size} />}
             />
         );
     }
+    return <LogoFallback fallbackName={fallbackName} fallbackEmoji={fallbackEmoji} className={className} size={size} />;
+}
 
+/** What stands for a member with no logo to show: the name's initials, else
+ *  the member's own glyph, else a neutral block. */
+function LogoFallback({ fallbackName, fallbackEmoji, className, size }: Pick<MemberLogoProps, "fallbackName" | "fallbackEmoji" | "className"> & { size: number }) {
     // Initials fallback — preferred when a name is supplied. Shares
     // components/shared/InitialsAvatar with the discover-card listing.
     if (fallbackName) {
