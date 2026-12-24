@@ -45,6 +45,7 @@ import { presentationRequestsHeldBy, withPresentations, type PresentationHolder 
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { hexEqual } from "@/lib/shared/evm";
@@ -62,6 +63,9 @@ import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
+
+/** The hold each key read that yields no usable key stands for. */
+const SEALING_HOLD = { failed: "read-failed", unbound: "unbound-key", absent: "no-key" } as const;
 
 /** Send state machine for the outbound share: idle → sending → sent | error. */
 type TransportStatus = "idle" | "sending" | "sent" | "error";
@@ -359,37 +363,16 @@ export function CommitmentSharePanel({
                             or holds the copied text, reads none of its terms.
                         </p>
                     )}
-                    {recipientAddress && keyRead.status === "failed" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-failed">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                {truncateHex(recipientAddress)}&apos;s member profile could not be read, so it is not known
-                                whether it publishes a sealing key. Nothing is sent until it is read.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
-                    )}
-                    {recipientAddress && keyRead.status === "unbound" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-unbound">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                This order is not sent: the sealing key in {truncateHex(recipientAddress)}&apos;s member profile is not
-                                signed by its wallet, so it may not be theirs. They must publish it again from their member profile&apos;s Agents page.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
-                    )}
-                    {recipientAddress && keyRead.status === "absent" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-absent">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                This order is not sent: {truncateHex(recipientAddress)} must publish its sealing key in its member profile first.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
+                    {recipientAddress && (keyRead.status === "failed" || keyRead.status === "unbound" || keyRead.status === "absent") && (
+                        <SealingKeyHoldNotice
+                            hold={SEALING_HOLD[keyRead.status]}
+                            name={truncateHex(recipientAddress)}
+                            held="order"
+                            testId={`commitment-sealing-${keyRead.status}`}
+                            onRetry={() => setKeyReadRound((n) => n + 1)}
+                            retryTestId="commitment-sealing-retry"
+                            centered
+                        />
                     )}
                     {qrDataUrl && (
                         <Image
