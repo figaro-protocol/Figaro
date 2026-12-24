@@ -58,7 +58,7 @@ import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
-import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 
@@ -114,18 +114,14 @@ export function OrderTimelineView({ processId }: Props) {
     // A failed read says that the network could not be read and shows no
     // order; one that answered with nothing to read renders nothing; only a
     // read in flight shows loading.
-    if (workspace.processModelRead.status === "failed") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <NetworkReadFailedNotice what="the orders of this process" testId="order-timeline-read-failed" />
-            </div>
-        );
+    const modelRead = workspace.processModelRead;
+    if (modelRead.status === "failed" || modelRead.status === "absent") {
+        return <PageUnread status={modelRead.status} what="the orders of this process" testId="order-timeline-read-failed" eyebrow="Order" />;
     }
-    if (workspace.processModelRead.status === "absent") return null;
-    if (workspace.processModelRead.status === "present" && !processModel) {
+    if (modelRead.status === "present" && !processModel) {
         return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Order</p>
+            <div className={PAGE_UNREAD_FRAME}>
+                <PageEyebrow>Order</PageEyebrow>
                 <p className="text-sm text-ink-body">
                     No order is committed under process <code className="font-mono text-xs">{truncateHex(processId, { head: 10, tail: 0 })}</code>.
                 </p>
@@ -133,12 +129,7 @@ export function OrderTimelineView({ processId }: Props) {
         );
     }
     if (!processModel) {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Order</p>
-                <h1 className="text-heading-h1 text-ink-heading mb-4">Loading…</h1>
-            </div>
-        );
+        return <PageUnread status="pending" what="the orders of this process" testId="order-timeline-read-failed" eyebrow="Order" headingClassName="text-heading-h1 text-ink-heading mb-4" />;
     }
 
     const pillLabel = isResolved ? "Completed" : "Active";

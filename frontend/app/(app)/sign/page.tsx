@@ -63,6 +63,7 @@ import { present, presentValue } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
+import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
@@ -595,7 +596,7 @@ function SignPageContent() {
     // signs the amount or declines; nothing here changes it.
     const { read: catalogsRead } = useRegisteredCatalogs();
     const sellerCatalog = isSeller && commitment && catalogsRead.status === "present"
-        ? catalogsRead.value.find((c) => hexEqual(c.address, commitment.seller)) ?? null
+        ? findListingByAddress(catalogsRead.value, commitment.seller) ?? null
         : null;
     const listedToken = sellerCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     const listedInAnotherToken = !!listedToken && !!approvalCurrency && !hexEqual(listedToken, approvalCurrency);

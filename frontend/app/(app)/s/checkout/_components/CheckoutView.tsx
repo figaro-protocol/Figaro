@@ -43,8 +43,9 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
-import { PENDING, mapRead, present, type NetworkRead } from "@/lib/shared/networkRead";
-import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { PageUnread } from "@/components/shared/PageUnread";
+import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
 import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import {
     deriveAgreementGroups,
@@ -84,7 +85,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
-import { displayNameForAddress } from "@/lib/registries/memberListing";
+import { displayNameForAddress, findListingByAddress } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
@@ -164,7 +165,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
 
     const memberCatalog = useMemo(
-        () => sellerCatalogs.find((r) => hexEqual(r.address, sellerAddressLower)) ?? null,
+        () => findListingByAddress(sellerCatalogs, sellerAddressLower) ?? null,
         [sellerCatalogs, sellerAddressLower],
     );
 
@@ -236,7 +237,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         return [
             lead,
             ...namedCoSellers.map((a): NetworkRead<ResolutionUniverse[]> => {
-                const member = sellerCatalogs.find((m) => hexEqual(m.address, a));
+                const member = findListingByAddress(sellerCatalogs, a);
                 // A co-seller whose binding is not read yet is pending: never
                 // an empty list, never a path.
                 return member ? present(acceptedPaths(member, processDesignHash)) : PENDING;
@@ -477,7 +478,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
     })();
     const defaultOf = (seller: string): `0x${string}` | undefined =>
-        sellerCatalogs.find((c) => hexEqual(c.address, seller))?.defaultTokenAddress as `0x${string}` | undefined;
+        findListingByAddress(sellerCatalogs, seller)?.defaultTokenAddress as `0x${string}` | undefined;
     // Every price the plan lists, as its seller lists it: the lead's cart
     // lines, each bound contributor's catalog item (priced by the SAME
     // derivation the commit walk makes), the buyer's pick for the unbound
@@ -612,34 +613,13 @@ export function CheckoutView({ sellerAddress }: Props) {
     // A failed read of the catalogs or of the seller's bound process designs
     // says that the network could not be read; one that answered with nothing
     // to read renders nothing. Neither shows "Member not found" or an empty choice set.
-    if (catalogsRead.status === "failed" || boundRead.status === "failed") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <NetworkReadFailedNotice what="the seller and its process designs" testId="checkout-read-failed" />
-            </div>
-        );
-    }
-    if (catalogsRead.status === "absent" || boundRead.status === "absent") return null;
-    if (catalogsRead.status === "pending") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Checkout</p>
-                <h1 className="text-3xl font-bold text-ink-primary">Loading…</h1>
-            </div>
-        );
-    }
+    // The bound designs' read in flight does not hold the page: only the catalogs' does.
+    const unread = catalogsRead.status === "failed" || boundRead.status === "failed" || catalogsRead.status === "absent" || boundRead.status === "absent"
+        ? unreadOf([catalogsRead, boundRead]).status
+        : catalogsRead.status === "pending" ? "pending" : null;
+    if (unread) return <PageUnread status={unread} what="the seller and its process designs" testId="checkout-read-failed" eyebrow="Checkout" />;
 
-    if (!memberCatalog) {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl space-y-4">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Member not found</p>
-                <h1 className="text-3xl font-bold text-ink-primary">No member page for {truncateHex(sellerAddressLower, { head: 10, tail: 0 })}</h1>
-                <Link href="/discover" className="inline-block underline text-sm text-ink-primary hover:text-ink-body">
-                    ← Back to discover
-                </Link>
-            </div>
-        );
-    }
+    if (!memberCatalog) return <MemberNotFound address={sellerAddressLower} />;
 
     // Sub-orders the adopting seller's catalog leaves UNBOUND take the buyer's
     // checkout-time choice; bound sub-orders keep the catalog's designation
@@ -1183,7 +1163,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     the seller countersigns it or declines.
                                 </p>
                                 {translated.map((l) => {
-                                    const listedSymbol = sellerCatalogs.find((c) => hexEqual(c.address, l.seller))?.acceptedTokens
+                                    const listedSymbol = findListingByAddress(sellerCatalogs, l.seller)?.acceptedTokens
                                         ?.find((t) => !!l.listedToken && hexEqual(t.address, l.listedToken))?.symbol ?? "";
                                     const quote = currentTranslations?.[l.key];
                                     const typed = translationEdits[l.key];
