@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 /**
  * useCopied: the one "copy, then say so for two seconds" state. A write the
  * browser refused never reads as copied; the line clears after two seconds;
