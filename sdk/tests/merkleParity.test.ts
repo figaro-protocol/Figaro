@@ -54,7 +54,8 @@ import {
 } from "../src/agreement.js";
 import { agreementArb } from "./propertyArbs.js";
 import { agreementHashOf, processDesignHashOf } from "../src/process.js";
-import { ASSEMBLY_THREE, REGISTERED_DESIGN, K } from "./assemblyVectors.js";
+import { ASSEMBLY_THREE, REGISTERED_DESIGN } from "./assemblyVectors.js";
+import { keyOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";
 
@@ -66,9 +67,9 @@ const THREE: Agreement = {
     buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
     seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
     clauses: [
-        { clause: K("figaro-modalities"), data: { modality: "delivery" } },
-        { clause: K("figaro-geolocation"), data: { hops: 2, origin: "site-7" } },
-        { clause: K("figaro-applicable-law"), data: { law: "ch" } },
+        { clause: keyOf("figaro-modalities"), data: { modality: "delivery" } },
+        { clause: keyOf("figaro-geolocation"), data: { hops: 2, origin: "site-7" } },
+        { clause: keyOf("figaro-applicable-law"), data: { law: "ch" } },
     ],
 };
 
@@ -76,7 +77,7 @@ const ONE: Agreement = {
     version: "a1",
     buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
     seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
-    clauses: [{ clause: K("figaro-modalities"), data: { modality: "pickup" } }],
+    clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
 };
 /** One clause, the root's empty topology, and the design it was instantiated from. */
 const WITH_DESIGN: Agreement = {
@@ -84,7 +85,7 @@ const WITH_DESIGN: Agreement = {
     buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
     seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
     clauses: [
-        { clause: K("figaro-commerce"), data: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] } },
+        { clause: keyOf("figaro-commerce"), data: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] } },
     ],
     follows: [],
     provenance: { agreementHash: agreementHashOf(REGISTERED_DESIGN), processDesignHash: processDesignHashOf(ASSEMBLY_THREE) },

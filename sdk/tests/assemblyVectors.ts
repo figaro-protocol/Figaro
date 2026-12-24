@@ -9,31 +9,23 @@
  * and three assemblies over them: one agreement, two agreements, and three
  * agreements with a parent edge and non-empty assembly-scoped terms.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import type { Hex } from "viem";
 import type { ProcessDesign, RegisteredAgreement } from "../src/process.js";
 import { agreementHashOf } from "../src/process.js";
-import { computeClauseKey } from "../src/discovery.js";
-
-const CLAUSES_DIR = path.resolve(__dirname, "../../clauses");
-/** The real key of a reference clause: the hash of its spec's canonical bytes. */
-export const K = (name: string): Hex =>
-    computeClauseKey(JSON.parse(readFileSync(path.join(CLAUSES_DIR, `${name}.json`), "utf8")));
+import { keyOf } from "./specFixtures.js";
 
 export const REGISTERED_THREE: RegisteredAgreement = {
     clauses: {
-        [K("figaro-modalities")]: { modality: "delivery" },
-        [K("figaro-geolocation")]: { hops: 2, origin: "site-7" },
-        [K("figaro-applicable-law")]: { law: "ch" },
+        [keyOf("figaro-modalities")]: { modality: "delivery" },
+        [keyOf("figaro-geolocation")]: { hops: 2, origin: "site-7" },
+        [keyOf("figaro-applicable-law")]: { law: "ch" },
     },
 };
 export const REGISTERED_ONE: RegisteredAgreement = {
-    clauses: { [K("figaro-modalities")]: { modality: "pickup" } },
+    clauses: { [keyOf("figaro-modalities")]: { modality: "pickup" } },
 };
 export const REGISTERED_DESIGN: RegisteredAgreement = {
     clauses: {
-        [K("figaro-commerce")]: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] },
+        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] },
     },
 };
 
@@ -48,7 +40,7 @@ export const ASSEMBLY_TWO: ProcessDesign = {
 };
 export const ASSEMBLY_THREE: ProcessDesign = {
     processClauses: {
-        [K("figaro-applicable-law")]: { applicableLaw: "ch", forum: "Zurich", language: "en" },
+        [keyOf("figaro-applicable-law")]: { applicableLaw: "ch", forum: "Zurich", language: "en" },
     },
     agreements: [
         { id: "agreement-0", agreementHash: agreementHashOf(REGISTERED_DESIGN), clauses: {}, follows: [] },
