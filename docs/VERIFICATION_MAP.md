@@ -38,7 +38,7 @@ script's header. Each component's status — every bench's result and the commit
 `AUDITOR_HANDOVER.md` § "Verification evidence".
 Two parts have no coverage figure: the SDK's chain selection (`sdk/vitest.chain.config.ts`) is not
 counted, and the Rust code (`prover/lib`) has no coverage run, since no workflow installs `cargo llvm-cov`.
-The floors each measured suite must hold are in `coverage-floors.json`, checked by `scripts/coverage-floor.mjs`.
+The floors each measured suite must hold are in `coverage-floors.json`, checked by `scripts/coverage-floor.mjs`. The contracts' figure counts the deployed contracts only (`scripts/coverage.sh` leaves tests, deploy scripts, mocks and the Echidna harness out of the count): every line and every function, and every branch but the one no call reaches, `DuplicateCommitment` (`docs/DESIGN_DECISIONS.md` § 52).
 
 ---
 

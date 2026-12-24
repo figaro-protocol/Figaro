@@ -202,6 +202,22 @@ Init ==
 \* UNIVERSE 1 — FigaroCore, the direct path
 \* ══════════════════════════════════════════════════════════════
 
+\* What every FigaroCore.commit() does once its process is written: the
+\* balance guard, the order's status and record, and both bonds pulled from
+\* the wallets of rec's buyer and seller into the Core. The batch universe
+\* is untouched.
+KPullBonds(o, rec, bBond, sBond) ==
+  /\ \A p \in Participants:
+       wallets[p] >= ( IF p = rec.buyer THEN bBond ELSE 0 ) + ( IF p = rec.seller THEN sBond ELSE 0 )
+  /\ kStatus' = [kStatus EXCEPT ![o] = "Committed"]
+  /\ kRec' = [kRec EXCEPT ![o] = rec]
+  /\ coreBal' = coreBal + bBond + sBond
+  /\ wallets' = [p \in Participants |->
+                   wallets[p] - ( IF p = rec.buyer THEN bBond ELSE 0 )
+                              - ( IF p = rec.seller THEN sBond ELSE 0 )]
+  /\ UNCHANGED << gStatus, gProc, gRec, verifBal,
+                  batchOpen, penNet, kResolvedGhost >>
+
 \* FigaroCore.commit() with c.processId == bytes32(0): the process's first
 \* order.
 \* Bonds pull SYNCHRONOUSLY (_pullExact), so the balance guard is here.
@@ -213,18 +229,9 @@ KCommitRoot(pid, b, s, pay) ==
   IN /\ kProc[pid] = NullProc
      /\ kStatus[o] = "Unknown"
      /\ KMayTake(o, rec)
-     /\ \A p \in Participants:
-          wallets[p] >= ( IF p = b THEN bBond ELSE 0 ) + ( IF p = s THEN sBond ELSE 0 )
      /\ kProc' = [kProc EXCEPT ![pid] =
                     [rootBuyer |-> b, cumVal |-> pay, active |-> 1]]
-     /\ kStatus' = [kStatus EXCEPT ![o] = "Committed"]
-     /\ kRec' = [kRec EXCEPT ![o] = rec]
-     /\ coreBal' = coreBal + bBond + sBond
-     /\ wallets' = [p \in Participants |->
-                      wallets[p] - ( IF p = b THEN bBond ELSE 0 )
-                                 - ( IF p = s THEN sBond ELSE 0 )]
-     /\ UNCHANGED << gStatus, gProc, gRec, verifBal,
-                     batchOpen, penNet, kResolvedGhost >>
+     /\ KPullBonds(o, rec, bBond, sBond)
 
 \* FigaroCore.commit() with c.processId != bytes32(0).
 \* Seller bonds 2× the NEW cumulative value (cumulative bonding).
@@ -239,18 +246,9 @@ KCommitSub(pid, s, pay) ==
             bBond == pay * 2
             sBond == cum * 2
         IN /\ KMayTake(o, rec)
-           /\ \A p \in Participants:
-                wallets[p] >= ( IF p = b THEN bBond ELSE 0 ) + ( IF p = s THEN sBond ELSE 0 )
            /\ kProc' = [kProc EXCEPT ![pid] =
                           [@ EXCEPT !.cumVal = cum, !.active = @ + 1]]
-           /\ kStatus' = [kStatus EXCEPT ![o] = "Committed"]
-           /\ kRec' = [kRec EXCEPT ![o] = rec]
-           /\ coreBal' = coreBal + bBond + sBond
-           /\ wallets' = [p \in Participants |->
-                            wallets[p] - ( IF p = b THEN bBond ELSE 0 )
-                                       - ( IF p = s THEN sBond ELSE 0 )]
-     /\ UNCHANGED << gStatus, gProc, gRec, verifBal,
-                     batchOpen, penNet, kResolvedGhost >>
+           /\ KPullBonds(o, rec, bBond, sBond)
 
 \* FigaroCore.resolveProcess() — buyer dominance, ATOMIC over every active
 \* order of the process. Flips FigaroCore orderStatus 1 → 2. Touches NOTHING in
@@ -278,6 +276,19 @@ KResolve(pid) ==
 \* Guest ops move NO tokens. They accumulate into the net-position tracker
 \* (prover/lib/src/kernel.rs TokenTracker); settleBatch reconciles the net.
 
+\* What every guest commit does once its process is written: the order's
+\* status and record, and both bonds added to what rec's buyer and seller owe
+\* the open batch. The Core's universe and every wallet are untouched.
+GOweBonds(o, rec, bBond, sBond) ==
+  /\ gStatus' = [gStatus EXCEPT ![o] = "Committed"]
+  /\ gRec' = [gRec EXCEPT ![o] = rec]
+  /\ penNet' = [p \in Participants |->
+                  penNet[p] + ( IF p = rec.buyer THEN bBond ELSE 0 )
+                            + ( IF p = rec.seller THEN sBond ELSE 0 )]
+  /\ batchOpen' = TRUE
+  /\ UNCHANGED << kStatus, kProc, kRec, coreBal, verifBal,
+                  wallets, kResolvedGhost >>
+
 GCommitRoot(pid, b, s, pay) ==
   LET o    == RootOrd(pid)
       rec  == [pid |-> pid, buyer |-> b, seller |-> s, pay |-> pay, cum |-> pay]
@@ -288,14 +299,7 @@ GCommitRoot(pid, b, s, pay) ==
      /\ GMayTake(o, rec)
      /\ gProc' = [gProc EXCEPT ![pid] =
                     [rootBuyer |-> b, cumVal |-> pay, active |-> 1]]
-     /\ gStatus' = [gStatus EXCEPT ![o] = "Committed"]
-     /\ gRec' = [gRec EXCEPT ![o] = rec]
-     /\ penNet' = [p \in Participants |->
-                     penNet[p] + ( IF p = b THEN bBond ELSE 0 )
-                               + ( IF p = s THEN sBond ELSE 0 )]
-     /\ batchOpen' = TRUE
-     /\ UNCHANGED << kStatus, kProc, kRec, coreBal, verifBal,
-                     wallets, kResolvedGhost >>
+     /\ GOweBonds(o, rec, bBond, sBond)
 
 GCommitSub(pid, s, pay) ==
   LET free == { x \in BlockOf(pid): gStatus[x] = "Unknown" }
@@ -310,14 +314,7 @@ GCommitSub(pid, s, pay) ==
         IN /\ GMayTake(o, rec)
            /\ gProc' = [gProc EXCEPT ![pid] =
                           [@ EXCEPT !.cumVal = cum, !.active = @ + 1]]
-           /\ gStatus' = [gStatus EXCEPT ![o] = "Committed"]
-           /\ gRec' = [gRec EXCEPT ![o] = rec]
-           /\ penNet' = [p \in Participants |->
-                           penNet[p] + ( IF p = b THEN bBond ELSE 0 )
-                                     + ( IF p = s THEN sBond ELSE 0 )]
-     /\ batchOpen' = TRUE
-     /\ UNCHANGED << kStatus, kProc, kRec, coreBal, verifBal,
-                     wallets, kResolvedGhost >>
+           /\ GOweBonds(o, rec, bBond, sBond)
 
 GResolve(pid) ==
   LET ro == GOpenOrds(pid)

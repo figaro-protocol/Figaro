@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.39;
+
+import {Test} from "forge-std/Test.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
+import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
+import {MockPermitToken} from "src/mocks/MockPermitToken.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+
+/// @notice The mint every mock token of `src/mocks/` offers a test.
+interface IMintable {
+    function mint(address to, uint256 amount) external;
+}
+
+/// @notice The start of a `FigaroCore` test: a Core, a token, and a buyer,
+///         three sellers and an outsider that each hold the token and have
+///         approved the Core for it; with the root commitment the tests
+///         change one field of, and the signed commit.
+abstract contract FigaroCoreFixture is Test {
+    FigaroCore internal core;
+    /// @dev The Core's domain, read from it once deployed: a signature made
+    ///      after a cheatcode (`vm.prank`, `vm.expectRevert`) reads no contract,
+    ///      so the cheatcode reaches the call under test.
+    bytes32 internal coreDomain;
+    MockPermitToken internal token;
+
+    uint256 internal constant BUYER_KEY = 0xB0B;
+    uint256 internal constant SELLER1_KEY = 0x5E11;
+    uint256 internal constant SELLER2_KEY = 0x5E12;
+    uint256 internal constant SELLER3_KEY = 0x5E13;
+    uint256 internal constant OUTSIDER_KEY = 0xBAD;
+
+    address internal buyer;
+    address internal seller1;
+    address internal seller2;
+    address internal seller3;
+    address internal outsider;
+
+    uint256 internal constant INITIAL_BALANCE = 100_000 ether;
+
+    /// @dev Deploy the token and the Core, and fund every party.
+    function _deployCoreAndFundParties() internal {
+        buyer = vm.addr(BUYER_KEY);
+        seller1 = vm.addr(SELLER1_KEY);
+        seller2 = vm.addr(SELLER2_KEY);
+        seller3 = vm.addr(SELLER3_KEY);
+        outsider = vm.addr(OUTSIDER_KEY);
+
+        token = new MockPermitToken();
+        core = new FigaroCore();
+        coreDomain = core.DOMAIN_SEPARATOR();
+
+        address[5] memory participants = [buyer, seller1, seller2, seller3, outsider];
+        for (uint256 i = 0; i < participants.length; i++) {
+            _fund(address(token), participants[i]);
+        }
+    }
+
+    /// @dev Mint `party` the initial balance of the mock token `token_`, and
+    ///      approve the Core for all of it.
+    function _fund(address token_, address party) internal {
+        IMintable(token_).mint(party, INITIAL_BALANCE);
+        vm.prank(party);
+        IERC20(token_).approve(address(core), type(uint256).max);
+    }
+
+    /// @dev The agreement root a test's first order names.
+    function _rootCheckoutHash() internal pure virtual returns (bytes32);
+
+    /// @dev The first order of a process: the buyer's, with `seller1`.
+    function _rootCommitment(uint256 payment, uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
+        return CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller1,
+            token: address(token),
+            payment: payment,
+            runningTotal: payment,
+            checkoutHash: _rootCheckoutHash(),
+            salt: salt,
+            commitDeadline: block.timestamp + 1 hours
+        });
+    }
+
+    /// @dev Commit `c` signed by the buyer and by the seller holding `sellerKey`.
+    function _commitSigned(CommitmentTypes.Commitment memory c, uint256 sellerKey)
+        internal
+        returns (bytes32 processId, bytes32 orderHash)
+    {
+        return core.commit(
+            c,
+            SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY),
+            SigningTestHelper.signCommitment(coreDomain, c, sellerKey)
+        );
+    }
+
+    function _commitRoot(uint256 payment, uint256 salt)
+        internal
+        returns (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c)
+    {
+        c = _rootCommitment(payment, salt);
+        (processId, orderHash) = _commitSigned(c, SELLER1_KEY);
+    }
+
+    /// @dev The order list of a process that holds `c` alone.
+    function _only(CommitmentTypes.Commitment memory c)
+        internal
+        pure
+        returns (CommitmentTypes.Commitment[] memory list)
+    {
+        list = new CommitmentTypes.Commitment[](1);
+        list[0] = c;
+    }
+}

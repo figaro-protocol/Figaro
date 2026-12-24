@@ -67,6 +67,23 @@ function assemblyFrom(parents: readonly number[][]): HydratedProcessDesign {
     });
 }
 
+/** The orders of the chain `parents` shapes, node i paying `payments[i]`,
+ *  with the payment given to each node by its id. */
+async function ordersOf(payments: readonly bigint[], parents: readonly number[][]) {
+    const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
+    const orders = await reconstructOrdersFromProcessDesign(assemblyFrom(parents), {
+        buyer: BUYER,
+        currency: CURRENCY,
+        chainId: 31337,
+        core: CORE,
+        specs: SPECS,
+        nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
+        salt: () => 1n,
+        deadline: 1770000000n,
+    });
+    return { paymentOf, orders };
+}
+
 /** A decimal price string valid for `parseUnits(price, decimals)`: up to
  *  `decimals` fractional digits. */
 const priceArb = fc
@@ -89,18 +106,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
     it("runningTotal is the exact prefix sum; the final order carries the total of all node payments", async () => {
         await fc.assert(
             fc.asyncProperty(chainArb, async ({ payments, parents }) => {
-                const assembly = assemblyFrom(parents);
-                const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
-                const orders = await reconstructOrdersFromProcessDesign(assembly, {
-                    buyer: BUYER,
-                    currency: CURRENCY,
-                    chainId: 31337,
-                    core: CORE,
-                    specs: SPECS,
-                    nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
-                    salt: () => 1n,
-                    deadline: 1770000000n,
-                });
+                const { paymentOf, orders } = await ordersOf(payments, parents);
 
                 // Conservation: running total is the prefix sum in commit order…
                 let running = 0n;
@@ -131,18 +137,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
     it("every sub-order's topology leaf carries its parents' REAL order hashes", async () => {
         await fc.assert(
             fc.asyncProperty(chainArb, async ({ payments, parents }) => {
-                const assembly = assemblyFrom(parents);
-                const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
-                const orders = await reconstructOrdersFromProcessDesign(assembly, {
-                    buyer: BUYER,
-                    currency: CURRENCY,
-                    chainId: 31337,
-                    core: CORE,
-                    specs: SPECS,
-                    nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
-                    salt: () => 1n,
-                    deadline: 1770000000n,
-                });
+                const { orders } = await ordersOf(payments, parents);
                 const hashOf = new Map(orders.map((o) => [o.nodeId, o.orderHash]));
                 for (const order of orders) {
                     const i = Number(order.nodeId.slice(1));

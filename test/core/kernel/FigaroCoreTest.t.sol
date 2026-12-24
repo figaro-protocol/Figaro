@@ -8,79 +8,23 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title FigaroCoreTest — Core invariant tests for the enforcement-only FigaroCore
-contract FigaroCoreTest is Test {
+contract FigaroCoreTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
-
-    FigaroCore internal core;
-    /// @dev The Core's domain, read from it once deployed: a signature made
-    ///      after a cheatcode (`vm.prank`, `vm.expectRevert`) reads no contract,
-    ///      so the cheatcode reaches the call under test.
-    bytes32 internal coreDomain;
-    MockPermitToken internal token;
-
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    uint256 internal constant SELLER3_KEY = 0x5E13;
-    uint256 internal constant OUTSIDER_KEY = 0xBAD;
-
-    address internal buyer;
-    address internal seller1;
-    address internal seller2;
-    address internal seller3;
-    address internal outsider;
-
-    uint256 internal constant INITIAL_BALANCE = 100_000 ether;
 
     function setUp() public {
         // A fixed start time keeps block.timestamp concrete, so a symbolic-execution
         // prover (Kontrol) can evaluate the deadlines and the digests that vm.sign signs.
         vm.warp(1_700_000_000);
-
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        seller3 = vm.addr(SELLER3_KEY);
-        outsider = vm.addr(OUTSIDER_KEY);
-
-        token = new MockPermitToken();
-        core = new FigaroCore();
-        coreDomain = core.DOMAIN_SEPARATOR();
-
-        address[5] memory participants = [buyer, seller1, seller2, seller3, outsider];
-        for (uint256 i = 0; i < participants.length; i++) {
-            token.mint(participants[i], INITIAL_BALANCE);
-            vm.prank(participants[i]);
-            token.approve(address(core), type(uint256).max);
-        }
+        _deployCoreAndFundParties();
     }
 
     // ── Helpers ───────────────────────────────────────────────────
 
-    function _rootCommitment(uint256 payment, uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("root-agreement"),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-    }
-
-    function _commitRoot(uint256 payment, uint256 salt)
-        internal
-        returns (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c)
-    {
-        c = _rootCommitment(payment, salt);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER1_KEY);
-        (processId, orderHash) = core.commit(c, buyerSig, sellerSig);
+    function _rootCheckoutHash() internal pure override returns (bytes32) {
+        return keccak256("root-agreement");
     }
 
     function _subCommitment(bytes32 processId, address seller, uint256 payment, uint256 expectedCum, uint256 salt)
@@ -110,9 +54,27 @@ contract FigaroCoreTest is Test {
         uint256 salt
     ) internal returns (bytes32 orderHash, CommitmentTypes.Commitment memory c) {
         c = _subCommitment(processId, seller, payment, expectedCum, salt);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, sellerKey);
-        (, orderHash) = core.commit(c, buyerSig, sellerSig);
+        (, orderHash) = _commitSigned(c, sellerKey);
+    }
+
+    /// @dev A second order of `processId` in a token other than the process's,
+    ///      which the buyer and `seller2` hold and have approved the Core for.
+    function _subOrderInAnotherToken(bytes32 processId) internal returns (CommitmentTypes.Commitment memory) {
+        MockPermitToken otherToken = new MockPermitToken();
+        _fund(address(otherToken), buyer);
+        _fund(address(otherToken), seller2);
+
+        return CommitmentTypes.Commitment({
+            processId: processId,
+            buyer: buyer,
+            seller: seller2,
+            token: address(otherToken),
+            payment: 10 ether,
+            runningTotal: 60 ether,
+            checkoutHash: keccak256("sub"),
+            salt: 2,
+            commitDeadline: block.timestamp + 1 hours
+        });
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -277,8 +239,7 @@ contract FigaroCoreTest is Test {
     function test_outsider_cannotResolve() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         vm.prank(outsider);
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
@@ -295,31 +256,9 @@ contract FigaroCoreTest is Test {
         assertEq(address(token_), address(token), "token set by root");
 
         // Sub-order with different token reverts
-        MockPermitToken otherToken = new MockPermitToken();
-        otherToken.mint(buyer, INITIAL_BALANCE);
-        otherToken.mint(seller2, INITIAL_BALANCE);
-        vm.prank(buyer);
-        otherToken.approve(address(core), type(uint256).max);
-        vm.prank(seller2);
-        otherToken.approve(address(core), type(uint256).max);
-
-        CommitmentTypes.Commitment memory sub = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(otherToken),
-            payment: 10 ether,
-            runningTotal: 60 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory sub = _subOrderInAnotherToken(processId);
         vm.expectRevert(FigaroCore.TokenMismatch.selector);
-        core.commit(
-            sub,
-            SigningTestHelper.signCommitment(coreDomain, sub, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, sub, SELLER2_KEY)
-        );
+        _commitSigned(sub, SELLER2_KEY);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -329,31 +268,9 @@ contract FigaroCoreTest is Test {
     function test_subOrder_tokenMismatch_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
 
-        MockPermitToken otherToken = new MockPermitToken();
-        otherToken.mint(buyer, INITIAL_BALANCE);
-        otherToken.mint(seller2, INITIAL_BALANCE);
-        vm.prank(buyer);
-        otherToken.approve(address(core), type(uint256).max);
-        vm.prank(seller2);
-        otherToken.approve(address(core), type(uint256).max);
-
-        CommitmentTypes.Commitment memory sub = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller2,
-            token: address(otherToken),
-            payment: 10 ether,
-            runningTotal: 60 ether,
-            checkoutHash: keccak256("sub"),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory sub = _subOrderInAnotherToken(processId);
         vm.expectRevert(FigaroCore.TokenMismatch.selector);
-        core.commit(
-            sub,
-            SigningTestHelper.signCommitment(coreDomain, sub, BUYER_KEY),
-            SigningTestHelper.signCommitment(coreDomain, sub, SELLER2_KEY)
-        );
+        _commitSigned(sub, SELLER2_KEY);
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -449,8 +366,7 @@ contract FigaroCoreTest is Test {
         assertEq(orderHash, expectedOrderHash, "orderHash matches prediction");
         assertEq(core.orderStatus(orderHash), 1, "after commit: committed");
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = _only(c);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
@@ -488,8 +404,7 @@ contract FigaroCoreTest is Test {
         // Tamper with the commitment
         rootC.salt = 999;
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         bytes32 tamperedHash = keccak256(abi.encodePacked(processId, CommitmentTypes.hashStruct(rootC)));
         vm.prank(buyer);
@@ -509,9 +424,7 @@ contract FigaroCoreTest is Test {
             _commitSub(processB, seller2, 20 ether, 70 ether, SELLER2_KEY, 3);
         assertTrue(processA != processB, "two processes");
 
-        CommitmentTypes.Commitment[] memory foreign = new CommitmentTypes.Commitment[](1);
-
-        foreign[0] = rootB;
+        CommitmentTypes.Commitment[] memory foreign = _only(rootB);
         bytes32 foreignHash = keccak256(abi.encodePacked(processA, rootB.hashStruct()));
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.OrderNotCommitted.selector, foreignHash));
@@ -618,8 +531,7 @@ contract FigaroCoreTest is Test {
     function test_doubleResolve_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -736,8 +648,7 @@ contract FigaroCoreTest is Test {
         // Buyer bonds 2×payment + seller bonds 2×cumValue = 4×payment from same address
         assertEq(token.balanceOf(buyer), balBefore - 4 * payment, "self bonds 4x");
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = _only(c);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -760,8 +671,7 @@ contract FigaroCoreTest is Test {
         // Commit root + resolve the process.
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = rootC;
+        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import {
     instantiateRootAgreement,
     buildBuyerOffer,
@@ -23,27 +22,21 @@ import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { BUYER, SELLER, buyerW, sellerW } from "./offerHandshake.js";
 import type { PublicClient } from "viem";
 import { makeSellerOfferHandler } from "../src/agent/originate.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
 import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const CHAIN = 31337;
 /** The chain's now the seller legs bound the deadline from: the offers'
  *  deadline (1_900_000_000) is one hour past it. */
 const CHAIN_NOW = 1_900_000_000n - 3600n;
-
-// signTypedData on a local account is offline — no RPC call — so a dummy transport is fine.
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://localhost:0") });
 
 const assembly = hydrateAuthored({
     agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],

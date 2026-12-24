@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
+import {AdminProbes} from "test/helpers/AdminProbes.sol";
 
 /// @notice `KeyRegistry`: one list, one stake, one rule; an entry is found by
 ///         its kind and its key together. These tests hold the listing (the
@@ -407,16 +408,8 @@ contract KeyRegistryTest is Test {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
 
-        bytes[15] memory probes = [
-            abi.encodeWithSignature("owner()"),
-            abi.encodeWithSignature("transferOwnership(address)", alice),
-            abi.encodeWithSignature("renounceOwnership()"),
-            abi.encodeWithSignature("pause()"),
-            abi.encodeWithSignature("unpause()"),
-            abi.encodeWithSignature("paused()"),
-            abi.encodeWithSignature("upgradeTo(address)", address(this)),
-            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", address(this), bytes("")),
-            abi.encodeWithSignature("setDeposit(uint256)", 0),
+        bytes[9] memory admin = AdminProbes.ownerPauseUpgrade(alice, address(this));
+        bytes[6] memory entry = [
             abi.encodeWithSignature("deactivate(bytes32,bytes32)", KIND, KEY),
             abi.encodeWithSignature("transfer(bytes32,bytes32,address)", KIND, KEY, bob),
             abi.encodeWithSignature("moveStake(bytes32,bytes32,bytes32)", KIND, KEY, keccak256("successor")),
@@ -424,9 +417,9 @@ contract KeyRegistryTest is Test {
             abi.encodeWithSignature("addKind(bytes32)", OTHER_KIND),
             abi.encodeWithSignature("setMechanismClause(bytes32)", KEY)
         ];
-        for (uint256 i = 0; i < probes.length; i++) {
+        for (uint256 i = 0; i < admin.length + entry.length; i++) {
             vm.prank(alice);
-            (bool ok,) = address(registry).call(probes[i]);
+            (bool ok,) = address(registry).call(i < admin.length ? admin[i] : entry[i - admin.length]);
             assertFalse(ok, "the registry answers a call it does not define");
         }
         (address registeredBy,, bool withdrawn,) = registry.bindings(KIND, KEY);

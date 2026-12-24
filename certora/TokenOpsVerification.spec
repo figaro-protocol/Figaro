@@ -160,6 +160,17 @@ function validCommitInputs(env e, CommitmentTypes.Commitment c) returns bool {
         c.commitDeadline >= e.block.timestamp;
 }
 
+// Rules 6 and 7 take a process whose root buyer is a wallet, and neither the
+// order's seller nor the Core: the three balances they read are three accounts.
+function rootBuyerApartFrom(bytes32 processId, address seller) returns address {
+    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
+    (rootBuyer, curr, cumVal, cnt) = processes(processId);
+    require rootBuyer != 0;
+    require rootBuyer != seller;
+    require rootBuyer != currentContract;
+    return rootBuyer;
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // RULE 1: Buyer pays exactly 2× payment on successful commit
 // ═══════════════════════════════════════════════════════════════════
@@ -292,11 +303,7 @@ rule resolveSingleOrderPayout(
     // They're equal for any commitment that successfully commits (commit
     // enforces the match), but we reason via rootBuyer directly so the
     // rule is robust to prover-chosen inputs where c.buyer != rootBuyer.
-    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
-    (rootBuyer, curr, cumVal, cnt) = processes(processId);
-    require rootBuyer != 0;
-    require rootBuyer != c.seller;
-    require rootBuyer != currentContract;
+    address rootBuyer = rootBuyerApartFrom(processId, c.seller);
 
     mathint sellerBefore = balance[c.seller];
     mathint buyerBefore  = balance[rootBuyer];
@@ -339,11 +346,7 @@ rule resolveSingleOrderConservation(
     require validCommitInputs(e, c);
 
     // See rule 6 — sum over {rootBuyer, seller, FigaroCore}, not c.buyer.
-    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
-    (rootBuyer, curr, cumVal, cnt) = processes(processId);
-    require rootBuyer != 0;
-    require rootBuyer != c.seller;
-    require rootBuyer != currentContract;
+    address rootBuyer = rootBuyerApartFrom(processId, c.seller);
 
     mathint totalBefore =
         balance[rootBuyer] + balance[c.seller] + balance[currentContract];
