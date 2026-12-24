@@ -7,7 +7,7 @@ import type { Hex, Address } from "../src/types.js";
 
 const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
 const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const SELLER2 = "0xdddddddddddddddddddddddddddddddddddddd" as Address;
+const SELLER2 = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
 const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 const OH1 = "0x0000000000000000000000000000000000000000000000000000000000000010" as Hex;
