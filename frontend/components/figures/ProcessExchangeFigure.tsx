@@ -21,9 +21,9 @@ export interface ProcessExchangeFigureProps extends BaseFigureProps {
  * Every number is the SDK's arithmetic (`calculateBonds`,
  * `calculateResolution`, `sdk/src/bonds.ts`), never this file's. A seller
  * locks twice the running total at its order, so a later seller locks more
- * (`_pullExact`, `src/core/kernel/FigaroCore.sol:201-202`); at the closing
+ * (`_pullExact`, `src/core/kernel/FigaroCore.sol:154-155`); at the closing
  * each seller receives its bond and its payment, and the buyer its bonds less
- * the payments (`FigaroCore.sol:278-282`).
+ * the payments (`FigaroCore.sol:231-235`).
  */
 export function ProcessExchangeFigure({
     payments = [100n, 50n, 30n],

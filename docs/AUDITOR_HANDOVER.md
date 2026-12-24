@@ -58,9 +58,9 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol` | 153 (293), 43 (89), 14 (34) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 137 (246), 43 (89), 14 (34), 20 (60) |
 | `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 421 (848), 7 (24) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
 | `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (188), 60 (246) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
 | `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 132 (308) |

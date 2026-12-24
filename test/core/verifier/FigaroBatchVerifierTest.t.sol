@@ -1044,7 +1044,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         uint256 sellerBefore = token.balanceOf(seller);
 
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.ProcessResolved(WALLET_PROCESS, buyer, 1);
+        emit OrderEvents.ProcessResolved(WALLET_PROCESS, buyer, 1);
         _settleWalletResolve(authorization);
 
         assertEq(token.balanceOf(seller) - sellerBefore, 3 * WALLET_PAYMENT, "the seller is paid 2G + P");

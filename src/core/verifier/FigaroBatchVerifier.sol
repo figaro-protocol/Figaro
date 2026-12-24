@@ -8,6 +8,7 @@ import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import "src/core/verifier/ISP1Verifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/kernel/ExactPull.sol";
+import "src/core/kernel/OrderEvents.sol";
 
 /// @title FigaroBatchVerifier — Resolves batched Figaro operations via SP1 proof
 /// @custom:security-contact figarosecurity@gmail.com
@@ -87,7 +88,7 @@ import "src/core/kernel/ExactPull.sol";
 ///         that ran out of gas is a refusal like any other; no reading of
 ///         the gas left tells one from the other when the code runs a call
 ///         frame below the account, as a proxy's does.
-contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
+contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull, OrderEvents {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -149,52 +150,8 @@ contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull {
 
     // ── Events (protocol-compatible re-emissions) ─────────────────
 
-    // ── The Core's own order and process events, emitted from the stream ──
-    // A batched order is published as a direct one is: the same events, the
-    // same fields, the same ids (derived under this contract's EIP-712 domain,
-    // the one the batch's signatures were made under), so an event reader
-    // folds both paths by filtering on two addresses.
-
-    /// @notice A batched order was committed: `FigaroCore.OrderCommitted`, field for field.
-    /// @param orderHash      The order's identity.
-    /// @param processId      The process it belongs to.
-    /// @param buyer          The process's buyer.
-    /// @param seller         The order's seller.
-    /// @param token          The process's token.
-    /// @param payment        The order's payment.
-    /// @param runningTotal   The process's running total through this order.
-    /// @param checkoutHash   The fingerprint of the signed agreement.
-    /// @param salt           The commitment's salt.
-    /// @param commitDeadline The time after which the commitment was no longer admissible.
-    event OrderCommitted(
-        bytes32 indexed orderHash,
-        bytes32 indexed processId,
-        address indexed buyer,
-        address seller,
-        address token,
-        uint256 payment,
-        uint256 runningTotal,
-        bytes32 checkoutHash,
-        uint256 salt,
-        uint256 commitDeadline
-    );
-    /// @notice The seller of a batched order, indexed: `FigaroCore.OrderSeller`.
-    /// @param orderHash The order's identity.
-    /// @param seller    The order's seller.
-    event OrderSeller(bytes32 indexed orderHash, address indexed seller);
-    /// @notice A batched order was resolved: `FigaroCore.OrderResolved`.
-    /// @param orderHash    The order's identity.
-    /// @param processId    The process it belongs to.
-    /// @param sellerPayout What the order pays its seller: its bond and its payment.
-    /// @param buyerPayout  What the order returns to the buyer: its bond less the payment.
-    event OrderResolved(
-        bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout
-    );
-    /// @notice A batched process was resolved whole: `FigaroCore.ProcessResolved`.
-    /// @param processId  The process.
-    /// @param buyer      Its buyer, who authorized the resolution.
-    /// @param orderCount The number of orders resolved.
-    event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount);
+    // The Core's own order and process events are `OrderEvents`, emitted here
+    // from the batch's stream.
 
     /// @notice The batch's operation stream and the input its replay needs
     ///         beside it: the clock the guest checked deadlines against (the

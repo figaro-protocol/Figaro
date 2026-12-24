@@ -31,7 +31,7 @@ detail. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs
   permissionless) holds each bond on the direct path and resolves a process when its buyer
   signs; `CommitmentTypes.sol` defines the commitment, its EIP-712 hashing and the ids
   derived from it; `ExactPull.sol` is the exact token pull the Core and the batch
-  verifier share;
+  verifier share, and `OrderEvents.sol` the order and process events both emit;
   `AttestationCoordinator.sol` binds what a party attests to the agreement it
   signed; `FigaroBatchVerifier.sol` accepts a validity proof of many processes
   and resolves them in one transaction. One interface file sits beside them:

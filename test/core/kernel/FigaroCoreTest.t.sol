@@ -251,11 +251,11 @@ contract FigaroCoreTest is Test {
         assertEq(coreBefore, 2 * 50 ether + 2 * 50 ether + 2 * 30 ether + 2 * 80 ether, "the four bonds are held");
 
         vm.expectEmit(true, true, false, true, address(core));
-        emit FigaroCore.OrderResolved(rootHash, processId, 2 * 50 ether + 50 ether, 50 ether);
+        emit OrderEvents.OrderResolved(rootHash, processId, 2 * 50 ether + 50 ether, 50 ether);
         vm.expectEmit(true, true, false, true, address(core));
-        emit FigaroCore.OrderResolved(subHash, processId, 2 * 80 ether + 30 ether, 30 ether);
+        emit OrderEvents.OrderResolved(subHash, processId, 2 * 80 ether + 30 ether, 30 ether);
         vm.expectEmit(true, true, false, true, address(core));
-        emit FigaroCore.ProcessResolved(processId, buyer, 2);
+        emit OrderEvents.ProcessResolved(processId, buyer, 2);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -953,7 +953,7 @@ contract FigaroCoreTest is Test {
         for (uint256 i = 0; i < at.length; i++) {
             CommitmentTypes.Commitment memory c = o[at[i]];
             vm.expectEmit(true, true, false, true, address(core));
-            emit FigaroCore.OrderResolved(h[at[i]], pid, 2 * c.runningTotal + c.payment, c.payment);
+            emit OrderEvents.OrderResolved(h[at[i]], pid, 2 * c.runningTotal + c.payment, c.payment);
         }
         vm.prank(buyer);
         core.resolveProcess(pid, _pick(o, at));

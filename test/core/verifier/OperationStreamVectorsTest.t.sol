@@ -98,7 +98,7 @@ abstract contract OperationStreamVectorsFixture is Test {
         (bytes32 orderHash, bytes32 processId) = _ids(c);
         // `FigaroCore.commit`'s order: `OrderCommitted`, then `OrderSeller`.
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.OrderCommitted(
+        emit OrderEvents.OrderCommitted(
             orderHash,
             processId,
             c.buyer,
@@ -111,13 +111,13 @@ abstract contract OperationStreamVectorsFixture is Test {
             c.commitDeadline
         );
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.OrderSeller(orderHash, c.seller);
+        emit OrderEvents.OrderSeller(orderHash, c.seller);
     }
 
     function _expectResolved(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
         bytes32 orderHash = keccak256(abi.encodePacked(processId, c.hashStruct()));
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.OrderResolved(orderHash, processId, c.runningTotal * 2 + c.payment, c.payment);
+        emit OrderEvents.OrderResolved(orderHash, processId, c.runningTotal * 2 + c.payment, c.payment);
     }
 
     function _kindIs(string memory json, string memory eb, string memory kind) internal pure returns (bool) {
@@ -370,7 +370,7 @@ abstract contract OperationStreamVectorsFixture is Test {
         }
         if (expect) {
             vm.expectEmit(true, true, true, true, address(verifier));
-            emit FigaroBatchVerifier.ProcessResolved(processId, count == 0 ? address(0) : buyer, count);
+            emit OrderEvents.ProcessResolved(processId, count == 0 ? address(0) : buyer, count);
         }
         if (!byWalletCode) {
             return bytes.concat(hex"02", processId, _signature(h, "resolve"), abi.encodePacked(uint16(count)), listed);
@@ -469,7 +469,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
                         count++;
                     }
                     vm.expectEmit(true, true, true, true, address(verifier));
-                    emit FigaroBatchVerifier.ProcessResolved(processId, buyer, count);
+                    emit OrderEvents.ProcessResolved(processId, buyer, count);
                 }
             }
             _settle(stream);

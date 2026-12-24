@@ -38,9 +38,9 @@ export function paymentWavePath(xFrom: number, xTo: number, y: number): string {
  * Every number is the SDK's arithmetic (`calculateBonds`,
  * `calculateResolution`, `sdk/src/bonds.ts`), never this file's: the buyer
  * locks twice the payment and each seller twice the running total
- * (`_pullExact`, `src/core/kernel/FigaroCore.sol:201-202`); at the closing
+ * (`_pullExact`, `src/core/kernel/FigaroCore.sol:154-155`); at the closing
  * the seller receives its bond and the payment, and the buyer its bond less
- * the payment (`FigaroCore.sol:278-282`). One order is drawn, so its running
+ * the payment (`FigaroCore.sol:231-235`). One order is drawn, so its running
  * total is its payment.
  *
  * In the `open` state no lower branch is drawn and no payment passes: no

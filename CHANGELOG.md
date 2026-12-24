@@ -904,6 +904,15 @@ surface had drifted behind the repository.
 `figaro-sequencer` v0.1.0, the first tagged build of the relay. The release ships for Linux on
 x86_64 only: the first run showed that the guest ELF is not reproducible across hosts.
 
+### The order and process events are declared once
+
+`FigaroCore` and `FigaroBatchVerifier` each declared the same four events: `OrderCommitted`,
+`OrderSeller`, `OrderResolved` and `ProcessResolved`. They are declared once now, in
+`src/core/kernel/OrderEvents.sol`, an abstract contract with no state and no function that both
+inherit. Each contract's ABI, event topics, storage layout and behaviour are the same. The source of
+both changed, so a deployed copy's source no longer matches it. The documents that cite either
+contract by line follow the lines' new numbers.
+
 [Unreleased]: https://github.com/figaro-protocol/Figaro
 [sdk-0.1.1]: https://github.com/figaro-protocol/Figaro/releases/tag/sdk-v0.1.1
 [v0.2.0]: https://github.com/figaro-protocol/Figaro/releases/tag/v0.2.0
