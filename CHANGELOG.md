@@ -36,6 +36,39 @@ consecutive lines of code standing in two places, in any language: contracts, Ru
 workflows and tests. The check compares the change with the branch it merges into and keeps no list of
 allowed copies; a copy that was there before passes until it is removed.
 
+### A share paid to the DAO stays its own transfer
+
+Where an order has no designer, or a designer's or the founder's account refuses ETH, that share is
+paid to the DAO as its own transfer, at its own value and in its own place, beside the DAO's own
+share. It was added into the DAO's share before, as one transfer. With no designer an order's fee is
+now three transfers: the designer's 60% to the DAO, the DAO's 30% to the DAO and the founder's 10% to
+the founder. The fee and what each address receives in total are the same. One rule divides the fee on
+both paths (`orderFeeShares`, `sdk/src/orderFee.ts`; `order_fee_shares`, `prover/sequencer/src/fee.rs`),
+held to the vectors both read (`test/fixtures/order-fee-vectors.json`), which changed with it. In the
+relay's landing transaction a transfer of zero wei to the DAO now stands only for a share of zero wei.
+`OrderFeeShare.role` no longer says who was paid: `to` does. Only `prover/sequencer` changed in the
+prover: the proof program and its verification key are the same.
+
+### The reports read a batched order's fee
+
+The audit and evidence reports read the order fee from the transaction that committed the order, and
+named every batched order's fee as unread. They now read the transaction that lands the batch
+(`batchOrderFeesPaidIn`, `sdk/src/orderPayment.ts`; `frontend/lib/data/audit/orderFeesPaid.ts`): the
+fee, each address paid and who paid, on the same line of the timeline and the same rows of the
+statements as a direct commit's. The order's share of the batch's gas, which the operator keeps, is
+not in the fee.
+
+The relay's landing transaction now says which order paid what (`bundle_calldata`,
+`prover/sequencer/src/payment.rs`). Every commit has three transfers, the designer's, the DAO's and the
+founder's in that order; a share of zero wei is a transfer of zero wei to the DAO in its place, where
+it was left out before. An operator that is the order's buyer or its seller pays for it from its own account and
+redeems no delegation for it, where it redeemed one that came beside the order before, so a commit has
+a redemption exactly when the operator is no party of it. The site asks the other party of such an
+order for no allowance, and its confirmation says the operator pays. The DAO is asked whether it
+accepts a transfer of zero wei too, and when it refuses nothing is sent. A batch landed by a
+transaction laid out otherwise has its fees named as unread, with the reason. Only `prover/sequencer`
+changed in the prover: the proof program and its verification key are the same.
+
 ### The two Nash equilibria
 
 The documents, the manual, the site and the agent prompts name both of the protocol's mechanisms, each

@@ -8,7 +8,9 @@
  * lets it do so with an allowance in ETH granted to the operator. This site
  * asks for one that covers this order at the quote's highest base fee and
  * ends when the operator says the order has landed; the party may change it
- * in its wallet, or grant another kind.
+ * in its wallet, or grant another kind. An operator that is itself the
+ * order's buyer or its seller pays for the order from its own account and
+ * draws on no allowance, so none is asked for.
  *
  * The fee is the direct path's, to the same recipients: a relay whose DAO or
  * founder is not the one this site reads is refused.
@@ -73,13 +75,15 @@ export async function canPayThroughRelay(relay: Pick<SequencerClient, "quote">, 
 export interface PricedBatchOrder {
     confirmation: OrderFeeConfirmation;
     /** Ask the wallet for the allowance and return what `submitCommit` sends
-     *  beside the order. The operator's own wallet is asked for nothing. */
+     *  beside the order. No wallet is asked where the operator is a party of
+     *  the order. */
     pay: () => Promise<SequencerPayment>;
 }
 
 /** Price `commitment` through `relay`. Throws, before anything is signed,
  *  when the wallet is no party of the order (the relay takes a payment from
- *  the buyer or the seller alone) or cannot pay the operator. */
+ *  the buyer or the seller alone) or cannot pay an operator that is no party
+ *  of it. */
 export async function priceBatchOrder(
     relay: Pick<SequencerClient, "quote">,
     payer: BatchPayer,
@@ -91,9 +95,10 @@ export async function priceBatchOrder(
     }
     const { recipients, checks } = await readOrderFeeRecipients(payer.client, payer.chainId, agreement);
     const quote = await termsOf(relay, recipients);
-    if (!await paysOperator(payer, quote)) throw new Error(WALLET_CANNOT_PAY_RELAY);
+    // The relay redeems nothing for an order its operator is a party of.
+    const operatorPays = hexEqual(quote.operator, commitment.buyer) || hexEqual(quote.operator, commitment.seller);
+    if (!operatorPays && !await paysOperator(payer, quote)) throw new Error(WALLET_CANNOT_PAY_RELAY);
     const cost = batchOrderCost(quote, isNewProcessId(commitment.processId));
-    const ownOperator = hexEqual(quote.operator, payer.account);
     return {
         confirmation: {
             feeWei: cost.fee,
@@ -102,12 +107,12 @@ export async function priceBatchOrder(
             batch: {
                 operator: quote.operator,
                 gasShareWei: cost.gasShare,
-                allowanceWei: ownOperator ? null : cost.allowance,
+                allowanceWei: operatorPays ? null : cost.allowance,
                 landingSecs: quote.landing_secs,
             },
         },
         pay: async () => {
-            if (ownOperator || payer.wallet === null) return batchPayment(agreement);
+            if (operatorPays || payer.wallet === null) return batchPayment(agreement);
             const { timestamp } = await payer.client.getBlock({ blockTag: "latest" });
             const request = orderAllowanceRequest({
                 quote,

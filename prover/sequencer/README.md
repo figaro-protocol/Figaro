@@ -405,12 +405,14 @@ A commit's `payment` is `{ "provenance", "delegation" }`:
   `{ "agreement_hash", "process_design_hash", "inclusion_proof" }`, checked
   against the signed `checkout_hash`. It names the process design whose designer
   is paid, read from `KEY_REGISTRY_ADDRESS`. Without it, or when nobody
-  registered the design or its deposit was withdrawn, that share goes to the DAO.
+  registered the design or its deposit was withdrawn, that share is paid to the
+  DAO, as its own transfer.
 - `delegation` is an ERC-7710 delegation of the order's buyer or seller to
   `operator`, as the wallet returns it (the `context` of ERC-7715's
   `wallet_requestExecutionPermissions`). At most `MAX_DELEGATION_BYTES` (4,096).
-  The relay reads nothing of the allowance's kind. It is absent only where the
-  operator is itself a party of the order, and pays from its own account.
+  The relay reads nothing of the allowance's kind. Where the operator is itself
+  the order's buyer or its seller it pays from its own account: no delegation
+  is needed, and one sent beside the order is not redeemed.
 
 **How it lands.** The operator's account sends one transaction to itself, whose
 own EIP-7702 code runs the calls through ERC-7579's `execute`: every redemption,
@@ -419,12 +421,24 @@ then the shares; then `settleBatch`. They land together or not at all. It never
 goes through Multicall3, which calls for whoever asks. A batch without a commit
 is `settleBatch` alone.
 
+The transaction says which order paid what. Each commit has three transfers, in
+the order of the commits: the designer's, the DAO's and the founder's. A share
+paid to the DAO for want of its recipient is there at its own value, beside
+the DAO's own and never added to it. A share of zero wei, at a base fee of
+zero or a fee too small for its percentage, is a transfer of zero wei to the
+DAO in its place. Each commit has one redemption, in the same order, unless the
+operator is its buyer or its seller. So a reader takes the batch's
+`OrderCommitted` logs in their order, three transfers for each, and for each
+one the operator is no party of, the next redemption, whose delegator paid
+(`batchOrderFeesPaidIn`, `sdk/src/orderPayment.ts`).
+
 **What the relay checks.** Each payment is simulated at the door, at batch
 formation (before proving), and once more after a reverted send. A commit
 whose payment fails is dead-lettered with its reason and is re-submittable; one
 whose payment could not be read is deferred. A recipient that refuses ETH, or
 takes more than 300,000 gas to accept it, has its share sent to the DAO; when the
-DAO refuses, nothing is sent. Sending a waiting commit again with another
+DAO refuses, nothing is sent. The DAO is asked for a transfer of zero wei too,
+which the landing sends it in the place of each share of zero wei. Sending a waiting commit again with another
 delegation replaces the first.
 
 **Before a relay starts.** The operator's account needs EIP-7702 code with

@@ -6,7 +6,7 @@
  * latest block, in ETH. Sixty percent goes to the designer of the process
  * design the order runs on, thirty to the DAO's Safe and ten to the founder.
  * Every order of the same gas pays the same fee: a share that cannot be paid
- * to its recipient goes to the DAO, and an order whose fee the DAO cannot
+ * to its recipient is paid to the DAO, and an order whose fee the DAO cannot
  * receive is not sent.
  *
  * No contract charges it. `FigaroCore.commit` takes no ETH and never reads its
@@ -88,10 +88,11 @@ export interface OrderFeeShare {
 
 /**
  * The fee divided among its recipients. The designer and the DAO take their
- * percentage rounded down and the founder the rest. The designer's share goes
- * to the DAO when there is no designer, and the share of each role in
- * `toDao` goes to the DAO. The shares always add up to the fee; one of zero
- * wei is left out.
+ * percentage rounded down and the founder the rest. The designer's share is
+ * paid to the DAO when there is no designer, and so is the share of each
+ * role in `toDao`: as that role's share, at its own value and in its own
+ * place, beside the DAO's own. The shares always add up to the fee; one of
+ * zero wei is left out.
  */
 export function orderFeeShares(
     fee: bigint,
@@ -102,16 +103,10 @@ export function orderFeeShares(
     const designer = (fee * ORDER_FEE_SHARES.designer) / 100n;
     const dao = (fee * ORDER_FEE_SHARES.dao) / 100n;
     const values: Record<OrderFeeRole, bigint> = { designer, dao, founder: fee - designer - dao };
-    const moved = new Set<OrderFeeRole>(toDao);
-    if (recipients.designer === undefined) moved.add("designer");
-    for (const role of moved) {
-        values.dao += values[role];
-        values[role] = 0n;
-    }
     const shares: OrderFeeShare[] = [];
     for (const role of ["designer", "dao", "founder"] as const) {
-        const to = recipients[role];
-        if (to !== undefined && values[role] > 0n) shares.push({ role, to, value: values[role] });
+        const own = role === "dao" || toDao.includes(role) ? undefined : recipients[role];
+        if (values[role] > 0n) shares.push({ role, to: own ?? recipients.dao, value: values[role] });
     }
     return shares;
 }
@@ -255,7 +250,7 @@ export interface OrderFeeQuote {
     /** The shares the bundle pays; they add up to `fee`. */
     shares: OrderFeeShare[];
     /** The recipients whose transfer failed when the bundle was simulated, a
-     *  contract that refuses ETH: their shares went to the DAO. */
+     *  contract that refuses ETH: their shares are paid to the DAO. */
     refused: Exclude<OrderFeeRole, "dao">[];
 }
 
@@ -322,11 +317,11 @@ export async function planOrderFee(
         args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < offered.length }))],
         value: trial.value,
     });
-    const failed = offered.filter((_, i) => result[i]?.success !== true).map((s) => s.role);
-    if (failed.includes("dao")) {
+    const failed = offered.filter((_, i) => result[i]?.success !== true);
+    if (failed.some((s) => s.to.toLowerCase() === recipients.dao.toLowerCase())) {
         throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
     }
-    const refused = failed.filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
+    const refused = failed.map((s) => s.role).filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
     const shares = orderFeeShares(fee, recipients, refused);
     return { ...orderFeeBundle(shares, committing), baseFeePerGas, fee, shares, refused };
 }

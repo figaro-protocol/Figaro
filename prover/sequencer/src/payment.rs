@@ -6,7 +6,10 @@
 //! delegation from its own account, whose EIP-7702 code honors it. The
 //! operator redeems the delegations, pays each order's three shares and calls
 //! `settleBatch` in one transaction from its own account to itself, through
-//! the `execute` of its own EIP-7702 code. Never through Multicall3: the
+//! the `execute` of its own EIP-7702 code. Every order has three transfers
+//! there, the designer's, the DAO's and the founder's in that order, and a
+//! redemption unless the operator is its buyer or its seller, so the
+//! transaction says which order paid what ([`bundle_calldata`]). Never through Multicall3: the
 //! delegation names the operator's address, and one that named Multicall3
 //! could be redeemed by anyone, since Multicall3 calls for whoever asks.
 //!
@@ -39,7 +42,7 @@ use figaro_kernel::types::{Commitment, KernelOp};
 use serde::{Deserialize, Serialize};
 
 use crate::api::read_failed;
-use crate::fee::{order_fee, order_fee_shares, FeeRecipients, FeeShare, ProvenanceProof};
+use crate::fee::{order_fee, order_fee_shares, FeeRecipients, FeeRole, FeeShare, ProvenanceProof};
 use crate::gas::ORDER_GAS_SHARE_MAX;
 use crate::mempool::PendingOp;
 use crate::submitter::read_provider;
@@ -112,8 +115,9 @@ pub struct OrderPayment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance: Option<ProvenanceProof>,
     /// The delegation to this relay's operator, as the wallet returned it: the
-    /// `context` of ERC-7715's answer. Absent only where the operator is
-    /// itself a party of the order, and pays from its own account.
+    /// `context` of ERC-7715's answer. Not needed, and not redeemed, where
+    /// the operator is itself a party of the order and pays from its own
+    /// account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<Bytes>,
 }
@@ -160,7 +164,8 @@ pub struct Quote {
 /// One order's payment, as a batch carries it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Charge {
-    /// The party's delegation; `None` where the operator is the party.
+    /// The party's delegation; `None` where the operator is a party of the
+    /// order, whatever came beside it.
     pub delegation: Option<Bytes>,
     /// The order's share of the batch's gas, in wei.
     pub gas_share: U256,
@@ -176,10 +181,32 @@ impl Charge {
     }
 }
 
+/// Whether the operator is itself the buyer or the seller of `c`. It then
+/// pays for the order from its own account, and no delegation is redeemed for
+/// it, whether or not one came beside the order: an order has a redemption in
+/// the landing transaction exactly when its operator is no party of it.
+fn operator_is_party(gate: &PaymentGate, c: &Commitment) -> bool {
+    gate.operator == c.buyer || gate.operator == c.seller
+}
+
+/// The delegation `c`'s charge redeems: the one beside the order, and none
+/// where the operator pays for it itself.
+fn delegation_of(
+    gate: &PaymentGate,
+    c: &Commitment,
+    payment: Option<&OrderPayment>,
+) -> Option<Bytes> {
+    if operator_is_party(gate, c) {
+        return None;
+    }
+    payment.and_then(|p| p.delegation.clone())
+}
+
 /// Who pays for `c` under `payment`, or why nobody this relay takes does.
-/// The payer is the root delegator, whose ETH the redemption moves, and it is
-/// the order's buyer or its seller: an order somebody else pays for costs its
-/// sender nothing, and a fake one then pays the designer who sent it
+/// An operator that is a party of the order pays. Otherwise the payer is the
+/// root delegator, whose ETH the redemption moves, and it is the order's
+/// buyer or its seller: an order somebody else pays for costs its sender
+/// nothing, and a fake one then pays the designer who sent it
 /// (`docs/DESIGN_DECISIONS.md` § 62). The delegation is to the operator's own
 /// address: one to any delegate could be redeemed by anyone.
 pub fn payer_of(
@@ -187,10 +214,10 @@ pub fn payer_of(
     c: &Commitment,
     payment: Option<&OrderPayment>,
 ) -> Result<Address, String> {
+    if operator_is_party(gate, c) {
+        return Ok(gate.operator);
+    }
     let Some(context) = payment.and_then(|p| p.delegation.as_ref()) else {
-        if gate.operator == c.buyer || gate.operator == c.seller {
-            return Ok(gate.operator);
-        }
         return Err(format!(
             "the order carries no payment: grant {} the allowance GET /quote states, or send the order on the direct path",
             gate.operator
@@ -222,9 +249,18 @@ pub fn payer_of(
     Ok(root.delegator)
 }
 
-/// The calls that pull what the parties of `charges` pay, then pay each
-/// order's shares, then land `settle` when it is given, as the calldata of
-/// the operator account's own `execute`. Any call that fails reverts them all.
+/// The calls that pull what the parties of `charges` pay and, when `settle`
+/// is given, pay each order's shares and land it, as the calldata of the
+/// operator account's own `execute`. Any call that fails reverts them all.
+/// With no `settle` they are the redemptions alone, as a check before the
+/// batch is formed simulates them.
+///
+/// Each order has three transfers, the designer's, the DAO's and the
+/// founder's in that order, so a reader of the transaction takes the shares
+/// of the batch's commits three by three. A share paid to the DAO for want
+/// of its recipient is there at its own value, as the fee's rule gives it
+/// (`fee::order_fee_shares`). A share of zero wei, which that rule leaves
+/// out, is a transfer of zero wei to the DAO in its place.
 ///
 /// The redemptions stand between the two hooks of the balance enforcer, which
 /// reverts unless the operator's balance grew by their sum. A delegation says
@@ -294,10 +330,17 @@ pub fn bundle_calldata(
             after.abi_encode().into(),
         ));
     }
-    for share in charges.iter().flat_map(|c| &c.shares) {
-        calls.push(call(share.to, share.value, Bytes::new()));
-    }
     if let Some((target, call_data)) = settle {
+        for charge in charges {
+            for role in [FeeRole::Designer, FeeRole::Dao, FeeRole::Founder] {
+                let (to, value) = charge
+                    .shares
+                    .iter()
+                    .find(|share| share.role == role)
+                    .map_or((gate.dao, U256::ZERO), |share| (share.to, share.value));
+                calls.push(call(to, value, Bytes::new()));
+            }
+        }
         calls.push(call(target, U256::ZERO, call_data));
     }
     IERC7579Account::executeCall {
@@ -422,7 +465,7 @@ fn most(
     };
     let fee = order_fee(c.process_id == B256::ZERO, base_fee);
     Charge {
-        delegation: payment.and_then(|p| p.delegation.clone()),
+        delegation: delegation_of(gate, c, payment),
         gas_share: U256::from(ORDER_GAS_SHARE_MAX) * U256::from(base_fee),
         // The recipients are read once the batch is proved; until then only
         // the sum counts, and the check transfers nothing.
@@ -574,7 +617,9 @@ pub async fn filter_paid_commits(gate: Option<&PaymentGate>, ops: Vec<PendingOp>
 /// provenance leaf names, while the deposit stands; a designer or a founder
 /// whose account refuses its share has it paid to the DAO, and a DAO that
 /// refuses is an error, on which nothing is sent: the rule of `planOrderFee`
-/// (`sdk/src/orderFee.ts`).
+/// (`sdk/src/orderFee.ts`). The DAO is asked for a transfer of zero wei too:
+/// the landing sends it one in the place of each share of zero wei
+/// ([`bundle_calldata`]).
 pub async fn plan_charges(
     gate: &PaymentGate,
     ops: &[PendingOp],
@@ -582,7 +627,10 @@ pub async fn plan_charges(
     let base_fee = read_base_fee(&gate.rpc_url).await?;
     let provider = read_provider(&gate.rpc_url)?;
     let registry = IKeyRegistry::new(gate.key_registry, &provider);
-    let mut judged: std::collections::HashMap<Address, bool> = std::collections::HashMap::new();
+    // An account is asked once for a transfer that carries ETH and once for
+    // one of zero wei: it may take one and refuse the other.
+    let mut judged: std::collections::HashMap<(Address, bool), bool> =
+        std::collections::HashMap::new();
     let mut charges = Vec::new();
     for op in ops {
         let Some(c) = commit_of(op) else { continue };
@@ -606,22 +654,27 @@ pub async fn plan_charges(
         };
         let fee = order_fee(c.process_id == B256::ZERO, base_fee);
         let mut refuses = Vec::new();
-        for share in order_fee_shares(fee, &recipients, &[]) {
-            let accepts = match judged.get(&share.to) {
+        let offered = order_fee_shares(fee, &recipients, &[]);
+        let asked = offered
+            .iter()
+            .map(|share| (share.to, share.value))
+            .chain([(gate.dao, U256::ZERO)]);
+        for (to, value) in asked {
+            let accepts = match judged.get(&(to, value.is_zero())) {
                 Some(accepts) => *accepts,
                 None => {
                     let call = TransactionRequest::default()
                         .from(gate.operator)
-                        .to(share.to)
-                        .value(share.value)
+                        .to(to)
+                        .value(value)
                         .gas_limit(RECIPIENT_GAS);
                     let accepts = ask(&provider, "a share's simulation", call).await?.is_ok();
-                    judged.insert(share.to, accepts);
+                    judged.insert((to, value.is_zero()), accepts);
                     accepts
                 }
             };
-            if !accepts {
-                refuses.push(share.to);
+            if !accepts && !refuses.contains(&to) {
+                refuses.push(to);
             }
         }
         if refuses.contains(&gate.dao) {
@@ -828,7 +881,8 @@ mod tests {
     }
 
     /// A party of the order pays, by a delegation to this operator's own
-    /// address, or the operator does where it is the party. Anyone else's
+    /// address, or the operator does where it is the party, with no
+    /// redemption even when a delegation came beside the order. Anyone else's
     /// delegation, one to another account or to whoever redeems it, and bytes
     /// that are no delegation are refused.
     #[test]
@@ -849,7 +903,28 @@ mod tests {
                 operator: party,
                 ..gate.clone()
             };
-            assert_eq!(payer_of(&party_operates, c, None), Ok(party));
+            // The operator pays for its own order, and redeems nothing for
+            // it, whether or not a delegation came beside it.
+            let other = if party == c.buyer { c.seller } else { c.buyer };
+            for payment in [
+                None,
+                paid_by(test_delegation(party, other, 1)),
+                paid_by(Bytes::from_static(b"\x01\x02")),
+            ] {
+                assert_eq!(payer_of(&party_operates, c, payment.as_ref()), Ok(party));
+                assert_eq!(
+                    most(&party_operates, c, payment.as_ref(), BASE_FEE).delegation,
+                    None
+                );
+            }
+            assert!(most(
+                &gate,
+                c,
+                paid_by(test_delegation(gate.operator, party, 1)).as_ref(),
+                BASE_FEE
+            )
+            .delegation
+            .is_some());
         }
         // ANY_DELEGATE of the framework's Constants.sol, and Multicall3.
         let anyone = address!("0000000000000000000000000000000000000a11");
@@ -975,8 +1050,9 @@ mod tests {
 
     /// The designer of a standing design is paid; one whose deposit is
     /// withdrawn, one nobody registered, an order that names none and a
-    /// designer or a founder whose account refuses ETH leave their share to
-    /// the DAO, and the fee is the same every time. A DAO that refuses sends
+    /// designer or a founder whose account refuses ETH have their share paid
+    /// to the DAO, at its own value and in its own place beside the DAO's
+    /// own, and the fee is the same every time. A DAO that refuses sends
     /// nothing.
     #[tokio::test]
     async fn a_share_nobody_can_take_goes_to_the_dao_and_the_fee_stays_whole() {
@@ -993,7 +1069,7 @@ mod tests {
         let (d, a) = (part(60), part(30));
         let f = fee - d - a;
         let whole = vec![(DESIGNER, d), (gate.dao, a), (gate.founder, f)];
-        let no_designer = vec![(gate.dao, d + a), (gate.founder, f)];
+        let no_designer = vec![(gate.dao, d), (gate.dao, a), (gate.founder, f)];
         for (root, proof, refuse, expected) in [
             (standing_root, Some(standing.clone()), vec![], whole),
             (withdrawn_root, Some(withdrawn), vec![], no_designer.clone()),
@@ -1009,7 +1085,7 @@ mod tests {
                 standing_root,
                 Some(standing.clone()),
                 vec![gate.founder],
-                vec![(DESIGNER, d), (gate.dao, a + f)],
+                vec![(DESIGNER, d), (gate.dao, a), (gate.dao, f)],
             ),
         ] {
             let double = chain(vec![], designs.clone(), refuse).await;
@@ -1035,14 +1111,57 @@ mod tests {
         assert!(refused.contains("refused its share"), "{refused}");
     }
 
+    /// At a base fee of zero the fee is nothing and the DAO has no share, yet
+    /// the landing sends it the order's three transfers of zero wei: it is
+    /// asked, and one that refuses sends nothing.
+    #[tokio::test]
+    async fn the_dao_is_asked_where_the_fee_gives_it_no_share() {
+        let dao = Address::repeat_byte(0xda);
+        for refuses in [false, true] {
+            let double = serve(move |method, params| match method {
+                "eth_getBlockByNumber" => {
+                    let mut block = block_at(1);
+                    block["baseFeePerGas"] = serde_json::json!("0x0");
+                    Ok(block)
+                }
+                "eth_call" => {
+                    let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
+                    assert_eq!(to, dao, "the one account asked");
+                    if refuses {
+                        reverted()
+                    } else {
+                        Ok(serde_json::json!("0x"))
+                    }
+                }
+                other => unserved(other),
+            })
+            .await;
+            let ops = [pending(1, commit(1, B256::ZERO), None)];
+            let planned = plan_charges(&test_gate(double.url.clone()), &ops).await;
+            if refuses {
+                assert!(planned.unwrap_err().contains("refused its share"));
+            } else {
+                let (charges, base_fee) = planned.unwrap();
+                assert_eq!(base_fee, 0);
+                assert!(charges[0].shares.is_empty());
+                assert_eq!(double.calls_to("eth_call").len(), 1);
+            }
+        }
+    }
+
     /// The bundle draws each delegation for exactly its order's charge,
     /// between the two hooks that hold the operator's balance to their sum,
-    /// pays every share, and settles last.
+    /// pays three transfers for every order, the designer's, the DAO's and
+    /// the founder's in that order, a share paid to the DAO for want of its
+    /// recipient at its own value, a share of zero wei as zero wei to the
+    /// DAO, and settles last. With nothing to settle it is the
+    /// redemptions alone.
     #[test]
     fn the_bundle_pulls_what_it_pays_and_settles_last() {
+        use crate::fee::FeeRole::{Dao, Designer, Founder};
         let gate = test_gate(String::new());
-        let share = |to, value: u64| FeeShare {
-            role: crate::fee::FeeRole::Dao,
+        let share = |role, to, value: u64| FeeShare {
+            role,
             to,
             value: U256::from(value),
         };
@@ -1052,16 +1171,44 @@ mod tests {
                 delegation: Some(delegation.clone()),
                 gas_share: U256::from(40u64),
                 shares: vec![
-                    share(DESIGNER, 6),
-                    share(gate.dao, 3),
-                    share(gate.founder, 1),
+                    share(Designer, DESIGNER, 6),
+                    share(Dao, gate.dao, 3),
+                    share(Founder, gate.founder, 1),
                 ],
             },
             // The operator is this order's party: it pays the shares itself.
+            // No designer takes a share of it: the designer's is paid to the
+            // DAO.
             Charge {
                 delegation: None,
                 gas_share: U256::from(40u64),
-                shares: vec![share(gate.dao, 9)],
+                shares: vec![
+                    share(Designer, gate.dao, 6),
+                    share(Dao, gate.dao, 3),
+                    share(Founder, gate.founder, 1),
+                ],
+            },
+            // The founder's account refuses its share, paid to the DAO.
+            Charge {
+                delegation: None,
+                gas_share: U256::from(40u64),
+                shares: vec![
+                    share(Designer, DESIGNER, 6),
+                    share(Dao, gate.dao, 3),
+                    share(Founder, gate.dao, 1),
+                ],
+            },
+            // A fee so small the founder's share is zero wei.
+            Charge {
+                delegation: None,
+                gas_share: U256::from(40u64),
+                shares: vec![share(Designer, DESIGNER, 1), share(Dao, gate.dao, 1)],
+            },
+            // A fee of zero, at a base fee of zero.
+            Charge {
+                delegation: None,
+                gas_share: U256::ZERO,
+                shares: Vec::new(),
             },
         ];
         let verifier = Address::repeat_byte(0x0b);
@@ -1083,13 +1230,25 @@ mod tests {
                 (DESIGNER, U256::from(6u64)),
                 (gate.dao, U256::from(3u64)),
                 (gate.founder, U256::from(1u64)),
-                (gate.dao, U256::from(9u64)),
+                (gate.dao, U256::from(6u64)),
+                (gate.dao, U256::from(3u64)),
+                (gate.founder, U256::from(1u64)),
+                (DESIGNER, U256::from(6u64)),
+                (gate.dao, U256::from(3u64)),
+                (gate.dao, U256::from(1u64)),
+                (DESIGNER, U256::from(1u64)),
+                (gate.dao, U256::from(1u64)),
+                (gate.dao, U256::ZERO),
+                (gate.dao, U256::ZERO),
+                (gate.dao, U256::ZERO),
+                (gate.dao, U256::ZERO),
                 (verifier, U256::ZERO),
             ]
         );
+        assert!(calls[3..18].iter().all(|c| c.callData.is_empty()));
         assert_eq!(
             redemptions_of(&calls),
-            vec![(delegation, U256::from(50u64))]
+            vec![(delegation.clone(), U256::from(50u64))]
         );
         assert_eq!(calls.last().unwrap().callData, settle);
         let hook =
@@ -1098,6 +1257,21 @@ mod tests {
         assert_eq!(hook.terms[0], 0, "an increase");
         assert_eq!(Address::from_slice(&hook.terms[1..21]), gate.operator);
         assert_eq!(U256::from_be_slice(&hook.terms[21..]), U256::from(50u64));
+
+        // The check before a batch is formed: the redemptions, and no transfer.
+        let pulls = calls_of(&bundle_calldata(&gate, &charges, None));
+        assert_eq!(
+            pulls.iter().map(|c| c.target).collect::<Vec<_>>(),
+            vec![
+                gate.balance_enforcer,
+                gate.delegation_manager,
+                gate.balance_enforcer
+            ]
+        );
+        assert_eq!(
+            redemptions_of(&pulls),
+            vec![(delegation, U256::from(50u64))]
+        );
     }
 
     /// The most an order is charged for gas is the plan of a batch that

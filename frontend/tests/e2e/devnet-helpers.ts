@@ -1475,6 +1475,35 @@ export async function committedThrough(client: PublicClient, hash: Hex): Promise
 }
 
 /**
+ * Hold an order fee's shares to the chain's own ETH balances: in the block of
+ * the transaction that paid them, each recipient's balance rose by exactly
+ * the shares paid to it. A recipient paid more than one share, as the DAO is
+ * when it is paid the designer's for want of a designer, rose by their sum.
+ * The transaction must be alone in its block, so nothing else moved a
+ * balance there; the account that sent it also paid its value and its gas,
+ * which are counted back.
+ */
+export async function expectOrderFeeSharesReceived(
+    client: PublicClient,
+    hash: Hex,
+    shares: readonly { role: string; to: string; value: bigint }[],
+): Promise<void> {
+    const [tx, receipt] = await Promise.all([client.getTransaction({ hash }), client.getTransactionReceipt({ hash })]);
+    const blockNumber = receipt.blockNumber;
+    expect((await client.getBlock({ blockNumber })).transactions, 'the transaction that paid the order fee is alone in its block').toEqual([hash]);
+    const due = new Map<string, { roles: string[]; value: bigint }>();
+    for (const share of shares) {
+        const entry = due.get(share.to.toLowerCase()) ?? { roles: [], value: 0n };
+        due.set(share.to.toLowerCase(), { roles: [...entry.roles, share.role], value: entry.value + share.value });
+    }
+    for (const [to, { roles, value }] of due) {
+        const [before, after] = await Promise.all([blockNumber - 1n, blockNumber].map((at) => client.getBalance({ address: to as Hex, blockNumber: at })));
+        const spent = to === receipt.from.toLowerCase() ? tx.value + receipt.gasUsed * receipt.effectiveGasPrice : 0n;
+        expect(after - before + spent, `${to} received exactly the ${roles.join(' and ')} share of the order fee in the transaction that paid it`).toBe(value);
+    }
+}
+
+/**
  * Hold the page's first wallet send of a transaction to `to` (directly, or
  * inside the order fee's Multicall3 bundle) until `whileHeld` has run its
  * check, then let it go on untouched. On the devnet the injected

@@ -192,8 +192,8 @@ export async function buildAuditBundleData(
     // statements per seller + consolidated — is the SAME RenderedDocument shape
     // from the SAME generic engine. No genre code, no bespoke financials page.
     // The order fee each commit paid, read from its transaction: the
-    // statements count it to whoever paid it. The timeline names a batched
-    // order's fee as unread, so that note is not repeated from here.
+    // statements count it to whoever paid it. The timeline names each fee
+    // it could not read, so that note is not repeated from here.
     let statementOrders: Parameters<typeof projectAllFinancialStatements>[0] = orders;
     try {
         const fees = await readOrderFeesPaid(chainId, orders.map((o) => o.orderHash), { view: await viewed });

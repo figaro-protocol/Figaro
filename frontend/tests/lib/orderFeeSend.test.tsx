@@ -123,7 +123,7 @@ function sharesOf(calls: readonly Call3Value[]) {
         expect(t.callData).toBe("0x");
         expect(t.allowFailure).toBe(false);
     }
-    return Object.fromEntries(transfers.map((t) => [t.target.toLowerCase(), t.value]));
+    return transfers.map((t) => [t.target.toLowerCase(), t.value] as const);
 }
 
 const commitWith = (agreement: Agreement | null) => renderHook(() => useFigaroActions()).result.current.commit(COMMITMENT, "0x01", "0x02", agreement);
@@ -135,11 +135,11 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
         expect(config.address).toBe(MULTICALL3_ADDRESS);
         expect(config.functionName).toBe("aggregate3Value");
         expect(config.value).toBe(FEE);
-        expect(sharesOf(calls)).toEqual({
-            [DESIGNER]: (FEE * 60n) / 100n,
-            [DAO]: (FEE * 30n) / 100n,
-            [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
-        });
+        expect(sharesOf(calls)).toEqual([
+            [DESIGNER, (FEE * 60n) / 100n],
+            [DAO, (FEE * 30n) / 100n],
+            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
+        ]);
         const committing = calls.at(-1)!;
         expect(committing.target.toLowerCase()).toBe(CORE);
         expect(committing.allowFailure).toBe(false);
@@ -162,10 +162,11 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
             await commitWith(agreement);
             const { config, calls } = sentBundle();
             expect(config.value).toBe(FEE);
-            expect(sharesOf(calls)).toEqual({
-                [DAO]: (FEE * 60n) / 100n + (FEE * 30n) / 100n,
-                [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
-            });
+            expect(sharesOf(calls)).toEqual([
+                [DAO, (FEE * 60n) / 100n],
+                [DAO, (FEE * 30n) / 100n],
+                [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
+            ]);
         }
     });
 
@@ -174,10 +175,11 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
         await commitWith(AGREEMENT);
         const { config, calls } = sentBundle();
         expect(config.value).toBe(FEE);
-        expect(sharesOf(calls)).toEqual({
-            [DAO]: (FEE * 60n) / 100n + (FEE * 30n) / 100n,
-            [FOUNDER.toLowerCase()]: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n,
-        });
+        expect(sharesOf(calls)).toEqual([
+            [DAO, (FEE * 60n) / 100n],
+            [DAO, (FEE * 30n) / 100n],
+            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
+        ]);
     });
 
     it("a designer whose address refuses ETH has its share sent to the DAO; the fee is the same", async () => {
@@ -185,8 +187,11 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
         await commitWith(AGREEMENT);
         const { config, calls } = sentBundle();
         expect(config.value).toBe(FEE);
-        expect(sharesOf(calls)[DESIGNER]).toBeUndefined();
-        expect(sharesOf(calls)[DAO]).toBe((FEE * 60n) / 100n + (FEE * 30n) / 100n);
+        expect(sharesOf(calls)).toEqual([
+            [DAO, (FEE * 60n) / 100n],
+            [DAO, (FEE * 30n) / 100n],
+            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
+        ]);
     });
 
     it("a DAO that refuses ETH stops the send", async () => {
@@ -220,7 +225,7 @@ describe("useSwapAndCommitActions — the order fee and the coordinator's swapAn
         await expect(h.swapAndCommit(COMMITMENT, "0x01", "0x02", AGREEMENT)).resolves.toBe(TX);
         const { config, calls } = sentBundle();
         expect(config.value).toBe(FEE);
-        expect(Object.values(sharesOf(calls)).reduce((a, b) => a + b, 0n)).toBe(FEE);
+        expect(sharesOf(calls).reduce((sum, [, value]) => sum + value, 0n)).toBe(FEE);
         const committing = calls.at(-1)!;
         expect(committing.target.toLowerCase()).toBe(SWAP_COORDINATOR);
         const decoded = decodeFunctionData({ abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI as Abi, data: committing.callData });
@@ -248,7 +253,7 @@ describe("quoteOrderFee — the confirmation shows the fee the send charges", ()
         await commitWith(AGREEMENT);
         const { config, calls } = sentBundle();
         expect(config.value).toBe(q.feeWei);
-        expect(Object.fromEntries(q.shares.map((x) => [x.to.toLowerCase(), x.value]))).toEqual(sharesOf(calls));
+        expect(q.shares.map((x) => [x.to.toLowerCase(), x.value])).toEqual(sharesOf(calls));
         expect(q.checks.map((c) => c.role)).toEqual(["designer", "dao", "founder"]);
     });
 
@@ -257,11 +262,15 @@ describe("quoteOrderFee — the confirmation shows the fee the send charges", ()
         expect(q.feeWei).toBe(orderFee(false, BASE_FEE));
     });
 
-    it("a designer the order lacks is quoted as the DAO's share, with the reason shown; the fee is the same", async () => {
+    it("the share of a designer the order lacks is quoted as paid to the DAO, at its own value, with the reason shown; the fee is the same", async () => {
         w.withdrawn = true;
         const q = await quote(COMMITMENT, AGREEMENT);
         expect(q.feeWei).toBe(FEE);
-        expect(byRole(q.shares).designer).toBeUndefined();
+        expect(byRole(q.shares)).toEqual({
+            designer: { to: DAO, value: (FEE * 60n) / 100n },
+            dao: { to: DAO, value: (FEE * 30n) / 100n },
+            founder: { to: FOUNDER.toLowerCase(), value: FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n },
+        });
         expect(q.shares.reduce((sum, x) => sum + x.value, 0n)).toBe(FEE);
         expect(q.checks[0]).toMatchObject({ role: "designer", address: null });
         expect(q.checks[0].how).toMatch(/withdrew .* deposit/);

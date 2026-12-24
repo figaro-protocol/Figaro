@@ -246,6 +246,20 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         expect((r.sent[0] as { payment: unknown }).payment).toEqual({});
     });
 
+    it("the relay's operator is the order's other party: it pays from its own account, and this wallet is asked for no allowance", async () => {
+        // A wallet that could grant none: none is needed.
+        s.wallet = null;
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const r = relay(quoteBody({ operator: commitment.buyer }));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
+        expect(out.caught).toBeUndefined();
+        expect((confirmed[0][4] as { batch: { allowanceWei: unknown } }).batch.allowanceWei).toBeNull();
+        expect(wallet.calls.filter((c) => c.method === "wallet_requestExecutionPermissions")).toHaveLength(0);
+        expect((r.sent[0] as { payment: unknown }).payment).toEqual({});
+    });
+
     it("a buyer signature for the verifier with no checked relay: nothing is signed or sent", async () => {
         const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
         const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };

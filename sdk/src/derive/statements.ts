@@ -19,10 +19,12 @@
  *   payments paid. The statements of a wallet over two processes are the sum
  *   of its statements over each.
  *
- * The order fee is the one figure that is not the Core's: ETH the sender of
- * a commit paid beside it (`docs/DESIGN_DECISIONS.md` § 62). It leaves no
- * event, so the reader takes it from the commit's transaction
- * (`orderFeePaidIn`) and hands it in with the order. It is counted to whoever
+ * The order fee is the one figure that is not the Core's: ETH a party paid
+ * for a commit, in the transaction that committed the order
+ * (`docs/DESIGN_DECISIONS.md` § 62). It leaves no
+ * event, so the reader takes it from the transaction that committed the
+ * order (`orderFeePaidIn`; for a batched order `batchOrderFeesPaidIn`) and
+ * hands it in with the order. It is counted to whoever
  * paid it, in wei of ETH, apart from every token.
  *
  * What a payment means in a party's own books is that party's accountant's
@@ -46,8 +48,8 @@ export const FINANCIAL_STATEMENT_LEGEND = {
     "Own bonds as buyer held by the Core (Σ2P)": "This wallet's bonds as buyer on its open orders: twice each payment, summed. At resolution P of each is paid to the order's seller and the other P is refunded.",
     "Payments received (ΣP resolved)": "The payments of this seller's resolved orders, received at resolution. The mechanism counts them as received; whether they are revenue is decided in the seller's own accounts.",
     "Payments paid (ΣP resolved)": "The payments of this wallet's resolved orders as buyer, paid at resolution out of its bond. Whether they are an expense is decided in the wallet's own accounts.",
-    "Order fees paid (Σ, wei of ETH)": "The order fees this account paid with the commits it sent: ETH from its own wallet to the designer, the DAO and the founder, beside the commit and outside the Core. Whether they are an expense is decided in the account's own books.",
-    "commit-order-fee": "Cash flow: the order fee the commit's sender paid beside the commit, in wei of ETH, not in the process's token. It never enters the Core.",
+    "Order fees paid (Σ, wei of ETH)": "The order fees this account paid for the commits of its orders: ETH out of its own wallet for the designer, the DAO and the founder, sent in the commit's own transaction or drawn by a relay's operator in the one that landed its batch, outside the Core. Whether they are an expense is decided in the account's own books.",
+    "commit-order-fee": "Cash flow: the order fee the account paid for the commit, in the transaction that committed the order, in wei of ETH, not in the process's token. It never enters the Core.",
     "commit-buyer-deposit": "Cash flow: the buyer's bond moving into the Core at commit (2P).",
     "commit-seller-deposit": "Cash flow: the seller's bond moving into the Core at commit (2G).",
     "resolve-buyer-refund": "Cash flow: the buyer's bond refunded at resolution, less the payment (2P − P).",
@@ -72,8 +74,9 @@ export interface StatementOrder {
      *  order then counts as resolved, whether or not its own event was read. */
     processResolved?: boolean;
     /** The order fee paid with this order's commit and who paid it, as read
-     *  from the commit's transaction (`orderFeePaidIn`). Absent where the
-     *  reader did not read it, or the commit carried none. */
+     *  from the transaction that committed it (`orderFeePaidIn`,
+     *  `batchOrderFeesPaidIn`). Absent where the reader did not read it, or
+     *  the commit carried none. */
     orderFee?: { payer: string; amount: bigint };
 }
 

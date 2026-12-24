@@ -8,6 +8,11 @@
  * commits on-chain and moves to "In progress". No inbox, no notification feed,
  * no toast — one actor-neutral orders surface carrying the action.
  *
+ * The commit goes with the order fee, in one Multicall3 transaction (the
+ * direct path, docs/DESIGN_DECISIONS.md § 62): the fee is read back from
+ * that transaction, and the ETH balances of the designer of the pos design,
+ * the DAO and the founder each rose by exactly its share in it.
+ *
  * Single page, two wallets (the multi-wallet fixture): buyer (anvil[0]) places +
  * relays; switch to the seller — DISCOVERED from chain as the wallet bound to
  * the single-order anchored assembly (the authoring gate binds one), never a
@@ -20,10 +25,11 @@
  * `--no-deps` once the gate has seeded the chain.
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { createPublicClient, http, parseEther, maxUint256, type Hex } from 'viem';
-import { calculateBonds } from '@figaro-protocol/sdk';
+import { createPublicClient, http, parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
+import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
     discoverAnchoredAssemblies,
+    expectOrderFeeSharesReceived,
     referenceAssemblySlug,
     pinJSONToIPFS,
     readLocalDeploymentConfig,
@@ -240,6 +246,26 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             .toBe(SELLER.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
+
+        // ── The order fee went beside the commit, in the same Multicall3 transaction: read
+        //    back from it as the reports read it (`orderFeePaidIn`), it is three transfers, to
+        //    the designer of record of the pos design, the DAO and the founder, and each
+        //    one's ETH balance rose by exactly its share in that transaction (CHAIN FACT,
+        //    out of band). ──
+        const feePaid = orderFeePaidIn(await publicClient.getTransaction({ hash: event.transactionHash }));
+        if (!feePaid) throw new Error(`the commit transaction ${event.transactionHash} is not an order fee's Multicall3 bundle`);
+        expect(feePaid.payer.toLowerCase(), 'the seller, who sent the commit, paid the order fee').toBe(SELLER.toLowerCase());
+        const plannedBaseFee = feePaid.fee / orderFee(true, 1n);
+        expect(plannedBaseFee > 0n && feePaid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee, of an order that opens its process, at one base fee').toBe(true);
+        const designer = await readProcessDesigner(
+            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await anchoredProcessDesignHash(await findPosAssembly()),
+        );
+        expect(designer?.depositWithdrawn, 'the pos design has a designer of record, whose deposit stands').toBe(false);
+        const shares = orderFeeShares(feePaid.fee, { designer: designer!.registeredBy, dao: config.daoTreasury as Hex, founder: founderOf(LOCAL_ANVIL.id) });
+        expect(shares.map((share) => share.role), 'no share is of zero wei').toEqual(['designer', 'dao', 'founder']);
+        expect(feePaid.transfers.map((t) => [t.to.toLowerCase(), t.value]), 'the designer\'s share to the designer, the DAO\'s to the DAO, the founder\'s to the founder')
+            .toEqual(shares.map((share) => [share.to.toLowerCase(), share.value]));
+        await expectOrderFeeSharesReceived(publicClient as PublicClient, event.transactionHash, shares);
         // Surface the event + receipt as the proof artifact (not just a UI pass).
         test.info().annotations.push({
             type: 'OrderCommitted',
