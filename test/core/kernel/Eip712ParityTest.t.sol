@@ -51,18 +51,6 @@ contract Eip712ParityTest is Test {
         );
     }
 
-    function _commitmentAt(string memory base) internal view returns (CommitmentTypes.Commitment memory c) {
-        c.processId = vm.parseJsonBytes32(json, string.concat(base, ".processId"));
-        c.buyer = vm.parseJsonAddress(json, string.concat(base, ".buyer"));
-        c.seller = vm.parseJsonAddress(json, string.concat(base, ".seller"));
-        c.token = vm.parseJsonAddress(json, string.concat(base, ".token"));
-        c.payment = vm.parseJsonUint(json, string.concat(base, ".payment"));
-        c.runningTotal = vm.parseJsonUint(json, string.concat(base, ".runningTotal"));
-        c.checkoutHash = vm.parseJsonBytes32(json, string.concat(base, ".checkoutHash"));
-        c.salt = vm.parseJsonUint(json, string.concat(base, ".salt"));
-        c.commitDeadline = vm.parseJsonUint(json, string.concat(base, ".commitDeadline"));
-    }
-
     // ── Domain separator ────────────────────────────────────────────
 
     /// @dev The SDK's pinned domain separator against the one a real
@@ -129,7 +117,7 @@ contract Eip712ParityTest is Test {
     /// `CommitmentTypes.hashStruct`, and the process id and order hash are the
     /// Core's own return values.
     function _commitVector(FigaroCore core, MockERC20 token, string memory base, uint256 sellerKey) internal {
-        CommitmentTypes.Commitment memory c = _commitmentAt(string.concat(base, ".commitment"));
+        CommitmentTypes.Commitment memory c = SigningTestHelper.commitmentAt(json, string.concat(base, ".commitment"));
         assertEq(vm.addr(BUYER_KEY), c.buyer, "the buyer key derives the vector's buyer");
         assertEq(vm.addr(sellerKey), c.seller, "the seller key derives the vector's seller");
 
@@ -170,7 +158,7 @@ contract Eip712ParityTest is Test {
         (FigaroCore core, MockERC20 token) = _coreAtTheFixture(tokenAt);
         _commitVector(core, token, ".vectors[0]", ROOT_SELLER_KEY);
 
-        CommitmentTypes.Commitment memory c = _commitmentAt(".vectors[1].commitment");
+        CommitmentTypes.Commitment memory c = SigningTestHelper.commitmentAt(json, ".vectors[1].commitment");
         assertEq(c.processId, vm.parseJsonBytes32(json, ".vectors[0].processId"), "the sub names the root's process");
         _commitVector(core, token, ".vectors[1]", SUB_SELLER_KEY);
         (,, uint256 runningTotal, uint256 active) = core.processes(c.processId);

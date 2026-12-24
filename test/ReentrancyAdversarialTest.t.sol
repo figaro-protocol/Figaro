@@ -187,15 +187,14 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
 
-        bytes memory pv = abi.encode(
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier),
             verifier.genesisRoot(),
             keccak256("next"),
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            keccak256(""), // empty attestations
+            positions,
+            events.attestations,
             uint64(block.timestamp),
-            keccak256("") // empty operation stream
+            hex""
         );
 
         // Arm the token to re-enter settleBatch, with the same arguments,

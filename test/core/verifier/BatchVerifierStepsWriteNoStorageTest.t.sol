@@ -2,21 +2,7 @@
 pragma solidity 0.8.39;
 
 import "test/core/verifier/OperationStreamVectorsTest.t.sol";
-
-/// @notice FigaroBatchVerifier with the two steps of `settleBatch` that
-///         `certora/BatchVerifierStateRoot.spec` summarizes exposed as they
-///         are written: the operation stream's walk and the token step.
-contract VerifierSteps is FigaroBatchVerifier {
-    constructor(address _verifier, bytes32 _programVKey) FigaroBatchVerifier(_verifier, _programVKey) {}
-
-    function walk(bytes calldata operations, bool publish) external {
-        _walkOperations(operations, publish);
-    }
-
-    function executePositions(NetPosition[] calldata positions) external {
-        _executePositions(positions);
-    }
-}
+import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 
 /// @title The state-root spec's summaries hold: the two steps write no verifier storage
 /// @notice `certora/BatchVerifierStateRoot.spec` summarizes `_walkOperations`

@@ -8,6 +8,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {BatchHashes} from "test/helpers/BatchHashes.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
 
 /// @title The operation stream's cross-language lock, chain side
@@ -46,34 +47,12 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     // ── The ids FigaroCore derives, under the verifier's domain ──────
 
+    function _domain() internal view returns (bytes32) {
+        return SigningTestHelper.domainOf(address(verifier));
+    }
+
     function _ids(CommitmentTypes.Commitment memory c) internal view returns (bytes32 orderHash, bytes32 processId) {
-        bytes32 structHash = c.hashStruct();
-        processId = c.processId == bytes32(0)
-            ? SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash)
-            : c.processId;
-        orderHash = keccak256(abi.encodePacked(processId, structHash));
-    }
-
-    function _commitment(string memory json, string memory at)
-        internal
-        pure
-        returns (CommitmentTypes.Commitment memory c)
-    {
-        c.processId = vm.parseJsonBytes32(json, string.concat(at, ".processId"));
-        c.buyer = vm.parseJsonAddress(json, string.concat(at, ".buyer"));
-        c.seller = vm.parseJsonAddress(json, string.concat(at, ".seller"));
-        c.token = vm.parseJsonAddress(json, string.concat(at, ".token"));
-        c.payment = _uint(json, string.concat(at, ".payment"));
-        c.runningTotal = _uint(json, string.concat(at, ".runningTotal"));
-        c.checkoutHash = vm.parseJsonBytes32(json, string.concat(at, ".checkoutHash"));
-        c.salt = _uint(json, string.concat(at, ".salt"));
-        c.commitDeadline = _uint(json, string.concat(at, ".commitDeadline"));
-    }
-
-    /// @dev The fixture writes numbers as decimal strings (a uint256 does not
-    ///      fit JSON's number).
-    function _uint(string memory json, string memory at) internal pure returns (uint256) {
-        return vm.parseUint(vm.parseJsonString(json, at));
+        (processId, orderHash) = SigningTestHelper.orderIds(_domain(), c);
     }
 
     function _settle(bytes memory stream) internal {
@@ -82,15 +61,8 @@ abstract contract OperationStreamVectorsFixture is Test {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = abi.encode(
-            prev,
-            nextRoot,
-            uint64(block.chainid),
-            address(verifier),
-            keccak256(""),
-            keccak256(""),
-            uint64(block.timestamp),
-            keccak256(stream)
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier), prev, nextRoot, positions, events.attestations, uint64(block.timestamp), stream
         );
         verifier.settleBatch(hex"", pv, positions, events, stream);
     }
@@ -151,14 +123,13 @@ abstract contract OperationStreamVectorsFixture is Test {
         view
         returns (CommitmentTypes.Commitment memory c, address party, bytes32 digest)
     {
-        c = _commitment(json, string.concat(eb, ".target"));
+        c = SigningTestHelper.commitmentAt(json, string.concat(eb, ".target"));
         bool asSeller = keccak256(bytes(vm.parseJsonString(json, string.concat(eb, ".role")))) == keccak256("seller");
         party = asSeller ? c.seller : c.buyer;
-        (bytes32 orderHash, bytes32 processId) = _ids(c);
-        digest = _attestDigest(
+        digest = SigningTestHelper.attestDigest(
+            _domain(),
             asSeller,
-            orderHash,
-            processId,
+            c,
             vm.parseJsonBytes32(json, string.concat(eb, ".clauseId")),
             uint8(vm.parseJsonUint(json, string.concat(eb, ".stage"))),
             vm.parseJsonBytes32(json, string.concat(eb, ".contentRef"))
@@ -179,41 +150,6 @@ abstract contract OperationStreamVectorsFixture is Test {
         );
     }
 
-    /// @dev The digest a party's code validates for a wallet-code attestation:
-    ///      `AttestSeller` or `AttestBuyer` under the verifier's domain.
-    function _attestDigest(
-        bool asSeller,
-        bytes32 orderHash,
-        bytes32 processId,
-        bytes32 clauseId,
-        uint8 stage,
-        bytes32 contentRef
-    ) internal view returns (bytes32) {
-        bytes32 structHash = asSeller
-            ? keccak256(
-                abi.encode(
-                    keccak256("AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"),
-                    orderHash,
-                    clauseId,
-                    stage,
-                    contentRef
-                )
-            )
-            : keccak256(
-                abi.encode(
-                    keccak256(
-                        "AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"
-                    ),
-                    processId,
-                    orderHash,
-                    clauseId,
-                    stage,
-                    contentRef
-                )
-            );
-        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
-    }
-
     /// @dev `ResolveProcess` over the entry's process and the sum of its listed
     ///      payments, under the verifier's domain, approved by mock code
     ///      etched at the listed orders' buyer.
@@ -222,9 +158,9 @@ abstract contract OperationStreamVectorsFixture is Test {
         address buyer = vm.parseJsonAddress(json, string.concat(eb, ".commitments[0].buyer"));
         uint256 runningTotal;
         for (uint256 i = 0; vm.keyExistsJson(json, string.concat(eb, ".commitments[", vm.toString(i), "]")); i++) {
-            runningTotal += _uint(json, string.concat(eb, ".commitments[", vm.toString(i), "].payment"));
+            runningTotal += vm.parseJsonUint(json, string.concat(eb, ".commitments[", vm.toString(i), "].payment"));
         }
-        bytes32 digest = _resolveDigest(processId, runningTotal);
+        bytes32 digest = SigningTestHelper.resolveDigest(_domain(), processId, runningTotal);
         vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(buyer).approve(digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
     }
@@ -233,15 +169,8 @@ abstract contract OperationStreamVectorsFixture is Test {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = abi.encode(
-            prev,
-            next,
-            uint64(block.chainid),
-            address(verifier),
-            keccak256(""),
-            keccak256(""),
-            uint64(block.timestamp),
-            keccak256(stream)
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier), prev, next, positions, events.attestations, uint64(block.timestamp), stream
         );
         return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
     }
@@ -299,9 +228,7 @@ abstract contract OperationStreamVectorsFixture is Test {
             uint256 h = _draw(seed, "op", i);
             if (h % 3 == 0) {
                 CommitmentTypes.Commitment memory c = _drawCommitment(h, address(uint160(h >> 96)));
-                s = bytes.concat(
-                    s, hex"01", SigningTestHelper.packCommitment(c), _signature(h, "buyer"), _signature(h, "seller")
-                );
+                s = bytes.concat(s, SigningTestHelper.commitEntry(c, _signature(h, "buyer"), _signature(h, "seller")));
                 if (expect) _expectCommitted(c);
             } else {
                 s = bytes.concat(s, _resolveEntry(h, h % 3 == 2, expect));
@@ -334,13 +261,11 @@ abstract contract OperationStreamVectorsFixture is Test {
         if (validate) {
             vm.etch(party, type(MockERC1271Wallet).runtimeCode);
             MockERC1271Wallet(party)
-                .approve(_attestDigest(asSeller, orderHash, processId, clauseId, stage, contentRef), authorization);
+                .approve(
+                    SigningTestHelper.attestDigest(_domain(), asSeller, c, clauseId, stage, contentRef), authorization
+                );
         }
-        return bytes.concat(
-            abi.encodePacked(hex"05", uint8(asSeller ? 0 : 1), SigningTestHelper.packCommitment(c)),
-            abi.encodePacked(clauseId, stage, contentRef),
-            abi.encodePacked(uint16(authorization.length), authorization)
-        );
+        return SigningTestHelper.walletAttestEntry(asSeller ? 0 : 1, c, clauseId, stage, contentRef, authorization);
     }
 
     /// @dev Authorization bytes of 0, 1, 17 or 300 bytes from the draw `h`.
@@ -374,30 +299,14 @@ abstract contract OperationStreamVectorsFixture is Test {
             emit OrderEvents.ProcessResolved(processId, count == 0 ? address(0) : buyer, count);
         }
         if (!byWalletCode) {
-            return bytes.concat(hex"02", processId, _signature(h, "resolve"), abi.encodePacked(uint16(count)), listed);
+            return SigningTestHelper.signedResolveEntry(processId, _signature(h, "resolve"), count, listed);
         }
         bytes memory authorization = _authorization(h);
         if (!expect) {
             vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-            MockERC1271Wallet(buyer).approve(_resolveDigest(processId, sum), authorization);
+            MockERC1271Wallet(buyer).approve(SigningTestHelper.resolveDigest(_domain(), processId, sum), authorization);
         }
-        return bytes.concat(
-            hex"04",
-            processId,
-            abi.encodePacked(uint16(authorization.length)),
-            authorization,
-            abi.encodePacked(uint16(count)),
-            listed
-        );
-    }
-
-    function _resolveDigest(bytes32 processId, uint256 runningTotal) internal view returns (bytes32) {
-        return SigningTestHelper.typedDataHash(
-            SigningTestHelper.domainOf(address(verifier)),
-            keccak256(
-                abi.encode(keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId, runningTotal)
-            )
-        );
+        return SigningTestHelper.walletResolveEntry(processId, authorization, count, listed);
     }
 
     /// @dev One commit entry, whole, under the tag given: the byte the walk
@@ -457,14 +366,15 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
                 string memory eb = string.concat(sb, ".entries[", vm.toString(e), "]");
                 if (_kindIs(json, eb, "attestByWalletCode")) continue;
                 if (_kindIs(json, eb, "commit")) {
-                    _expectCommitted(_commitment(json, string.concat(eb, ".commitment")));
+                    _expectCommitted(SigningTestHelper.commitmentAt(json, string.concat(eb, ".commitment")));
                 } else {
                     bytes32 processId = vm.parseJsonBytes32(json, string.concat(eb, ".processId"));
                     uint256 count = 0;
                     address buyer;
                     while (vm.keyExistsJson(json, string.concat(eb, ".commitments[", vm.toString(count), "]"))) {
-                        CommitmentTypes.Commitment memory c =
-                            _commitment(json, string.concat(eb, ".commitments[", vm.toString(count), "]"));
+                        CommitmentTypes.Commitment memory c = SigningTestHelper.commitmentAt(
+                            json, string.concat(eb, ".commitments[", vm.toString(count), "]")
+                        );
                         _expectResolved(processId, c);
                         buyer = c.buyer;
                         count++;
@@ -518,15 +428,8 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
         FigaroBatchVerifier.BatchEventData memory events =
             FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        bytes memory pv = abi.encode(
-            prev,
-            keccak256("next"),
-            uint64(block.chainid),
-            address(verifier),
-            keccak256(""),
-            keccak256(""),
-            uint64(block.timestamp),
-            keccak256(stream)
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier), prev, keccak256("next"), positions, events.attestations, uint64(block.timestamp), stream
         );
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
         verifier.settleBatch(hex"", pv, positions, events, other);
@@ -646,10 +549,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
             "a wallet-code resolve cut in its authorization"
         );
         // 0x04: whole, but listing no order.
-        _refused(
-            bytes.concat(hex"04", processId, abi.encodePacked(uint16(auth.length)), auth, abi.encodePacked(uint16(0))),
-            "a wallet-code resolve listing no order"
-        );
+        _refused(SigningTestHelper.walletResolveEntry(processId, auth, 0, ""), "a wallet-code resolve listing no order");
         // 0x04: a count of two over one listed order.
         _refused(
             bytes.concat(
@@ -690,25 +590,15 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         CommitmentTypes.Commitment memory c = _drawCommitment(h, buyer);
         bytes memory auth = _authorization(h | (uint256(2) << 32)); // 17 bytes
         vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_resolveDigest(processId, c.payment), auth);
+        MockERC1271Wallet(buyer).approve(SigningTestHelper.resolveDigest(_domain(), processId, c.payment), auth);
 
         uint256 snapshot = vm.snapshotState();
-        bytes memory one = bytes.concat(
-            hex"04",
-            processId,
-            abi.encodePacked(uint16(auth.length)),
-            auth,
-            abi.encodePacked(uint16(1)),
-            SigningTestHelper.packCommitment(c)
-        );
+        bytes memory one = SigningTestHelper.walletResolveEntry(processId, auth, 1, SigningTestHelper.packCommitment(c));
         (bool ok,) = _lands(one);
         assertTrue(ok, "the control: listing one order, the entry lands");
         vm.revertToState(snapshot);
 
-        _refused(
-            bytes.concat(hex"04", processId, abi.encodePacked(uint16(auth.length)), auth, abi.encodePacked(uint16(0))),
-            "a wallet-code resolve listing no order"
-        );
+        _refused(SigningTestHelper.walletResolveEntry(processId, auth, 0, ""), "a wallet-code resolve listing no order");
     }
 }
 

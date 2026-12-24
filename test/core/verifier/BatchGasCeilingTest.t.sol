@@ -142,15 +142,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         bytes memory stream
     ) internal returns (uint256) {
         (bytes32 prev, bytes32 next) = _advanceRoot();
-        bytes memory pv = abi.encode(
-            prev,
-            next,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            uint64(block.timestamp),
-            keccak256(stream)
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier), prev, next, positions, events.attestations, uint64(block.timestamp), stream
         );
         // On chain a settle is its own transaction: every entry it touches is
         // cold. The test's setup and item construction warmed them.
@@ -166,10 +159,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         FigaroBatchVerifier.BatchEventData memory events
     ) internal returns (uint256) {
         return _settleExecGas(positions, events, hex"");
-    }
-
-    function _noEvents() internal pure returns (FigaroBatchVerifier.BatchEventData memory) {
-        return FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
     }
 
     function _payouts(uint256 n, uint256 seed) internal view returns (FigaroBatchVerifier.NetPosition[] memory ps) {
@@ -213,17 +202,10 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     /// @dev The settle call's calldata for an empty batch publishing `stream`.
     function _emptyBatchCalldata(bytes memory stream) internal returns (bytes memory) {
         (bytes32 prev, bytes32 next) = _advanceRoot();
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
+        FigaroBatchVerifier.NetPosition[] memory positions = _noPositions();
         FigaroBatchVerifier.BatchEventData memory events = _noEvents();
-        bytes memory pv = abi.encode(
-            prev,
-            next,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            _hashAttestations(events.attestations),
-            uint64(block.timestamp),
-            keccak256(stream)
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier), prev, next, positions, events.attestations, uint64(block.timestamp), stream
         );
         return abi.encodeCall(verifier.settleBatch, (hex"", pv, positions, events, stream));
     }
@@ -249,18 +231,28 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // commitment is 252 packed bytes, a signature 65, a count a big-endian
     // uint16.
 
+    /// @dev The packed order `seed` of `processId`.
     function _packedCommitment(uint256 seed, bytes32 processId) internal view returns (bytes memory) {
-        return abi.encodePacked(
-            processId,
-            address(uint160(0xB0B)),
-            address(uint160(0x5E11 + seed)),
-            address(token),
-            uint256(1 ether),
-            uint256(seed + 1) * 1 ether,
-            keccak256(abi.encode("checkout", seed)),
-            uint256(seed),
-            uint256(4_000_000_000)
+        return SigningTestHelper.packCommitment(
+            CommitmentTypes.Commitment({
+                processId: processId,
+                buyer: address(uint160(0xB0B)),
+                seller: address(uint160(0x5E11 + seed)),
+                token: address(token),
+                payment: 1 ether,
+                runningTotal: (seed + 1) * 1 ether,
+                checkoutHash: keccak256(abi.encode("checkout", seed)),
+                salt: seed,
+                commitDeadline: 4_000_000_000
+            })
         );
+    }
+
+    /// @dev The first `orders` packed orders of `processId`, one after another.
+    function _listed(uint256 orders, bytes32 processId) internal view returns (bytes memory listed) {
+        for (uint256 i = 0; i < orders; i++) {
+            listed = bytes.concat(listed, _packedCommitment(i, processId));
+        }
     }
 
     function _signature(uint256 seed) internal pure returns (bytes memory) {
@@ -275,12 +267,9 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         }
     }
 
-    function _resolveEntry(uint256 orders) internal view returns (bytes memory stream) {
+    function _resolveEntry(uint256 orders) internal view returns (bytes memory) {
         bytes32 processId = keccak256("process");
-        stream = bytes.concat(hex"02", processId, _signature(999), bytes2(uint16(orders)));
-        for (uint256 i = 0; i < orders; i++) {
-            stream = bytes.concat(stream, _packedCommitment(i, processId));
-        }
+        return SigningTestHelper.signedResolveEntry(processId, _signature(999), orders, _listed(orders, processId));
     }
 
     /// @dev `n` wallet-code attestation entries of `c` by its seller, each
@@ -366,14 +355,9 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
 
     /// @dev The `0x04` entry for `orders` orders of the process `_resolveEntry`
     ///      names, carrying `authorization`.
-    function _walletCodeEntry(uint256 orders, bytes memory authorization) internal view returns (bytes memory stream) {
+    function _walletCodeEntry(uint256 orders, bytes memory authorization) internal view returns (bytes memory) {
         bytes32 processId = keccak256("process");
-        stream = bytes.concat(
-            hex"04", processId, bytes2(uint16(authorization.length)), authorization, bytes2(uint16(orders))
-        );
-        for (uint256 i = 0; i < orders; i++) {
-            stream = bytes.concat(stream, _packedCommitment(i, processId));
-        }
+        return SigningTestHelper.walletResolveEntry(processId, authorization, orders, _listed(orders, processId));
     }
 
     /// @dev A wallet-code resolution against the same resolution signed: the
@@ -382,15 +366,8 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     function test_Gas_settleStreamWalletCodeCheck() public {
         _settleCallGas(hex"");
         bytes memory authorization = _signature(999);
-        bytes32 digest = SigningTestHelper.typedDataHash(
-            SigningTestHelper.domainOf(address(verifier)),
-            keccak256(
-                abi.encode(
-                    keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"),
-                    keccak256("process"),
-                    uint256(1 ether)
-                )
-            )
+        bytes32 digest = SigningTestHelper.resolveDigest(
+            SigningTestHelper.domainOf(address(verifier)), keccak256("process"), 1 ether
         );
         vm.etch(address(uint160(0xB0B)), type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(address(uint160(0xB0B))).approve(digest, authorization);
@@ -419,12 +396,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         bytes memory entry = _attestEntry(0, c, authorization);
         vm.recordLogs();
         uint256 g1 = _settleCallGas(entry);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        uint256 emitted;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) emitted++;
-        }
-        assertEq(emitted, 1, "the measured entry is validated and emitted");
+        assertEq(_attestationLogs(vm.getRecordedLogs()).length, 1, "the measured entry is validated and emitted");
         uint256 words = (entry.length + 31) / 32;
         uint256 marginal = g1 - g0 - words * SETTLE_GAS_PER_STREAM_WORD;
         emit log_named_uint("settle_gas_per_stream_wallet_code_attestation", marginal);

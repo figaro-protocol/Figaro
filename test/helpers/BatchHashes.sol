@@ -22,6 +22,32 @@ library BatchHashes {
         return keccak256(packed);
     }
 
+    /// @dev The eight words a proof of one batch commits, as `settleBatch`
+    ///      decodes them: the root before and the root after, the chain, the
+    ///      verifier, the hashes of the positions, of the attestations and (the
+    ///      eighth) of the operation stream, and, seventh, the time the proof
+    ///      program was given.
+    function publicValues(
+        address verifier,
+        bytes32 prevRoot,
+        bytes32 newRoot,
+        FigaroBatchVerifier.NetPosition[] memory ps,
+        FigaroBatchVerifier.AttestationData[] memory atts,
+        uint64 clock,
+        bytes memory operations
+    ) internal view returns (bytes memory) {
+        return abi.encode(
+            prevRoot,
+            newRoot,
+            uint64(block.chainid),
+            verifier,
+            positions(ps),
+            attestations(atts),
+            clock,
+            keccak256(operations)
+        );
+    }
+
     /// @dev orderHash(32) ‖ processId(32) ‖ attester(20) ‖ clauseId(32) ‖ stage(1) ‖ contentRef(32).
     function attestations(FigaroBatchVerifier.AttestationData[] memory atts) internal pure returns (bytes32) {
         bytes memory packed;
