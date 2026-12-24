@@ -25,26 +25,17 @@
  * relay binary is built. In the Playwright `devnet-relay` project.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, type Hex } from 'viem';
+import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    fundDevnetWallets,
-    localPublicClient,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    waitForConnected,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
-import { requireRelayBinary, startRelay } from './relayProcess';
+import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, sendAs, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -85,17 +76,13 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         const payment = 10n ** BigInt(decimals);
         const rootBonds = calculateBonds(payment, payment);
         const subBonds = calculateBonds(2n * payment, payment);
-        const funder = createWalletClient({ account: relaySigner, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         for (const who of [buyer.address, lead.address, coSeller.address]) {
-            await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, subBonds.sellerBond * 4n] }),
-            });
+            await sendAs(relaySigner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, subBonds.sellerBond * 4n] });
         }
 
         expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
         const appOrigin = new URL(baseURL!).origin;
-        const relay = await startRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-process-', browserOrigins: [appOrigin] });
-        try {
+        await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-process-', browserOrigins: [appOrigin] }, async (relay) => {
             // ── DESIGN: a two-order process design, through the canvas. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
             const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page, { orders: 2 });
@@ -107,10 +94,6 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── BIND: the lead designates the co-seller for the sub-order; both
             //    accept both paths and name the relay. The designer holds a live
             //    member stake, which a claim needs. ──
-            const catalogOf = async (who: Hex, id: string) => (await pinJSONToIPFS({
-                subjectAddress: who, version: '1.0.0', unitSystem: 'metric' as const,
-                items: [{ id, name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital', available: true }],
-            })).uri;
             const bindingOf = (who: Hex, coSellers: Hex[]) => ({
                 bindingId: `batch-process-${slug}`,
                 subjectAddress: who,
@@ -122,17 +105,14 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                 [LEAD_KEY, lead.address, 'Batch process lead', [coSeller.address]],
                 [CO_SELLER_KEY, coSeller.address, 'Batch process co-seller', []],
             ] as const) {
-                await seedRegisteredMember({
-                    walletKey: key,
-                    profile: {
-                        name,
-                        description: 'Seeded by batch-process.devnet.spec.ts',
-                        catalogURI: await catalogOf(who, `batch-process-${name.split(' ').pop()}`),
-                        acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                        defaultTokenAddress: token,
-                        processBindings: [bindingOf(who, [...coSellers])],
-                        services: { relay: relay.url },
-                    },
+                await seedOneItemSeller(key, {
+                    name,
+                    description: 'Seeded by batch-process.devnet.spec.ts',
+                    item: { id: `batch-process-${name.split(' ').pop()}`, name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital' },
+                    symbol: 'MOCK',
+                    bindingId: `batch-process-${slug}`,
+                    processDesignHash: design,
+                    extra: { processBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
                 });
             }
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });
@@ -165,9 +145,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
 
             // ── ACCEPT: the root first, then the sub-order. ──
             const acceptOn = async (seller: Hex, expected: number) => {
-                await gotoAsWallet(page, seller, '/orders?e2e=devnet');
-                await page.getByTestId('orders-list').waitFor({ timeout: 30000 });
-                await waitForConnected(page);
+                await openOrders(page, seller);
                 await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 60000 });
                 const accept = page.getByTestId('btn-accept-order').first();
                 await expect(accept).toBeEnabled({ timeout: 60000 });
@@ -193,24 +171,20 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                 .toBe(rootBonds.buyerBond + rootBonds.sellerBond + subBonds.buyerBond + subBonds.sellerBond);
 
             // ── ATTEST: the lead seller, then the buyer, each on the order page. ──
-            const attestations = () => publicClient.getContractEvents({
-                address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-            });
+            const batched = () => attestations({ processId }, verifier);
             const attestAs = async (who: Hex, label: string) => {
-                const count = (await attestations()).length;
-                await gotoAsWallet(page, who, `/orders/view?process=${processId}&e2e=devnet`);
-                await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-                await waitForConnected(page);
-                const ladder = page.locator(`[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${probeClauseKey}"]`).first();
+                const count = (await batched()).length;
+                await openOrderPage(page, who, processId, undefined, 60000);
+                const ladder = witnessExecute(witnessCapability(page, probeClauseKey)).first();
                 await expect(ladder, `${label} is offered its ladder step on the batch path`).toBeEnabled({ timeout: 60000 });
                 await ladder.click();
-                await expect.poll(async () => (await attestations()).length, {
+                await expect.poll(async () => (await batched()).length, {
                     timeout: 180_000, message: `the relay lands the batch that carries ${label}'s attestation`,
                 }).toBe(count + 1);
             };
             await attestAs(lead.address, 'the lead seller');
             await attestAs(buyer.address, 'the buyer');
-            const filed = await attestations();
+            const filed = await batched();
             expect(filed.map((e) => [e.args.attester!.toLowerCase(), e.args.clauseId!.toLowerCase(), e.args.stage]),
                 'the lead seller\'s and the buyer\'s first ladder step, under the probe clause')
                 .toEqual([
@@ -221,9 +195,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             expect(orders.map((o) => o.args.orderHash), 'the buyer attests on an order of its process').toContain(filed[1].args.orderHash);
 
             // ── RESOLVE: the buyer, on the order page, through the relay. ──
-            await gotoAsWallet(page, buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await waitForConnected(page);
+            await openOrderPage(page, buyer.address, processId, undefined, 60000);
             const resolveBtn = page.getByTestId('capability-execute-resolve-process');
             await expect(resolveBtn, 'the buyer can resolve the batched process').toBeEnabled({ timeout: 60000 });
             await resolveBtn.click();
@@ -241,11 +213,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
 
             // ── READ: the order page after the batch that resolves the process. ──
             await page.reload();
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await expect(page.getByTestId('order-status-pill'), 'the batched resolution reads as completed').toHaveText('Completed', { timeout: 60000 });
-            await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order completed');
-            await expect(page.getByTestId('resolution-proceeds')).toContainText('Payment sent', { timeout: 30000 });
-            await expect(page.getByTestId('capability-execute-resolve-process'), 'a resolved process offers no resolve').toHaveCount(0);
+            await expectBatchCompleted(page);
             const ladderEvents = page.getByTestId('timeline-event-probe-opened').getByTestId('timeline-event-path');
             await expect(ladderEvents.first(), 'the batched attestations are on the timeline').toBeVisible({ timeout: 60000 });
             expect(await ladderEvents.evaluateAll((els) => els.map((el) => el.getAttribute('data-universe'))), 'each is tagged batch')
@@ -254,9 +222,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── THE EXPLORER: the probe clause, attested only on the batch path,
             //    folds into one overlay row by the verifier's address. Out of
             //    band, the coordinator holds no attestation under that key. ──
-            const directProbe = await publicClient.getContractEvents({
-                address: config.attestationCoordinator as Hex, abi: BATCH_VERIFIER_ABI, eventName: 'Attestation', fromBlock: 0n,
-            });
+            const directProbe = await attestations();
             expect(directProbe.filter((e) => e.args.clauseId!.toLowerCase() === probeClauseKey.toLowerCase()), 'no direct-path attestation under the probe clause').toEqual([]);
             await page.goto('/data/explore');
             await expect(page.getByTestId('corpus-line'), 'the corpus read resolves').toBeVisible({ timeout: 60_000 });
@@ -265,8 +231,6 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             await expect(probeRow, 'the probe family draws one row under its key').toBeVisible({ timeout: 60_000 });
             await expect(probeRow, 'two attestations, one process, two attesters, the batch path alone')
                 .toContainText('2 attestations · 1 process · 2 attesters · batch resolution', { timeout: 60_000 });
-        } finally {
-            await relay.stop();
-        }
+        });
     });
 });
