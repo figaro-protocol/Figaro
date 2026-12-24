@@ -7,7 +7,7 @@
  * Proves: `useWalletProcessIds` shows the wallet's process; a read made later
  * for a party's own act, which never fails, finds in the background that the
  * wallet's service holds an `OrderCommitted` the page's endpoint lacks; the
- * display list then empties; the same hook marked for a party's own act keeps
+ * display list then reads as failed, not empty; the same hook marked for a party's own act keeps
  * its list. Does not prove: the failed-read line each page draws for its own
  * reader.
  */
@@ -52,6 +52,7 @@ import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { setSecondHistoryReader, type SecondHistoryReaderClient } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
+import { presentValue } from "@/lib/shared/networkRead";
 
 state.chain = activeChain.id;
 state.selector = selectorOf;
@@ -63,13 +64,13 @@ const dropped = orderCommittedLog({ address: CORE, blockNumber: 200n, orderHash:
 afterEach(() => setSecondHistoryReader(null));
 
 describe("a display reader already rendered, when a disagreement is found later", () => {
-    it("reads again and empties; the same reader marked for a party's own act keeps its rows", async () => {
+    it("reads again and fails; the same reader marked for a party's own act keeps its rows", async () => {
         state.page = [kept];
         state.second = [dropped, kept];
         const display = renderHook(() => useWalletProcessIds(buyer));
         const act = renderHook(() => useWalletProcessIds(buyer, { ownAct: true }));
-        await waitFor(() => expect(display.result.current).toHaveLength(1));
-        await waitFor(() => expect(act.result.current).toHaveLength(1));
+        await waitFor(() => expect(presentValue(display.result.current)).toHaveLength(1));
+        await waitFor(() => expect(presentValue(act.result.current)).toHaveLength(1));
 
         // The wallet connects; a read for a party's own act runs the comparison
         // in the background and never fails.
@@ -79,7 +80,8 @@ describe("a display reader already rendered, when a disagreement is found later"
         });
         await expect(getCoreEvents(activeChain.id, { ownAct: true })).resolves.toBeTruthy();
 
-        await waitFor(() => expect(display.result.current).toHaveLength(0));
-        expect(act.result.current).toHaveLength(1);
+        // The display read is failed, never an empty list.
+        await waitFor(() => expect(display.result.current.status).toBe("failed"));
+        expect(presentValue(act.result.current)).toHaveLength(1);
     });
 });

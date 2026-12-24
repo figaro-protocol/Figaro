@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePublicClient } from "wagmi";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useMounted } from "@/lib/shared/useMounted";
 import { tokenFigure } from "@/lib/shared/utils";
 import { readQuoteTokenSetting } from "@/lib/composability/quoteTokenSetting";
-import { quotePaymentInToken, type PaymentQuote } from "@/lib/composability/swapFunding";
+import { quotePaymentInToken } from "@/lib/composability/swapFunding";
+import { readNetwork } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 /**
  * PaymentQuoteLine — beside the payment at checkout, what one swap venue
@@ -38,23 +40,21 @@ export function PaymentQuoteLine({ token, amount, router }: {
     const { data: symbol } = useTokenSymbol(quoteToken ?? "");
     const { decimals } = useTokenDecimals(quoteToken ?? undefined);
     const key = token && quoteToken && router && amount !== null ? `${token}|${quoteToken}|${router}|${amount}` : null;
-    const [read, setRead] = useState<{ key: string; quote: PaymentQuote | null } | null>(null);
+    // The key carries every input the quote reads, and the client is keyed
+    // by its chain: the wallet library keeps one client per chain. A quote
+    // whose read failed is `failed`, and shows nothing.
+    const read = useNetworkRead(
+        key && publicClient && token && quoteToken && router && amount !== null ? [key, publicClient.chain?.id] : null,
+        () => readNetwork("payment quote", () => quotePaymentInToken(publicClient as NonNullable<typeof publicClient>, router as `0x${string}`, {
+            token: token as `0x${string}`,
+            amount: amount as bigint,
+            quoteToken: quoteToken as `0x${string}`,
+        })),
+    );
 
-    useEffect(() => {
-        if (!key || !publicClient || !token || !quoteToken || !router || amount === null) return;
-        let live = true;
-        void quotePaymentInToken(publicClient, router, { token, amount, quoteToken }).then((quote) => {
-            if (live) setRead({ key, quote });
-        });
-        return () => { live = false; };
-        // The key carries every input the quote reads, and the client is
-        // keyed by its chain: the wallet library keeps one client per chain.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, publicClient?.chain?.id]);
-
-    if (!mounted || !key || !read || read.key !== key || !read.quote) return null;
+    if (!mounted || read.status !== "present" || !read.value) return null;
     if (typeof symbol !== "string" || symbol === "" || decimals === undefined) return null;
-    const { quote } = read;
+    const quote = read.value;
     return (
         <p className="text-[11px] text-ink-muted leading-relaxed" data-testid="checkout-payment-quote">
             Quote: buying the payment&apos;s amount with{" "}

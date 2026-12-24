@@ -26,7 +26,7 @@ import { getAttestationsByProcess, type RuntimeAttestation } from "@/lib/core/at
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { CapabilityActionDescriptor, CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
 import { executeTransactionCapabilityAction } from "@/lib/semantic/executeTransactionCapability";
-import { PENDING, present, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, present, presentValue, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 /** The orders an absent or pending read stands for in the executors' inputs —
@@ -80,7 +80,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     const bumpProcessReload = useOrderStore((state) => state.bumpProcessReload);
     // The wallet's first process is the one the workspace acts in.
     const walletProcesses = useWalletProcessIds(address, { ownAct: true });
-    const effectiveProcessId = processId ?? walletProcesses[0]?.processId ?? null;
+    const effectiveProcessId = processId ?? presentValue(walletProcesses)?.[0]?.processId ?? null;
     // The workspace offers the party's own acts (attest, resolve), which the
     // chain refuses when they are wrong: a disagreement with a second reading
     // never fails its reads (`HistoryReadOptions`).
@@ -161,7 +161,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         || updateMemberProfile.isSuccess
         || withdrawMemberDeposit.isSuccess;
 
-    const selectedSummary = walletProcesses.find((summary) => summary.processId === effectiveProcessId) ?? null;
+    const selectedSummary = presentValue(walletProcesses)?.find((summary) => summary.processId === effectiveProcessId) ?? null;
 
     // Spectator path: wallet isn't a participant in this process, but
     // the process exists on-chain (event log says processOrders is

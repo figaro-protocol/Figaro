@@ -16,6 +16,10 @@
  *  - the load's own state after that. A load that rejects is `failed`: a
  *    failure never reads as an empty or absent answer.
  *
+ * Every input must be stable across renders when unchanged, as an effect's
+ * dependency must: an input rebuilt on every render never comes to rest. Name
+ * a client by its chain id, not by the object.
+ *
  * `reread` asks again for the same inputs when it changes (a watched event,
  * a refetch counter): the last answer stays shown until the new one arrives.
  */

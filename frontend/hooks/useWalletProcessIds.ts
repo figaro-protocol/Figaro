@@ -27,6 +27,8 @@ import { getCoreEvents, walletOrders } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
+import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
 function summarize(orders: Order[]): ProcessSummary[] {
     const map = new Map<string, Order[]>();
@@ -49,11 +51,17 @@ function summarize(orders: Order[]): ProcessSummary[] {
     return summaries.sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export function useWalletProcessIds(address: string | undefined, read: { ownAct?: boolean } = {}): ProcessSummary[] {
+/**
+ * The wallet's processes, as a read: `failed` when the history could not be
+ * read, never an empty list. A read for a party's own act (`ownAct`) that
+ * fails after an answer keeps that answer, as such a read never fails on a
+ * disagreement between two readings.
+ */
+export function useWalletProcessIds(address: string | undefined, read: { ownAct?: boolean } = {}): NetworkRead<ProcessSummary[]> {
     const ownAct = read.ownAct === true;
     const disagreed = useHistoryDisagreements();
     const rereadOn = ownAct ? null : disagreed;
-    const [summaries, setSummaries] = useState<ProcessSummary[]>([]);
+    const [summaries, setSummaries] = useState<NetworkRead<ProcessSummary[]>>(PENDING);
     const chainId = useChainId();
     const contractAddr = CONTRACTS.core || undefined;
     const processReloadKey = useOrderStore((s) => s.processReloadKey);
@@ -63,8 +71,12 @@ export function useWalletProcessIds(address: string | undefined, read: { ownAct?
     const eventsRef = useRef<CoreEvents>({ orderCommitted: [], orderResolved: [], processResolved: [] });
 
     const rebuild = useCallback((wallet: string) => {
-        setSummaries(summarize(walletOrders(eventsRef.current, wallet).map(orderFromSdk)));
+        setSummaries(present(summarize(walletOrders(eventsRef.current, wallet).map(orderFromSdk))));
     }, []);
+
+    // Another wallet, chain or deployment is unread from the render it
+    // changes in: the earlier one's processes are never shown for it.
+    if (useDepsChanged([address, chainId, contractAddr])) setSummaries(PENDING);
 
     useEffect(() => {
         if (!address || !chainId || !contractAddr) return;
@@ -79,7 +91,10 @@ export function useWalletProcessIds(address: string | undefined, read: { ownAct?
                 rebuild(address!);
             } catch (e) {
                 console.warn("[useWalletProcessIds] indexer error:", e);
-                if (!canceled && !ownAct) setSummaries([]);
+                if (canceled) return;
+                // A failed read is `failed`, never an empty list. A read for
+                // a party's own act keeps the answer it already has.
+                setSummaries((was) => (ownAct && was.status === "present" ? was : FAILED));
             }
         }
 
