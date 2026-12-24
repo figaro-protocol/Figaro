@@ -17,7 +17,6 @@ const TX = `0x${"12".repeat(32)}` as Hex;
 
 /** How the chain and the wallet answer this filing. */
 const w = vi.hoisted(() => ({
-    clauseKey: "",
     simulate: async (): Promise<unknown> => undefined,
     write: async (): Promise<Hex> => `0x${"12".repeat(32)}` as Hex,
     receipt: async (): Promise<{ status: string }> => ({ status: "success" }),
@@ -31,29 +30,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({ writeContractAsync: () => w.write(), data: undefined, isPending: false }),
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
-vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }],
-    getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
-}));
-vi.mock("@/lib/core/signedCommitment", () => ({ committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c }));
-vi.mock("@/lib/core/agreementFetch", () => ({
-    fetchAgreement: async () => ({
-        status: "present",
-        value: {
-            version: "a1",
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            clauses: [{ clause: w.clauseKey, data: { note: "committed" } }],
-        },
-    }),
-}));
-vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
-    publishWitnessContent: async () => undefined,
-}));
 
+import { filing } from "../support/attestationFiling";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -76,7 +54,7 @@ const PRIVATE = pinSpec({
 beforeAll(async () => {
     setClauseSpecFetcher(async () => PRIVATE.bytes);
     await loadClauseSpec(PRIVATE.clauseKey, "mem://kept-copy-unsent");
-    w.clauseKey = PRIVATE.clauseKey;
+    filing.clauseKeys = [PRIVATE.clauseKey];
 });
 
 beforeEach(() => {

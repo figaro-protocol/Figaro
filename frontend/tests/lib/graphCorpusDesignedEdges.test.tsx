@@ -40,11 +40,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => CHOICES.current }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => params.current,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";

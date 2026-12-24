@@ -35,11 +35,8 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [] }, agreements: {} }),
 }));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: vi.fn() }) }));
-vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/withdrawGate")>();
-    const gate = { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } };
-    return { ...actual, useWithdrawGate: () => ({ gate }) };
-});
+vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
+    (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
 vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));

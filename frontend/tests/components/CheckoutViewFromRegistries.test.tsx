@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { PROCESS_DESIGN_KIND, canonicalize, type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
@@ -36,11 +37,6 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The rest of the page's reads, as `CheckoutSignReadStates.test.tsx` stands them in.
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));

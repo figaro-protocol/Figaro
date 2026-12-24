@@ -18,6 +18,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { encodeEventTopics } from "viem";
 import { EV_ORDER_SELLER, type Hex } from "@figaro-protocol/sdk";
@@ -54,11 +55,6 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The pages' other reads, as their own tests stand them in.
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));

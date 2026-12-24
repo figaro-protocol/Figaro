@@ -110,6 +110,23 @@ function renderCard(onAccept = vi.fn(), payload: CommitmentPayload = PAYLOAD) {
     return onAccept;
 }
 
+/**
+ * Runs the step a card handed to the flow, and expects it to approve the
+ * seller bond, 2 × cumulative value. The allowance is the seller's own, on
+ * the order's token, to the contract of the path the order was signed for:
+ * the Core here.
+ */
+function expectSellerBondApprovedToCore(beforeBroadcast: () => Promise<void>) {
+    void beforeBroadcast();
+    const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
+    expect(approval.approve).toHaveBeenCalledWith(sellerBond);
+    expect(approval.args.at(-1)).toEqual({
+        tokenAddress: "0x00000000000000000000000000000000000000c1",
+        owner: SELLER,
+        spender: "0x1111111111111111111111111111111111111111",
+    });
+}
+
 describe("YourTurnCard — no act while the order's path is read", () => {
     afterEach(() => { wallet.path = { status: "present", value: "direct" }; });
 
@@ -142,17 +159,7 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
         const onAccept = renderCard();
         expect(screen.getByText("Your seller bond:")).toBeTruthy();
         fireEvent.click(screen.getByTestId("btn-accept-order"));
-        const beforeBroadcast = onAccept.mock.calls[0][0] as () => Promise<void>;
-        void beforeBroadcast();
-        const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
-        expect(approval.approve).toHaveBeenCalledWith(sellerBond);
-        // The allowance is the seller's own, on the order's token, to the
-        // contract of the path the order was signed for: the Core here.
-        expect(approval.args.at(-1)).toEqual({
-            tokenAddress: "0x00000000000000000000000000000000000000c1",
-            owner: SELLER,
-            spender: "0x1111111111111111111111111111111111111111",
-        });
+        expectSellerBondApprovedToCore(onAccept.mock.calls[0][0] as () => Promise<void>);
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {
@@ -265,15 +272,7 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
     it("the step handed to the flow approves the seller bond, 2 × cumulative value, exactly the bond shown", () => {
         const onSubmit = renderReady();
         fireEvent.click(screen.getByTestId("btn-submit-ready-order"));
-        const beforeBroadcast = onSubmit.mock.calls[0][0] as () => Promise<void>;
-        void beforeBroadcast();
-        const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
-        expect(approval.approve).toHaveBeenCalledWith(sellerBond);
-        expect(approval.args.at(-1)).toEqual({
-            tokenAddress: "0x00000000000000000000000000000000000000c1",
-            owner: SELLER,
-            spender: "0x1111111111111111111111111111111111111111",
-        });
+        expectSellerBondApprovedToCore(onSubmit.mock.calls[0][0] as () => Promise<void>);
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {

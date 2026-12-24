@@ -13,6 +13,7 @@
  * confirm, so a declined confirm approves nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
 import {
     AGREEMENT_KIND,
@@ -52,18 +53,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
-
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@figaro-protocol/sdk")>();
-    return { ...actual, verifyCommitmentSignature: async () => true };
-});
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
 // Each member's own profile as MembersRegistry → IPFS returns it: present,
 // absent (no live profile), or a read that fails. Every read is recorded, so

@@ -43,11 +43,7 @@ vi.mock("@/lib/core/witnessContent", () => ({
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => params.current,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";

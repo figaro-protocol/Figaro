@@ -32,3 +32,28 @@ export function knownClausesMock(withdrawn: (clauseKey: string) => boolean = () 
         }),
     };
 }
+
+/** The real withdraw-gate module, the gate answered open: nothing in flight, nothing unverified. */
+export function openWithdrawGate<M extends object>(actual: M) {
+    const gate = { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } };
+    return { ...actual, useWithdrawGate: () => ({ gate }) };
+}
+
+/** The agreement registry as the designer's lists read it: `usePublishedAgreements` is the test's, and every registered agreement is one named "Courier leg". */
+export function listedAgreementsMock(usePublishedAgreements: unknown) {
+    return {
+        usePublishedAgreements,
+        fetchRegisteredAgreement: async () => null,
+        warmRegisteredAgreement: () => undefined,
+        getRegisteredAgreement: () => ({ name: "Courier leg", clauses: {} }),
+        useRegisteredAgreementsVersion: () => 0,
+    };
+}
+
+/** `useWithdrawStake` for the lists: a withdrawal of a clause or an agreement that does nothing. */
+export function idleWithdrawalsMock() {
+    return {
+        useWithdrawClause: () => ({ withdraw: async () => undefined }),
+        useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
+    };
+}

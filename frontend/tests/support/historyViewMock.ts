@@ -52,3 +52,8 @@ export function coreLogsCacheMock(core: string, logs: () => Record<string, unkno
     return scanOnceCacheMock(async (_chainId: number, opts: { address: string; eventName: string }) =>
         (opts.address.toLowerCase() === core ? (logs()[opts.eventName] ?? []) : []));
 }
+
+/** `historyViewMock` beside a test's own scan of contract events, the whole factory. */
+export function contractEventsCacheMock(cachedGetContractEvents: (...args: never[]) => unknown) {
+    return { ...historyViewMock(), cachedGetContractEvents };
+}

@@ -25,16 +25,8 @@ const STRANGER_KIND = keccak256(toHex("figaro:a-stranger-kind"));
 
 const mocks = vi.hoisted(() => ({ cachedGetContractEvents: vi.fn() }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" }, {
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined }),
-    useWriteContract: () => ({}),
-    useWaitForTransactionReceipt: () => ({}),
-}));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).idleContractsWagmiMock(() => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"));
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).contractEventsCacheMock((...a: unknown[]) => mocks.cachedGetContractEvents(...a)));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
     return {
