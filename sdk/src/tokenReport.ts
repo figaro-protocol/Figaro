@@ -65,12 +65,13 @@
  */
 
 import {
-    BaseError, encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
+    encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
     toFunctionSelector, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
 import { isBytes32Hex } from "./types.js";
 import { rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
+import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
 
 /** The chain calls the report makes: a client's raw JSON-RPC request
@@ -200,17 +201,6 @@ const PROBE_RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-repo
 
 const PAUSED_ABI = parseAbi(["function paused() view returns (bool)"]);
 
-/** Whether a failed `eth_call` is the contract reverting, as opposed to the
- *  node failing: JSON-RPC code 3, or a message that says the execution
- *  reverted. */
-function isRevert(e: unknown): boolean {
-    if (!(e instanceof BaseError)) return false;
-    return e.walk((err) => {
-        const { code, message } = err as { code?: unknown; message?: unknown };
-        return code === 3 || (typeof message === "string" && /execution reverted/i.test(message));
-    }) !== null;
-}
-
 /** An answer that is one 32-byte word equal to 0 or 1. */
 function boolWord(data: unknown): boolean | null {
     if (!isBytes32Hex(data)) return null;
@@ -225,7 +215,9 @@ async function ethCall(client: TokenReportClient, to: Address, data: Hex, block:
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
         return { kind: "answered", data: out as Hex };
     } catch (e) {
-        if (isRevert(e)) return { kind: "reverted" };
+        // A revert only: a call that ends on the INVALID instruction stays a
+        // call that could not be made, so its property reads "not determined".
+        if (contractRefusal(e) === "revert") return { kind: "reverted" };
         return { kind: "failed", reason: rpcFailureLine(e) };
     }
 }

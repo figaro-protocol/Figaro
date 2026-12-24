@@ -210,6 +210,28 @@ describe("readTokenReport — pause", () => {
             expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining("upstream timeout") }),
         ]);
     });
+
+    it("is not determined when paused() ends on the INVALID instruction: only a revert says the token has none", async () => {
+        for (const said of [{ code: -32000, message: "invalid opcode: INVALID" }, { code: -32003, message: "EVM error: InvalidFEOpcode" }]) {
+            const { client } = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [pausedKey]: said }, simulate: EXACT });
+            expect(by((await readTokenReport(client, TOKEN, probe)).findings, "pause")).toEqual([
+                expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(said.message) }),
+            ]);
+        }
+    });
+
+    it("names nothing when paused() reverts in a node's words under another code than 3, or through a client that is not this package's viem", async () => {
+        const worded = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [pausedKey]: { code: -32000, message: "execution reverted" } }, simulate: EXACT });
+        expect(by((await readTokenReport(worded.client, TOKEN, probe)).findings, "pause")).toEqual([]);
+        // A client whose errors carry no class of viem's: the revert is read by its code.
+        const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT });
+        const foreign = {
+            request: (args: { method: string; params?: unknown[] }) => args.method === "eth_call"
+                ? Promise.reject({ code: 3, message: "execution reverted" })
+                : client.request(args as never),
+        };
+        expect(by((await readTokenReport(foreign as never, TOKEN, probe)).findings, "pause")).toEqual([]);
+    });
 });
 
 describe("readTokenReport — fee on transfer", () => {

@@ -253,6 +253,10 @@ export {
 export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
 export type { OrderFeeRole, OrderFeePaid, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
+// A failed read: the contract's refusal, by kind, or the read's own failure.
+export { contractRefusal } from "./contractRefusal.js";
+export type { ContractRefusal } from "./contractRefusal.js";
+
 // Held values — which values of an enum field a chain holds, read from the
 // contracts a spec's `block.checkout.heldValues` hint names, by the reader
 // its standard registers (an open registry keyed by standard, never by clause).
