@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
@@ -80,7 +81,6 @@ vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
         },
     }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { registerHandoffTransport, type HandoffTransportPair } from "@/lib/data/handoff/channel";

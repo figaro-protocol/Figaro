@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
@@ -28,7 +29,6 @@ vi.mock("next/navigation", () => ({
     usePathname: () => "/members/catalog",
     useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({

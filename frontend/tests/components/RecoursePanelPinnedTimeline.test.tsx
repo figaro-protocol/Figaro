@@ -74,9 +74,9 @@ vi.mock("@react-pdf/renderer", () => ({
 }));
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const CHECKOUT = `0x${"cd".repeat(32)}` as const;
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
 /** A clause no one has seen: a private witness stage. */
 const SPEC = {
@@ -85,7 +85,7 @@ const SPEC = {
     title: "Private timeline reading",
     description: "A private reading filed while the process is open.",
     fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true }],
-    stages: { "1": [{ name: "reading", type: "string", required: true, disposition: "private" }, BLINDING] },
+    stages: { "1": [{ name: "reading", type: "string", required: true, disposition: "private" }, BLINDING_FIELD] },
     block: { design: { article: "terms" } },
 };
 

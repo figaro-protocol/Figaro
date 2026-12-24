@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, encodeEventTopics } from "viem";
 import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, type Hex } from "@figaro-protocol/sdk";
@@ -38,7 +39,6 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
     usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
 import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";

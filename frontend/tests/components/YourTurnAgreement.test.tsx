@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { CLIENT } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
@@ -53,7 +54,6 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),

@@ -17,6 +17,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -31,16 +33,8 @@ const m = vi.hoisted(() => ({
     readFor: [] as (string | undefined)[],
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 // The helper's rule: the connected wallet, else the address ?wallet= names.
 // `named` set beside `connected` stands for a list whose address is not the
 // connected wallet.

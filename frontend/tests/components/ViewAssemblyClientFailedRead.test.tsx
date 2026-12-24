@@ -7,6 +7,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, stringToBytes } from "viem";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
@@ -43,7 +44,6 @@ vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => {
 });
 vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));

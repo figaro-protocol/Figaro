@@ -23,6 +23,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -39,15 +41,7 @@ const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, DESIGNER, KEY, scan, bodies }
     bodies: new Map<string, unknown>(),
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),

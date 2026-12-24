@@ -9,6 +9,7 @@
  */
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import "../support/mounted";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Connector } from "wagmi";
 
@@ -23,7 +24,6 @@ vi.mock("wagmi", () => ({
     useConnect: () => ({ connect: mocks.connect }),
     useConnectors: () => mocks.connectors,
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 // The QR connector as the loader builds it, stood in: null while `qr` is
 // null (no id, or a provider that does not start).
 const qrMocks = vi.hoisted(() => ({

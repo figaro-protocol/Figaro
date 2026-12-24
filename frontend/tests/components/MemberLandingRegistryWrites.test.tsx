@@ -8,6 +8,7 @@
  * member's state and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import "../support/mounted";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
@@ -59,7 +60,6 @@ vi.mock("wagmi", async () => {
     });
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 // The member's state, read: registered, with its stake, and what the chain says it is owed.
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),

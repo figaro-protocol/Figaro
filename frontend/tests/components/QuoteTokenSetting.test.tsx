@@ -12,6 +12,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const GOOD = `0x${"e5".repeat(20)}`;
@@ -28,7 +29,6 @@ const client = {
 };
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 
 import { QuoteTokenSetting } from "@/components/runtime/QuoteTokenSetting";
 import { readQuoteTokenSetting } from "@/lib/composability/quoteTokenSetting";

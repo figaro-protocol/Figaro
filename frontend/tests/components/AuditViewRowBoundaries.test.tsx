@@ -17,6 +17,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
@@ -35,7 +36,6 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
     readOrderFeesPaid: async () => ({ byOrder: new Map(), missing: [] }),
 }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
     verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
@@ -49,11 +49,12 @@ vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAudit
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { OrderState, orderFromSdk } from "@/lib/core/store";
 import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 
 const spec = pinSpec({
     clauseId: "figaro-test-row-boundary",
@@ -68,8 +69,7 @@ const spec = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
 });
 
 /** The one label a row carries: exactly one, with its boundary and a source. */

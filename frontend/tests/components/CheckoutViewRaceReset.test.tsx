@@ -13,7 +13,6 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { privateGradeClause } from "../support/privateGradeClause";
 import { subOrderPlan } from "../support/checkoutPageMock";
 
@@ -79,13 +78,13 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFund
 
 import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { loadPinned } from "../support/pinnedSpec";
 
 const PRIVATE = privateGradeClause("test-race-reset-private");
 
 beforeAll(async () => {
     PRIVATE_KEY.key = PRIVATE.clauseKey;
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://race-reset-private");
+    await loadPinned(PRIVATE, "mem://race-reset-private");
 });
 
 /** The root order's blinding value in one walk's inputs. */

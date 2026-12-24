@@ -7,6 +7,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const ADDRESS = ANVIL_ACCOUNTS[1];
@@ -70,7 +71,6 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     getCoreEvents: (...a: unknown[]) => mocks.coreEvents(...a),
 }));
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a ?? mocks.walletParam }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({

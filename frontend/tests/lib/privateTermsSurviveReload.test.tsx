@@ -23,6 +23,7 @@ import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from 
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { pinSpec } from "./primeClauseSpecs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
 const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
@@ -37,7 +38,7 @@ const PRIVATE = pinSpec({
     description: "A private committed value of few possibilities.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 

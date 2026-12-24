@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { WALLET } from "../support/parties";
 import { render } from "@testing-library/react";
 
@@ -17,7 +18,6 @@ const read = vi.hoisted(() => ({ error: new Error("unset") as Error | null, symb
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }, {
     useReadContract: () => ({ data: read.symbol, isLoading: false, isError: read.error !== null, error: read.error }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/components/members/commonTokens", () => ({ getCommonTokens: () => [] }));

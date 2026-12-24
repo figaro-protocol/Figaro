@@ -15,6 +15,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 
@@ -28,18 +30,10 @@ const m = vi.hoisted(() => ({
     readCase: "pending" as "failed" | "empty" | "pending" | "present",
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }, {
     useWriteContract: () => ({ writeContractAsync: async () => undefined, isPending: false }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({
     useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
 }));

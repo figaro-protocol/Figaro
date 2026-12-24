@@ -17,13 +17,13 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { computeClauseKey, canonicalize, type Hex } from "@figaro-protocol/sdk";
 
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
 vi.mock("@/lib/registries/useClauseRegistry", async () => (await import("../support/designerRegistriesMock")).knownClausesMock());
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
 import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";

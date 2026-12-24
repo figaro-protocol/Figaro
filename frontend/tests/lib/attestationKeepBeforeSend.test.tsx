@@ -37,8 +37,7 @@ import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoord
 import { KEPT_WITNESS_STORAGE_KEY, readKeptWitnessContent, readKeptWitnessValues } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
-
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 /** The content delivery's declaring shape, with its stage-1 evidence private. */
 const PRIVATE_DELIVERY = pinSpec({
     clauseId: "test-private-content-handoff",
@@ -50,7 +49,7 @@ const PRIVATE_DELIVERY = pinSpec({
         "1": [
             { name: "contentHash", type: "string", required: true, pattern: "^0x[0-9a-fA-F]{64}$", disposition: "private" },
             { name: "contentUri", type: "string", required: false, disposition: "private" },
-            BLINDING,
+            BLINDING_FIELD,
         ],
     },
 });

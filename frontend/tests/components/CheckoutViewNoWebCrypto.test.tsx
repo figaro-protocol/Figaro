@@ -8,7 +8,6 @@
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { privateGradeClause } from "../support/privateGradeClause";
 import { render, screen } from "@testing-library/react";
 import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
@@ -28,13 +27,13 @@ vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checko
 
 import { courierCheckout } from "../support/checkoutPageCourier";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { loadPinned } from "../support/pinnedSpec";
 
 const PRIVATE = privateGradeClause("test-checkout-private");
 
 beforeAll(async () => {
     PRIVATE_KEY.key = PRIVATE.clauseKey;
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://checkout-private");
+    await loadPinned(PRIVATE, "mem://checkout-private");
 });
 
 beforeEach(() => {

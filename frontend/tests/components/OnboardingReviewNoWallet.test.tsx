@@ -12,12 +12,12 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 
 const m = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 const FILLED = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
     assemblies: [],

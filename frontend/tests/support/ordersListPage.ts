@@ -9,6 +9,7 @@
  * and watches a chain on which no new event arrives.
  */
 import { vi } from "vitest";
+import "./mounted";
 
 /** The order hashes the Core has committed, all on the direct path. Each test sets it. */
 export const ordersChain = { committed: [] as string[] };
@@ -22,7 +23,6 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
     },
 }));
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));

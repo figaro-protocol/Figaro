@@ -12,6 +12,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { render, screen } from "@testing-library/react";
 
 import type { Hex } from "viem";
@@ -29,7 +30,6 @@ const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCE
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => new Map() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetLogs: async (_chainId: number, opts: { address: string }) => logs.read(opts.address),
@@ -46,8 +46,8 @@ vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: ()
 vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 
 const spec = pinSpec({
     clauseId: "figaro-test-evidence-stage",
@@ -64,8 +64,7 @@ const spec = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
 });
 
 const ATTESTER = "0x00000000000000000000000000000000000000a1" as const;

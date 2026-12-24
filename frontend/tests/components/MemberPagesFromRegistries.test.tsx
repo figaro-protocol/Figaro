@@ -18,6 +18,8 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { CORE } from "../support/parties";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -57,14 +59,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     }));
 
 // The pages' other reads, as their own tests stand them in.
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
 vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({ items: [], addItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn() }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));

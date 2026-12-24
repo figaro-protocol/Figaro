@@ -13,6 +13,7 @@ import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from 
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { publishWitnessContent } from "@/lib/core/witnessContent";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/signedCommitment", () => ({ restoreSignedProcessId: (c: Commitment) => c }));
 
@@ -34,7 +35,7 @@ const SPEC_VERSION_2 = {
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 };

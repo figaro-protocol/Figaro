@@ -20,8 +20,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { PROCESS, WALLET } from "../support/parties";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ERROR_TEXT, flush } from "../support/readStates";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
@@ -57,9 +60,7 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     usePathname: () => "/",
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 // /orders/view
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
@@ -108,7 +109,6 @@ import { orderFromSdk } from "@/lib/core/store";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 /** The one line a page shows in the place of a failed read (`NetworkReadFailedNotice`). */
 const NOTICE = /The network could not be read for [^.]*, so nothing is shown here\./;
 const stripNotice = (text: string) => text.replace(new RegExp(NOTICE.source, "g"), "");
@@ -145,9 +145,6 @@ function setReads(c: ReadCase) {
 }
 
 /** Let the page's effects run and its read's promise resolve. */
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 interface PageRow {
     route: string;

@@ -1,0 +1,24 @@
+/**
+ * What the read-state tests of the pages share: the words a page uses only
+ * for a read that failed, a registered member's registration, and the wait
+ * for the reads a render started. Constants and helpers only: importing it
+ * registers no stand-in.
+ */
+import { act } from "@testing-library/react";
+import { present } from "@/lib/shared/networkRead";
+
+/** A page says a read failed in one of these words, and in none of them otherwise. */
+export const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
+
+/** The members registry's answer for a registered member. */
+export const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
+
+/** Let the reads a render started, and the renders they cause, land. */
+export async function flush() {
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+}
+
+/** One turn of the timer queue, outside `act`: the reads already started settle. */
+export async function flushReads() {
+    await new Promise((r) => setTimeout(r, 0));
+}

@@ -8,11 +8,11 @@
  * mount.
  */
 import { vi } from "vitest";
+import "./clauseSpecsLoaded";
 
 vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 // The token's metadata, as its contract answers.
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("./tokenDecimalsMock")).tokenDecimalsMock(18));

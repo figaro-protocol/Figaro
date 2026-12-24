@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { BUYER, CHAIN_ID, SELLER } from "../support/parties";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
@@ -26,13 +27,13 @@ vi.mock("@/lib/core/witnessContent", () => ({
     resolveHeldWitnessContent: async (_holder: unknown, place: { orderHash: string; contentRef: string }) =>
         held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? published.get(place.contentRef.toLowerCase()) ?? null,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: SELLER, chainId: CHAIN_ID }) }));
 
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const COURIER = "0x3333333333333333333333333333333333333333";
 const DOC = `0x${"ab".repeat(32)}`;
@@ -84,7 +85,7 @@ const privatePin = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, minLength: 1, maxLength: 40, label: "Reading", disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });

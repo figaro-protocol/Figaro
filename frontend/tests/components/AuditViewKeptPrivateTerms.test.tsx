@@ -16,9 +16,10 @@
  * does not read.
  */
 import React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 const OTHER = "0x00000000000000000000000000000000000000e1";
 
@@ -31,17 +32,18 @@ const { wallet, orders, agreementReads } = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => wallet.address }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { buildOrderAgreement, computeCheckoutHash, publicForm } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const privateSpec = pinSpec({
     clauseId: "figaro-test-kept-term",
@@ -50,13 +52,12 @@ const privateSpec = pinSpec({
     description: "A made-up clause with a private committed value.",
     fields: [
         { name: "grade", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => privateSpec.bytes);
-    await loadClauseSpec(privateSpec.clauseKey, `mem://${privateSpec.clauseKey}`);
+    await loadPinned(privateSpec, `mem://${privateSpec.clauseKey}`);
     // The buyer signs: it keeps its private clause in this browser, and the
     // network serves the agreement's public form.
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {
@@ -69,8 +70,6 @@ beforeAll(async () => {
     orders.value = [{ orderHash: ORDER, processId: PROCESS, checkoutHash, buyer: BUYER, seller: SELLER }];
     agreementReads.set(checkoutHash, present(pinned));
 });
-
-afterEach(() => cleanup());
 
 describe("the audit view shows a party its own kept private terms", () => {
     it("the connected party that keeps the copy sees its values, marked as held in this browser and published nowhere", async () => {

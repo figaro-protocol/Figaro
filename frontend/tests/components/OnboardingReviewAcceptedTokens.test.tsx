@@ -8,12 +8,11 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
@@ -29,7 +28,6 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/onboardingState", () => ({
     useOnboardingState: () => ({ state: m.state, clear: vi.fn() }),
     onboardingStepLabel: (s: string) => s,
@@ -55,6 +53,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
+import { loadPinned } from "../support/pinnedSpec";
 
 const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
 // The canonical spec declares `currency` as the designer's fill: a pin.
@@ -72,8 +71,7 @@ function choice(processDesignHash: string, currency: string) {
 describe("/members/review — the accepted tokens", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        setClauseSpecFetcher(async () => PIN.bytes);
-        await loadClauseSpec(PIN.clauseKey, "pin.json");
+        await loadPinned(PIN, "pin.json");
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
     beforeEach(() => {

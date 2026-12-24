@@ -1,5 +1,6 @@
 import React from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
@@ -23,7 +24,6 @@ const catalogs = vi.hoisted(() => ({ read: undefined as unknown }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: catalogs.read }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/checkout", () => ({
     useCommerce: () => ({ address: undefined }),
 }));

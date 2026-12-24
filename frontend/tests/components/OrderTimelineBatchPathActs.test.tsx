@@ -36,6 +36,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
@@ -101,7 +102,6 @@ vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
     publishWitnessContent: async () => undefined,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 // A party's profile names a relay only where a test lists one; else the
 // wallet's own setting does.

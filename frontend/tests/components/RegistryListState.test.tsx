@@ -7,6 +7,8 @@
  * in flight shows a loading line; a resolved-empty read its empty state.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
@@ -18,16 +20,8 @@ const mocks = vi.hoisted(() => ({
     scan: { read: { status: "pending" }, refetch: () => {} } as Scan,
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useRegisterClause", () => ({
     useRegisteredClausesByWallet: () => mocks.scan,
 }));

@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { MemberCatalog } from "@/lib/registries/types";
@@ -32,7 +33,6 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" 
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: { status: "present", value: [CATALOG] } }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({

@@ -8,8 +8,8 @@
  *     empty list, and the review never stands one in for the other.
  */
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import type { Agreement, Hex } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
@@ -27,8 +27,6 @@ const base: Agreement = {
     seller: commitment.seller,
     clauses: [],
 };
-
-afterEach(cleanup);
 
 describe("AgreementReview shows the orders this order follows", () => {
     it("lists every order hash the order follows, in full", () => {

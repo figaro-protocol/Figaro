@@ -9,6 +9,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { render, screen, waitFor } from "@testing-library/react";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
@@ -39,7 +40,6 @@ vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
 vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
 vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({
     TopologyCanvas: ({ orders }: { orders: unknown[] }) => <div data-testid="view-canvas" data-orders={orders.length} />,
 }));

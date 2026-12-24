@@ -17,6 +17,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
 import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
@@ -66,7 +67,6 @@ vi.mock("wagmi", () => {
         useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
     };
 });
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),

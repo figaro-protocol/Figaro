@@ -12,14 +12,14 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
     useAssemblyChoices: () => ({ read: { status: "present", value: [] } }),

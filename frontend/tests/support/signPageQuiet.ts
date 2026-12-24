@@ -7,9 +7,9 @@
  *     import SignPage from "@/app/(app)/sign/page";
  */
 import { vi } from "vitest";
+import "./clauseSpecsLoaded";
 import { CORE } from "./parties";
 
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => undefined }),
 }));

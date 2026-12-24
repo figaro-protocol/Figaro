@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const RECORDED = `0x${"c0".repeat(20)}`;
@@ -44,7 +45,6 @@ const client = {
 };
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => m.recorded,
 }));

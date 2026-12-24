@@ -7,6 +7,8 @@
  * commits==resolves gate, and calls `useWithdrawAgreement` with its key.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -38,15 +40,7 @@ const mocks = vi.hoisted(() => ({
     scopedTo: [] as (string | undefined)[],
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: (registeredBy: `0x${string}` | undefined) => {
         mocks.scopedTo.push(registeredBy);

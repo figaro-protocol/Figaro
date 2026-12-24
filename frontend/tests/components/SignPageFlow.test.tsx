@@ -169,6 +169,7 @@ import { sealedLinkSearch } from "../support/sealedLink";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -1013,13 +1014,12 @@ describe("/sign — a link carries a sealed order only", () => {
 });
 
 describe("/sign — a race draft in its public form", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     const PRIVATE = pinSpec({
         clauseId: "test-sign-drop-off",
         version: 1,
         title: "Drop-off place",
         description: "Where the goods are left, known to the counterparty alone.",
-        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
     });
     const SECRET = "Back door of 41 Quay Street";
 

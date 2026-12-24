@@ -1,5 +1,4 @@
-// @vitest-environment jsdom
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { ProcessTopologyFigure } from "@/components/figures/ProcessTopologyFigure";
 import { DesignGraphCollapseFigure } from "@/components/figures/DesignGraphCollapseFigure";
@@ -8,10 +7,6 @@ import { MarketFormationSwimlaneFigure } from "@/components/figures/MarketFormat
 import { RegistryLifecycleFigure } from "@/components/figures/RegistryLifecycleFigure";
 import { WholeSystemFigure } from "@/components/figures/WholeSystemFigure";
 import { DisciplineIntersectionFigure } from "@/components/figures/DisciplineIntersectionFigure";
-
-afterEach(() => {
-    cleanup();
-});
 
 describe("ProcessTopologyFigure", () => {
     const props = {

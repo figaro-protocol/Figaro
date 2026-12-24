@@ -11,6 +11,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { ORDER } from "../support/parties";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
@@ -49,7 +50,6 @@ vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
         submitAttestation: async (role: string, a: unknown) => { net.filed.push({ role, a }); },
     }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { createNullChannel, NO_PUSH_CHANNEL_LINE, NoPushChannelError } from "@/lib/data/handoff/nullChannel";

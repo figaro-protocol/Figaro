@@ -5,16 +5,14 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
 import { WALLET } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 const reads = vi.hoisted(() => ({ registration: undefined as unknown, publish: vi.fn() }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("next/link", () => ({
-    default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
-}));
 const STATE = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
     assemblies: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],

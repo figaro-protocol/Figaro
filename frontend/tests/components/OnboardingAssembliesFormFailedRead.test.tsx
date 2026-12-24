@@ -5,6 +5,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
 import { render, waitFor } from "@testing-library/react";
 
@@ -16,7 +18,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
     cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
@@ -41,7 +42,6 @@ vi.mock("@/components/members/DisclosurePolicyEditor", () => ({ DisclosurePolicy
 vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
 vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => null }));
 vi.mock("@/components/members/AssemblyChoiceRow", () => ({ AssemblyChoiceRow: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
 

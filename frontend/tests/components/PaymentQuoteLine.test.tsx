@@ -13,7 +13,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { flushReads } from "../support/readStates";
 
 const PROCESS_TOKEN = "0x00000000000000000000000000000000000000d2";
 const QUOTE_TOKEN = "0x00000000000000000000000000000000000000e5";
@@ -26,7 +28,6 @@ const V = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: (address: string) => ({ data: address ? V.symbol : undefined }) }));
 vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: (address?: string) => ({ decimals: address ? 6 : undefined, ready: !!address, loading: false }),
@@ -54,9 +55,6 @@ import { writeQuoteTokenSetting } from "@/lib/composability/quoteTokenSetting";
 
 const PAYMENT = 5n * 10n ** 18n;
 
-async function settle() {
-    await new Promise((r) => setTimeout(r, 0));
-}
 
 const renderLine = () => render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={ROUTER} />);
 
@@ -84,7 +82,7 @@ describe("PaymentQuoteLine — a quote of the payment in the token this browser 
 
     it("shows nothing while no token is named in this browser, and asks no venue", async () => {
         const { container } = renderLine();
-        await settle();
+        await flushReads();
         expect(container).toBeEmptyDOMElement();
         expect(V.asked).toEqual([]);
     });
@@ -93,7 +91,7 @@ describe("PaymentQuoteLine — a quote of the payment in the token this browser 
         writeQuoteTokenSetting(QUOTE_TOKEN);
         V.venue = "none";
         const { container } = renderLine();
-        await settle();
+        await flushReads();
         expect(container).toBeEmptyDOMElement();
     });
 
@@ -106,18 +104,18 @@ describe("PaymentQuoteLine — a quote of the payment in the token this browser 
         arrange();
         const { container } = renderLine();
         await waitFor(() => expect(V.asked).toHaveLength(1));
-        await settle();
+        await flushReads();
         expect(container).toBeEmptyDOMElement();
     });
 
     it("shows nothing when the payment is in the quote token itself, or no router is read yet", async () => {
         writeQuoteTokenSetting(QUOTE_TOKEN);
         const same = render(<PaymentQuoteLine token={QUOTE_TOKEN} amount={PAYMENT} router={ROUTER} />);
-        await settle();
+        await flushReads();
         expect(same.container).toBeEmptyDOMElement();
         same.unmount();
         const unread = render(<PaymentQuoteLine token={PROCESS_TOKEN} amount={PAYMENT} router={null} />);
-        await settle();
+        await flushReads();
         expect(unread.container).toBeEmptyDOMElement();
         expect(V.asked).toEqual([]);
     });

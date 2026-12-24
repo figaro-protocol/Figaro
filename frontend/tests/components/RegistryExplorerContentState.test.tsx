@@ -21,6 +21,7 @@ vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: 
 vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
+import { loadPinned } from "../support/pinnedSpec";
 
 /** The registry row for one clause key: the key and the URI it is pinned at. */
 const ev = (clauseKey: string) => ({
@@ -141,8 +142,7 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
     it("\"assemblies composing it\" carries the clause facet INTO the assemblies family — the family change resets only what the click did not set", async () => {
         searchParams = "family=clauses&article=logistics";
         const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
-        setClauseSpecFetcher(async () => cargo.bytes);
-        await loadClauseSpec(cargo.clauseKey, `ipfs://${cargo.clauseKey}`);
+        await loadPinned(cargo, `ipfs://${cargo.clauseKey}`);
         clauseEventsMock.mockReturnValue(present([ev(cargo.clauseKey)]));
         replaceMock.mockClear();
 
@@ -235,8 +235,7 @@ describe("RegistryExplorer — the search field and the facet selects are the §
     it("each carries the class tokens of a 44px target on the tile radius and the focus token's ring (a style guard of the class list)", async () => {
         searchParams = "family=clauses";
         const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
-        setClauseSpecFetcher(async () => cargo.bytes);
-        await loadClauseSpec(cargo.clauseKey, `ipfs://${cargo.clauseKey}`);
+        await loadPinned(cargo, `ipfs://${cargo.clauseKey}`);
         clauseEventsMock.mockReturnValue(present([ev(cargo.clauseKey)]));
 
         render(<RegistryExplorer />);

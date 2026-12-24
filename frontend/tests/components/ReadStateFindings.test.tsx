@@ -16,11 +16,14 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { BUYER, ORDER, SELLER, WALLET } from "../support/parties";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { flush } from "../support/readStates";
 import { buildOrderAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
 
@@ -36,8 +39,7 @@ const spec = pinSpec({
 });
 let AGREEMENT: Agreement;
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
     AGREEMENT = buildOrderAgreement(BUYER, SELLER, { [spec.clauseKey]: { term: "agreed" } }, specSource()).agreement;
 });
 
@@ -54,8 +56,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => m.client }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: (h: string) => m.replace(h) }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => m.orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => m.agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", async (importOriginal) => ({
@@ -77,10 +77,8 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
+import { loadPinned } from "../support/pinnedSpec";
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 describe("/audit/view — the attestation read and the signature read both fail", () => {
     it("names each failed read once, in the list of what the evidence file lacks, and nowhere else", async () => {

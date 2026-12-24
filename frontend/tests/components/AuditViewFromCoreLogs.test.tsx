@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { BUYER, PROCESS, SELLER_2 } from "../support/parties";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { buildOrderAgreement, type Agreement, type Hex } from "@figaro-protocol/sdk";
@@ -44,7 +45,6 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async (hash: string) => (net.agreements.has(hash) ? { status: "present", value: net.agreements.get(hash) } : { status: "absent" }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
     verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
 }));
@@ -56,9 +56,10 @@ vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAudit
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { shownEntry, shownLine } from "../support/statementRows";
+import { loadPinned } from "../support/pinnedSpec";
 
 const OTHER_PROCESS = word(0xba7d);
 const ORDER_1 = word(0x0bd1);
@@ -79,8 +80,7 @@ let agreement1: { agreement: Agreement; checkoutHash: Hex };
 let agreement2: { agreement: Agreement; checkoutHash: Hex };
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
     agreement1 = buildOrderAgreement(BUYER, SELLER_1, { [spec.clauseKey]: { term: "first order's term" } }, specSource());
     agreement2 = buildOrderAgreement(BUYER, SELLER_2, { [spec.clauseKey]: { term: "second order's term" } }, specSource());
 });

@@ -16,7 +16,8 @@ import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 // The kitchen of `checkoutPageMock`, the lead seller of the checkout.
 import { SELLER as LEAD } from "../support/parties";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { flush } from "../support/readStates";
 import type { Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { sealedLinkSearch } from "../support/sealedLink";
@@ -115,9 +116,6 @@ import { signedOrder } from "../support/signedOrder";
 /** An order of 1000 base units, running total 2000, carrying the signatures named. */
 const payload = (signatures: { buyer?: boolean; seller?: boolean }) => signedOrder(BUYER, SELLER, signatures, 2000n);
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 /** Whether `a` comes before `b` in the page. */
 function precedes(a: Element, b: Element): boolean {

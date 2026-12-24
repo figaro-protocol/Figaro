@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOKEN } from "../support/parties";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { flushReads } from "../support/readStates";
 import type { Abi } from "viem";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -45,9 +46,6 @@ function client(over: { estimate?: () => Promise<bigint>; price?: () => Promise<
 }
 
 /** Let every pending promise resolve or reject, then re-render. */
-async function flushReads() {
-    await new Promise((r) => setTimeout(r, 0));
-}
 
 afterEach(() => {
     cleanup();

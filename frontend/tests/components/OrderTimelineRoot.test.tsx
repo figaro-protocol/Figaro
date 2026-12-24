@@ -5,8 +5,8 @@
  * loaded, or carries `[]`; only the page's hooks are mocked.
  */
 import React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import type { ProcessModel } from "@/lib/semantic/models";
@@ -30,8 +30,6 @@ import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
 beforeAll(loadModalitySpec);
-afterEach(cleanup);
-
 describe("/orders/view names the chain's root", () => {
     for (const sub of SUB_ORDER_CASES) {
         it(`sub-order agreement ${sub}: the buyer's line names the root's seller and the root's modality`, () => {

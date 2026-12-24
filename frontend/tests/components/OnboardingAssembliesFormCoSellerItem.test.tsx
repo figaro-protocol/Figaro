@@ -6,6 +6,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -20,7 +22,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 const ONBOARDING = {
     state: {
         assemblies: [{
@@ -55,7 +56,6 @@ vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => 
 vi.mock("@/components/members/AssemblyChoiceRow", () => ({
     AssemblyChoiceRow: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
 

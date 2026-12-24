@@ -23,6 +23,7 @@ import {
 } from "@/lib/shared/clauseSpecSource";
 import { catalogFieldsOfClause } from "@/lib/registries/catalogClauseValues";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** Serve `document`'s canonical bytes from every URI and return its key —
  *  what the registry holds for a correctly published spec. */
@@ -85,7 +86,6 @@ describe("clauseSpecSource — catalog-authored fills (derive, not hardcode)", (
 });
 
 describe("clauseSpecSource — a private field is never offered to a fill list", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
     it("drops a private field a stranger's spec names in design.fills, catalogueFills or profileFills: those values are pinned in plain text", async () => {
         const key = serve({
@@ -93,7 +93,7 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
             version: 1,
             title: "Private filled",
             description: "A private set whose block names its fields in every fill list.",
-            fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }, BLINDING],
+            fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }, BLINDING_FIELD],
             block: {
                 design: { article: "terms", nestsUnder: null, fills: ["grade", "blinding"], composes: null },
                 checkout: { catalogueFills: ["grade"], profileFills: ["grade", "blinding"] },

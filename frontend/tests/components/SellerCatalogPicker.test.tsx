@@ -4,9 +4,9 @@
  * by the seller, and that with neither the price stands alone.
  */
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SELLER, TOKEN } from "../support/parties";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({ onChain: undefined as string | undefined, declared: undefined as string | undefined }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: state.onChain }) }));
@@ -25,8 +25,6 @@ const shownPrice = () => {
     fireEvent.change(screen.getByTestId("input-seller-address"), { target: { value: SELLER } });
     return screen.getByTestId("seller-catalog-list").textContent;
 };
-
-afterEach(cleanup);
 
 describe("SellerCatalogPicker: the unit beside a list price", () => {
     it.each([

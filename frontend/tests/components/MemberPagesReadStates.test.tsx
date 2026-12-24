@@ -18,8 +18,11 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
+import { ERROR_TEXT, REGISTERED, flush } from "../support/readStates";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 
@@ -47,7 +50,6 @@ vi.mock("wagmi", () => ({
     usePublicClient: () => undefined,
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: () => ({ read: m.registration }),
@@ -61,7 +63,6 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: m.choices }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs ?? m.choices }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
 import { MemberEditAgents } from "@/components/members/MemberEditAgents";
@@ -84,16 +85,11 @@ import IdentityStepPage from "@/app/(app)/members/identity/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 
 /** The one line a page shows in the place of a failed read. */
 const NOTICE = "The network could not be read for this profile, so nothing is shown here.";
 
-const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 const EDIT_PAGES = [
     ["/members/edit/identity", MemberEditProfile],

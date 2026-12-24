@@ -13,13 +13,12 @@
  * resolvers answer differs by test.
  */
 import { vi } from "vitest";
+import "./clauseSpecsLoaded";
 import { CHAIN_ID } from "./parties";
 
 /** Token metadata is not answered: the rows keep base units and the address. */
 export const CLIENT = { chain: { id: CHAIN_ID }, readContract: async () => { throw new Error("no token"); } };
 export const cachedGetLogsMock = vi.fn();
-
-const SPECS = { version: 0, loaded: true };
 
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("./historyViewMock")).historyViewMock(() => CLIENT),
@@ -30,4 +29,3 @@ vi.mock("@/lib/core/eventCache", async () => ({
 }));
 vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));

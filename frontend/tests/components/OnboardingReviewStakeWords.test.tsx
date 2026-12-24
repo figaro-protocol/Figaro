@@ -15,13 +15,13 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render } from "@testing-library/react";
 import { treeSourceFiles } from "../lib/__fixtures__/sourceTree";
 
 const m = vi.hoisted(() => ({ account: { address: undefined as string | undefined, isConnected: false } }));
 
 vi.mock("wagmi", () => ({ useAccount: () => m.account, usePublicClient: () => undefined }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 const FILLED = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
     assemblies: [{ processDesignHash: `0x${"ab".repeat(32)}` }],
