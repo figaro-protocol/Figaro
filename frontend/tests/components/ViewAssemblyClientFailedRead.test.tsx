@@ -175,4 +175,24 @@ describe("ViewAssemblyClient — the reclaim follows the binding the list of key
         expect(mocks.withdraw.mock.calls).toEqual([[HASH]]);
         expect(screen.getByTestId("view-withdraw-button")).toBeDisabled();
     });
+
+    // The view's reclaim is the registries' one reclaim (`ReclaimStake`): the
+    // same title and the same failure line as a clause's or an agreement's row.
+    it("an open reclaim says what withdrawing does: the process design leaves new compositions", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        render(<ViewAssemblyClient slug={SLUG} />);
+        const button = await screen.findByTestId("view-withdraw-button");
+        expect(button.title).toBe("Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new compositions.");
+    });
+
+    it("a reclaim that throws something with no message: the failure line says the reclaim failed, in a page strip", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.withdraw.mockReset().mockRejectedValue({ code: 4001 });
+        render(<ViewAssemblyClient slug={SLUG} />);
+        fireEvent.click(await screen.findByTestId("view-withdraw-button"));
+        const line = await screen.findByTestId("withdraw-error");
+        expect(line.textContent).toBe("Reclaim failed: Reclaiming the stake failed.");
+        expect(line.parentElement?.className).toBe("px-6 py-3 border-b border-default bg-subtle");
+        expect(screen.getByTestId("view-withdraw-button").textContent).toBe("Reclaim stake");
+    });
 });

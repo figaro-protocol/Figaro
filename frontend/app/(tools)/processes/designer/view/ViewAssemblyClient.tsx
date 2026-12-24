@@ -63,9 +63,7 @@ import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
 import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { readNetwork } from "@/lib/shared/networkRead";
-import { WITHDRAW_GATE_EVENTS, WITHDRAW_GATE_UNDECIDED, useWithdrawGate, withdrawBlockedReason, withdrawGateOpen, withdrawUnverifiedCaveat } from "@/lib/registries/withdrawGate";
-import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
-import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { ReclaimStakeButton, ReclaimStakeNotices, useReclaimStake } from "@/components/registries/ReclaimStake";
 import { usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { assemblyToOrders } from "@/lib/designer/assemblyToDraft";
 import {
@@ -139,16 +137,17 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const { publish } = usePublishAssembly();
     const { address } = useAccount();
     const { withdraw } = useWithdrawAssembly();
-    const { busy: withdrawing, error: withdrawError, run: runWithdraw } = useBusyAction();
-    // The advisory commits==resolves gate for THIS assembly — in-flight trades
-    // composed from it (derived from chain + IPFS by the SDK). Null (no
-    // assembly) for drafts/errors; the hook no-ops. The reclaim affordance
-    // reads `.canWithdraw`.
-    const { gate: withdrawGate } = useWithdrawGate(
-        resolved.kind === "published"
-            ? { kind: "assembly", processDesignHash: resolved.processDesignHash }
-            : null,
-    );
+    // The reclaim of this published design's stake, the registries' one
+    // (`ReclaimStake`): offered to the wallet the binding names as registrant
+    // and to no one else. A draft, and a page with nothing read, has no target.
+    const publishedBinding = resolved.kind === "published" ? resolved.binding : null;
+    const reclaim = useReclaimStake({
+        target: resolved.kind === "published" ? { kind: "assembly", processDesignHash: resolved.processDesignHash } : null,
+        noun: "process design",
+        withdraw,
+        signerIsRegistrant: !!publishedBinding && !!address && hexEqual(publishedBinding.registeredBy, address),
+        stakeWithdrawn: publishedBinding?.stakeWithdrawn === true,
+    });
     // `assemblyToOrders` builds synthetic agreements through the chain-loaded
     // clause specs; the on-chain resolution path below waits for the cache
     // (the `useClauseSpecs` contract). Drafts don't build, so they resolve
@@ -425,17 +424,6 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         router.push("/processes/designer");
     }, [router]);
 
-    const handleWithdraw = useCallback(async () => {
-        if (resolved.kind !== "published") return;
-        await runWithdraw("Withdrawing the stake failed.", async () => {
-            await withdraw(resolved.processDesignHash);
-            // Reflect the reclaim locally — the binding stays; only the stake moved.
-            setResolved((prev) => (prev.kind === "published"
-                ? { ...prev, binding: { ...prev.binding, stakeWithdrawn: true } }
-                : prev));
-        });
-    }, [resolved, withdraw, runWithdraw]);
-
     const handleFork = useCallback(() => {
         if (resolved.kind !== "published") return;
         forkPublishedAssembly(slug, resolved.hydratedAssembly, router);
@@ -539,15 +527,6 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     }
 
     const orders = resolved.orders;
-    // The connected wallet designed this published assembly — the reclaim
-    // affordance (and its caveat strip) renders only for them.
-    const binding = resolved.kind === "published" ? resolved.binding : null;
-    const isAuthor = !!binding && !!address && hexEqual(binding.registeredBy, address);
-    const stakeWithdrawn = binding?.stakeWithdrawn === true;
-    // Unverifiable in-flight trades: informational only (party-private terms),
-    // never disabling. Shown visibly while the reclaim is still available.
-    const withdrawCaveat =
-        isAuthor && !stakeWithdrawn ? withdrawUnverifiedCaveat(withdrawGate) : null;
     // Editorial prose the designer attached — read from the pinned assembly
     // (published) or the local snapshot (draft). Both optional.
     const editorial =
@@ -622,32 +601,8 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         </Link>
     ) : (
         <div className="ml-auto flex items-center gap-2">
-            {isAuthor && (stakeWithdrawn || (withdrawGate.status !== "absent" && withdrawGate.status !== "failed")) && (
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="compact"
-                    onClick={handleWithdraw}
-                    // The designer alone withdraws its stake; the advisory commits==resolves
-                    // gate: disabled while any VERIFIED in-flight trade composes
-                    // this assembly, while the gate is still being read, or once
-                    // already reclaimed; a gate that could not be read offers no
-                    // reclaim at all. Unverified trades never disable — they
-                    // render as the caveat strip below the toolbar. The title
-                    // names why.
-                    disabled={withdrawing || stakeWithdrawn || !withdrawGateOpen(withdrawGate)}
-                    className="border-default text-ink-heading font-semibold"
-                    data-testid="view-withdraw-button"
-                    title={
-                        stakeWithdrawn
-                            ? "This process design's registration stake has already been reclaimed."
-                            : (withdrawBlockedReason(withdrawGate)
-                                ?? "Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new orders.")
-                    }
-                >
-                    {stakeWithdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}
-                </Button>
-            )}
+            {/* The notices of this reclaim stand in the page strips below the toolbar. */}
+            <ReclaimStakeButton reclaim={reclaim} testId="view-withdraw-button" className="border-default text-ink-heading font-semibold" />
             <Button
                 type="button"
                 variant="outline"
@@ -836,30 +791,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     </p>
                 </div>
             )}
-            {withdrawError && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <p className="text-sm text-error-fg" role="alert" data-testid="withdraw-error">
-                        Reclaim failed: {withdrawError}
-                    </p>
-                </div>
-            )}
-            {isAuthor && !stakeWithdrawn && withdrawGate.status === "failed" && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <HistoryDisagreementNotice
-                        lead={WITHDRAW_GATE_UNDECIDED}
-                        eventNames={WITHDRAW_GATE_EVENTS}
-                        contracts={[CONTRACTS.core, getBatchVerifier()]}
-                        testId="withdraw-gate-disagreement"
-                    />
-                </div>
-            )}
-            {withdrawCaveat && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <p className="text-xs text-ink-muted" role="status" data-testid="withdraw-caveat">
-                        {withdrawCaveat}
-                    </p>
-                </div>
-            )}
+            <ReclaimStakeNotices reclaim={reclaim} testIdPrefix="withdraw" stripClassName="px-6 py-3 border-b border-default bg-subtle" />
             <div className="flex-1 overflow-hidden flex flex-row">
                 {/* LEFT — the composition's whole-assembly face: the identity a
                     designer compared on the canvas, and the assembly-scoped

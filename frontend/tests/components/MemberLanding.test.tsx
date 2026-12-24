@@ -247,4 +247,13 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
         expect((await screen.findByRole("alert")).textContent).toContain("User rejected the request.");
         expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
     });
+
+    it("a withdrawal that throws something with no message: the line says the reclaim failed, never the thrown value printed", async () => {
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
+        mocks.withdraw.mockRejectedValue({ code: 4001 });
+        render(<MemberLanding />);
+        fireEvent.click(await reclaim());
+        expect((await screen.findByRole("alert")).textContent).toBe("Reclaiming the stake failed.");
+        expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
+    });
 });

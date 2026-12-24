@@ -35,6 +35,7 @@ import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocum
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { formatToken } from "@/lib/shared/utils";
@@ -286,6 +287,9 @@ function ManageList({
     );
 }
 
+/** The failure line of a stake claim whose cause carries no message of its own. */
+const RECLAIM_FAILED = "Reclaiming the stake failed.";
+
 /**
  * The stake a wallet is owed after leaving, and the claim once its cooldown
  * has elapsed. Rendered in BOTH the registered and the left state — leaving
@@ -294,7 +298,7 @@ function ManageList({
 function PendingDepositNotice({ address }: { address: `0x${string}` | undefined }) {
     const { pending, releaseAt, withdrawable, refetch } = useWithdrawalStatus(address);
     const { withdraw, withdrawCall, isPending, isConfirming, error } = useWithdrawDeposit();
-    const [claimError, setClaimError] = useState<string | null>(null);
+    const { error: claimError, run: runClaim } = useBusyAction();
     const [claimed, setClaimed] = useState(false);
     // The leave step's receipt shape: hold the hash the claim returned and the
     // amount it reclaimed, and refetch (which redirects an unregistered wallet to the
@@ -346,18 +350,13 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
     const canClaim = withdrawable.status === "present" && withdrawable.value;
     const busy = isPending || isConfirming;
 
-    async function handleClaim() {
-        setClaimError(null);
+    const handleClaim = () => runClaim(RECLAIM_FAILED, async () => {
         // The amount is read before the claim: after it, the chain's pending
         // stake reads zero.
         const amount = owed;
-        try {
-            const hash = await withdraw();
-            setReceipt({ hash, amount });
-        } catch (e: unknown) {
-            setClaimError(extractErrorMessage(e, String(e)));
-        }
-    }
+        const hash = await withdraw();
+        setReceipt({ hash, amount });
+    });
 
     return (
         <Card className="p-4 mb-4 text-sm space-y-2">
@@ -378,7 +377,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
             {canClaim && !busy && <GasCostLine call={withdrawCall} testId="stake-reclaim-gas-cost" />}
             {(claimError || error) && (
                 <p className="text-xs text-error-fg" role="alert">
-                    {claimError ?? extractErrorMessage(error, String(error))}
+                    {claimError ?? extractErrorMessage(error, RECLAIM_FAILED)}
                 </p>
             )}
         </Card>
