@@ -196,11 +196,7 @@ export interface OnboardingCatalogFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingCatalogForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingCatalogFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("catalog");
 
@@ -462,11 +458,7 @@ export function OnboardingCatalogForm({
                 <p className="text-sm text-error-fg" role="alert">{submitError}</p>
             )}
             <OnboardingStepFooter
-                error={externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
                 readFailed={choicesReadFailed}
                 defaultBackHref={onboardingPrevHref("catalog")}
             />

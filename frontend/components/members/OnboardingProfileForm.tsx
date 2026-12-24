@@ -211,11 +211,7 @@ export interface OnboardingProfileFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingProfileForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingProfileFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("profile");
     const chainId = useChainId();
@@ -759,11 +755,7 @@ export function OnboardingProfileForm({
                     </p>
                 )}
                 <OnboardingStepFooter
-                    error={externalError}
-                    backHref={backHref}
-                    backLabel={backLabel}
-                    submitLabel={submitLabel}
-                    submitInFlight={submitInFlight}
+                    chrome={chrome}
                     defaultBackHref="/members"
                     divided={false}
                 />

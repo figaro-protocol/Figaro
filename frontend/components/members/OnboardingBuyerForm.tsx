@@ -38,11 +38,7 @@ export interface OnboardingBuyerFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingBuyerForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingBuyerFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("buyer");
 
@@ -138,11 +134,7 @@ export function OnboardingBuyerForm({
             )}
 
             <OnboardingStepFooter
-                error={externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
                 readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("buyer")}
             />

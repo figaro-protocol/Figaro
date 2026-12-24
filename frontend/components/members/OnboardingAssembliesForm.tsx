@@ -120,11 +120,7 @@ export interface OnboardingAssembliesFormProps extends OnboardingStepChromeProps
 
 export function OnboardingAssembliesForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingAssembliesFormProps = {}) {
     const { mounted, address, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("assemblies");
 
@@ -336,11 +332,8 @@ export function OnboardingAssembliesForm({
             />
 
             <OnboardingStepFooter
-                error={submitError ?? externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
+                error={submitError ?? chrome.externalError}
                 readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("assemblies")}
             />
