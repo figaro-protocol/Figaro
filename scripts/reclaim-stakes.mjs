@@ -60,15 +60,9 @@ import { privateKeyToAccount } from "viem/accounts";
 import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
-
-/** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
- *  the PUSHn opcode of its length without leading zero bytes, then its bytes. */
-export function codePushes(code, hex) {
-    let value = hex.toLowerCase().replace(/^0x/, "");
-    while (value.startsWith("00") && value.length > 2) value = value.slice(2);
-    const opcode = (0x5f + value.length / 2).toString(16);
-    return code.toLowerCase().includes(`${opcode}${value}`);
-}
+// Whether runtime code pushes a constant (a selector or a topic), and the
+// chunked log reader: the SDK's, from its build.
+import { codePushes, fetchLogsChunked } from "../sdk/dist/index.js";
 
 // A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
 // most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
@@ -261,7 +255,6 @@ async function main() {
     if (!wallet || !isAddress(wallet)) throw new Error("no wallet: set RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT, or pass --wallet <address> for the plan alone");
     if (send && !actor) throw new Error("--send needs a signer: RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT");
 
-    const { fetchLogsChunked } = await import("../sdk/dist/index.js");
     const fromBlock = BigInt(record.deploymentBlock ?? 0);
     const latest = await publicClient.getBlock({ blockTag: "latest" });
     const plan = await planReclaim({

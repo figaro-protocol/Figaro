@@ -25,9 +25,9 @@
  * its decision. The attestation structs put nothing at risk.
  */
 
-import { decodeFunctionData, type Address, type Hex } from "viem";
+import { type Address, type Hex } from "viem";
 import { calculateBonds } from "../bonds.js";
-import { MULTICALL3_ABI, orderFee } from "../orderFee.js";
+import { isEthTransfer, orderFee, orderFeeBundleIn } from "../orderFee.js";
 import { AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET, committingSelectors } from "./operatedCalls.js";
 import { isBytes32Hex } from "../types.js";
 import { APPROVE_SELECTOR, QUANTITY_TX_FIELDS, parseAmount, readQuantity, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
@@ -196,9 +196,10 @@ const EVALUATED_TX_FIELDS = new Set([
 const EVALUATED_TX_TYPES = new Set(["legacy", "eip2930", "eip1559"]);
 
 /**
- * Read an order fee's bundle, the calldata of Multicall3's `aggregate3Value`
- * (`docs/DESIGN_DECISIONS.md` § 62): ETH transfers, then one call that commits
- * an order. Multicall3 calls for whoever asks, so every call is read and none
+ * Hold an order fee's bundle, the calldata of Multicall3's `aggregate3Value`
+ * (`docs/DESIGN_DECISIONS.md` § 62), to what the gate signs: ETH transfers,
+ * then one call that commits an order. The bundle is split by the SDK's one
+ * parse (`orderFeeBundleIn`), and every rule here is the gate's. Multicall3 calls for whoever asks, so every call is read and none
  * may fail. The last call is a committing call the policy allowlists on its
  * own target, with no value. Each call before it is a transfer: a value and
  * no calldata. There are at most three, the fee's shares, the transaction's
@@ -208,17 +209,11 @@ const EVALUATED_TX_TYPES = new Set(["legacy", "eip2930", "eip1559"]);
  * inside the native ceilings. Returns the reason to refuse, or null.
  */
 function evaluateOrderFeeBundle(policy: SignerPolicy, data: Hex, value: bigint, feeCap: bigint): string | null {
-    let calls: readonly { target: Address; allowFailure: boolean; value: bigint; callData: Hex }[];
-    try {
-        const decoded = decodeFunctionData({ abi: MULTICALL3_ABI, data });
-        calls = decoded.args[0];
-    } catch {
-        return "Multicall3 calldata does not decode as aggregate3Value — never signed blind";
-    }
-    if (calls.length === 0) return "the Multicall3 bundle is empty";
-    const committing = calls[calls.length - 1];
-    const transfers = calls.slice(0, -1);
-    if (calls.some((c) => c.allowFailure)) return "a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all";
+    const bundle = orderFeeBundleIn(data);
+    if (bundle === null) return "Multicall3 calldata does not decode as aggregate3Value — never signed blind";
+    const { transfers, committing } = bundle;
+    if (committing === null) return "the Multicall3 bundle is empty";
+    if ([...transfers, committing].some((c) => c.allowFailure)) return "a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all";
 
     const target = committing.target.toLowerCase() as Address;
     const selector = committing.callData.toLowerCase().slice(0, 10) as Hex;
@@ -230,7 +225,7 @@ function evaluateOrderFeeBundle(policy: SignerPolicy, data: Hex, value: bigint, 
     if (transfers.length > 3) return `the Multicall3 bundle carries ${transfers.length} transfers — an order fee has at most three shares`;
     let sum = 0n;
     for (const t of transfers) {
-        if (t.callData !== "0x") return `the Multicall3 bundle calls ${t.target.toLowerCase()} before the commit — only ETH transfers go there`;
+        if (!isEthTransfer(t)) return `the Multicall3 bundle calls ${t.target.toLowerCase()} before the commit — only ETH transfers go there`;
         if (t.value === 0n) return "the Multicall3 bundle carries a transfer of nothing";
         sum += t.value;
     }

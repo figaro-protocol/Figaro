@@ -37,6 +37,7 @@
  */
 
 import { errorMessage, isAddressHex, isPlainRecord } from "./types.js";
+import { contractRefusal } from "./contractRefusal.js";
 
 /** One `block.checkout.heldValues` entry: the reader standard, the contracts
  *  per decimal chain id (each by the reader's own role name), and per enum
@@ -79,25 +80,13 @@ export type HeldValuesOutcome =
 // lint-allow-duplicate-symbol: the type of the values held; the frontend's `useHeldValues` is the hook that reads them through this module, not a second definition.
 export type HeldValues = "all" | readonly string[];
 
-/** What a node says when a call ends on the INVALID instruction, as a contract
- *  compiled before Solidity 0.8 does on a read past the end of a list:
- *  "invalid opcode: INVALID" (Geth, Nethermind, Nitro) or
- *  "EVM error: InvalidFEOpcode" (Reth). */
-const INVALID_INSTRUCTION = /invalid opcode|InvalidFEOpcode/i;
-
-/** Whether `err` is the contract refusing the call, as opposed to the read
- *  failing. Read along viem's cause chain with no class of viem's, so an error
- *  thrown by another copy of viem than this package's is read the same: a
- *  revert by the error's name, the INVALID instruction by the node's words,
- *  since viem names that one as it names a node that fails. */
-function isRefusal(err: unknown): boolean {
-    for (let e: unknown = err, depth = 0; e && typeof e === "object" && depth < 16; depth++) {
-        const { name, message, details, cause } = e as { name?: unknown; message?: unknown; details?: unknown; cause?: unknown };
-        if (name === "ContractFunctionRevertedError") return true;
-        if ([message, details].some((said) => typeof said === "string" && INVALID_INSTRUCTION.test(said))) return true;
-        e = cause;
-    }
-    return false;
+/** Whether `err` is a list's contract refusing a read past its end: a revert,
+ *  or the INVALID instruction a contract compiled before Solidity 0.8 ends
+ *  on. An answer with no data is not the end of a list: the address is not
+ *  the contract the hint expects, and the read is reported as failed. */
+function isPastTheEnd(err: unknown): boolean {
+    const refusal = contractRefusal(err);
+    return refusal === "revert" || refusal === "invalid-instruction";
 }
 
 const KLEROS_LIQUID_COURTS_ABI = [{
@@ -149,7 +138,7 @@ async function readPolicyCourts(
         try {
             court = await ctx.readContract({ address: arbitrator, abi: courtsAbi, functionName: "courts", args: [BigInt(id)] });
         } catch (err) {
-            if (isRefusal(err)) break;
+            if (isPastTheEnd(err)) break;
             throw err;
         }
         const parent = Array.isArray(court) ? court[0] : undefined;

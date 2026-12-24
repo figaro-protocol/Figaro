@@ -31,7 +31,7 @@
  * in `components/runtime/PayoutRoutingPanel.tsx`.
  */
 import { toFunctionSelector, type Abi, type Hex } from "viem";
-import { codePushesSelector } from "@figaro-protocol/sdk";
+import { codePushes } from "@figaro-protocol/sdk";
 import { isValidAddress } from "@/lib/shared/evm";
 
 /** What a reader is handed to decide whether a contract answers its
@@ -81,7 +81,7 @@ const SPLIT_BY_ARRAYS_SELECTOR = toFunctionSelector(SPLIT_BY_ARRAYS_ABI[0]);
 
 const READERS = new Map<string, PayoutSplitReader>([
     ["recipient-and-amount-arrays", {
-        answers: ({ code }) => codePushesSelector(code, SPLIT_BY_ARRAYS_SELECTOR),
+        answers: ({ code }) => codePushes(code, SPLIT_BY_ARRAYS_SELECTOR),
         splitCall: (token, legs) => ({
             abi: SPLIT_BY_ARRAYS_ABI,
             functionName: "disperseToken",

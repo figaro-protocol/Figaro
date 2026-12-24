@@ -15,6 +15,31 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Five jobs written twice have one implementation each
+
+- **A wallet's own bond** on a commitment is `ownBond` (`frontend/lib/core/walletProcessQueries.ts`),
+  null for a wallet that is neither party. The orders page showed such a wallet, or no wallet, the
+  seller's bond and read an allowance for it; the sign page showed it a bond of zero. Both now show
+  no bond.
+- **A failed read** is classed by the SDK's `contractRefusal` as a revert, an answer with no data, a
+  call that ended on the INVALID instruction, or the read's own failure. It reads the error's name,
+  JSON-RPC code 3 and the node's words, so an error of another copy of viem, and a revert a node
+  words under another code, read as a revert in the held-values reader, the token report and the
+  site's getter read. Each keeps the kinds it took as an answer: a list ends on a revert or INVALID
+  and never on no data; `paused()` is absent on a revert alone; a getter is absent on a revert or no
+  data and never on INVALID.
+- **An order fee's bundle** is parsed by the SDK's `orderFeeBundleIn`. `orderFeePaidIn`, the signer's
+  gate and the reports' signature reader split the bundle through it, and each rule on top is
+  unchanged.
+- **Whether runtime code pushes a constant** is the SDK's `codePushes`, which replaces
+  `codePushesSelector` and the text search of `scripts/reclaim-stakes.mjs`. It walks the opcodes and
+  takes a constant of 1 to 32 bytes pushed by any PUSH wide enough: a push wider than the constant
+  needs now counts in the SDK and the script, and the script no longer matches bytes inside another
+  push's data.
+- **Asking a log range again** on an empty or short answer is the `asks` option of
+  `fetchLogsChunked`: `first-non-empty` (the site, two asks) or `fullest` (the monitor, three). Both
+  rules are as they were.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause

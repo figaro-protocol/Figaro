@@ -249,6 +249,26 @@ describe("YourTurnCard — the bond figure on the card is the SDK's calculateBon
     });
 });
 
+describe("YourTurnCard — a wallet that is neither party has no bond", () => {
+    it.each([
+        ["a third wallet", "0x00000000000000000000000000000000000000c9"],
+        ["no wallet", undefined],
+    ] as const)("%s reads no bond: not the seller's, not zero, and nothing is approved", (_who, address) => {
+        wallet.address = address as typeof wallet.address;
+        approval.covered = false;
+        approval.approve = vi.fn();
+        const onAccept = renderCard();
+        expect(screen.getByTestId("orders-no-own-bond")).toBeTruthy();
+        expect(screen.queryByText("Your seller bond:")).toBeNull();
+        expect(screen.queryByText("Your buyer bond:")).toBeNull();
+        // No allowance is read for a wallet that locks nothing.
+        expect((approval.args.at(-1) as { owner?: string }).owner).toBeUndefined();
+        fireEvent.click(screen.getByTestId("btn-accept-order"));
+        void (onAccept.mock.calls[0][0] as () => Promise<void>)();
+        expect(approval.approve).not.toHaveBeenCalled();
+    });
+});
+
 describe("YourTurnCard submit — the seller's bond is approved after the commit confirm", () => {
     const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
     function renderReady(onSubmit = vi.fn()) {
