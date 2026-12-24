@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COMMITMENT } from "../support/swapFundingNet";
 
 // The pool arithmetic is the SDK's (sdk/tests/uniswapV3Quote.test.ts); here
 // the leg's use of it: the quote the venue gives, and what the party signs.
@@ -7,24 +8,11 @@ vi.mock("@figaro-protocol/sdk/uniswap-v3", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk/uniswap-v3")>()),
     quoteExactOutputFromPools: (...args: unknown[]) => poolQuote(...args),
 }));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => "0x" + "c0".repeat(20),
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readSwapCoordinatorContracts: async () => ({ permit2: "0x" + "a2".repeat(20), router: "0x" + "d0".repeat(20) }),
-}));
 
 import { decodeFunctionData, keccak256 } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
-import { madeUpCommitment } from "../support/madeUpCommitment";
 import { _resetSwapVenueCache_TESTING_ONLY, capWithSlippage } from "@/lib/composability/swapVenue";
-
-const COMMITMENT = madeUpCommitment({
-    buyer: `0x${"0b".repeat(20)}`, seller: `0x${"05".repeat(20)}`, token: `0x${"22".repeat(20)}`,
-    payment: 2500n, runningTotal: 2500n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 9_999_999_999n,
-});
 
 /** A router that answers as SwapRouter02 (factory() answers). */
 const publicClient = {
