@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/Input";
 import type { CheckedRelays } from "@/lib/registries/useCheckedRelay";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
 import type { NetworkRead } from "@/lib/shared/networkRead";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 
 /** What the check compared, said once wherever a relay is named. */
 const COMPARED =
@@ -120,7 +121,7 @@ export function RelayPanel({ read, setting, onSetting, onChoose, receipt, testId
             )}
             {receipt && <p data-testid={`${testIdPrefix}-relay-receipt`}>{relayReceiptLine(receipt)}</p>}
             {settingForm}
-            {refused && <p className="text-xs text-error-fg">This browser refused to keep the relay setting.</p>}
+            {refused && <p className="text-xs text-error-fg" data-testid={`${testIdPrefix}-relay-setting-refused`}>{STORAGE_REFUSED_SETTING}</p>}
         </section>
     );
 }
