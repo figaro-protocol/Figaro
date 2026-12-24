@@ -26,6 +26,7 @@ import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { word } from "./hex.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -882,7 +883,6 @@ interface NodeScenario {
         | { blocks: number };
 }
 
-const word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
 
 /** A JSON-RPC node over HTTP on 127.0.0.1, answering what the daemon's
  *  simulation sends. Returns the URL, the methods it was asked, and the

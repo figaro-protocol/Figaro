@@ -22,9 +22,9 @@ import type { CoreEvents } from "../src/state.js";
 import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
 import { BUYER, SELLER, TOKEN, CORE } from "./parties.js";
+import { word } from "./hex.js";
 
 const ROOT = path.resolve(__dirname, "../..");
-const word = (n: number): Hex => `0x${n.toString(16).padStart(64, "0")}` as Hex;
 const PROCESS = word(0xf00);
 
 // ── A fan-out with a chain below one branch, committed out of the design's order ──

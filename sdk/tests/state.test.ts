@@ -13,6 +13,7 @@ import type {
     ProcessResolvedEvent,
 } from "../src/types.js";
 import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 const OTHER_BUYER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
 
@@ -183,12 +184,11 @@ describe("isProcessRoot — the root read from OrderCommitted alone", () => {
 });
 
 describe("Topology — the edges of each check", () => {
-    const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
     /** Three commits of one process in blocks 1, 2 and 3, with running totals 100, 300 and 200. */
     const THREE: OrderCommittedEvent[] = [
         { ...FIRST, blockNumber: 1 },
-        { ...SECOND, orderHash: hash(2), runningTotal: 300n, blockNumber: 2 },
-        { ...SECOND, orderHash: hash(3), runningTotal: 200n, blockNumber: 3, buyer: OTHER_BUYER },
+        { ...SECOND, orderHash: word(2), runningTotal: 300n, blockNumber: 2 },
+        { ...SECOND, orderHash: word(3), runningTotal: 200n, blockNumber: 3, buyer: OTHER_BUYER },
     ];
     const order = (indexes: number[]) => indexes.map((i) => THREE[i]);
 
@@ -199,7 +199,7 @@ describe("Topology — the edges of each check", () => {
     it("replays one batch's commits in block order, whatever order they arrive in", () => {
         for (const arrival of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
             const process = reconstruct(mkEvents({ orderCommitted: order(arrival) })).get(PID)!;
-            expect([...process.orders.keys()], String(arrival)).toEqual([FIRST.orderHash, hash(2), hash(3)]);
+            expect([...process.orders.keys()], String(arrival)).toEqual([FIRST.orderHash, word(2), word(3)]);
             expect(process.rootBuyer, String(arrival)).toBe(BUYER);
         }
     });
@@ -220,7 +220,7 @@ describe("Topology — the edges of each check", () => {
         const topology = new Topology();
         topology.applyEvents(mkEvents({
             orderCommitted: THREE,
-            orderResolved: [{ orderHash: hash(2), processId: PID, sellerPayout: 300n, buyerPayout: 0n } as OrderResolvedEvent],
+            orderResolved: [{ orderHash: word(2), processId: PID, sellerPayout: 300n, buyerPayout: 0n } as OrderResolvedEvent],
         }));
         const briefing = topology.buildAgentContext(PID)!;
         expect(briefing.orders.map((o) => o.state)).toEqual(["Active", "Resolved", "Active"]);
@@ -231,11 +231,11 @@ describe("Topology — the edges of each check", () => {
         const topology = new Topology();
         topology.applyEvents(mkEvents({
             orderCommitted: [FIRST],
-            orderResolved: [{ orderHash: hash(9), processId: hash(8), sellerPayout: 1n, buyerPayout: 0n } as OrderResolvedEvent],
-            processResolved: [{ processId: hash(8) } as ProcessResolvedEvent],
+            orderResolved: [{ orderHash: word(9), processId: word(8), sellerPayout: 1n, buyerPayout: 0n } as OrderResolvedEvent],
+            processResolved: [{ processId: word(8) } as ProcessResolvedEvent],
         }));
         expect(topology.getOrder(OHASH)!.state).toBe(OrderState.Active);
         expect(topology.getProcess(PID)!.resolved).toBe(false);
-        expect(topology.getProcess(hash(8))).toBeUndefined();
+        expect(topology.getProcess(word(8))).toBeUndefined();
     });
 });

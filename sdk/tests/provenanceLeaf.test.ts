@@ -23,8 +23,8 @@ import {
     verifyInclusionProof,
     type Agreement,
 } from "../src/agreement.js";
+import { labelHash } from "./hex.js";
 
-const K = (label: string): `0x${string}` => keccak256(toHex(label));
 
 const COMPOSITION = "0x1111111111111111111111111111111111111111111111111111111111111111" as const;
 const AGREEMENT = "0x2222222222222222222222222222222222222222222222222222222222222222" as const;
@@ -33,8 +33,8 @@ const bare: Agreement = {
     buyer: "0x0000000000000000000000000000000000000001",
     seller: "0x0000000000000000000000000000000000000002",
     clauses: [
-        { clause: K("figaro-commerce"), data: { payment: "10", currency: "0x00" } },
-        { clause: K("figaro-modalities"), data: { modality: "pickup" } },
+        { clause: labelHash("figaro-commerce"), data: { payment: "10", currency: "0x00" } },
+        { clause: labelHash("figaro-modalities"), data: { modality: "pickup" } },
     ],
 };
 const withDesign: Agreement = { ...bare, provenance: { agreementHash: AGREEMENT, processDesignHash: COMPOSITION } };
@@ -69,7 +69,7 @@ describe("the reserved provenance leaf", () => {
         expect(verifyInclusionProof(root, leaf, proof)).toBe(true);
         // A wrong agreement hash in the provenance bytes derives a leaf that is not in the tree.
         expect(verifyInclusionProof(root, computeProvenanceLeaf(`0x${"33".repeat(32)}`, COMPOSITION), proof)).toBe(false);
-        const clauseEntry = buildSignedClauseInclusionProof(withDesign, K("figaro-commerce"));
+        const clauseEntry = buildSignedClauseInclusionProof(withDesign, labelHash("figaro-commerce"));
         expect(clauseEntry.leaf).toBe(computeClauseLeaf(withDesign.clauses[0]));
         expect(verifyInclusionProof(root, clauseEntry.leaf, clauseEntry.proof)).toBe(true);
     });
