@@ -16,28 +16,23 @@
 //!                        Cargo.toml) to fit consumer-machine memory.
 
 use figaro_kernel::types::PublicValues;
-use figaro_prove_test::build_canonical_batch_input;
+use figaro_prove_test::{build_canonical_batch_input, execute_guest, guest_elf, guest_stdin};
 use figaro_test_support::{CHAIN_ID, CORE};
-use sp1_sdk::{self, HashableKey, Prover, ProverClient, ProvingKey, SP1Stdin};
+use sp1_sdk::{self, HashableKey, Prover, ProverClient, ProvingKey};
 
 #[tokio::main]
 async fn main() {
-    let input = build_canonical_batch_input();
+    let guest = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
+        .expect("the canonical batch's witness");
 
-    // Load the ELF.
-    let elf = sp1_sdk::include_elf!("figaro-prover");
+    // The ELF, and the input as the guest reads it.
+    let elf = guest_elf();
+    let stdin = guest_stdin(&guest);
 
     // Stage 1 — Mock execution: cheap sanity check that the ELF runs
     // and the public values match the mirror's expected output.
-    let mock_client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin
-        .write(&figaro_kernel::kernel::guest_input(&input).expect("the canonical batch's witness"));
     println!("── Stage 1/2 — Mock execution (no proof) ──");
-    let (public_values, report) = mock_client
-        .execute(elf.clone(), stdin.clone())
-        .await
-        .unwrap();
+    let (public_values, report) = execute_guest(&guest).await;
     println!("Cycles: {}", report.total_instruction_count());
 
     let pv = PublicValues::abi_decode(public_values.as_slice()).expect("decode public values");
