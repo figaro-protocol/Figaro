@@ -23,7 +23,9 @@ on:
             - "scripts/fetch-tlc.sh"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
-            - ".github/actions/node/**"
+            # Every local action: a change to one starts the workflow, whichever
+            # of them its jobs call.
+            - ".github/actions/**"
             - ".github/workflows/foundry-ci.yml"
     pull_request:
         branches: [main, develop]

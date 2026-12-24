@@ -26,12 +26,11 @@ on:
       # The scripts of frontend/scripts/ import these.
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
-      - ".github/actions/sdk-frontend-install/**"
+      # Every local action: a change to one starts the workflow, whichever
+      # of them its jobs call.
+      - ".github/actions/**"
       - "tool-versions"
       - "scripts/tool-version.sh"
-      - ".github/actions/node/**"
-      - ".github/actions/pypdf/**"
-      - ".github/actions/tectonic/**"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
     branches: [main, develop]

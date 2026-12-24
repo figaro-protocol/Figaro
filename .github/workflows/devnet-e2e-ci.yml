@@ -115,10 +115,10 @@ jobs:
                           scripts/fixtures/* | scripts/seed/*) ;;
                           scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;
                           scripts/prover-box/checkout-release.sh | scripts/prover-box/test-checkout-release.sh) ;;
-                          # The stack's setup, and this file.
-                          .github/actions/devnet-chain/* | .github/actions/devnet-stack/*) ;;
-                          .github/actions/node/* | .github/actions/relay-toolchain/*) ;;
-                          .github/actions/sdk-frontend-install/*) ;;
+                          # The stack's setup: every local action, whichever of
+                          # them the jobs call, the releases the Foundry action
+                          # reads, and this file.
+                          .github/actions/* | tool-versions | scripts/tool-version.sh) ;;
                           .github/workflows/devnet-e2e-ci.yml) ;;
                           *) return 1 ;;
                       esac

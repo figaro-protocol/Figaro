@@ -40,10 +40,9 @@ on:
       - ".nvmrc"
       - "tool-versions"
       - "scripts/tool-version.sh"
-      - ".github/actions/node/**"
-      - ".github/actions/pypdf/**"
-      - ".github/actions/sdk-frontend-install/**"
-      - ".github/actions/tectonic/**"
+      # Every local action: a change to one starts the workflow, whichever
+      # of them its jobs call.
+      - ".github/actions/**"
       - ".github/workflows/site-export.yml"
   pull_request:
     branches: [main, develop]
