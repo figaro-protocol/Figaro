@@ -227,6 +227,11 @@ export function getProcessDesignRefusal(processDesignHash: string): string | und
     return refusedDesigns.get(processDesignHash.toLowerCase());
 }
 
+/** The refusal in words, wherever a surface or an action's gate says it. */
+export function processDesignRefusedText(processDesignHash: string, reason: string): string {
+    return `The process design ${processDesignHash} is refused: ${reason}. Reading it again changes nothing, and no order is placed or signed under it.`;
+}
+
 /** The SDK's `hydrateProcessDesign` over `readAgreement`, with the reader's
  *  rejection passed on. The SDK reads a reader's throw as an absent agreement;
  *  here a gateway that did not answer stays a read that failed, so the

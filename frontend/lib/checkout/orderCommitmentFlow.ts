@@ -58,6 +58,7 @@ import { assertAgreementSignable, isNewProcessId, type HydratedProcessDesign } f
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
+import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
@@ -365,6 +366,17 @@ export async function readSigningInputs(
     return readSigningDesign(agreement);
 }
 
+/** `readSigningInputs` for an action that signs or broadcasts: a design the
+ *  SDK refuses for what it holds stops the action here, in the refusal's own
+ *  words, where the gate would otherwise say the design was not read. */
+async function signingInputsOrRefuse(agreement: Agreement, chainId: number): Promise<HydratedProcessDesign | null> {
+    const design = await readSigningInputs(agreement, chainId);
+    const named = agreement.provenance?.processDesignHash;
+    const reason = design === null && named ? getProcessDesignRefusal(named) : undefined;
+    if (named && reason !== undefined) throw new Error(`Refusing this order — ${processDesignRefusedText(named, reason)}`);
+    return design;
+}
+
 export function useOrderCommitmentFlow() {
     const { address } = useAccount();
     // The page's chain, never the wallet's: wagmi's config lists one chain
@@ -490,7 +502,7 @@ export function useOrderCommitmentFlow() {
         // The agreement's specs first: a key the cache had not warmed is read
         // through the registry; a key no registry holds stays unloaded and the
         // gate below refuses it. Then the design it names.
-        const design = await readSigningInputs(agreement, chainId);
+        const design = await signingInputsOrRefuse(agreement, chainId);
         // Off-chain validation — the FULL gate at the sign step, so no caller can bypass
         // it: every clause conforms to its clause spec AND the agreement's
         // recomputed merkle root equals the hash being signed. The /orders
@@ -765,7 +777,7 @@ export function useOrderCommitmentFlow() {
             const followedIssues = followedOrderIssues(
                 incoming.agreement,
                 incoming.commitment,
-                await readSigningInputs(incoming.agreement, chainId),
+                await signingInputsOrRefuse(incoming.agreement, chainId),
                 await readFollowedOrders(incoming, chainId, address ? { address, chainId } : null),
             );
             if (followedIssues.length > 0) {
@@ -906,7 +918,7 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             await assertAnswerCanGo(incoming);
@@ -953,7 +965,7 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             const terms = incoming.quoteRequest;
@@ -996,7 +1008,7 @@ export function useOrderCommitmentFlow() {
     ): Promise<CommitmentPayload> => {
         if (!address) throw new Error("Connect a wallet first.");
         return runStep("Answer failed", async () => {
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validatePublicDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             if (incoming.quoteRequest) {
@@ -1041,7 +1053,7 @@ export function useOrderCommitmentFlow() {
             payload.commitment.checkoutHash,
             specSource(),
             payload.commitment,
-            await readSigningInputs(payload.agreement, chainId),
+            await signingInputsOrRefuse(payload.agreement, chainId),
         );
         // The path both signatures were made for, read from the buyer's: the
         // order goes to that path's contract, or to a relay for the batch

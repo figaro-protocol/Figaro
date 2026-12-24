@@ -67,8 +67,7 @@ import { AgreementReview, pricedLineItems } from "@/components/runtime/Agreement
 import { unitPriceFigure } from "@/components/runtime/unitPriceAmount";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
-import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
-import { processDesignRefusedText } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";

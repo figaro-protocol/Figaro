@@ -125,12 +125,18 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** A design of its own per case (a distinct consent document), so the
  *  registered-agreement read cache never carries one case into the next. */
 let caseId = 0;
-function design(extraClauses: Record<string, Record<string, unknown>> = {}) {
+function design(
+    extraClauses: Record<string, Record<string, unknown>> = {},
+    processClauses?: (documents: unknown[]) => Record<string, Record<string, unknown>>,
+) {
     caseId += 1;
     const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents }, ...extraClauses } };
     const agreementHash = agreementHashOf(registered);
-    const assembly: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] };
+    const assembly: ProcessDesign = {
+        ...(processClauses ? { processClauses: processClauses(documents) } : {}),
+        agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
+    };
     const processDesignHash = processDesignHashOf(assembly);
     designed.push(processDesignHash);
     const anchor = () => {
@@ -194,6 +200,17 @@ describe("both sign flows read and verify the design the agreement names", () =>
         expect(commitSignedOrder).not.toHaveBeenCalled();
         // Nothing is bound in the list of keys, so nothing was fetched.
         expect(fetched).toEqual([]);
+    });
+
+    it("refuses, as refused and not as unread, an agreement whose design holds one clause key at two levels", async () => {
+        // The consent clause its registered agreement composes, written for the whole process design too.
+        const d = design({}, (documents) => ({ [keyOf("figaro-consent")]: { documents } }));
+        d.anchor();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const refused = new RegExp(`Refusing this order — The process design ${d.processDesignHash} is refused: clause ${keyOf("figaro-consent")} is composed for the whole process design and also in agreement agreement-0`, "i");
+        await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(refused);
+        await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(refused);
+        expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 
     it("refuses an agreement whose assembly does not verify against its assembly root", async () => {

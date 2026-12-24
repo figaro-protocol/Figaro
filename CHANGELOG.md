@@ -21,7 +21,9 @@ entry may have undone it. What holds now is in the documents and the code.
   one clause key in the design's own clauses and in an agreement) showed as a network read that failed, with
   a retry. `hydrateOrReject` (`frontend/lib/registries/useAgreementRegistry.ts`) keeps the SDK's reason under
   the design's hash, and `ProcessDesignRefusedNotice` words it on checkout, the designer's view, the design's
-  page and the `/sign` review. No commitment is built from such a design.
+  page and the `/sign` review, and every action that signs or broadcasts stops on it in the same words
+  (`signingInputsOrRefuse`, `frontend/lib/checkout/orderCommitmentFlow.ts`). No commitment is built from
+  such a design.
 - **`/sign` offers no bond approval past the order's deadline.** The counter-sign step offered the approval
   past the deadline, and while the chain's time was unread; a party then paid gas for an approval it could
   not use. No token was lost. It is gated through `useCommitActReads`, as the `/orders` act card is, and says
