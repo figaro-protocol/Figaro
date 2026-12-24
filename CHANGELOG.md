@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A fee whose transfer may have failed is named unread
+
+`orderFeePaidIn` read the order fee from the calldata of the transaction that committed an order, and
+stated every transfer in the bundle as paid. A bundle can mark a transfer as allowed to fail, and
+Multicall3 then goes on past it when it fails: the transaction lands, the commit with it, and that
+transfer was not paid. For such a bundle the function now answers `{ unread }` with the reason, and the
+audit and evidence reports name the order's fee as unread in place of stating a payment. No bundle this
+project's tools send allows a call to fail, and the signer's gate refuses one that does, so only a
+transaction built by other means is read differently.
+
 ### Five jobs written twice have one implementation each
 
 - **A wallet's own bond** on a commitment is `ownBond` (`frontend/lib/core/walletProcessQueries.ts`),

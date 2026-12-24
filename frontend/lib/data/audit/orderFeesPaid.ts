@@ -88,7 +88,12 @@ export async function readOrderFeePaid(
 ): Promise<OrderFeePaid | null> {
     const part = `Order fee of order ${orderHash}`;
     try {
-        if (!batch) return orderFeePaidIn(await client.getTransaction({ hash: transactionHash }));
+        if (!batch) {
+            const paid = orderFeePaidIn(await client.getTransaction({ hash: transactionHash }));
+            if (paid === null || !("unread" in paid)) return paid;
+            missing.push({ part, orderHash, reason: `${paid.unread}; the transaction is ${transactionHash}` });
+            return null;
+        }
         const { orderHashes, paid } = await landingOf(client, transactionHash, batch);
         const at = orderHashes.findIndex((h) => hexEqual(h, orderHash));
         const read = at < 0 ? { unread: "the receipt of the transaction that landed its batch holds no commit event of this order" } : paid;
