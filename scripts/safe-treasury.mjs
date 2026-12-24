@@ -89,11 +89,22 @@ export const SAFE_1_4_1 = {
     proxyCreationCodeHash: "0x1856e0ee08399d74e0ea0b03adca210aeade6f748969ac023cdcb4dd62dcaf5f",
 };
 
-const SAFE_ABI = parseAbi([
+/** The surface of a Safe (v1.4.1) the scripts drive, the one copy: its setup,
+ *  its owners, threshold and modules, its transaction hash at its present
+ *  nonce, an owner's approval of that hash on chain (`approveHash`, read back
+ *  through `approvedHashes`), and the execution. */
+export const SAFE_ABI = parseAbi([
     "function setup(address[] _owners, uint256 _threshold, address to, bytes data, address fallbackHandler, address paymentToken, uint256 payment, address paymentReceiver)",
+    "function VERSION() view returns (string)",
     "function getOwners() view returns (address[])",
     "function getThreshold() view returns (uint256)",
+    "function isOwner(address owner) view returns (bool)",
+    "function nonce() view returns (uint256)",
     "function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)",
+    "function getTransactionHash(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, uint256 _nonce) view returns (bytes32)",
+    "function approveHash(bytes32 hashToApprove)",
+    "function approvedHashes(address, bytes32) view returns (uint256)",
+    "function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) payable returns (bool)",
 ]);
 /** Where a Safe keeps its guard and its fallback handler: keccak256 of
  *  "guard_manager.guard.address" and of "fallback_manager.handler.address". */

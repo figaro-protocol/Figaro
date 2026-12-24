@@ -57,8 +57,8 @@ import {
     concatHex, createPublicClient, createWalletClient, encodeFunctionData, http, keccak256, pad, parseAbi, parseEther, toHex, zeroAddress,
 } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
-import { SAFE_1_4_1, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
-import { SAFE_ABI, safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
+import { SAFE_1_4_1, SAFE_ABI, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
+import { safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
 
