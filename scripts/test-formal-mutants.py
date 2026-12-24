@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """test-formal-mutants.py: the mutation check of the Halmos properties, the
-Echidna properties and the invariants of two TLA+ models, the Core's and a route's.
+Echidna properties and the invariants of the Core's TLA+ model.
 
 A property that passes proves something only if it can fail. Each mutant below
-changes one contract under src/, or one of the two models under formal/, in a copy of the
+changes one contract under src/, or formal/FigaroCore.tla, in a copy of the
 sources, and names the properties that must notice. The script runs each named
 property on the mutated copy, alone, and records it as caught or survived. Between
-them the mutants name every property of the four Halmos harnesses
+them the mutants name every property of the three Halmos harnesses
 (scripts/test-halmos.sh), of the Echidna harness (scripts/test-echidna.sh)
-and every counted invariant of formal/MC.cfg and formal/RouteDeposits.cfg (scripts/test-tla.sh).
+and every counted invariant of formal/MC.cfg (scripts/test-tla.sh, pass 1).
 
 The working tree is never changed. Each run builds its own copy: the harness, the
 files it imports under src/ and test/ (found by reading the imports), foundry.toml,
@@ -63,23 +63,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = "src/core/kernel/FigaroCore.sol"
 KEYS = "src/registries/KeyRegistry.sol"
 MEMBERS = "src/registries/MembersRegistry.sol"
-ROUTE = "src/composability/RouteDeposits.sol"
 TLA = "formal/FigaroCore.tla"
-ROUTE_TLA = "formal/RouteDeposits.tla"
 
 # Each harness: the tool, the file that holds it, and the contract to run.
 HARNESSES = {
     "HalmosFigaroCore": ("halmos", "test/core/kernel/HalmosFigaroCore.t.sol"),
     "HalmosKeyRegistry": ("halmos", "test/registries/HalmosKeyRegistry.t.sol"),
     "HalmosMembersRegistry": ("halmos", "test/registries/HalmosMembersRegistry.t.sol"),
-    "HalmosRouteDeposits": ("halmos", "test/composability/route/HalmosRouteDeposits.t.sol"),
     "EchidnaFuzzer": ("echidna", "src/echidna/EchidnaFuzzer.sol"),
     "MC": ("tla", "formal/MC.tla"),
-    "RouteDepositsMC": ("tla", "formal/RouteDepositsMC.tla"),
 }
-
-# Each TLA+ harness: its configuration and the module TLC runs.
-TLA_RUNS = {"MC": ("MC.cfg", "MC.tla"), "RouteDepositsMC": ("RouteDeposits.cfg", "RouteDepositsMC.tla")}
 
 
 def drop(text):
@@ -153,48 +146,6 @@ MUTANTS = {
         "        binding.depositWithdrawn = true;\n        bindings[~kind][key].depositWithdrawn = true;\n")], {
         "HalmosKeyRegistry": ["check_crossKindIsolation_oneKeyUnderTwoKindsIsTwoEntries"]}),
 
-    # ── RouteDeposits ───────────────────────────────────────────────────
-    "route-refuses-every-pledge": (ROUTE, [(
-        "if (q == 0 || mask == 0 || uint256(mask) >> s.legs != 0) revert BadEntry();",
-        "if (q != 0 || mask == 0 || uint256(mask) >> s.legs != 0) revert BadEntry();")], {
-        "HalmosRouteDeposits": ["check_reach_aPledgeAndATruckSucceed"]}),
-    "route-pledge-deposits-the-start": (ROUTE, [(
-        "deposit += uint256(q) * _top(g);", "deposit += uint256(q) * g.start;")], {
-        "HalmosRouteDeposits": ["check_aPledgePullsItsLegsTops"]}),
-    "route-pledge-beyond-a-truck": (ROUTE, [drop("            if (q > g.k) revert BadEntry();\n")], {
-        "HalmosRouteDeposits": ["check_aPledgeIsWithinItsLegs"]}),
-    "route-truck-deposits-one-leg": (ROUTE, [(
-        "_pullExact(IERC20(s.token), msg.sender, uint256(g.k) * s.tops);",
-        "_pullExact(IERC20(s.token), msg.sender, g.k * _top(g));")], {
-        "HalmosRouteDeposits": ["check_aTruckPullsEveryLegsTop"]}),
-    "route-pledge-after-the-close": (ROUTE, [(
-        "if (s.legs == 0 || block.timestamp >= s.closeAt) revert WrongTime();",
-        "if (s.legs == 0) revert WrongTime();")], {
-        "HalmosRouteDeposits": ["check_nothingEntersFromTheClose"]}),
-    "route-truck-claimed-early": (ROUTE, [(
-        "        if (block.timestamp < s.outcomeEnd) revert WrongTime();\n"
-        "        if (t.haulier == address(0) || t.claimed) revert NothingToClaim();\n",
-        "        if (t.haulier == address(0) || t.claimed) revert NothingToClaim();\n")], {
-        "HalmosRouteDeposits": ["check_nothingLeavesBeforeTheOutcomeEnds"]}),
-    "route-pledge-refund-short": (ROUTE, [(
-        "amount += uint256(p.q) * _top(legs[id][l]);", "amount += uint256(p.q) * legs[id][l].start;")], {
-        "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
-    "route-pledge-claimed-twice": (ROUTE, [drop("        pledgeClaimed[id][i >> 8] = word | bit;\n")], {
-        "HalmosRouteDeposits": ["check_aPledgeWithNoPlaceComesBackWhole"]}),
-    "route-pledge-not-checked": (ROUTE, [(
-        "if (i >= s.pledges || keccak256(abi.encode(i == 0 ? id : pledgeHash[id][i - 1], p)) != pledgeHash[id][i]) {",
-        "if (i >= s.pledges) {")], {
-        "HalmosRouteDeposits": ["check_aPledgePassedWrongIsRefused"]}),
-    "route-truck-refund-short": (ROUTE, [(
-        "_pay(id, s, haulier, (g.k - used) * s.tops);", "_pay(id, s, haulier, (g.k - used) * s.tops / 2);")], {
-        "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
-    "route-truck-claimed-twice": (ROUTE, [drop("            delete trucks[id][l][j];\n")], {
-        "HalmosRouteDeposits": ["check_aTruckThatDoesNotRunComesBackWhole"]}),
-    "route-truck-nobody-deposited": (ROUTE, [(
-        "if (t.haulier == address(0) || t.claimed) revert NothingToClaim();",
-        "if (t.claimed) revert NothingToClaim();")], {
-        "HalmosRouteDeposits": ["check_noTruckNoClaim"]}),
-
     # ── MembersRegistry ─────────────────────────────────────────────────
     "members-pending-doubled": (MEMBERS, [(
         "pendingDeposit[msg.sender] += amount;", "pendingDeposit[msg.sender] += amount * 2;")], {
@@ -241,46 +192,6 @@ MUTANTS = {
         "delta[p] + ( IF p = o.seller THEN sellerAmt ELSE 0 ) +",
         "delta[p] + ( IF p = o.buyer THEN sellerAmt ELSE 0 ) +")], {
         "MC": ["SettledNetPositions"]}),
-
-    # ── A route's TLA+ model (formal/RouteDeposits.tla, run through RouteDepositsMC.tla) ──
-    "route-tla-a-fourth-span-of-time": (ROUTE_TLA, [(
-        "    /\ phase' = IF phase = \"sign\" THEN \"commit\" ELSE \"after\"",
-        "    /\ phase' = IF phase = \"sign\" THEN \"commit\" ELSE \"late\"")], {
-        "RouteDepositsMC": ["TypeOK"]}),
-    "route-tla-commit-keeps-the-tokens": (ROUTE_TLA, [drop(
-        "    /\ held' = held - Sum([o \in Orders |-> IF o \in ToSend THEN 2 * Payment[o] + Holds[o] ELSE 0])\n"),
-        ("    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, sKept, hKept>>",
-         "    /\ UNCHANGED <<phase, sIn, sFault, hIn, hFault, direct, sClaimed, hClaimed, sApproves, hApproves, wS, sKept, hKept, held>>")], {
-        "RouteDepositsMC": ["Conservation"]}),
-    "route-tla-shipper-claims-a-bond-it-never-handed-in": (ROUTE_TLA, [(
-        "    /\ LET base == IF sIn THEN 2 * Payment[o] ELSE ShipperDeposit[o]\n",
-        "    /\ LET base == 2 * Payment[o] + ShipperDeposit[o]\n")], {
-        "RouteDepositsMC": ["Solvent"]}),
-    "route-tla-hand-in-pulls-for-a-claimed-order": (ROUTE_TLA, [(
-        "                  ELSE Sum([o \in Orders |-> IF sClaimed[o] THEN 0 ELSE 2 * Payment[o] - ShipperDeposit[o]]) IN",
-        "                  ELSE Sum([o \in Orders |-> 2 * Payment[o] - ShipperDeposit[o]]) IN")], {
-        "RouteDepositsMC": ["NothingLeft"]}),
-    "route-tla-commit-sends-what-is-ready": (ROUTE_TLA, [(
-        "    /\ \A o \in Orders : HReady(o) \/ InCore(o)\n    /\ \A o \in Orders : ~funded[o]\n",
-        "    /\ \A o \in Orders : ~funded[o]\n"),
-        ("ToSend == {o \in Orders : ~InCore(o)}", "ToSend == {o \in Orders : ~InCore(o) /\ HReady(o)}")], {
-        "RouteDepositsMC": ["AllOrNothing"]}),
-    "route-tla-ready-shipper-pays": (ROUTE_TLA, [(
-        "ELSE IF SReady THEN base + Payment[o] ELSE base - Payment[o] IN",
-        "ELSE base - Payment[o] IN")], {
-        "RouteDepositsMC": ["ReadyIsWhole", "ReadyShipperIsPaid"]}),
-    "route-tla-ready-haulier-not-paid": (ROUTE_TLA, [(
-        "ELSE IF HReady(o) THEN (IF ~SReady \/ m # 0 THEN base + Payment[o] ELSE base)",
-        "ELSE IF HReady(o) THEN base")], {
-        "RouteDepositsMC": ["ReadyHaulierIsPaid"]}),
-    "route-tla-missing-haulier-is-paid": (ROUTE_TLA, [(
-        "               ELSE base IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]",
-        "               ELSE base + Payment[o] IN\n        /\ held' = held - amount\n        /\ wH' = [wH EXCEPT ![o] = @ + amount]")], {
-        "RouteDepositsMC": ["AbsenceNeverPays"]}),
-    "route-tla-a-failed-commit-marks-whom-it-names": (ROUTE_TLA, [(
-        "    /\\ hFault' = [o \\in Orders |-> hFault[o] \\/ (o \\in ToSend /\\ ~hApproves[o])]\n    /\\ UNCHANGED <<phase, sIn, hIn,",
-        "    /\\ hFault' = [o \\in Orders |-> hFault[o] \\/ (o \\in ToSend /\\ (~hApproves[o] \\/ namedH[o]))]\n    /\\ UNCHANGED <<phase, sIn, hIn,")], {
-        "RouteDepositsMC": ["MarkedByItsOwnDoing"]}),
 }
 
 LIB_PREFIXES = {
@@ -376,14 +287,13 @@ def run_echidna(tree, harness, prop, log, cache):
     return ("caught" if m.group(1).startswith("failed") else "survived"), secs
 
 
-def run_tla(tree, harness, prop, log):
+def run_tla(tree, prop, log):
     formal = os.path.join(tree, "formal")
-    config, module = TLA_RUNS[harness]
-    cfg = [l for l in open(os.path.join(formal, config)).read().splitlines() if not l.startswith("INVARIANT")]
+    cfg = [l for l in open(os.path.join(formal, "MC.cfg")).read().splitlines() if not l.startswith("INVARIANT")]
     open(os.path.join(formal, "MCmutant.cfg"), "w").write("\n".join(cfg + [f"INVARIANT {prop}", ""]))
     jar = os.path.abspath(os.environ.get("TLA2TOOLS", os.path.join(ROOT, "formal/tla2tools.jar")))
     code, text, secs = run(["java", "-XX:+UseParallelGC", "-cp", jar, "tlc2.TLC", "-config", "MCmutant.cfg",
-                            "-workers", os.environ.get("TLC_WORKERS", "2"), "-cleanup", module], formal, log)
+                            "-workers", os.environ.get("TLC_WORKERS", "2"), "-cleanup", "MC.tla"], formal, log)
     if code is None:
         return "timeout", secs
     if f"Invariant {prop} is violated" in text:
@@ -453,7 +363,7 @@ def main(argv):
         elif tool == "echidna":
             verdict, secs = run_echidna(tree, h, p, log, cache)
         else:
-            verdict, secs = run_tla(tree, h, p, log)
+            verdict, secs = run_tla(tree, p, log)
         results.append((m, h, p, verdict, secs))
         print(f"{verdict:30} {m:36} {h:22} {p}  ({secs}s, {os.path.basename(log)})", flush=True)
 

@@ -21,10 +21,10 @@ a test file). Where each check runs, and what shows it is load-bearing:
 | Layer | Runs | Fails under a mutation |
 |---|---|---|
 | Foundry | the pre-commit hook; `foundry-ci` on every pull request and push to `main` or `develop` that touches its paths, the fork tests included | `mewt` over every contract under `src/` that holds code (`mewt-dispatch.yml`); the counts and each uncaught mutant's reading are § 14 |
-| Halmos | `foundry-ci` | every property of the four harnesses, each by a mutant of the code it covers, made for it (`scripts/test-formal-mutants.py`); each mutant and the properties it fails are in § 14 |
+| Halmos | `foundry-ci` | every property of the three harnesses, each by a mutant of the code it covers, made for it (`scripts/test-formal-mutants.py`); each mutant and the properties it fails are in § 14 |
 | Certora | the maintainer's gate — needs `CERTORAKEY`, never CI | every `BatchVerifierStateRoot` and `BatchVerifierTokenOps` rule, by `scripts/test-certora-mutants.sh` (§ 10); the other five specs are not mutation-checked |
 | Echidna | the gate | every property of `EchidnaFuzzer`, each by a mutant made for it (`scripts/test-formal-mutants.py`, § 14) |
-| TLA+ | the gate | `WitnessSwapAndCommitCoordinator` and `RelayState.tla`: each mutation and the property it fails are in § 7. `ResolutionUniverses.tla`: no mutation of the model is recorded (§ 7). `FigaroCore.tla`: each of its 7 counted invariants fails on a mutant of the model made for it (`scripts/test-formal-mutants.py`, § 14). `RouteDeposits.tla`: each of its 10 invariants fails on a mutant of the model made for it (the same script, § 16.6) |
+| TLA+ | the gate | `WitnessSwapAndCommitCoordinator` and `RelayState.tla`: each mutation and the property it fails are in § 7. `ResolutionUniverses.tla`: no mutation of the model is recorded (§ 7). `FigaroCore.tla`: each of its 7 counted invariants fails on a mutant of the model made for it (`scripts/test-formal-mutants.py`, § 14) |
 | Lean 4 | the gate; no CI workflow runs it | proof-checked; a mutation is a build failure. Each data lemma concludes its property or a keccak collision among a finite list of inputs its own computation hashes. Each once assumed keccak injective on all byte strings, which no function into 32-byte words is, so the earlier statements were vacuous and their earlier mutation checks showed only that a proof script broke. The mutations run against the restated lemmas are in § 14 |
 | Rust | `prover-ci`, on a push to `main` or a pull request that touches its paths (the prover, the Core, the attestation contracts and the rest its trigger lists): `figaro-kernel` in one job, the relay and the batch end to end in another | `cargo-mutants` over `figaro-kernel` (`mutation-dispatch.yml`), each mutant run against that crate's own tests alone. A mutant that only a dependent crate's test would catch is therefore counted as missed, which errs on the strict side: it marks a rule the crate's own suite does not hold, and each missed mutant is read by hand. Running the dependent crates' tests for every mutant would rebuild the proof program for each one. The counts and each missed mutant's reading are § 14. The relay, `figaro-sequencer`, by the same workflow's `crate` input and `scripts/cargo-mutants-run.sh`: 58 of its 878 mutants have run, the rest are owed (§ 14) |
 | SDK Vitest | `sdk-ci` | mutation-checked in part, with the uncaught mutants not read (§ 14); the encoders are held by the cross-language vectors and the differential fuzz (`prover-ci`) |
@@ -47,7 +47,7 @@ The floors each measured suite must hold are in `coverage-floors.json`, checked 
 ### In-scope (this document)
 
 - **`FigaroCore`**: `src/core/kernel/FigaroCore.sol` — 2 state-changing external functions, 2 mappings, decentralized and permissionless, nothing paid to the protocol
-- **Protocol compositions**: `AttestationCoordinator`, `KeyRegistry` (the list of keys: every kind's entries, found by kind and key), `MembersRegistry`, `WitnessSwapAndCommitCoordinator`, `RouteDeposits`
+- **Protocol compositions**: `AttestationCoordinator`, `KeyRegistry` (the list of keys: every kind's entries, found by kind and key), `MembersRegistry`, `WitnessSwapAndCommitCoordinator`
 - **Formal models**: the TLA+ models under `formal/` (§ 7) and the Lean 4 files under `formal/lean/`
 - **Tests**: the Foundry, Halmos, Certora, Echidna, and TLA+ harnesses, plus the SDK suite
 - **Frontend**: All pages in `frontend/app/`, components, mechanism modules
@@ -110,11 +110,10 @@ The floors each measured suite must hold are in `coverage-floors.json`, checked 
 - `E-24` **The clause format states its limits on a pattern and a grain, and the SDK applies them**: A string field's `pattern` parses only when it is in the portable core: printable ASCII, at most 256 characters, counts at most 64, an expanded size at most 4,096; a value whose length in UTF-16 units times that size is past 4,194,304 is refused unrun, and a content whose values' work sums past 16,777,216 is refused once; a value under a pattern that leaves printable ASCII does not match. A location field of a standard the format knows is capped at a grain for its disposition: geohash 6 characters public and 12 private, H3 resolution 8 and 15, S2 level 13 and 30, an Open Location Code 6 and 15 in code length. The published format (`sdk/src/clauses/clause-spec.schema.json`, `pattern` and `format`) states each, so any tool in any language applies the same rule; the proof program reads none of them (`DESIGN_DECISIONS.md` § 37, § 42, § 44)
 - `E-25` **The topology leaf opens as no clause leaf**: The orders an order follows are one leaf of the agreement, `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, an inner preimage of 96 bytes; a clause leaf is `keccak256(keccak256(clauseId ‖ clauseDataHash))`, 64 bytes. `AttestationCoordinator` rebuilds only the clause-leaf shape, so no clause id and data hash reach the topology leaf under the signed `checkoutHash`, and it is attested nowhere (`DESIGN_DECISIONS.md` § 31)
 - `E-29` **One value for each name of a private set**: A private committed set's data hash is `keccak256(FIELD_TREE_DOMAIN ‖ keccak256(h(n_0) ‖ … ‖ h(n_{k-1})) ‖ root)`, the names in strictly ascending name-hash order and the root that of an ordered tree whose pairs are hashed left then right. A reader accepts a disclosure only when its name list is in that order, holds the field, and the path is exactly as long as the field's place asks, so two leaves for one name, a leaf at another place, a path that stops at an internal node and a name outside the list all fail; given the spec it also refuses an undeclared name in the list, a list without a required field or without the blinding field (for a parsed spec the required-field check refuses both, since the parser makes every blinding field required; the blinding check refuses it under a spec view the reader did not parse), the blinding field itself and a value of the wrong type (`docs-site/site/protocol/clauses.mdx` § "One field of a private set"; `DESIGN_DECISIONS.md` § 33)
-- `E-30` **A route's deposits**: `RouteDeposits` holds what it was given and no more: after everything is claimed it holds nothing; no leg is oversold, and a pledge is on all its legs or on none; all units of a leg have one price, between `start` and `start + rise`; a committed order's `checkoutHash` is the SDK's; a side that was ready is made whole from the deposit of a side that was not, and nobody takes from a ready side; a side is marked not ready only by what the chain says of it; it never resolves, holds no Core bond, and pays on whether an order was committed, never on how a process resolves (`docs/DESIGN_DECISIONS.md` § 63).
 
 ### Frontend and user invariants
 
-`U-1` to `U-36`: what the reference frontend and the SDK hold for the person using them. Each is stated, with its code and its test, in § 17.
+`U-1` to `U-35`: what the reference frontend and the SDK hold for the person using them. Each is stated, with its code and its test, in § 17.
 
 ---
 
@@ -176,7 +175,6 @@ The floors each measured suite must hold are in `coverage-floors.json`, checked 
 | E-24 | SDK: `isPortablePattern` `sdk/src/clauses/safeRegex.ts:184`, `portablePatternSize` `sdk/src/clauses/safeRegex.ts:192`, `patternWorkExceeded` `sdk/src/clauses/safeRegex.ts:286`, `isPrintableAscii` `sdk/src/clauses/safeRegex.ts:89`, `grainCapOf` `sdk/src/clauses/grain.ts:77`, `validateGrain` `sdk/src/clauses/validate.ts:298` | `sdk/tests/clauses/engineVectors.test.ts` names each boundary (the pattern groups `core …` and `dialect …`, the size limit and the work budgets at each edge, `geohash, public`, `h3, public`, a private geohash) and states the SDK's verdict beside each case; `sdk/tests/clauses/safeRegex.test.ts`, `sdk/tests/clauses/grain.test.ts`; `sdk/tests/clauses/clauseFuzz.test.ts` (generated specs and content, the grain cap among the draws) | `FieldControl` (`frontend/components/runtime/FieldControl.tsx`) checks a value with the SDK's `safeRegexTest` and `patternWorkExceeded` |
 | E-25 | `computeTopologyLeaf` `sdk/src/agreement.ts:235`; `agreementLeaves` `sdk/src/agreement.ts:717` refuses a clause entry under `TOPOLOGY_LEAF_DOMAIN` or `PROVENANCE_LEAF_KEY`; the rebuilt leaf: `clauseLeaf` `src/core/attestation/AttestationCoordinator.sol:185` | `sdk/tests/topologyLeaf.test.ts`: "is reproduced by no pair of a 32-byte clause key and a 32-byte data hash", "has no clause key to build a clause inclusion proof for", "does not open under the leaf shape the coordinator rebuilds" (the leaf opens under the root as itself, and the coordinator's rebuilt leaf, under the domain or a registered clause key, does not); Foundry `TopologyLeafNeverOpensTest` (`testFuzz_theCoordinatorRefusesTheTopologyLeafUnderItsDomain`, `testFuzz_theCoordinatorRefusesTheTopologyLeafUnderAnyKey`) | — |
 | E-29 | `clauseFieldTree` `sdk/src/agreement.ts:499`, `disclosedDataHash` `sdk/src/agreement.ts:570`, `disclosureFitsSpec` `sdk/src/agreement.ts:599`, `verifyClauseFieldDisclosure` `sdk/src/agreement.ts:615`, `verifyClauseFieldInAgreement` `sdk/src/agreement.ts:629`; no contract reads it: the clause leaf over the data hash is the one `AttestationCoordinator` rebuilds | `sdk/tests/privateFieldTree.test.ts`: the B1 group (two leaves for one name, a name outside the committed set, a leaf at another place, an internal node as a leaf, and a tree holding an undeclared name, lacking a required field or lacking the blinding leaf, refused with the spec, the last also under a spec view whose blinding field is optional), the frozen vectors `test/fixtures/field-tree-vectors.json` against the SDK and against the second implementation `sdk/tests/fieldTreeReference.ts`, and the m2/m3/m5 group | `discloseClauseField`, the hash appendix of the evidence file (`frontend/lib/data/audit/hashAppendix.ts`) names the format |
-| E-30 | `RouteDeposits` (`src/composability/RouteDeposits.sol`): `pledge` and `depositTruck` pull the deposits; `stateOutcome` keeps the outcome that works and carries most; `place` computes each order; `handInShipper`, `handInHaulier` and `commitProcess` take signatures and tokens and relay the commit; `claimOrder`, `claimPledge` and `claimTruck` return what is left. `Fingerprint` (`src/composability/Fingerprint.sol`) builds the `checkoutHash` | Foundry, `test/composability/route/`: `FlowTest`, `SidesTest`, `ReadinessTest`, `OwnersTest`, `NashTest`, `HolesTest`, `FuzzTest`, `InvariantTest`, `StorageTest`, `StorageWorkedTest`, the three token tests, `GasTest`; SDK `routeDepositsParity.test.ts` over `test/fixtures/route-agreement-vectors.json` and `route-order-vectors.json` | None: no page of the site uses the contract |
 
 ### E-13 — the two paths, operation by observable
 
@@ -242,9 +240,9 @@ This section tracks features that are not protocol invariants but are significan
 
 ## 7) TLA+ formal models — current posture
 
-Five models, each detailed below: `FigaroCore.tla`,
-`WitnessSwapAndCommitCoordinator.tla`, `ResolutionUniverses.tla`,
-`RelayState.tla` and `RouteDeposits.tla`. This section owns what each model holds, its mutation
+Four models, each detailed below: `FigaroCore.tla`,
+`WitnessSwapAndCommitCoordinator.tla`, `ResolutionUniverses.tla` and
+`RelayState.tla`. This section owns what each model holds, its mutation
 checks and its witnesses; each model's actions, variables and configuration are its own
 file and `.cfg`. The passes of `scripts/test-tla.sh` and their run
 times are in `formal/README.md`; the result of every pass, and the commit it ran at, are in § 14.
@@ -298,36 +296,6 @@ assumed away — it is the modeled attack (`Inv_WitnessRouteBinding`).
 
 Mutation-checked: each deliberate bug of the Next relation is caught by exactly its
 target invariant.
-
-### Model file: `formal/RouteDeposits.tla`
-
-One process of a route (`docs/DESIGN_DECISIONS.md` § 63), from its orders being made to the last
-claim: one shipper, three orders, each with its own haulier; the signing, the commit and the claims
-of `RouteDeposits`. Left open, so that TLC tries every case: each party gives and withdraws its
-approval to the Core at any moment; any order whose earlier orders are in the Core reaches it from
-the two wallets; a commit that fails names any side as not ready, as a party could make it under a
-token that calls its holder; every call comes in any order, in each of the three spans of time. Not in the
-model: the pledges, the trucks and the outcome; a shipper that resolves the process in the Core or
-adds an order of its own to it before the commit; one account behind several parties (the
-`Owners` tests); the token; the Core beyond its two bonds. It is a model of the rules, not the
-Solidity.
-
-| TLA+ invariant | Maps to |
-|---|---|
-| `Conservation`, `Solvent`, `TypeOK` | No token is made or lost; the route never pays out more than it holds, and no wallet is asked for more than it has |
-| `NothingLeft` | Tokens in, tokens out: once every claim is made the route holds nothing of the process |
-| `AllOrNothing` | What the route sends to the Core is the whole of the process or none of it |
-| `ReadyIsWhole` | A side that was ready ends with at least what it began with |
-| `ReadyHaulierIsPaid`, `ReadyShipperIsPaid` | A ready haulier whose order did not reach the Core, in a process where a side was missing, has its payment; a ready shipper has the payment of each order whose haulier was missing |
-| `AbsenceNeverPays` | Nobody gains by not being ready |
-| `MarkedByItsOwnDoing` | A party whose approval stood without a break is never marked not ready, whatever a failed commit names |
-
-`NothingLeft` found a defect while the model was written: a hand-in pulled the rest of the bond of an
-order that had reached the Core from the wallets and whose deposit had been paid back, and no claim
-could return it. `handInShipper` leaves such an order out, and
-`test_hand_in_after_an_order_went_to_the_core_and_was_claimed` (`Sides.t.sol`) holds the contract to
-it. Mutation-checked: each invariant fails, alone in the configuration, on one change of the model
-(`scripts/test-formal-mutants.py`); the changes and their runs are in § 16.6.
 
 ### Model file: `formal/ResolutionUniverses.tla`
 
@@ -543,7 +511,7 @@ made for it (`scripts/test-formal-mutants.py`); each change and its run are in �
 
 ## 9) Halmos symbolic testing — current posture
 
-### Harnesses: `test/core/kernel/HalmosFigaroCore.t.sol` + `test/registries/HalmosMembersRegistry.t.sol` + `test/registries/HalmosKeyRegistry.t.sol` + `test/composability/route/HalmosRouteDeposits.t.sol`
+### Harnesses: `test/core/kernel/HalmosFigaroCore.t.sol` + `test/registries/HalmosMembersRegistry.t.sol` + `test/registries/HalmosKeyRegistry.t.sol`
 
 Halmos proves each property for every input its bounded call trace admits, on the compiled bytecode (the harnesses `scripts/test-halmos.sh` names). The result of every pass: § 14.
 
@@ -596,20 +564,8 @@ withdrawal; a withdrawal is final: nothing restores the stake; cross-key
 isolation; and a registration and its withdrawal reached
 (`check_reach_aRegistrationAndItsWithdrawalSucceed`).
 
-**HalmosRouteDeposits** (`HalmosRouteDeposits.t.sol`) — what a route's deposits pull and give back
-(`docs/DESIGN_DECISIONS.md` § 63), on a route of two legs fixed in `setUp`, for every units, legs, least
-load, time and caller: a pledge pulls its units times the highest price of each leg it uses, and is
-within a truck of each; a truck pulls its units times the sum of every leg's highest price; nothing
-enters from the close on; nothing leaves before the time for stating outcomes ends; with no outcome a
-pledge and a truck each come back whole, once, whoever asks, with another deposit held beside it; a
-pledge passed again with another shipper, units or legs is refused; a truck nobody deposited gives
-nothing; and a pledge and a truck reached (`check_reach_aPledgeAndATruckSucceed`). The harness sets
-`--loop 9` itself, because `pledge` walks eight leg places: no path is cut. The steps after the close
-(the outcome, the orders, the signing, the commit, the claims on an order) are not in the harness;
-the Foundry tests of E-30 cover them.
-
 A property that passes may still be vacuous. A mutation of the code under proof shows it can fail:
-`scripts/test-formal-mutants.py` holds one or more mutants for each property of the four harnesses,
+`scripts/test-formal-mutants.py` holds one or more mutants for each property of the three harnesses,
 runs each property alone on its mutated copy, and marks it caught or survived; the runs are in
 § 14. A new property gets its mutant in that script before it is counted as evidence.
 
@@ -714,18 +670,6 @@ Two positions of any token addresses and any users, each token a standard ERC-20
 
 The three `_fund` entries of `certora/token-ops.inventory` cite this rule. § 14 carries its run.
 
-**RouteDepositsTokenOps** (`RouteDeposits` linked to `FigaroCore` and one ERC-20 instance, the token of every route a rule reads)
-
-| CVL rule | Maps to | Type |
-|---|---|---|
-| `aPledgeComesFromTheCaller`, `aTruckComesFromTheCaller`, `aShippersHandInComesFromTheCaller`, `aHauliersHandInComesFromTheCaller` | E-30 | What a pledge, a truck's deposit or a hand-in brings in comes from the caller, the route gains exactly that, and no other balance moves |
-| `aPledgesClaimPaysItsShipper`, `aTrucksClaimPaysItsHaulier`, `anOrdersClaimPaysItsSide` | E-30 | What a claim pays goes to the party the entry names, the route loses exactly that, and no other balance moves, the caller's included |
-| `aCommitMovesTokensAmongTheRouteThePartiesAndTheCore` | E-30 | A commit of a one-order process moves tokens only among the route, the order's two parties and the Core, makes and loses none, brings nothing into the route and takes nothing out of the Core |
-| `noOtherFunctionMovesAToken` | E-30 | `stateOutcome` moves no token |
-| `onlyTheRouteCallsCommitAll` | E-30 | `commitAll` refuses every caller but the route |
-
-Bounds: one token for every route of a rule; two loop iterations; hand-ins and claims over at most two orders, the commit over one; the token keeps its own rule that balances sum within its supply, stated where a rule reads them. The prover reaches no completing path of `createRoute` or `place` within the loop bound, so `noOtherFunctionMovesAToken` leaves them out: Foundry `NoTokenCallTest` (`test/composability/route/Tokens.t.sol`) holds that the token is not called while a route is created, an outcome stated and the orders placed. Amounts and who is owed what are the Foundry tests' and the TLA+ model's. The three `RouteDeposits` entries of `certora/token-ops.inventory` cite these rules. § 16.6 carries the run. Not mutation-checked.
-
 ### Status
 
 Each `.conf` sets `rule_sanity: basic`. `BatchVerifierTokenOps` and
@@ -761,7 +705,6 @@ The SDK test files that map to an invariant or a row above. The suite holds many
 | `geo.test.ts` | Geohash matching, haversine distance | Delivery attestation |
 | `orderFee.test.ts` | The order fee: a third of the gas of commit and resolve at the latest block's base fee, the 60/30/10 shares adding up to the fee, a share with no payable recipient sent to the DAO, the Multicall3 bundle (every transfer, then the committing call, which may not fail), `planOrderFee` and `commitWithOrderFee`, which reads every recipient itself, the founder's table against the expectations files, and the fee read back from a commit's transaction (`orderFeePaidIn`) | U-34, U-35 |
 | `signerGateOrderFee.test.ts` | The policy signer on an order fee's bundle: it signs the bundle the SDK sends and refuses a call that may fail, a last call that commits no order, a call with calldata before the commit, a fourth transfer, a value other than the transfers' sum, a sum above one order's fee at the fee cap, and any other function of Multicall3 | U-34 |
-| `routeDepositsParity.test.ts` | The agreement `RouteDeposits` builds on the chain against the SDK's: the route's fixture recomputed from the repository's clauses and `reefer-carriage`, and for every order the contract made, `computeCheckoutHash` and the sign gate | E-30 |
 | `orderFeeVectors.test.ts` | The fee, the shares and the provenance proofs of `test/fixtures/order-fee-vectors.json`, the same vectors `prover/sequencer/src/fee.rs` reads | The relay's fee equals the SDK's |
 | `orderPayment.test.ts` | An order's cost under a relay's quote, the ERC-7715 request for it, and the wallet answers refused: another account, another DelegationManager, an account not on the chain | The allowance an order on the batch path is paid from |
 
@@ -1007,15 +950,6 @@ Of the agent audits' findings, five were vulnerabilities in the published releas
 | Certora | `SwapCoordinatorTokenOps.spec` | § 14 |
 | TLA+ | `formal/WitnessSwapAndCommitCoordinator.tla` | § 14, the coordinator model's row; a model, not the code |
 | Mutation, `mewt` | the coordinator | § 14: no uncaught mutant in the coordinator |
-| Foundry, `RouteDeposits` | `test/composability/route/`, 128 tests, on the legacy build, the via-IR build and the coverage build | pass, run locally; E-30 |
-| Slither, `RouteDeposits` | `src/composability` within the scan of § 16.1 | four Medium results, triaged in `docs/AUDITOR_HANDOVER.md` § Static analysis |
-| Lean 4, `RouteDeposits` (its rules, modeled) | `formal/lean/FigaroRoute.lean`: places, the last load, deposits, the signing step's Nash equilibrium, who calls `place` and who calls `commitProcess` and pays the order fee, and the bound on false freight | `lake build` in `formal/lean/`, run locally: built; a model, not the code |
-| Halmos, `RouteDeposits` | `HalmosRouteDeposits`, 10 properties of the deposits and their refunds with no outcome (§ 9) | Halmos 0.3.3 with z3 4.15.2, run locally: 10 passed, no path cut at the loop bound |
-| Halmos mutants, `RouteDeposits` | each of the harness's 10 properties fails on a change of the contract made for it | `scripts/test-formal-mutants.py`, 12 mutants, run locally at `4570719cd`: 12 of 12 caught. Every pledge refused fails `check_reach_aPledgeAndATruckSucceed`; a pledge that deposits the start price, `check_aPledgePullsItsLegsTops`; no check against a truck's units, `check_aPledgeIsWithinItsLegs`; a truck that deposits one leg's top, `check_aTruckPullsEveryLegsTop`; no close for a pledge, `check_nothingEntersFromTheClose`; a truck claimed early, `check_nothingLeavesBeforeTheOutcomeEnds`; a pledge refunded short, and one claimed twice, `check_aPledgeWithNoPlaceComesBackWhole`; a pledge not checked against its hash, `check_aPledgePassedWrongIsRefused`; a truck refunded short, and one claimed twice, `check_aTruckThatDoesNotRunComesBackWhole`; no check that a truck was deposited, `check_noTruckNoClaim` (this run took 2,069 s, the others under 100 s each) |
-| TLA+, `RouteDeposits` (its rules, modeled) | `formal/RouteDeposits.tla`, 10 invariants over one process of three orders (§ 7) | TLC 2.19, run locally: no error, 10,227,058 states generated, 781,615 distinct |
-| TLA+ mutants, `RouteDeposits.tla` | each of the 10 invariants fails on a change of the model made for it | `scripts/test-formal-mutants.py`, run locally: 10 of 10 caught. A fourth span of time fails `TypeOK`; a commit that keeps the tokens it sends, `Conservation`; a shipper's claim of a bond it never handed in, `Solvent`; a hand-in that pulls for an order already claimed, `NothingLeft`; a commit that sends only the orders whose haulier is ready, `AllOrNothing`; a ready shipper that pays where it is owed, `ReadyIsWhole` and `ReadyShipperIsPaid`; a ready haulier left unpaid, `ReadyHaulierIsPaid`; a missing haulier paid beside a missing shipper, `AbsenceNeverPays`; a failed commit that marks whom it names, `MarkedByItsOwnDoing` |
-| Certora, `RouteDeposits` | `RouteDepositsTokenOps.spec`, 10 rules on where the route's tokens come from and go (§ 14's Certora tables name them and their bounds) | Certora, run through the cloud prover: "No errors found by Prover!", each rule with its vacuity check (job `e169357de5cc4dbca1d6eeb701af3baa`, at `3e33b6658`) |
-| Echidna, line-by-line mutation, mutation of the Certora rules, outside review, `RouteDeposits` | not run | none exists for this contract; it is not deployed |
 | Reports from outside the project | GHSA-hrvw-f3jx-f45m (LOW): the coordinator returns its whole input-token balance to the leg's party, not the leg's own residual | stated as a limit of `coordinatorTokenConservation` in § 14 before the report; accepted, `docs/DESIGN_DECISIONS.md` § 60 (`b4aefe5ad`) |
 
 ### 16.7 The proof program (`prover/program`, `prover/lib`)
@@ -1128,7 +1062,6 @@ Each row states one invariant in one sentence, the code that enforces it and the
 | U-33 | The audit page states the financial statements of a process, one per seller and one consolidated, each figure of every balance sheet, income statement and cash-flow leg per token equal to the SDK's projection (`projectAllFinancialStatements`) over the order emitters' events, every amount in the token's smallest unit. | `ProcessFinancialsView` (`frontend/app/(app)/audit/_components/ProcessFinancialsView.tsx`); `statementsDocument` (`frontend/lib/data/audit/documentProjection.ts`); `DocumentView` (`frontend/app/(app)/audit/_components/DocumentView.tsx`); `projectAllFinancialStatements` (`sdk/src/derive/statements.ts`) | SDK `financialStatements.test.ts`; end-to-end `process-statements-cross-check.devnet.spec.ts` (the newest resolved process: each header, part, entry, legend label and cash-flow leg equals the projection run in the test over the chain's events, read with no wallet; its run: § 14). Gap: the wallet's own statements on `/data/explore` are not checked in a browser |
 | U-34 | A direct-path commit this project's frontend sends carries the order fee, a third of the gas of the order's commit and resolve at the latest block's base fee, split 60% to the designer of record while its process design's deposit stands, 30% to the DAO's Safe and 10% to the founder, a share with no payable recipient sent to the DAO so the fee is the same, all in one Multicall3 transaction with the committing call; the confirm shows each share and its address before the wallet opens. On the batch path the confirm shows the same fee, the order's share of the batch's gas and the allowance the wallet is asked for; a wallet that cannot grant one, or a relay that names another DAO or founder, signs and sends nothing. | `orderFee`, `orderFeeShares`, `planOrderFee`, `commitWithOrderFee` (`sdk/src/orderFee.ts`); `readOrderFeeRecipients`, `sendWithOrderFee` (`frontend/lib/fee/orderFee.ts`); `priceBatchOrder` (`frontend/lib/fee/batchPayment.ts`); `AgreementPreviewModal` (`frontend/components/runtime/AgreementPreviewModal.tsx`) | `sdk/tests/orderFee.test.ts`; `sdk/tests/orderPayment.test.ts`; `frontend/tests/lib/orderCommitmentFlowBatchPath.test.tsx`; `frontend/tests/lib/orderFeeSend.test.tsx` (`FigaroCore`'s `commit` and the coordinator's `swapAndCommit`); `frontend/tests/components/AgreementPreviewModalOrderFee.test.tsx`. Gap: no test sends the bundle with a commit on a chain (`docs/DESIGN_DECISIONS.md` § 62) |
 | U-35 | The audit and evidence reports show the order fee a direct-path commit paid, read from that commit's transaction: the amount in ETH, who paid it and each address paid on the commit's line of the timeline, and in the statements a row for the account that paid and a leg on the process's. A commit sent without a fee shows none; a transaction that cannot be read, and a batched order's fee, are named unread, never shown as no fee. | `orderFeePaidIn` (`sdk/src/orderFee.ts`); `projectFinancialStatements` (`sdk/src/derive/statements.ts`); `readOrderFeesPaid`, `readOrderFeePaid`, `orderFeeDetails` (`frontend/lib/data/audit/orderFeesPaid.ts`); `buildProcessTimeline`; `ProcessFinancialsView` | `sdk/tests/orderFee.test.ts`; `sdk/tests/financialStatements.test.ts`; `frontend/tests/lib/orderFeesPaid.test.ts`; `frontend/tests/lib/evidenceRecordWhole.test.ts`; `frontend/tests/components/AuditFiguresSdkArithmetic.test.tsx` |
-| U-36 | The audit and evidence reports show the events of the route that made a process (`RouteDeposits`): the route's creation and outcome, the process's orders and hand-ins, and its parties' pledges, trucks and payments, each row naming the route contract. The contract is the one the page's deployment record names, found in the receipt of the process's commit and held to the process by the hash of each order it made; another contract that emits the route's logs with a copy of the process's orders gains no row, and where the record names no route no receipt is read; another process's rows, another route's and a stranger's are left out; a commit no route sent gains no row; a receipt that cannot be read is named unread. The order page shows the same rows around the order's own, the route's rows up to the commit before it; a process no route made costs one receipt read and no scan. | `readRouteEvents`, `readProcessRouteEvents` (`frontend/lib/data/audit/routeEvents.ts`); `buildProcessTimeline`; `useProcessRouteEvents`; `OrderTimelineView`; `ROUTE_DEPOSITS_ABI` (`sdk/src/abis.ts`) | `frontend/tests/lib/routeEvents.test.ts`; `frontend/tests/lib/processTimelineRoute.test.ts`; `frontend/tests/lib/processRouteEvents.test.ts`; `frontend/tests/components/OrderTimelineRouteRows.test.tsx`; `sdk/tests/abiParity.test.ts` |
 
 E-8, E-18 and E-19 (§ 2) hold that a private clause's content stays off every public surface and reaches the counterparty only by its request; they are frontend and user invariants too, and are not repeated here.
 
@@ -1203,7 +1136,7 @@ What no row here proves: the § 14 rows marked owed, among them a real proof fro
 |---|---|---|---|---|
 | CR-P1 | The chain carries the parties, the amounts, the token and fingerprints, and no content; every event field has a stated reader and grain. | `commit` `src/core/kernel/FigaroCore.sol:142`; `attestAsSeller` `src/core/attestation/AttestationCoordinator.sol:122` | `sdk/tests/abiParity.test.ts`, "the table and the compiled events list the same fields, at the same positions, with the same types", "every row says who reads the field, citing the code, or says no reader was found; and states a grain", and the group "data: the chain holds a fingerprint, never content; the protocol holds no user data to sell". § 14: the SDK's Vitest row | holds |
 | CR-P2 | Who traded with whom is public: Figaro hides content, never the parties. | `commit` `src/core/kernel/FigaroCore.sol:142` | the same table test as CR-P1; `docs/DATA_LAYER.md` | holds, for the fields each event carries. A wallet's link to a person is outside the contracts. |
-| CR-P3 | In the SDK, the public form of an agreement withholds every clause with a private field, nested ones included, and withholds a clause whose spec is not loaded. | `publicForm` `sdk/src/projection.ts:391`; `withholdClauseContent` `sdk/src/agreement.ts:648` | `sdk/tests/projection.test.ts`, "withholds a private clauseEntry, keeps a public one plaintext", "withholds a clause whose private field is nested in an object or an array", "withholds a clause whose clause spec is not loaded (fail-closed)". § 14: the SDK's Vitest row | holds |
+| CR-P3 | In the SDK, the public form of an agreement withholds every clause with a private field, nested ones included, and withholds a clause whose spec is not loaded. | `publicForm` `sdk/src/projection.ts:390`; `withholdClauseContent` `sdk/src/agreement.ts:648` | `sdk/tests/projection.test.ts`, "withholds a private clauseEntry, keeps a public one plaintext", "withholds a clause whose private field is nested in an object or an array", "withholds a clause whose clause spec is not loaded (fail-closed)". § 14: the SDK's Vitest row | holds |
 | CR-P4 | No batched operation carries a clause's content: the SDK's client sends the coordinator's arguments and a fingerprint, this project's relay logs no witness values, and the proof program checks the leaf's inclusion. | `SequencerAttestationWitness` `sdk/src/agent/sequencer.ts:39` | `sdk/tests/sequencer.test.ts`, "an attestation submission carries the coordinator's arguments and no field for content"; `prover/sequencer/tests/sequencer.rs` `an_attestation_in_another_witness_shape_is_refused_without_logging_its_values`; `prover/lib/tests/parity.rs` `a_seller_attestation_is_accepted_on_the_leaf_s_inclusion`. § 14: the SDK's Vitest row, the relay's cargo row and the proof program's Rust row | holds |
 | CR-P5 | In the reference frontend, the evidence file a party pins holds no private witness content and no blinding value. | `RecoursePanel` `frontend/components/runtime/RecoursePanel.tsx:53` | `frontend/tests/components/RecoursePanelPinnedEvidence.test.tsx`, "the pinned blob holds no private witness content, kept or received, and no blinding value". § 14: the frontend's Vitest row | holds |
 | CR-P6 | The static export the reference frontend's CI builds holds no personal detail. | `scripts/check-export-no-personal-info.mjs` | `.github/workflows/frontend-ci.yml`, the step "Scan the static export for personal information"; § 17, U-1. § 14: the frontend's row on the static export | holds, for the export CI builds. The scan of the export an operator uploads runs at the upload, and no result of it is stated here. |

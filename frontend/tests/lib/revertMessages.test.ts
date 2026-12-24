@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
     KEY_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
     CORE_ABI, MEMBERS_REGISTRY_ABI,
-    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, ROUTE_DEPOSITS_ABI,
+    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 } from "@figaro-protocol/sdk";
 import { FIGARO_ERROR_MESSAGES, contractRevertMessage } from "@/lib/shared/errors";
 
@@ -21,7 +21,7 @@ type AbiItem = { type: string; name?: string };
 const sdkAbis: readonly (readonly AbiItem[])[] = [
     KEY_REGISTRY_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
     CORE_ABI, MEMBERS_REGISTRY_ABI,
-    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, ROUTE_DEPOSITS_ABI,
+    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 ];
 const errorsOf = (abi: readonly AbiItem[]) => abi.filter((x) => x.type === "error").map((x) => x.name!);
 

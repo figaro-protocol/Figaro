@@ -1,5 +1,5 @@
 name = "figaro-equilibrium"
-defaultTargets = ["FigaroEquilibrium", "FigaroData", "FigaroRoute"]
+defaultTargets = ["FigaroEquilibrium", "FigaroData"]
 
 [[lean_lib]]
 name = "FigaroEquilibrium"
@@ -7,6 +7,3 @@ name = "FigaroEquilibrium"
 [[lean_lib]]
 name = "FigaroData"
 roots = ["FigaroKeccak", "FigaroMerkle", "FigaroStateTree"]
-
-[[lean_lib]]
-name = "FigaroRoute"
