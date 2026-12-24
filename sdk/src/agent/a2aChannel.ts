@@ -27,7 +27,7 @@
 
 import { isPlainRecord, type Hex } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import type { EndpointPostOptions, EndpointResolver } from "./httpChannel.js";
+import type { EndpointPostOptions, EndpointResolver, HttpOfferResponse } from "./httpChannel.js";
 import { postToEndpoint, readCappedResponseText } from "./httpChannel.js";
 import {
     answerOffer,
@@ -174,12 +174,9 @@ export class A2aChannel implements CoordinationChannel {
 
 /** A status + body for the seller's server to write back (A2A errors still
  *  ride HTTP 200 — JSON-RPC carries the failure), and the responder's result
- *  (`answer`), which stays with the seller. */
-export interface A2aOfferResponse {
-    status: number;
-    body: string;
-    answer: OfferAnswer;
-}
+ *  (`answer`), which stays with the seller: the shape the HTTP responder
+ *  answers with. */
+export type A2aOfferResponse = HttpOfferResponse;
 
 function errorResponse(id: string | number | null, code: number, message: string, answer: OfferAnswer): A2aOfferResponse {
     const body: A2aResponse = { jsonrpc: "2.0", id, error: { code, message } };
