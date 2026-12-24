@@ -135,11 +135,7 @@ mod tests {
     use super::*;
 
     fn vectors() -> serde_json::Value {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../test/fixtures/order-fee-vectors.json"
-        );
-        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        figaro_test_support::fixture("order-fee-vectors.json")
     }
 
     fn read<T: std::str::FromStr>(v: &serde_json::Value) -> T

@@ -15,6 +15,17 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The relay reads the latest block in one place
+
+The relay read the latest block twice: once for the batch's clock and the block's gas limit
+(`latest_header`, `prover/sequencer/src/submitter.rs`) and once for the base fee the order fee is
+defined by (`read_base_fee`, `prover/sequencer/src/payment.rs`). `read_base_fee` now calls
+`latest_header`. One answer changes: when the node returns no latest block, a quote or a payment
+check fails with "the node returned no latest block", where it said "the latest block has no base
+fee". A block that has no base fee, and a read that fails, are reported as before.
+`the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read` in `payment.rs` holds the
+three.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause
