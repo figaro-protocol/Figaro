@@ -126,6 +126,7 @@ describe("/s/checkout — each network read resolved empty", () => {
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await flush();
         const text = container.textContent ?? "";
+        expect(text).toMatch(/Member not found/);
         expect(text).toMatch(/No member page for/);
         expect(text).not.toMatch(/Loading/);
         expect(text).not.toMatch(ERROR_TEXT);

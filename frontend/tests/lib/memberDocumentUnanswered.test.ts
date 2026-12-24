@@ -67,6 +67,7 @@ describe("a member document: a gateway that did not answer is failed, a document
         vi.stubGlobal("fetch", fetchSpy);
         expect(await fetcher().fetch("")).toBeNull();
         expect(await fetcher().fetch("https://member.example/profile.json")).toBeNull();
+        expect(await fetcher().fetch("http://member.example/profile.json")).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 });
