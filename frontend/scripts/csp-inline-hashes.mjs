@@ -15,9 +15,9 @@
 //        records, `paperExportDir`)
 
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { paperExportDir } from "./paper-latex.mjs";
+import { filesUnder } from "../../scripts/files-under.mjs";
 import { isProgram } from "../../scripts/run-as-program.mjs";
 
 // A script element as a browser reads one: either case, and an end tag that may carry whitespace
@@ -40,18 +40,10 @@ export function withInlineScriptPolicy(html) {
     return bare.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${policy}"/>`);
 }
 
-function* htmlFiles(dir) {
-    for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        if (statSync(full).isDirectory()) yield* htmlFiles(full);
-        else if (entry.endsWith(".html")) yield full;
-    }
-}
-
 if (isProgram(import.meta.url)) {
     const dir = process.argv[2] ?? paperExportDir();
     let pages = 0;
-    for (const file of htmlFiles(dir)) {
+    for (const file of filesUnder(dir).filter((f) => f.endsWith(".html"))) {
         const html = readFileSync(file, "utf8");
         const out = withInlineScriptPolicy(html);
         if (out !== html) writeFileSync(file, out);

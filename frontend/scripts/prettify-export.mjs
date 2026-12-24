@@ -15,8 +15,8 @@
 // of `npm run build` (manual builds, the Playwright webServer, deploys) serves
 // pageable HTML. The export root is the one `next build` records (`paperExportDir`).
 
-import { readdirSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { filesUnder } from "../../scripts/files-under.mjs";
 import { paperExportDir } from "./paper-latex.mjs";
 
 const distDir = paperExportDir();
@@ -25,22 +25,12 @@ const distDir = paperExportDir();
 const BLOCK_CLOSERS =
     /<\/(p|h[1-6]|clauseEntry|article|li|ul|ol|table|thead|tbody|tr|blockquote|figure|main|header|footer|nav|aside|title|head|script|style)>/g;
 
-function* htmlFiles(dir) {
-    for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        const st = statSync(full);
-        if (st.isDirectory()) {
-            // _next holds JS/CSS chunks and build metadata — no page HTML.
-            if (entry !== "_next") yield* htmlFiles(full);
-        } else if (entry.endsWith(".html")) {
-            yield full;
-        }
-    }
-}
+// _next holds JS/CSS chunks and build metadata: no page HTML.
+const htmlFiles = filesUnder(distDir, (_path, name) => name !== "_next").filter((file) => file.endsWith(".html"));
 
 let files = 0;
 let added = 0;
-for (const file of htmlFiles(distDir)) {
+for (const file of htmlFiles) {
     const before = readFileSync(file, "utf8");
     const after = before.replace(BLOCK_CLOSERS, (m) => `${m.slice(0, -1)}\n>`);
     if (after !== before) {
