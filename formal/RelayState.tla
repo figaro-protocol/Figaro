@@ -313,7 +313,8 @@ relayVars == <<alive, mirror, ready, phase, inflight, kept, journal, knownRevoke
 
 Range(s) == {s[i] : i \in DOMAIN s}
 Pos(x) == CHOOSE i \in DOMAIN hist : hist[i] = x
-Entry(root, prev) == [root |-> root, prev |-> prev]
+\* The journal's record of the state a batch leaves.
+EntryOf(b) == [root |-> b.new, prev |-> b.prev]
 JournalRoots(r) == {e.root : e \in journal[r]}
 
 \* `keep`: once the kept file is written, the journal keeps exactly the
@@ -442,7 +443,7 @@ Build(r) ==
         /\ LET b == [prev |-> mirror[r], new |-> nextId, parties |-> ps] IN
             /\ inflight' = [inflight EXCEPT ![r] = b]
             /\ journal' = IF HoldBeforeSend
-                          THEN [journal EXCEPT ![r] = @ \cup {Entry(b.new, b.prev)}]
+                          THEN [journal EXCEPT ![r] = @ \cup {EntryOf(b)}]
                           ELSE journal
             /\ phase' = [phase EXCEPT ![r] = "held"]
     /\ nextId' = nextId + 1
@@ -457,18 +458,23 @@ Send(r) ==
 \* The defect HoldBeforeSend = FALSE restores: the state is written after.
 HoldAfterSend(r) ==
     /\ alive[r] /\ phase[r] = "sentUnheld"
-    /\ journal' = [journal EXCEPT ![r] = @ \cup {Entry(inflight[r].new, inflight[r].prev)}]
+    /\ journal' = [journal EXCEPT ![r] = @ \cup {EntryOf(inflight[r])}]
     /\ phase' = [phase EXCEPT ![r] = "sent"]
     /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, alive, mirror, ready, inflight, kept, knownRevoked>>
+
+\* The loop is back at its head with no batch in hand: after an outcome,
+\* and after a crash.
+Idle(r) ==
+    /\ phase' = [phase EXCEPT ![r] = "idle"]
+    /\ ready' = [ready EXCEPT ![r] = FALSE]
+    /\ inflight' = [inflight EXCEPT ![r] = NoBatch]
 
 \* The outcome: the batch landed (this send, or an earlier one) — adopt it.
 Landed(r) ==
     /\ alive[r] /\ phase[r] = "sent"
     /\ vRoot = inflight[r].new
     /\ \E written \in BOOLEAN : Adopt(r, inflight[r].new, written)
-    /\ phase' = [phase EXCEPT ![r] = "idle"]
-    /\ ready' = [ready EXCEPT ![r] = FALSE]
-    /\ inflight' = [inflight EXCEPT ![r] = NoBatch]
+    /\ Idle(r)
     /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, alive, knownRevoked>>
 
 \* The outcome: refused for a reason other than a revoked approval
@@ -480,10 +486,8 @@ NotLanded(r) ==
     /\ (vRoot # inflight[r].prev \/ inflight[r].parties \cap revoked = {})
     /\ journal' = IF HoldThroughRevert
                   THEN journal
-                  ELSE [journal EXCEPT ![r] = @ \ {Entry(inflight[r].new, inflight[r].prev)}]
-    /\ phase' = [phase EXCEPT ![r] = "idle"]
-    /\ ready' = [ready EXCEPT ![r] = FALSE]
-    /\ inflight' = [inflight EXCEPT ![r] = NoBatch]
+                  ELSE [journal EXCEPT ![r] = @ \ {EntryOf(inflight[r])}]
+    /\ Idle(r)
     /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, alive, mirror, kept, knownRevoked>>
 
 \* The outcome: refused because a party revoked its approval after the
@@ -500,9 +504,7 @@ RefusedRevoked(r) ==
     /\ inflight[r].parties \cap revoked # {}
     /\ knownRevoked' = [knownRevoked EXCEPT ![r] = @ \cup (inflight[r].parties \cap revoked)]
     /\ IF RebatchDropsRevoker
-       THEN /\ phase' = [phase EXCEPT ![r] = "idle"]
-            /\ ready' = [ready EXCEPT ![r] = FALSE]
-            /\ inflight' = [inflight EXCEPT ![r] = NoBatch]
+       THEN Idle(r)
        ELSE /\ phase' = [phase EXCEPT ![r] = "held"]
             /\ ready' = ready
             /\ inflight' = inflight
@@ -511,6 +513,13 @@ RefusedRevoked(r) ==
 (***************************************************************************)
 (* The world around the relays.                                            *)
 (***************************************************************************)
+\* The verifier takes a batch: its root moves, and the batch's operations
+\* are on chain exactly when the design makes it refuse a batch without them.
+Lands(b) ==
+    /\ vRoot' = b.new
+    /\ hist' = Append(hist, b.new)
+    /\ chainOps' = IF OpsOnChain THEN chainOps \cup {b} ELSE chainOps
+
 \* `settleBatch` is permissionless: any published proof lands while the
 \* verifier's root is its previous root — this relay's send, a resend,
 \* anyone — and every party's bond still pulls (none has revoked).
@@ -518,9 +527,7 @@ Settle(b) ==
     /\ b \in published
     /\ vRoot = b.prev
     /\ b.parties \cap revoked = {}
-    /\ vRoot' = b.new
-    /\ hist' = Append(hist, b.new)
-    /\ chainOps' = IF OpsOnChain THEN chainOps \cup {b} ELSE chainOps
+    /\ Lands(b)
     /\ UNCHANGED <<published, nextId, revoked, alive, mirror, ready, phase, inflight, kept, journal, knownRevoked>>
 
 \* A submitter that is no relay here holds a copy of the state behind the
@@ -535,9 +542,7 @@ ForeignSettle ==
     /\ \E ps \in SUBSET (Parties \ revoked) :
         /\ ps # {}
         /\ LET b == [prev |-> vRoot, new |-> nextId, parties |-> ps] IN
-            /\ vRoot' = b.new
-            /\ hist' = Append(hist, b.new)
-            /\ chainOps' = IF OpsOnChain THEN chainOps \cup {b} ELSE chainOps
+            Lands(b)
     /\ nextId' = nextId + 1
     /\ UNCHANGED <<published, revoked, alive, mirror, ready, phase, inflight, kept, journal, knownRevoked>>
 
@@ -554,9 +559,7 @@ Revoke(p) ==
 Crash(r) ==
     /\ alive[r]
     /\ alive' = [alive EXCEPT ![r] = FALSE]
-    /\ ready' = [ready EXCEPT ![r] = FALSE]
-    /\ phase' = [phase EXCEPT ![r] = "idle"]
-    /\ inflight' = [inflight EXCEPT ![r] = NoBatch]
+    /\ Idle(r)
     /\ mirror' = [mirror EXCEPT ![r] = Genesis]
     /\ knownRevoked' = [knownRevoked EXCEPT ![r] = {}]
     /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, kept, journal>>
@@ -996,6 +999,11 @@ RInit ==
     /\ aCodeAuth = FALSE
     /\ aBy = {}
 
+\* A wallet, the buyer's here and the attesting party's below: installing
+\* its own code needs the key and happens once; a lost key stays lost.
+WalletInstalls(key, code) == key /\ ~code /\ code' = TRUE
+WalletLosesKey(key) == key /\ key' = FALSE
+
 \* A commit, the buyer's and its seller's signatures both on it: the root
 \* order creates the process, each later one extends it while it is open.
 RCommit(o, p) ==
@@ -1019,15 +1027,12 @@ RSign(v) ==
 \* The buyer's wallet installs its own code (an EIP-7702 delegation carrying
 \* the wallet's own guardian authorization), which needs the key.
 RInstall ==
-    /\ rKey
-    /\ ~rCode
-    /\ rCode' = TRUE
+    /\ WalletInstalls(rKey, rCode)
     /\ UNCHANGED <<rSeq, rPay, rCv, rResolved, rAuths, rPaid, rSigned, rKey, rCodeAuths, rBy>>
 
 \* The buyer loses its key; whatever its wallet installed stays.
 RLoseKey ==
-    /\ rKey
-    /\ rKey' = FALSE
+    /\ WalletLosesKey(rKey)
     /\ UNCHANGED <<rSeq, rPay, rCv, rResolved, rAuths, rPaid, rSigned, rCode, rCodeAuths, rBy>>
 
 \* The installed code authorizes a resolve over the value the process holds
@@ -1040,17 +1045,21 @@ RCodeSign(v) ==
     /\ rCodeAuths' = rCodeAuths \cup {v}
     /\ UNCHANGED <<rSeq, rPay, rCv, rResolved, rAuths, rPaid, rSigned, rKey, rCode, rBy>>
 
-\* A batch applies an authorization, whoever holds it. The guest resolves
-\* every order the process holds (the listing must be complete), and under
-\* the design refuses one whose signed value is not the process's now.
-RApply(v) ==
+\* A resolve in either form: the guest resolves every order the process
+\* holds (the listing must be complete), and under the design refuses one
+\* whose signed value is not the process's now.
+RResolves(v) ==
     /\ ~rResolved
     /\ ResolveBoundToState => v = rCv
     /\ rResolved' = TRUE
     /\ rPaid' = Range(rSeq)
     /\ rSigned' = v
-    /\ rBy' = "key"
     /\ UNCHANGED <<rSeq, rPay, rCv, rAuths, rKey, rCode, rCodeAuths>>
+
+\* A batch applies an authorization, whoever holds it.
+RApply(v) ==
+    /\ RResolves(v)
+    /\ rBy' = "key"
 
 \* A batch applies a wallet-code resolve: bytes anyone submitted for value
 \* v. The guest checks the process, the value and the list as for the
@@ -1058,15 +1067,10 @@ RApply(v) ==
 \* then requires the buyer's account to have code and the code to validate
 \* the digest, and refuses the batch otherwise.
 RApplyCode(v) ==
-    /\ ~rResolved
     /\ rSeq # <<>>     \* the guest refuses an unknown process
-    /\ ResolveBoundToState => v = rCv
     /\ VerifierChecksWalletCode => (rCode /\ v \in rCodeAuths)
-    /\ rResolved' = TRUE
-    /\ rPaid' = Range(rSeq)
-    /\ rSigned' = v
+    /\ RResolves(v)
     /\ rBy' = IF rCode /\ v \in rCodeAuths THEN "code" ELSE "other"
-    /\ UNCHANGED <<rSeq, rPay, rCv, rAuths, rKey, rCode, rCodeAuths>>
 
 (***************************************************************************)
 (* THE ATTESTATION AUTHORIZATION (kernel.rs's `apply_attestation`,         *)
@@ -1081,15 +1085,12 @@ ASign ==
 
 \* The party's wallet installs its own code, which needs the key.
 AInstall ==
-    /\ aKey
-    /\ ~aCode
-    /\ aCode' = TRUE
+    /\ WalletInstalls(aKey, aCode)
     /\ UNCHANGED <<aKey, aSigned, aCodeAuth, aBy>>
 
 \* The party loses its key; whatever its wallet installed stays.
 ALoseKey ==
-    /\ aKey
-    /\ aKey' = FALSE
+    /\ WalletLosesKey(aKey)
     /\ UNCHANGED <<aCode, aSigned, aCodeAuth, aBy>>
 
 \* The installed code validates the attestation, with the key or without it.
@@ -1153,9 +1154,9 @@ ITypeOK ==
     /\ iDead \in [IOps -> IReasons]
     /\ iTries \in Nat
 
-\* The other specs hold the isolation still, with no offender.
-IInit ==
-    /\ iBad = {}
+\* Nothing tried yet; the offenders are any one of `bads`.
+IInitWith(bads) ==
+    /\ iBad \in bads
     /\ iQueue = IOps
     /\ iSets = <<>>
     /\ iBudget = 0
@@ -1163,15 +1164,11 @@ IInit ==
     /\ iDead = [o \in IOps |-> "no"]
     /\ iTries = 0
 
+\* The other specs hold the isolation still, with no offender.
+IInit == IInitWith({{}})
+
 \* The isolation's own start: any set of the operations are offenders.
-IInitAny ==
-    /\ iBad \in SUBSET IOps
-    /\ iQueue = IOps
-    /\ iSets = <<>>
-    /\ iBudget = 0
-    /\ iLanded = {}
-    /\ iDead = [o \in IOps |-> "no"]
-    /\ iTries = 0
+IInitAny == IInitWith(SUBSET IOps)
 
 \* A tick's batch: the isolation's oldest set alone, when one waits (the
 \* queue waits behind it); else the queue, a fresh batch with a fresh
