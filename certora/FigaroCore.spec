@@ -6,7 +6,8 @@
 // so they hold for commit(), resolveProcess(), and any future function.
 //
 // Token conservation and resolution payouts are proved by Halmos
-// symbolic execution (test/core/kernel/HalmosFigaroCore.t.sol, 7/7 proved with z3).
+// symbolic execution (test/core/kernel/HalmosFigaroCore.t.sol) and by
+// `FigaroCoreSums.spec` and `TokenOpsVerification.spec`.
 
 methods {
     function orderStatus(bytes32) external returns (uint8) envfree;
