@@ -1,6 +1,7 @@
-import { bytesToHex, isAddress, getAddress, type Address } from "viem";
+import { bytesToHex, isAddress, getAddress, zeroAddress, type Address } from "viem";
 
-export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
+/** The zero address: viem's, under the name this site reads it by. */
+export const ZERO_ADDRESS: Address = zeroAddress;
 // The bytes32 sentinels, the 32-byte shape predicate and case-insensitive hex
 // equality (a missing value equals nothing) — single home is the SDK;
 // re-exported here so frontend call sites keep one import path.

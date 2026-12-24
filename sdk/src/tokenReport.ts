@@ -66,7 +66,7 @@
 
 import {
     encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
-    toFunctionSelector, type Address, type Hex,
+    toFunctionSelector, zeroAddress, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
 import { isBytes32Hex } from "./types.js";
@@ -451,7 +451,7 @@ export async function readTokenReport(
         readPause(client, token, blockHex),
         readFee(client, token, block, probe),
         readBlocklist(client, token, code.code, upgrade.implementations, blockHex,
-            probe?.holder ?? "0x0000000000000000000000000000000000000000"),
+            probe?.holder ?? zeroAddress),
     ]);
     return { ...base, block, findings: [...upgrade.findings, ...pause, ...fee, ...blocklist] };
 }
