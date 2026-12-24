@@ -36,7 +36,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { chainStanding, chooseReceivedOrder, deriveSignState, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
-import { commitBroadcastCall, readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
     type CommitmentPayload,
@@ -50,8 +50,7 @@ import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
-import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
+import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
@@ -417,21 +416,17 @@ function SignPageContent() {
     // it: this wallet signs for the same path, approves its bond to that
     // path's contract, and on the batch path sends the order to a relay that
     // passed the check against the chain.
-    const pathRead = usePayloadPath(parsed);
     // A draft carries no signature, so nothing names its path: it is drafted
     // and validated on the direct path. Any other payload's path is the read.
-    const orderPath: ResolutionUniverse | null = parsed && !parsed.buyerSig && !parsed.sellerSig
-        ? "direct"
-        : pathRead.status === "present" ? pathRead.value : null;
-    const relayParties = useMemo(
-        () => (commitment ? [commitment.buyer, commitment.seller] as `0x${string}`[] : []),
-        [commitment],
-    );
-    const signRelays = useCheckedRelay(relayParties, orderPath === "batch");
-    const signRelay = signRelays.read.status === "present" ? signRelays.read.value.relay : null;
     // No act is offered while the path is read, or on the batch path while
-    // the relays are checked or none is in use.
-    const pathReady = orderPath === "direct" || (orderPath === "batch" && signRelay !== null);
+    // the relays are checked or none is in use. These are the reads of every
+    // commit act (`useCommitActReads`), `/orders`' included.
+    // An order both parties signed is sent as it stands: its deadline is
+    // held against the chain's latest block only while it is the one on
+    // screen, and the sender's own bond is approved inside the send.
+    const sendsSigned = !needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig;
+    const commitAct = useCommitActReads(parsed, address, { unsignedIsDirect: true, watchDeadline: sendsSigned });
+    const { pathRead, orderPath, relays: signRelays, relay: signRelay, pathReady } = commitAct;
 
     // Token and bond amount for approval flow
     const approvalCurrency = commitment?.token as `0x${string}` | undefined;
@@ -1075,24 +1070,32 @@ function SignPageContent() {
                         </Button>
                     ))}
 
-                    {/* Already signed — show broadcast button if both sigs present */}
-                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && (
-                        <Button
-                            onClick={() => commitOrder(parsed, { relay: signRelay })}
-                            disabled={step === "committing" || !pathReady}
-                            data-testid="btn-broadcast"
-                            className="w-full"
-                        >
-                            {step === "committing" ? "Submitting…" : "Submit On-Chain"}
-                        </Button>
+                    {/* Already signed by both: the send, through the one
+                        commit act. Past the deadline by the chain's time, or
+                        with that time unread, the page says so in its place. */}
+                    {sendsSigned && (
+                        <>
+                            <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-send" />
+                            <CommitActButton
+                                reads={commitAct}
+                                // Error state handled by the order commitment flow.
+                                onAct={(beforeBroadcast, relay) => void commitOrder(parsed, { beforeBroadcast, relay }).catch(() => undefined)}
+                                acting={step === "committing"}
+                                words={{ act: "Submit On-Chain", acting: "Submitting…" }}
+                                testId="btn-broadcast"
+                                className="w-full"
+                            />
+                        </>
                     )}
-                    {/* The broadcast's gas cost, on the direct path only: on
-                        the batch path the relay takes the order and this
-                        wallet sends no transaction. The commit pulls both
-                        bonds, so its estimate fails, and nothing shows, until
-                        both approvals are on the chain. */}
-                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
-                        <GasCostLine call={commitBroadcastCall(parsed, address)} testId="sign-broadcast-gas-cost" />
+                    {/* The gas cost of the next transaction the send has this
+                        wallet make: its bond approval while the allowance
+                        falls short, else the broadcast on the direct path.
+                        On the batch path the relay takes the order and this
+                        wallet sends no commit. The commit pulls both bonds,
+                        so its estimate fails, and nothing shows, until both
+                        approvals are on the chain. */}
+                    {sendsSigned && !commitAct.isApproving && (step === "idle" || step === "error") && (
+                        <GasCostLine call={commitAct.gasCall(true)} testId="sign-broadcast-gas-cost" />
                     )}
 
                     {/* The counter-sign's commit exists only once this

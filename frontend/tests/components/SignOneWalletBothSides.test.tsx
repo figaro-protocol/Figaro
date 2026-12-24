@@ -26,7 +26,7 @@ const m = vi.hoisted(() => ({
     empty: { status: "present", value: [] as unknown[] },
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, (await import("../support/chainTimeMock")).chainTimeMock()));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.empty }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn() }) }));

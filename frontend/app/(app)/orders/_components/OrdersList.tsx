@@ -35,7 +35,7 @@
 
 import Link from "@/components/shared/Link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAccount, useBlock, useChainId, usePublicClient, useWalletClient } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
@@ -47,7 +47,7 @@ import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
 import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
-import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import {
     forgetSentOrder,
@@ -87,17 +87,13 @@ import type { Listing } from "@/lib/registries/memberListing";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useMounted } from "@/lib/shared/useMounted";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import useTokenApproval from "@/lib/core/useTokenApproval";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
-import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
-import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
+import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
-import { useApproveThenAct } from "@/hooks/useApproveThenAct";
-import { FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 
@@ -135,35 +131,6 @@ const TURN_WORDS = {
     },
 } as const;
 
-/** What an act that commits a signed order reads before any wallet prompt:
- *  the path the order was signed for, read from its signature (the bond is
- *  approved to that path's contract, unknown until the read lands); on the
- *  batch path the relay in use (`useCheckedRelay`); and the allowance of
- *  `bond`, the connected party's own bond, which the act approves after the
- *  flow's confirm and before the broadcast. A null `bond` (a wallet that is
- *  neither party) approves nothing, since the Core pulls no bond from it. */
-function useCommitActReads(payload: CommitmentPayload, address: `0x${string}` | undefined, bond: bigint | null) {
-    const { commitment } = payload;
-    const pathRead = usePayloadPath(payload);
-    const orderPath = pathRead.status === "present" ? pathRead.value : null;
-    const onBatchPath = orderPath === "batch";
-    const relayParties = useMemo(() => [commitment.buyer, commitment.seller] as `0x${string}`[], [commitment.buyer, commitment.seller]);
-    const relays = useCheckedRelay(relayParties, onBatchPath);
-    const relay = relays.read.status === "present" ? relays.read.value.relay : null;
-    // No act while the path is read, or on the batch path with no relay in use.
-    const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
-    const { needsApproval, approve, approveCall, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
-        tokenAddress: commitment.token as `0x${string}`,
-        owner: bond === null ? undefined : address,
-        spender: orderPath ? namedPathContract(orderPath) : undefined,
-    });
-    const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
-    const isApproving = isApprovePending || isApproveConfirming;
-    const approvalOwed = bond !== null && orderPath !== null && needsApproval(bond);
-    const beforeBroadcast = (): Promise<void> => (bond === null ? Promise.resolve() : ensureApproval(bond));
-    return { pathRead, orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast };
-}
-
 export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sendingCall = null, listings }: {
     act: keyof typeof TURN_WORDS;
     payload: CommitmentPayload;
@@ -188,27 +155,16 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     // A wallet that is neither party (or none connected) has no bond here.
     const role = partyRoleOf(address, commitment);
     const myBond = ownBond(address, commitment);
-    const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
-        useCommitActReads(payload, address, myBond);
-    const handleAct = () => onAct(beforeBroadcast, relay);
+    const reads = useCommitActReads(payload, address);
+    const { orderPath, onBatchPath, relays, isApproving } = reads;
     // One wallet on both sides of a buyer-signed order: this frontend cannot
     // add the seller's signature (`awaitsOwnSellerSignature`), so the card
     // says so in place of the act, before any wallet prompt.
     const ownSellerSignature = act === "accept" && awaitsOwnSellerSignature(payload, address);
-    // The gas cost of the next transaction this wallet sends for the act,
-    // read for the exact call the act sends: the bond approval while the
-    // allowance falls short (on either path), else, for a fully signed
-    // direct-path order, the broadcast itself. The batch path's commit goes
-    // to the relay and the accept's broadcast waits on a signature not yet
-    // made, so neither has a figure here; the accept's shows once the
-    // signature exists, while it is sent (`sendingCall`).
-    const gasCall = !pathReady || ownSellerSignature
-        ? null
-        : approvalOwed && myBond !== null
-            ? approveCall(myBond)
-            : act === "submit" && orderPath === "direct"
-                ? commitBroadcastCall(payload, address)
-                : null;
+    // The gas cost of the next transaction this wallet sends for the act
+    // (`reads.gasCall`). The accept's own broadcast shows once the signature
+    // exists, while it is sent (`sendingCall`).
+    const gasCall = ownSellerSignature ? null : reads.gasCall(act === "submit");
 
     return (
         <Card className="rounded-lg p-5 space-y-4" data-testid={words.cardTestId}>
@@ -254,11 +210,10 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                     testIdPrefix="orders"
                 />
             )}
+            {!ownSellerSignature && <CommitDeadlineHold reads={reads} testIdPrefix="orders-act" />}
             <div className="flex gap-2">
                 {!ownSellerSignature && (
-                    <Button type="button" onClick={handleAct} disabled={isActing || isApproving || !pathReady} className="flex-1" data-testid={words.actTestId}>
-                        {isApproving ? "Approving bond…" : isActing ? words.acting : words.act}
-                    </Button>
+                    <CommitActButton reads={reads} onAct={onAct} acting={isActing} words={words} testId={words.actTestId} className="flex-1" />
                 )}
                 <Button
                     type="button"
@@ -417,45 +372,17 @@ interface SignedByBothSendState {
 // gas of the next transaction, and the deadline against the chain's latest
 // block, never the device clock.
 function SignedByBothSend({ payload, address, send }: { payload: CommitmentPayload; address: string | undefined; send: SignedByBothSendState }) {
-    const { commitment } = payload;
-    const account = address as `0x${string}` | undefined;
-    // Only a party bonds: the Core pulls 2 × payment from the buyer and
-    // 2 × running total from the seller, and nothing from a sender.
-    const senderBond = ownBond(address, commitment);
-    const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
-        useCommitActReads(payload, account, senderBond);
-    // The chain's time: the Core refuses a commitment whose deadline is
-    // before the block that carries it.
-    const latest = useBlock({ watch: true });
-    const chainTime: NetworkRead<bigint> = latest.data
-        ? present(latest.data.timestamp)
-        : latest.isError ? FAILED : PENDING;
-    const expired = chainTime.status === "present" && chainTime.value > commitment.commitDeadline;
-    const offered = chainTime.status === "present" && !expired;
-    const busy = send.sending || isApproving;
-    const gasCall = !offered || !pathReady
-        ? null
-        : approvalOwed && senderBond !== null
-            ? approveCall(senderBond)
-            : orderPath === "direct" ? commitBroadcastCall(payload, account) : null;
+    const reads = useCommitActReads(payload, address as `0x${string}` | undefined);
+    const { onBatchPath, relays, relay } = reads;
+    const busy = send.sending || reads.isApproving;
 
-    if (expired) {
-        return (
-            <p className="mt-3 text-xs text-ink-muted" data-testid="order-signed-both-expired">
-                Its deadline has passed on the chain, so this order can no longer be sent.
-            </p>
-        );
-    }
+    if (reads.expired) return <CommitDeadlineHold reads={reads} testIdPrefix="order-signed-both" className="mt-3" />;
     return (
         <div className="mt-3 space-y-2" data-testid="order-signed-both-send">
             <p className="text-xs text-ink-muted" data-testid="order-signed-both-send-note">
                 Your wallet signs nothing new: it sends the order you both signed {onBatchPath ? "to the relay" : "to the chain"}, and each party&rsquo;s bond is pulled from its own wallet.
             </p>
-            {chainTime.status === "failed" && (
-                <p className="text-xs text-warning-fg" data-testid="order-signed-both-time-unread">
-                    The chain&rsquo;s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.
-                </p>
-            )}
+            <CommitDeadlineHold reads={reads} testIdPrefix="order-signed-both" />
             {onBatchPath && (
                 <RelayPanel
                     read={relays.read}
@@ -481,20 +408,19 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
                 </p>
             )}
             {send.error && <p className="text-xs text-error-fg" data-testid="order-signed-both-error">{send.error}</p>}
-            {offered && (
+            {reads.offered && (
                 <div className="flex justify-end">
-                    <Button
-                        type="button"
+                    <CommitActButton
+                        reads={reads}
+                        onAct={send.onSend}
+                        acting={send.sending}
+                        words={{ act: "Send to the chain", acting: "Sending…" }}
+                        testId="btn-send-signed-both"
                         size="sm"
-                        onClick={() => send.onSend(beforeBroadcast, relay)}
-                        disabled={busy || !pathReady}
-                        data-testid="btn-send-signed-both"
-                    >
-                        {isApproving ? "Approving bond…" : send.sending ? "Sending…" : "Send to the chain"}
-                    </Button>
+                    />
                 </div>
             )}
-            {!busy && <GasCostLine call={gasCall} testId="orders-signed-both-gas-cost" />}
+            {!busy && <GasCostLine call={reads.gasCall(true)} testId="orders-signed-both-gas-cost" />}
         </div>
     );
 }

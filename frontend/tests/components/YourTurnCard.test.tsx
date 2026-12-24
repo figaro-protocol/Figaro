@@ -35,6 +35,8 @@ const wallet = vi.hoisted(() => ({
     client: undefined as unknown,
     /** Each call the client was asked to estimate. */
     estimated: [] as Array<{ functionName: string; address: string; args: unknown[] }>,
+    /** The latest block the chain answers; null while the read fails. */
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
 }));
 
 // The token's contract panel reads the chain on its own; it is held by
@@ -52,7 +54,10 @@ vi.mock("wagmi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("wagmi")>();
     // The order's path is read from its signature on the page's chain; a
     // relay is read only for an order signed for the batch path.
-    return { ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => wallet.client };
+    return {
+        ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => wallet.client,
+        ...(await import("../support/chainTimeMock")).chainTimeMock(() => wallet.block),
+    };
 });
 // The path the payload's signature names is read by `usePayloadPath`
 // (pinned in relayTransport.test.ts); here the order is a direct-path one.
@@ -291,6 +296,52 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
         const beforeBroadcast = onSubmit.mock.calls[0][0] as () => Promise<void>;
         await expect(beforeBroadcast()).resolves.toBeUndefined();
         expect(approval.approve).not.toHaveBeenCalled();
+    });
+});
+
+// The Core refuses a commitment whose deadline is before the block that
+// carries it, and the bond approval runs before the broadcast: an act offered
+// past the deadline would have the party pay for an approval no commit can use.
+describe("YourTurnCard — no act past the commitment's deadline, by the chain's time", () => {
+    const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
+    const DEADLINE = PAYLOAD.commitment.commitDeadline;
+    beforeEach(() => { wallet.address = SELLER; });
+    afterEach(() => { wallet.block = { timestamp: 1_000_000_000n }; });
+
+    it.each([
+        ["submit", SIGNED, "btn-submit-ready-order", "btn-dismiss-ready-order"],
+        ["accept", PAYLOAD, "btn-accept-order", "btn-dismiss-order"],
+    ] as const)("the %s is offered at the deadline's own second, and not one second past it; Dismiss stays", (act, payload, actId, dismissId) => {
+        wallet.block = { timestamp: DEADLINE };
+        const first = render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.getByTestId(actId)).toBeTruthy();
+        expect(screen.queryByTestId("orders-act-expired")).toBeNull();
+        first.unmount();
+
+        wallet.block = { timestamp: DEADLINE + 1n };
+        render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.queryByTestId(actId)).toBeNull();
+        expect(screen.getByTestId("orders-act-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId(dismissId)).toBeTruthy();
+    });
+
+    it("the submit is not offered while the chain's time cannot be read, and the card says so", () => {
+        wallet.block = null;
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull();
+        expect(screen.getByTestId("orders-act-time-unread")).toBeTruthy();
+    });
+
+    it("past the deadline no gas cost is read: no approval is priced for a commit the Core refuses", async () => {
+        wallet.block = { timestamp: DEADLINE + 1n };
+        wallet.estimated = [];
+        wallet.client = { estimateContractGas: (c: { functionName: string; address: string; args: unknown[] }) => { wallet.estimated.push(c); return Promise.resolve(50_000n); }, getGasPrice: () => Promise.resolve(1n) };
+        approval.covered = false;
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
+        expect(wallet.estimated).toEqual([]);
+        wallet.client = undefined;
     });
 });
 

@@ -27,6 +27,7 @@ const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ME, client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
+    ...(await import("../support/chainTimeMock")).chainTimeMock(),
 }));
 const SERVICES = {
     evidenceTransport: { resolveFetchUrl: (uri: string) => uri },

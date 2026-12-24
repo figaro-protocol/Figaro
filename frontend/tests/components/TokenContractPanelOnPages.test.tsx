@@ -36,7 +36,7 @@ const m = vi.hoisted(() => ({
     signs: [] as string[],
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, (await import("../support/chainTimeMock")).chainTimeMock()));
 vi.mock("@/lib/core/useTokenContractRead", () => ({
     useTokenContractRead: (token: unknown, probe: unknown) => {
         m.calls.push({ token, probe });

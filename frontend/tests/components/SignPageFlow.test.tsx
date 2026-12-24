@@ -65,6 +65,13 @@ const m = vi.hoisted(() => ({
     uncommitted: { isUncommitted: (_p: unknown) => true, known: true } as { isUncommitted: (p: CommitmentPayload) => boolean; known: boolean },
     // Holds an opening of a received order until the test releases it, by its text.
     held: new Map<string, Promise<void>>(),
+    // The latest block the chain answers; null while the read fails.
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
+    // The sender's own bond allowance, and each approval it was asked for.
+    allowanceCovers: true,
+    approved: [] as Array<{ amount: bigint; owner?: string; spender?: string }>,
+    // The flow's send of a fully signed order, recorded.
+    commits: [] as Array<{ payload: unknown; opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown } }>,
 }));
 vi.mock("@/lib/data/handoff/sealedOrders", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/data/handoff/sealedOrders")>();
@@ -98,7 +105,19 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
 }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 // One client for every render, as wagmi's hook keeps it.
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {
+    ...(await import("../support/chainTimeMock")).chainTimeMock(() => m.block),
+}));
+// The allowance read and the approve are the hook's own; here the allowance
+// either covers the sender's bond or does not, and each approval is recorded.
+vi.mock("@/lib/core/useTokenApproval", () => ({
+    default: (args: { owner?: string; spender?: string }) => ({
+        needsApproval: () => !m.allowanceCovers,
+        approve: (amount: bigint) => { m.approved.push({ amount, owner: args.owner, spender: args.spender }); },
+        approveCall: () => null,
+        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
+    }),
+}));
 // The review's reads are the sign action's own (`readSigningInputs`): the
 // clause specs through the registry, then the design. No design is read here.
 vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
@@ -109,7 +128,8 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
     },
     useOrderCommitmentFlow: () => ({
         ...m.flow,
-        counterSignAndReturn: (...a: unknown[]) => m.counterSign(...a), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
+        counterSignAndReturn: (...a: unknown[]) => m.counterSign(...a), quoteAndReturn: vi.fn(),
+        commitOrder: async (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => { m.commits.push({ payload, opts }); return "0x01"; },
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
@@ -815,6 +835,65 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
         expect(screen.queryByTestId("sign-broadcast-gas-cost")).toBeNull();
         expect(screen.queryByTestId("sign-broadcast-gas-cost-reading")).toBeNull();
         expect(estimated).toHaveLength(0);
+    });
+});
+
+// A fully signed order read on /sign is sent through the one commit act
+// (`useCommitActReads`), as `/orders` sends it: the deadline is held against
+// the chain's latest block, and the sender's own bond is approved after the
+// flow's confirm (`beforeBroadcast`). The Core refuses a commitment past its
+// deadline and one whose bond it cannot pull, so the page offers neither.
+describe("/sign — sending a fully signed order checks what /orders checks", () => {
+    const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
+    async function openSigned() {
+        m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
+        render(<SignPage />);
+        await flush();
+        await flush();
+    }
+    afterEach(() => { m.block = { timestamp: 1_000_000_000n }; m.allowanceCovers = true; });
+
+    it("is not offered past the deadline by the chain's time, and the page says the order can no longer be sent", async () => {
+        m.block = { timestamp: payload().commitment.commitDeadline + 1n };
+        await openSigned();
+        expect(screen.queryByTestId("btn-broadcast")).toBeNull();
+        expect(screen.getByTestId("sign-send-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+    });
+
+    it("is not offered while the chain's time cannot be read", async () => {
+        m.block = null;
+        await openSigned();
+        expect(screen.queryByTestId("btn-broadcast")).toBeNull();
+        expect(screen.getByTestId("sign-send-time-unread")).toBeTruthy();
+    });
+
+    it("hands the flow the sender's own bond approval, which approves a short allowance to the Core before the broadcast", async () => {
+        m.allowanceCovers = false;
+        m.commits = [];
+        m.approved = [];
+        await openSigned();
+        fireEvent.click(screen.getByTestId("btn-broadcast"));
+        await flush();
+        expect(m.commits).toHaveLength(1);
+        expect(m.commits[0].opts.relay).toBeNull();
+        // Nothing is approved by the click: the flow runs the step after its confirm.
+        expect(m.approved).toEqual([]);
+        void m.commits[0].opts.beforeBroadcast!();
+        expect(m.approved).toEqual([{
+            amount: calculateBonds(1000n, 1000n).sellerBond,
+            owner: SELLER,
+            spender: "0x1111111111111111111111111111111111111111",
+        }]);
+    });
+
+    it("with an allowance that covers the bond, the step approves nothing and resolves", async () => {
+        m.commits = [];
+        m.approved = [];
+        await openSigned();
+        fireEvent.click(screen.getByTestId("btn-broadcast"));
+        await flush();
+        await expect(m.commits[0].opts.beforeBroadcast!()).resolves.toBeUndefined();
+        expect(m.approved).toEqual([]);
     });
 });
 

@@ -42,7 +42,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useWatchContractEvent: () => undefined,
     useDisconnect: () => ({ disconnect: () => undefined }),
-    useBlock: () => (m.block ? { data: m.block, isError: false } : { data: undefined, isError: true }),
+    ...(await import("../support/chainTimeMock")).chainTimeMock(() => m.block),
 }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),

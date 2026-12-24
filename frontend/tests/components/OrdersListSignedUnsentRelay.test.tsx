@@ -53,7 +53,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useDisconnect: () => ({ disconnect: () => undefined }),
     // The row of an order signed by both reads the chain's latest block for
     // its deadline, and the bond allowance of the connected party.
-    useBlock: () => ({ data: { timestamp: 1_000_000_000n }, isError: false }),
+    ...(await import("../support/chainTimeMock")).chainTimeMock(),
     useWriteContract: () => ({ writeContract: () => undefined, data: undefined, isPending: false, isError: false }),
     useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
 }));

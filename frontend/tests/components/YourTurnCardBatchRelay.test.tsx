@@ -51,7 +51,7 @@ vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     address: () => wallet.address,
     client: () => CLIENT,
-}));
+}, (await import("../support/chainTimeMock")).chainTimeMock()));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" },
