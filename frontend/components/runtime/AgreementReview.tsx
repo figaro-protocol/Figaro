@@ -19,6 +19,7 @@
  * clause name, so a never-seen third-party clause gets the same surface.
  */
 
+import { ReviewSection } from "@/components/runtime/ReviewSection";
 import { formatToken } from "@/lib/shared/utils";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateBonds, isNewProcessId, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
@@ -136,19 +137,17 @@ export function AgreementReview({ commitment, agreement }: Props) {
             )}
 
             {/* Parties */}
-            <section>
-                <h3 className="text-xs font-semibold text-ink-muted mb-2">Parties</h3>
+            <ReviewSection title="Parties">
                 <dl className="grid grid-cols-[80px_1fr] gap-y-1 text-sm">
                     <dt className="text-ink-muted">Buyer</dt>
                     <dd className="font-mono text-xs text-ink-primary break-all" data-testid="preview-buyer">{commitment.buyer}</dd>
                     <dt className="text-ink-muted">Seller</dt>
                     <dd className="font-mono text-xs text-ink-primary break-all" data-testid="preview-seller">{commitment.seller}</dd>
                 </dl>
-            </section>
+            </ReviewSection>
 
             {/* Payment */}
-            <section>
-                <h3 className="text-xs font-semibold text-ink-muted mb-2">Payment</h3>
+            <ReviewSection title="Payment">
                 <dl className="grid grid-cols-[80px_1fr] gap-y-1 text-sm">
                     <dt className="text-ink-muted">Token</dt>
                     <dd className="font-mono text-xs text-ink-primary break-all" data-testid="preview-token">{commitment.token}</dd>
@@ -179,12 +178,11 @@ export function AgreementReview({ commitment, agreement }: Props) {
                         {formatBlockTimestamp(commitment.commitDeadline)} <span className="text-ink-muted text-xs">(unix {commitment.commitDeadline.toString()})</span>
                     </dd>
                 </dl>
-            </section>
+            </ReviewSection>
 
             {/* The process and the bonds — every field of the signed struct the
                 sections above do not show, so the one shared gate shows them all */}
-            <section>
-                <h3 className="text-xs font-semibold text-ink-muted mb-2">Process and bonds</h3>
+            <ReviewSection title="Process and bonds">
                 <dl className="grid grid-cols-[80px_1fr] gap-y-1 text-sm">
                     <dt className="text-ink-muted">Process</dt>
                     <dd className="font-mono text-xs text-ink-primary break-all" data-testid="preview-process">
@@ -205,12 +203,11 @@ export function AgreementReview({ commitment, agreement }: Props) {
                     <dt className="text-ink-muted">Salt</dt>
                     <dd className="font-mono text-xs text-ink-muted break-all" data-testid="preview-salt">{commitment.salt.toString()}</dd>
                 </dl>
-            </section>
+            </ReviewSection>
 
             {/* Commerce / line items */}
             {lineItems.length > 0 && (
-                <section>
-                    <h3 className="text-xs font-semibold text-ink-muted mb-2">Line items</h3>
+                <ReviewSection title="Line items">
                     <ul className="border border-default rounded divide-y divide-default text-sm" data-testid="preview-line-items">
                         {lineItems.map((item, i) => (
                             <li key={i} className="px-3 py-2 flex justify-between">
@@ -221,7 +218,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                             </li>
                         ))}
                     </ul>
-                </section>
+                </ReviewSection>
             )}
 
             {/* Consent terms — the /faq framing, verbatim register:
@@ -230,8 +227,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                 the signature over the checkoutHash IS the recorded
                 acceptance — no separate ceremony, no checkbox. */}
             {consented.length > 0 && (
-                <section data-testid="preview-consent-terms">
-                    <h3 className="text-xs font-semibold text-ink-muted mb-2">Consent terms</h3>
+                <ReviewSection title="Consent terms" testId="preview-consent-terms">
                     <div className="rounded border border-default bg-subtle px-3 py-2 space-y-2 text-xs text-ink-body">
                         <p>
                             This agreement composes a consent clause and affixes its
@@ -257,15 +253,14 @@ export function AgreementReview({ commitment, agreement }: Props) {
                                     ))))}
                         </ul>
                     </div>
-                </section>
+                </ReviewSection>
             )}
 
             {/* Every agreement clauseEntry, dumped in full — the exhaustive view
                 that makes the readability layers above safe: no committed key
                 can be hidden from what the signer binds. */}
             {dumpedClauses.length > 0 && (
-                <section>
-                    <h3 className="text-xs font-semibold text-ink-muted mb-2">Clauses</h3>
+                <ReviewSection title="Clauses">
                     <ul className="space-y-2 text-xs" data-testid="preview-clauses">
                         {dumpedClauses.map((clauseEntry) => (
                             <li key={clauseEntry.clause} className="border border-default rounded px-3 py-2">
@@ -287,15 +282,14 @@ export function AgreementReview({ commitment, agreement }: Props) {
                             </li>
                         ))}
                     </ul>
-                </section>
+                </ReviewSection>
             )}
 
             {/* Provenance — the registered agreement this order instantiates and
                 the assembly's assembly root, both committed under the
                 checkoutHash as the provenance leaf. */}
             {agreement?.provenance && (
-                <section data-testid="preview-provenance">
-                    <h3 className="text-xs font-semibold text-ink-muted mb-2">Provenance</h3>
+                <ReviewSection title="Provenance" testId="preview-provenance">
                     <dl className="grid grid-cols-[140px_1fr] gap-y-1 text-xs">
                         <dt className="text-ink-muted">Agreement hash</dt>
                         <dd className="font-mono text-ink-primary break-all" data-testid="preview-provenance-agreement-hash">
@@ -306,7 +300,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                             {agreement.provenance.processDesignHash}
                         </dd>
                     </dl>
-                </section>
+                </ReviewSection>
             )}
 
             {/* The orders this order follows — the topology leaf, written by
@@ -315,8 +309,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                 order follows none; an absent leaf renders nothing, since an
                 absent leaf is not an empty list. */}
             {agreement?.follows !== undefined && (
-                <section data-testid="preview-follows">
-                    <h3 className="text-xs font-semibold text-ink-muted mb-2">Follows</h3>
+                <ReviewSection title="Follows" testId="preview-follows">
                     {agreement.follows.length === 0 ? (
                         <p className="text-xs text-ink-primary" data-testid="preview-follows-none">
                             This order follows no other order.
@@ -330,21 +323,18 @@ export function AgreementReview({ commitment, agreement }: Props) {
                             ))}
                         </ul>
                     )}
-                </section>
+                </ReviewSection>
             )}
 
             {/* Hash */}
-            <section className="border-t border-default pt-4">
-                <h3 className="text-xs font-semibold text-ink-muted mb-2">
-                    checkoutHash (signed value)
-                </h3>
+            <ReviewSection title="checkoutHash (signed value)" className="border-t border-default pt-4">
                 <p className="font-mono text-xs text-ink-primary break-all bg-subtle border border-default rounded p-2" data-testid="preview-checkout-hash">
                     {commitment.checkoutHash}
                 </p>
                 <p className="text-xs text-ink-muted mt-1">
                     This is the fingerprint of the agreement above, one field of the commitment the signatures cover. Proceed only if it matches the agreement above.
                 </p>
-            </section>
+            </ReviewSection>
         </div>
     );
 }
