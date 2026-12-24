@@ -8,6 +8,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {MockForwarder} from "src/mocks/MockForwarder.sol";
 
 /// @title The operation stream's cross-language lock, chain side
 /// @notice `test/fixtures/operation-stream-vectors.json` is written by the
@@ -486,7 +487,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         // verifier's logs all the same, so a rebuild reads no call trace.
         string memory json = vm.readFile(FIXTURE);
         bytes memory stream = vm.parseJsonBytes(json, ".streams[1].stream");
-        Forwarder fwd = new Forwarder();
+        MockForwarder fwd = new MockForwarder();
         bytes32 prev = verifier.stateRoot();
         bytes32 next = keccak256("via-forwarder");
         bytes memory data = _settleCalldata(prev, next, stream);
@@ -715,18 +716,5 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
 contract ZeroHashVerifier {
     function VERIFIER_HASH() external pure returns (bytes32) {
         return bytes32(0);
-    }
-}
-
-/// @dev Any contract that forwards a call: a multisig, a 7702-delegated
-///      wallet, a batching relay.
-contract Forwarder {
-    function forward(address to, bytes calldata data) external {
-        (bool ok, bytes memory ret) = to.call(data);
-        if (!ok) {
-            assembly ("memory-safe") {
-                revert(add(ret, 32), mload(ret))
-            }
-        }
     }
 }
