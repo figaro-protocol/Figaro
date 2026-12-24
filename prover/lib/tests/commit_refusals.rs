@@ -16,26 +16,16 @@ use figaro_kernel::types::*;
 mod common;
 use common::{batch, batch_on, run_both};
 use figaro_test_support::{
-    domain, key_address, make_signing_key, sign, sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE,
-    SELLER1_KEY, SELLER2_KEY, TOKEN,
+    domain, key_address, make_signing_key, sign, sign_resolve, signed_commit, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1_KEY, SELLER2_KEY, TOKEN,
 };
 
 fn digest_of(c: &Commitment) -> B256 {
     typed_data_hash(&domain(), &commitment_struct_hash(c))
 }
 
-/// A commit signed by `buyer_key` and `seller_key`.
-fn commit_signed(c: &Commitment, buyer_key: u64, seller_key: u64) -> KernelOp {
-    let digest = digest_of(c);
-    KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign(buyer_key, &digest),
-        seller_sig: sign(seller_key, &digest),
-    }
-}
-
 fn commit(c: &Commitment) -> KernelOp {
-    commit_signed(c, BUYER_KEY, SELLER1_KEY)
+    signed_commit(c, BUYER_KEY, SELLER1_KEY)
 }
 
 /// A root order of 100 to SELLER1, signed over its own payment.
@@ -109,7 +99,7 @@ fn a_commit_paying_zero_is_refused_zero_payment() {
 fn a_commit_the_buyer_did_not_sign_is_refused_invalid_buyer_signature() {
     refused_where_the_valid_one_applies(
         batch(vec![commit(&root())]),
-        batch(vec![commit_signed(&root(), SELLER2_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&root(), SELLER2_KEY, SELLER1_KEY)]),
         KernelError::InvalidBuyerSignature,
     );
 }
@@ -166,8 +156,8 @@ fn a_buyer_signature_recovering_a_lower_wallet_is_refused_invalid_buyer_signatur
     let mut c = root();
     c.buyer = named;
     refused_where_the_valid_one_applies(
-        batch(vec![commit_signed(&c, SELLER2_KEY, SELLER1_KEY)]),
-        batch(vec![commit_signed(&c, BUYER_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&c, SELLER2_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&c, BUYER_KEY, SELLER1_KEY)]),
         KernelError::InvalidBuyerSignature,
     );
 }
@@ -183,7 +173,7 @@ fn a_commit_the_seller_did_not_sign_is_refused_invalid_seller_signature() {
     for wrong in [SELLER2_KEY, BUYER_KEY] {
         refused_where_the_valid_one_applies(
             batch(vec![commit(&root())]),
-            batch(vec![commit_signed(&root(), BUYER_KEY, wrong)]),
+            batch(vec![signed_commit(&root(), BUYER_KEY, wrong)]),
             KernelError::InvalidSellerSignature,
         );
     }
@@ -270,7 +260,7 @@ fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() 
         batch(vec![commit(&r), commit(&sub(&r))]),
         batch(vec![
             commit(&r),
-            commit_signed(&changed, OTHER_BUYER_KEY, SELLER1_KEY),
+            signed_commit(&changed, OTHER_BUYER_KEY, SELLER1_KEY),
         ]),
         KernelError::NotProcessBuyer,
     );
@@ -290,12 +280,12 @@ fn a_sub_order_whose_buyer_sorts_below_the_root_buyer_is_refused_not_process_buy
     let changed = sub(&r);
     refused_where_the_valid_one_applies(
         batch(vec![
-            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
-            commit_signed(&valid_sub, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&r, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&valid_sub, SELLER2_KEY, SELLER1_KEY),
         ]),
         batch(vec![
-            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
-            commit_signed(&changed, BUYER_KEY, SELLER1_KEY),
+            signed_commit(&r, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&changed, BUYER_KEY, SELLER1_KEY),
         ]),
         KernelError::NotProcessBuyer,
     );

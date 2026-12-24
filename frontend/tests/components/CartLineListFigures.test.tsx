@@ -8,6 +8,7 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CartLineList } from "@/components/runtime/CartLineList";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 
 const line = (price: string, quantity: number) => ({ catalogItemId: "i1", name: "Sample", price, quantity });
 
@@ -28,5 +29,12 @@ describe("CartLineList — token figures, never floats", () => {
         render(<CartLineList items={[line("5", 1)]} decimals={undefined} tokenSymbol="TKN" showSubtotal />);
         expect(screen.getByTestId("cart-line-i1").textContent).not.toMatch(/\d+\.\d|5 TKN/);
         expect(screen.getByTestId("cart-subtotal").textContent).toBe("");
+    });
+
+    it("tokenFigureWithSymbol: the figure then the symbol; with decimals unread nothing, never the symbol alone", () => {
+        expect(tokenFigureWithSymbol(1_500_000n, 6, "TKN")).toBe("1.5 TKN");
+        for (const none of [undefined, null, ""]) expect(tokenFigureWithSymbol(1_500_000n, 6, none)).toBe("1.5");
+        expect(tokenFigureWithSymbol(1_500_000n, undefined, "TKN")).toBe("");
+        expect(tokenFigureWithSymbol(1_500_000n, undefined, undefined)).toBe("");
     });
 });

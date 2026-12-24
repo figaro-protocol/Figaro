@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, useChainId } from "wagmi";
-import { OrderState, isProcessRoot, type Address, type Order } from "@figaro-protocol/sdk";
+import { OrderState, calculateBonds, isProcessRoot, type Address, type Order } from "@figaro-protocol/sdk";
 import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
@@ -36,6 +36,25 @@ export type PartyRole = "buyer" | "seller";
  *  is the buyer, else the seller. A wallet on both sides reads as the buyer. */
 export function partyRoleOf(address: string | undefined, parties: { buyer: string; seller: string }): PartyRole {
     return hexEqual(address, parties.buyer) ? "buyer" : "seller";
+}
+
+/** The bond `role` locks on a commitment: the buyer twice the payment, the
+ *  seller twice the running total (`calculateBonds`). */
+export function bondOfRole(role: PartyRole, commitment: { runningTotal: bigint; payment: bigint }): bigint {
+    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
+    return role === "buyer" ? bonds.buyerBond : bonds.sellerBond;
+}
+
+/** The bond `address` itself locks on a commitment, or null for a wallet that
+ *  is neither party (or no wallet): the Core pulls a bond from the buyer and
+ *  the seller only, so such a wallet has none. Never the other party's bond
+ *  and never zero. A wallet on both sides reads as the buyer. */
+export function ownBond(
+    address: string | undefined,
+    commitment: { buyer: string; seller: string; runningTotal: bigint; payment: bigint },
+): bigint | null {
+    if (!hexEqual(address, commitment.buyer) && !hexEqual(address, commitment.seller)) return null;
+    return bondOfRole(partyRoleOf(address, commitment), commitment);
 }
 
 /** The other party to `role` on a commitment: the party an incoming order came

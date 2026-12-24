@@ -3,7 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { FaqJumpIndex } from "@/components/marketing/FaqJumpIndex";
+import { FaqJumpIndex, faqSection } from "@/components/marketing/FaqJumpIndex";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 
 export const metadata: Metadata = withOg({
@@ -46,7 +46,7 @@ export default function Faq() {
                 <FaqJumpIndex groups={[{ heading: "Questions", questions: QUESTIONS }]} />
             </MarketingSection>
 
-            <MarketingSection title="Can someone hijack your registration or clause?" sectionId="builders-registries">
+            <MarketingSection {...faqSection(QUESTIONS, "builders-registries")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. The stake that anchors each registration, and what a withdrawal leaves behind, are on <Link href="/registries#stake" className="text-ink-heading font-medium hover:underline">Registries</Link>.
                 </p>
@@ -58,13 +58,13 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Why does a seller's bond grow along the chain?" sectionId="cumulative-bond">
+            <MarketingSection {...faqSection(QUESTIONS, "cumulative-bond")}>
                 <p className="text-base text-ink-body leading-relaxed">
                     Because a seller&apos;s bond is what makes performing its better move, against the buyer&apos;s plan to close once everyone has performed and while the other sellers perform, so it must outweigh what that seller could keep by holding out; the deeper the order, the more value has passed into its hands. So each seller locks twice the running total, the sum of the payments of every order committed so far, its own included, the rule Definition 1 of <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link> states, and the last seller locks the most. The amounts, order by order, are on <Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the worked example</Link>.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="How do I publish a clause, and what does it cost?" sectionId="publish">
+            <MarketingSection {...faqSection(QUESTIONS, "publish")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Write the spec. Validate it off-chain on <Link href="/clauses/register" className="text-ink-heading font-medium hover:underline">Register a clause</Link>. Register it in the list of keys, under the clause kind, with the registration stake.
                 </p>
@@ -76,7 +76,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Can I fork a process design?" sectionId="fork">
+            <MarketingSection {...faqSection(QUESTIONS, "fork")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Yes. Any published process design opens in the designer as a draft you can change.
                 </p>
@@ -85,7 +85,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What can a clause not do?" sectionId="clause-limits">
+            <MarketingSection {...faqSection(QUESTIONS, "clause-limits")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause is a term and the shape of its data. It is one leaf in the agreement both parties sign.
                 </p>
@@ -97,7 +97,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What does composing a forum into a process design mean?" sectionId="forum">
+            <MarketingSection {...faqSection(QUESTIONS, "forum")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause names the forum. The agreement both parties sign carries that name.
                 </p>
@@ -109,7 +109,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="How do I cover loss or damage?" sectionId="loss">
+            <MarketingSection {...faqSection(QUESTIONS, "loss")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A bond makes keeping its word each party&apos;s better move while the others keep theirs. What can go wrong after delivery, a hired machine broken, a parcel lost, is another party&apos;s promise. You compose it in.
                 </p>

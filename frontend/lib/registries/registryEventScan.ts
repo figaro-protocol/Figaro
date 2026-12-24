@@ -29,6 +29,7 @@ import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkR
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { hexEqual } from "@/lib/shared/evm";
+import { parseKeyRegistryLogs } from "@figaro-protocol/sdk";
 
 export interface RegistryEventScanConfig<Row> {
     /** The registry address if configured and well-formed, else null. */
@@ -64,6 +65,35 @@ export interface RegistryEventScanOptions {
      *  the wrong act: a disagreement with a second reading never fails the
      *  scan (`HistoryReadOptions`, `lib/core/eventCache.ts`). */
     ownAct?: boolean;
+}
+
+/** One entry of the list of keys, of any kind, as its events fold it. */
+export interface KeyRegistryRow {
+    key: `0x${string}`;
+    registeredBy: `0x${string}`;
+    contentURI: string;
+    blockNumber: bigint;
+    transactionHash: `0x${string}`;
+    /** True when a `DepositWithdrawn` of the same key was read. */
+    stakeWithdrawn: boolean;
+}
+
+/** The one fold of the list of keys' two streams for one kind: each
+ *  `Registered` entry (the SDK's parse), flagged when a `DepositWithdrawn`
+ *  names its key, the most recent block first. Each family's `toRows` names
+ *  the key its own way and adds what only it shows. */
+export function keyRegistryRows(registeredLogs: Log[], withdrawnLogs: Log[], kind: Hex): KeyRegistryRow[] {
+    const withdrawn = new Set(parseKeyRegistryLogs(withdrawnLogs, kind).withdrawn.map((w) => w.key.toLowerCase()));
+    const rows = parseKeyRegistryLogs(registeredLogs, kind).registered.map((row): KeyRegistryRow => ({
+        key: row.key,
+        registeredBy: row.registeredBy,
+        contentURI: row.contentURI,
+        blockNumber: BigInt(row.blockNumber),
+        transactionHash: row.transactionHash ?? "0x",
+        stakeWithdrawn: withdrawn.has(row.key.toLowerCase()),
+    }));
+    rows.sort((a, b) => Number(b.blockNumber - a.blockNumber));
+    return rows;
 }
 
 /** Build a `useXRegistryScan()` hook bound to one registry family's config.

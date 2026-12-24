@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { AlertTriangle, Copy, Check } from 'lucide-react'
-import { copyToClipboard } from '@/lib/shared/clipboard'
+import { useCopied } from '@/lib/shared/clipboard'
 
 export default function GlobalError({
     error,
@@ -11,7 +11,7 @@ export default function GlobalError({
     error: Error & { digest?: string }
     reset: () => void
 }) {
-    const [copied, setCopied] = useState(false);
+    const { copied, copy } = useCopied();
 
     useEffect(() => {
         // Log critical error
@@ -20,11 +20,7 @@ export default function GlobalError({
 
     const copyError = () => {
         const text = `Error: ${error.message}${error.digest ? `\nDigest: ${error.digest}` : ''}\n${error.stack ?? ''}`;
-        void copyToClipboard(text).then((ok) => {
-            if (!ok) return;
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        });
+        void copy(text);
     };
 
     return (

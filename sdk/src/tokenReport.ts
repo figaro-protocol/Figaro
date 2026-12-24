@@ -49,7 +49,7 @@
  *   - **Blocklist.** A guess. The runtime code of the token, and of each
  *     implementation an upgrade slot names, is searched for the selectors of
  *     functions that commonly freeze or block a wallet
- *     (`BLOCKLIST_SIGNATURES`), each pushed as a constant (`codePushesSelector`); and each
+ *     (`BLOCKLIST_SIGNATURES`), each pushed as a constant (`codePushes`); and each
  *     view among them is called with the probe's holder, or the zero
  *     address, and an answer of 0 or 1 is kept. A blocklist under another
  *     name is not seen, and a selector can match a constant that is no
@@ -65,12 +65,13 @@
  */
 
 import {
-    BaseError, encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
+    encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
     toFunctionSelector, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
 import { isBytes32Hex } from "./types.js";
 import { rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
+import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
 
 /** The chain calls the report makes: a client's raw JSON-RPC request
@@ -200,17 +201,6 @@ const PROBE_RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-repo
 
 const PAUSED_ABI = parseAbi(["function paused() view returns (bool)"]);
 
-/** Whether a failed `eth_call` is the contract reverting, as opposed to the
- *  node failing: JSON-RPC code 3, or a message that says the execution
- *  reverted. */
-function isRevert(e: unknown): boolean {
-    if (!(e instanceof BaseError)) return false;
-    return e.walk((err) => {
-        const { code, message } = err as { code?: unknown; message?: unknown };
-        return code === 3 || (typeof message === "string" && /execution reverted/i.test(message));
-    }) !== null;
-}
-
 /** An answer that is one 32-byte word equal to 0 or 1. */
 function boolWord(data: unknown): boolean | null {
     if (!isBytes32Hex(data)) return null;
@@ -225,7 +215,9 @@ async function ethCall(client: TokenReportClient, to: Address, data: Hex, block:
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
         return { kind: "answered", data: out as Hex };
     } catch (e) {
-        if (isRevert(e)) return { kind: "reverted" };
+        // A revert only: a call that ends on the INVALID instruction stays a
+        // call that could not be made, so its property reads "not determined".
+        if (contractRefusal(e) === "revert") return { kind: "reverted" };
         return { kind: "failed", reason: rpcFailureLine(e) };
     }
 }
@@ -240,20 +232,22 @@ async function readCode(client: TokenReportClient, address: Address, block: Hex)
     }
 }
 
-/** Whether runtime code pushes `selector` as a constant. The compiler pushes
- *  a selector in the fewest bytes that hold it, so a selector with leading
- *  zero bytes (such as 0x000af2a1) is pushed by PUSH3 or shorter; any push of
- *  one to four bytes whose value equals the selector counts. The code is
- *  walked opcode by opcode, so push data is never read as an opcode. */
-export function codePushesSelector(code: Hex, selector: Hex): boolean {
+/** Whether runtime code pushes `constant` (a function selector, an event's
+ *  topic, any value of 1 to 32 bytes). The compiler pushes a constant in the
+ *  fewest bytes that hold it, so a selector with leading zero bytes (such as
+ *  0x000af2a1) is pushed by PUSH3 or shorter; a push of any length, PUSH1 to
+ *  PUSH32, whose value equals the constant counts. The code is walked opcode
+ *  by opcode, so push data is never read as an opcode and a match never
+ *  starts inside it. */
+export function codePushes(code: Hex, constant: Hex): boolean {
     const bytes = code.slice(2).toLowerCase();
-    const want = BigInt(selector);
+    const want = BigInt(constant);
     for (let i = 0; i < bytes.length; i += 2) {
         const op = parseInt(bytes.slice(i, i + 2), 16);
         if (op >= 0x60 && op <= 0x7f) {
             const size = op - 0x5f;
             const data = bytes.slice(i + 2, i + 2 + size * 2);
-            if (size <= 4 && data.length === size * 2 && BigInt(`0x${data}`) === want) return true;
+            if (data.length === size * 2 && BigInt(`0x${data}`) === want) return true;
             i += size * 2;
         }
     }
@@ -391,7 +385,7 @@ async function readBlocklist(
     }
     for (const { signature, view } of BLOCKLIST_SIGNATURES) {
         const selector = toFunctionSelector(`function ${signature}`);
-        const foundIn = codes.find((c) => codePushesSelector(c.code, selector))?.address;
+        const foundIn = codes.find((c) => codePushes(c.code, selector))?.address;
         let answer: boolean | null = null;
         if (view) {
             // Every view entry takes one address: its selector, then the

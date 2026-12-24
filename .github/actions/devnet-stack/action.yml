@@ -28,11 +28,12 @@ runs:
           shell: bash
           run: cd frontend && npx playwright install --with-deps chromium
 
-        # --accounts 47: matches the local stack (devup/deploy-local). The
-        # unlocked+funded range must cover every index a spec self-seeds:
-        # orders-accept's POS seller is a dedicated wallet at index 31, and
-        # a smaller --accounts leaves it with zero ETH for gas. deploy-local's
-        # setBalance loop only tops up 10-19; 22-46 rely on launch funding.
+        # Every account of test/fixtures/anvilAccounts.ts, as the local stack
+        # starts it (devup). The unlocked+funded range must cover every index
+        # a spec self-seeds: orders-accept's POS seller is a dedicated wallet
+        # at index 31, and a smaller count leaves it with zero ETH for gas.
+        # deploy-local's setBalance loop only tops up 10-19; the later ones
+        # rely on launch funding.
         # Port 8545: a local XMTP broker's own chain is on 7545, so the two
         # never meet.
         - name: Start Anvil

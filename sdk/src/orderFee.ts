@@ -25,7 +25,7 @@ import { decodeFunctionData, encodeFunctionData, parseAbi, type PublicClient, ty
 import { CORE_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
-import type { Address, Commitment, FigaroAddresses, Hex } from "./types.js";
+import { hexEqual, type Address, type Commitment, type FigaroAddresses, type Hex } from "./types.js";
 
 // ── The rule ────────────────────────────────────────────────────────────────
 
@@ -203,6 +203,46 @@ export function orderFeeCalls(
 
 // ── Reading it back ────────────────────────────────────────────────────────
 
+/** A bundle's calls as an order fee's bundle lays them out (`orderFeeBundle`):
+ *  every call before the last, then the last. */
+export interface OrderFeeBundleCalls {
+    /** Every call before the last, in the bundle's order and as it carries
+     *  them. In an order fee's bundle each is an ETH transfer (`isEthTransfer`);
+     *  the parse judges none of them. */
+    transfers: readonly Call3Value[];
+    /** The last call, where the bundle commits its order; null for a bundle
+     *  with no call at all. */
+    committing: Call3Value | null;
+}
+
+/**
+ * The one parse of an order fee's bundle: the calldata of Multicall3's
+ * `aggregate3Value`, split into the calls before the last and the last. Null
+ * for calldata that does not decode as `aggregate3Value`.
+ *
+ * It reads the calldata alone and judges nothing: not the transaction's
+ * target, not whether a call may fail, not what the calls are. Each reader
+ * adds its own rule on top. `orderFeePaidIn` reads what a landed transaction
+ * to Multicall3 paid; the signer's gate (`signer/gate.ts`) signs only a
+ * bundle within one order's fee; a reader of the commit's signatures reads
+ * each call's calldata whatever contract carried it.
+ */
+export function orderFeeBundleIn(input: Hex): OrderFeeBundleCalls | null {
+    let calls: readonly Call3Value[];
+    try {
+        calls = decodeFunctionData({ abi: MULTICALL3_ABI, data: input }).args[0];
+    } catch {
+        return null;
+    }
+    return { transfers: calls.slice(0, -1), committing: calls.at(-1) ?? null };
+}
+
+/** Whether a call of a bundle is a plain ETH transfer: it carries no
+ *  calldata, so it can only move its value to its target. */
+export function isEthTransfer(call: Pick<Call3Value, "callData">): boolean {
+    return call.callData === "0x";
+}
+
 /** The order fee one commit's transaction paid, read from the transaction
  *  itself: who sent it, the transfers and their sum, in wei. */
 export interface OrderFeePaid {
@@ -211,30 +251,42 @@ export interface OrderFeePaid {
     transfers: { to: Address; value: bigint }[];
 }
 
+/** A fee the transaction's calldata does not settle, with the reason. */
+export interface OrderFeeUnread {
+    unread: string;
+}
+
+const A_TRANSFER_MAY_HAVE_FAILED = "its bundle allows a transfer to fail, and Multicall3 goes on past a call that fails when it is allowed to, so the transaction's calldata does not say whether that transfer was paid";
+
 /**
  * The order fee a transaction paid beside its commit, or null when the
  * transaction is no order fee's bundle: one not sent to Multicall3, one that
  * does not decode as `aggregate3Value`, or one with a call before its last
- * that is no plain ETH transfer. The transfers leave no event, so this is
+ * that is no plain ETH transfer. A bundle with a transfer that is allowed to
+ * fail is `unread`, with the reason: Multicall3 goes on past such a call
+ * when it fails, so the calldata does not say whether that transfer was
+ * paid, and nothing is stated in its place. The transfers leave no event, so this is
  * how an account reads the fee back: from the calldata of the transaction
  * that committed its order. The bundle names no role, so none is given: each
  * transfer is an address and an amount. A bundle that paid no fee, at a base
  * fee of zero, reads as a fee of zero.
+ *
+ * It states what the transaction carried, not whether that is the fee this
+ * release would send: the signer's gate holds a bundle to the fee's rule
+ * before it is signed (at most three transfers, none of nothing, no call
+ * allowed to fail), and this reader holds a landed one to the count and the
+ * amounts of none of them.
  */
 export function orderFeePaidIn(
     tx: { from: Address; to?: Address | null; input: Hex },
     multicall3: Address = MULTICALL3_ADDRESS,
-): OrderFeePaid | null {
-    if (!tx.to || tx.to.toLowerCase() !== multicall3.toLowerCase()) return null;
-    let calls: readonly Call3Value[];
-    try {
-        calls = decodeFunctionData({ abi: MULTICALL3_ABI, data: tx.input }).args[0];
-    } catch {
-        return null;
-    }
-    if (calls.length === 0) return null;
-    const transfers = calls.slice(0, -1);
-    if (transfers.some((c) => c.callData !== "0x")) return null;
+): OrderFeePaid | OrderFeeUnread | null {
+    if (!tx.to || !hexEqual(tx.to, multicall3)) return null;
+    const bundle = orderFeeBundleIn(tx.input);
+    if (!bundle || bundle.committing === null) return null;
+    const { transfers } = bundle;
+    if (!transfers.every(isEthTransfer)) return null;
+    if (transfers.some((c) => c.allowFailure)) return { unread: A_TRANSFER_MAY_HAVE_FAILED };
     return {
         payer: tx.from,
         fee: transfers.reduce((sum, c) => sum + c.value, 0n),
@@ -318,7 +370,7 @@ export async function planOrderFee(
         value: trial.value,
     });
     const failed = offered.filter((_, i) => result[i]?.success !== true);
-    if (failed.some((s) => s.to.toLowerCase() === recipients.dao.toLowerCase())) {
+    if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
         throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
     }
     const refused = failed.map((s) => s.role).filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");

@@ -59,6 +59,8 @@ on:
             - "test/fixtures/public-values-vectors.json"
             - ".github/actions/node/**"
             - ".github/actions/relay-toolchain/**"
+            - ".github/actions/devnet-chain/**"
+            - "scripts/devstack-common.sh"
             - ".github/workflows/prover-ci.yml"
             # What the `sp1` job's chain step reads: its test files and the
             # harness they share (every file under sdk/tests, since a chain
@@ -303,17 +305,7 @@ jobs:
               run: npm ci --workspace sdk && npm run build --workspace sdk
 
             - name: Start Anvil
-              run: |
-                  anvil --port 8545 >/tmp/anvil.log 2>&1 &
-                  for i in $(seq 1 30); do
-                      if curl -sf -X POST -H 'content-type: application/json' \
-                          --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
-                          http://127.0.0.1:8545 >/dev/null; then
-                          echo "anvil up"; exit 0
-                      fi
-                      sleep 1
-                  done
-                  echo "anvil did not come up"; cat /tmp/anvil.log; exit 1
+              uses: ./.github/actions/devnet-chain
 
             # The chain selection (sdk/vitest.chain.config.ts): the SDK's
             # round-trip on this Anvil, the direct path's events read by the

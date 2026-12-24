@@ -194,12 +194,8 @@ MUTANTS = {
         "MC": ["SettledNetPositions"]}),
 }
 
-LIB_PREFIXES = {
-    "@openzeppelin/contracts-upgradeable/": "lib/openzeppelin-contracts-upgradeable/contracts/",
-    "@openzeppelin/contracts/": "lib/openzeppelin-contracts/contracts/",
-    "solady/": "lib/solady/src/",
-    "forge-std/": "lib/forge-std/src/",
-}
+# The import prefixes that name a library under lib/: remappings.txt's, the one list.
+LIB_PREFIXES = [line.split("=")[0] for line in open(os.path.join(ROOT, "remappings.txt")).read().split()]
 IMPORT = re.compile(r'^\s*import\s+(?:[^"\']*\bfrom\s+)?["\']([^"\']+)["\']', re.M)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 

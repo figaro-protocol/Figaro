@@ -223,6 +223,20 @@ export interface ProcessEdges {
 }
 
 /**
+ * The edges one order's parties signed, read from the agreement document the
+ * caller holds for it: the order hashes its topology leaf names, `[]` for an
+ * order that follows none. Undefined when the caller holds no document, the
+ * document's leaves do not hash to the order's `checkoutHash`
+ * (`anchorAgreement`), or the agreement carries no topology leaf: the edges
+ * are unknown, never "follows nothing". The one read of a committed order's
+ * edges: `processEdges` reads every order of a graph through it.
+ */
+export function signedFollows(order: { checkoutHash: Hex | string }, held: unknown): readonly Hex[] | undefined {
+    const agreement = held === undefined || held === null ? null : anchorAgreement(held, order.checkoutHash);
+    return agreement?.follows === undefined ? undefined : [...agreement.follows];
+}
+
+/**
  * Every process's orders in commit order, with the edges each order's
  * parties signed where the caller holds the agreement. `agreementOf` returns
  * the agreement document the caller holds for an order, or undefined. Each
@@ -239,9 +253,8 @@ export function processEdges(
         const orders = commitOrder(process);
         const follows = new Map<Hex, readonly Hex[]>();
         for (const order of orders) {
-            const held = agreementOf(order);
-            const agreement = held === undefined ? null : anchorAgreement(held, order.checkoutHash);
-            if (agreement?.follows !== undefined) follows.set(order.orderHash, [...agreement.follows]);
+            const signed = signedFollows(order, agreementOf(order));
+            if (signed !== undefined) follows.set(order.orderHash, signed);
         }
         out.set(process.processId, { boundary: "protocol-derived", orders: orders.map((o) => o.orderHash), follows });
     }

@@ -573,14 +573,7 @@ mod tests {
     #[test]
     fn the_planned_resolve_stream_bytes_are_the_encoders() {
         use figaro_kernel::operation_stream::encode_operation_stream;
-        let order = figaro_prove_test::build_canonical_batch_input()
-            .operations
-            .into_iter()
-            .find_map(|op| match op {
-                KernelOp::Commit { commitment, .. } => Some(commitment),
-                _ => None,
-            })
-            .expect("the canonical batch commits an order");
+        let order = figaro_prove_test::canonical_commitment();
         for orders in [1usize, 3] {
             let op = KernelOp::ResolveByWalletCode {
                 process_id: alloy_primitives::B256::repeat_byte(7),

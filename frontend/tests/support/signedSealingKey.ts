@@ -8,7 +8,7 @@
  */
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
-import type { MemberSealingKey } from "@figaro-protocol/sdk";
+import { hexEqual, type MemberSealingKey } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 /** The standard Anvil accounts, by index: each one's address is a member
@@ -20,7 +20,7 @@ export { ANVIL_ACCOUNTS };
  *  signed by `member`'s own account. Throws for an address no Anvil account
  *  holds. */
 export async function signedKeyFor(member: string, publicKeyHex: string, chainId = 31337): Promise<MemberSealingKey> {
-    const account = MEMBER_ACCOUNTS.find((a) => a.address.toLowerCase() === member.toLowerCase());
+    const account = MEMBER_ACCOUNTS.find((a) => hexEqual(a.address, member));
     if (!account) throw new Error(`No Anvil account signs for ${member}.`);
     return signedSealingKey({ member: account.address, chainId, publicKeyHex, sign: (td) => account.signTypedData(td) });
 }

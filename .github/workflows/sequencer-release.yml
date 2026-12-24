@@ -19,8 +19,8 @@ name: Sequencer Release
 # prover/sequencer/src/prover.rs), and that ELF's hash IS the verification key
 # `FigaroBatchVerifier` pins as its `programVKey` immutable. The guest is
 # therefore built in the pinned SP1 DOCKER IMAGE — the canonical,
-# host-independent build (scripts/prover-box/build-guest.sh is the same
-# recipe) — injected where include_elf! resolves, and the computed key must
+# host-independent build, by scripts/prover-box/build-guest.sh, the recipe
+# the prover box runs — injected where include_elf! resolves, and the computed key must
 # equal the programVKey of at least one deployment record (`deployments/<chainId>.json`)
 # or the release refuses to publish: a release is cut per guest GENERATION, serves
 # the verifiers that pin its key, and names the records another generation serves
@@ -157,33 +157,29 @@ jobs:
             - name: Install protoc
               uses: ./.github/actions/protoc
 
-            # The canonical guest: built in the pinned SP1 docker image —
-            # host-independent, the same recipe as the prover box's
-            # build-guest.sh — then injected where include_elf! resolves.
-            # SP1_SKIP_PROGRAM_BUILD on every later cargo invocation keeps
-            # sp1_build from silently replacing it with a host build (the
-            # drift the maiden release shipped).
-            - name: Build the guest reproducibly (docker)
-              working-directory: ./prover
-              run: |
-                  (cd program && cargo prove build --docker --tag "$SP1_VERSION")
-                  # The container runs as root and leaves the whole target/
-                  # tree root-owned; the injection below and the cargo builds
-                  # after it run as the runner user.
-                  sudo chown -R "$(id -u):$(id -g)" target
-                  sha256sum target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover
-                  mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-                  cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
-                     target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
-
+            # The canonical guest and the relay over it, by the one recipe:
+            # scripts/prover-box/build-guest.sh, which the prover box and the
+            # key preview run too. It checks the checkout against the tagged
+            # commit, pulls the SP1 build image by its pinned digest, builds
+            # the guest in it and puts the ELF where include_elf! resolves;
+            # then the relay is built with SP1_SKIP_PROGRAM_BUILD, as every
+            # later cargo invocation here is, so that sp1_build never replaces
+            # the ELF with a host build (the drift the maiden release shipped).
+            #
             # No build cache. A release build should be a clean build from the
             # committed lockfile — the same thing a third party rebuilding from
             # source gets. Cache reuse would trade that away for minutes.
-            - name: Build sequencer
+            - name: Build the guest reproducibly (docker), then the sequencer
+              uses: ./.github/actions/box-build
+              with:
+                  commit: ${{ github.sha }}
+
+            # The container runs as root and leaves its own folder of the
+            # build tree root-owned; the steps after this one run as the
+            # runner user.
+            - name: Give the build tree to the runner user
               working-directory: ./prover
-              env:
-                  SP1_SKIP_PROGRAM_BUILD: "true"
-              run: cargo build --release --locked -p figaro-sequencer --bin sequencer
+              run: sudo chown -R "$(id -u):$(id -g)" target
 
             # The vkey is the guest ELF's hash: the value DeployMainnet.s.sol
             # requires as SP1_PROGRAM_VKEY and FigaroBatchVerifier stores as its
@@ -416,12 +412,10 @@ jobs:
                   rustup toolchain install __RUST_PIN__ --profile minimal
                   # guest toolchain — supplies cargo prove and the succinct rustc
                   curl -L https://sp1up.succinct.xyz | bash && sp1up --version __SP1__
-                  # the guest, in SP1's docker image: a guest built on the host can have another key
-                  cd prover && (cd program && cargo prove build --docker --tag __SP1__)
-                  mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-                  cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
-                     target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
-                  SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+                  # the guest, in SP1's docker image named by its digest (needs Docker and Node):
+                  # a guest built on the host, or in another image, can have another key
+                  bash scripts/prover-box/build-guest.sh __COMMIT__
+                  cd prover && SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
                   ```
 
                   | field | value |
@@ -429,7 +423,7 @@ jobs:
                   | commit | `__COMMIT__` |
                   | host toolchain | `__RUST_FULL__` (pinned `__RUST_PIN__`) |
                   | SP1 version | `__SP1__` |
-                  | build | the guest in docker, then `SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
+                  | build | the guest by `scripts/prover-box/build-guest.sh`, then `SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
 
                   Built without a cargo cache, from the committed `prover/Cargo.lock`.
 

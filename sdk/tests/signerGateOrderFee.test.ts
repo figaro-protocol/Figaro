@@ -130,6 +130,22 @@ describe("gate — an order fee's bundle", () => {
             .toEqual(refusal("Multicall3 calldata does not decode as aggregate3Value — never signed blind"));
     });
 
+    it("refuses a committing call that may fail, and a bundle that is transfers alone", () => {
+        const { calls, value } = bundle();
+        const looseCommit = calls.map((c, i) => (i === calls.length - 1 ? { ...c, allowFailure: true } : c));
+        expect(send(looseCommit, value)).toEqual(refusal("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
+        // With no committing call the last transfer is read as one, and is none.
+        const transfersAlone = calls.slice(0, -1);
+        expect(send(transfersAlone, sum(transfersAlone)).reason).toMatch(/is not an allowlisted call that commits an order$/);
+    });
+
+    it("signs a bundle with two transfers to one address: a share paid to the DAO beside the DAO's own", () => {
+        const shares = orderFeeShares(orderFee(true, CAP), { dao: DAO, founder: FOUNDER });
+        expect(shares.map((s) => s.to)).toEqual([DAO, DAO, FOUNDER]);
+        const { calls, value } = orderFeeCalls(RECORD.figaroCore, ROOT, SIG, SIG, shares);
+        expect(send(calls, value).allow).toBe(true);
+    });
+
     it("refuses any other function of Multicall3, even one a policy grants", () => {
         const derived = policyCallsFromRecord(RECORD, TOKEN);
         const other = "0x82ad56cb" as Hex; // aggregate3

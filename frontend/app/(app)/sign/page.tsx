@@ -59,8 +59,8 @@ import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwap
 import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
+import { presentValue } from "@/lib/shared/networkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
@@ -463,17 +463,10 @@ function SignPageContent() {
     const ownMetadataURI = registration.status === "present" && registration.value.registered
         ? registration.value.metadataURI
         : null;
-    const [ownProfile, setOwnProfile] = useState<MemberProfileMetadata | null>(null);
-    const ownMetadataChanged = useDepsChanged([ownMetadataURI]);
-    if (ownMetadataChanged) setOwnProfile(null);
-    useEffect(() => {
-        let canceled = false;
-        if (!ownMetadataURI) return;
-        fetchMemberProfile(ownMetadataURI)
-            .then((parsed_) => { if (!canceled && parsed_) setOwnProfile(parsed_); })
-            .catch(() => { /* absence — the funding panel simply doesn't render */ });
-        return () => { canceled = true; };
-    }, [ownMetadataURI]);
+    // The funding panel offers only what the profile this wallet published
+    // names: with the profile unread (pending, failed or no profile) it has
+    // no candidates and does not render.
+    const ownProfile = presentValue(useMemberProfileDocument(ownMetadataURI));
     const swapFunding = useSwapFunding({
         party: isSeller ? address : undefined,
         currency: approvalCurrency,
@@ -506,11 +499,12 @@ function SignPageContent() {
     // insufficiency auto-opens the collapsed on-ramp.
     const sellerShortOfDenomination = isSeller
         && myDenominationBalance.status === "present"
+        && myBondAmount !== null
         && myDenominationBalance.value < myBondAmount;
     // What the seller lacks of its bond, in the process's token: derived from
     // the balance read and the seller's bond; null while the balance read
     // failed or is in flight, or decimals() has not answered.
-    const sellerShortfall = sellerShortOfDenomination && myDenominationBalance.status === "present" && tokenDecimals !== undefined
+    const sellerShortfall = sellerShortOfDenomination && myBondAmount !== null && myDenominationBalance.status === "present" && tokenDecimals !== undefined
         ? { amount: myBondAmount - myDenominationBalance.value, decimals: tokenDecimals }
         : null;
     const fundingNeedChanged = useDepsChanged([sellerShortOfDenomination, sellerFundingCandidates.length]);
@@ -816,12 +810,15 @@ function SignPageContent() {
                                 {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol ?? ""}
                             </span>
                         </div>
-                        <div className="flex justify-between">
-                            <span>{myBondLabel}</span>
-                            <span data-testid="sign-my-bond">
-                                {tokenFigure(myBondAmount, tokenDecimals)} {currencySymbol ?? ""}
-                            </span>
-                        </div>
+                        {/* A wallet that is neither party locks no bond: no row, never a zero. */}
+                        {myBondAmount !== null && (
+                            <div className="flex justify-between">
+                                <span>{myBondLabel}</span>
+                                <span data-testid="sign-my-bond">
+                                    {tokenFigure(myBondAmount, tokenDecimals)} {currencySymbol ?? ""}
+                                </span>
+                            </div>
+                        )}
                         {!isRoot && (
                             <div className="flex justify-between">
                                 <span>Process</span>
@@ -876,7 +873,7 @@ function SignPageContent() {
                     <TokenContractPanel
                         token={approvalCurrency}
                         holder={isBuyer || isSeller ? address : undefined}
-                        amount={isBuyer || isSeller ? myBondAmount : undefined}
+                        amount={myBondAmount ?? undefined}
                         path={orderPath}
                         testId="sign-token-contract"
                     />
@@ -917,7 +914,7 @@ function SignPageContent() {
                             {sellerBinding.reason}
                         </p>
                     )}
-                    {needsMySignature && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">

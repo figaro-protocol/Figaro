@@ -13,6 +13,7 @@
  * (`SealedUnopenedReason`); none is dropped in silence.
  */
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
+import { hexEqual } from "@/lib/shared/evm";
 import type { SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 import { openInbound, type FigaroHandoffChannel, type SealedUnopenedReason } from "./sealedOrders";
 
@@ -122,7 +123,7 @@ class DefaultHandoffMessagingService implements HandoffMessagingService {
         const channel = await this.getChannel(context);
         const readable = channel.onCommitmentPayload(orderId, callback);
         const sealed = listenSealed(channel, context.address, chainId, (openedId, payload) => {
-            if (openedId.toLowerCase() === orderId.toLowerCase()) callback(payload, SEALED_SENDER_IDENTITY);
+            if (hexEqual(openedId, orderId)) callback(payload, SEALED_SENDER_IDENTITY);
         });
         return () => {
             readable();

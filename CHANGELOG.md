@@ -33,6 +33,99 @@ of the registry tests in `src/mocks/`. `MockWitnessPermit2` takes Permit2's stru
 coordinator's interface. Four tests that scanned recorded logs for an event now state all its fields
 with `vm.expectEmit`.
 
+### The site's reads keep a failed read apart from an empty one
+
+- **One read hook.** `useNetworkRead` (`frontend/lib/shared/useNetworkRead.ts`) reads network state when a
+  hook's inputs change: pending until the load for the current inputs answers, failed when it rejects,
+  and never an earlier answer for later inputs. The gas cost, the relay's payability, a payload's path,
+  the swap coordinator, a registered design, the checkout's payment quote, the held values, a process's
+  resolve capacity, a member's resolution history and a member's profile document are read through it.
+- **A wallet's processes** (`useWalletProcessIds`) are a read: a history that could not be read is
+  `failed`, where it was an empty list, and another wallet's processes are no longer shown while its own
+  are read. A process's resolve capacity and a member's resolution history are shown only for the process
+  or member they were read for.
+- **A registration's stake** is read by `readRegistrationDeposit`
+  (`frontend/lib/registries/registrationDeposit.ts`) for the list of keys as for the members' registry:
+  registering a clause, an agreement or a process design now refuses, with "nothing was sent", a read
+  that fails or answers with no amount.
+- **The designer pages' link card** carries the site name and the card image (`ogCard`), which its
+  hand-written block left out.
+
+### A fee whose transfer may have failed is named unread
+
+`orderFeePaidIn` read the order fee from the calldata of the transaction that committed an order, and
+stated every transfer in the bundle as paid. A bundle can mark a transfer as allowed to fail, and
+Multicall3 then goes on past it when it fails: the transaction lands, the commit with it, and that
+transfer was not paid. For such a bundle the function now answers `{ unread }` with the reason, and the
+audit and evidence reports name the order's fee as unread in place of stating a payment. No bundle this
+project's tools send allows a call to fail, and the signer's gate refuses one that does, so only a
+transaction built by other means is read differently.
+
+### Five jobs written twice have one implementation each
+
+- **A wallet's own bond** on a commitment is `ownBond` (`frontend/lib/core/walletProcessQueries.ts`),
+  null for a wallet that is neither party. The orders page showed such a wallet, or no wallet, the
+  seller's bond and read an allowance for it; the sign page showed it a bond of zero. Both now show
+  no bond.
+- **A failed read** is classed by the SDK's `contractRefusal` as a revert, an answer with no data, a
+  call that ended on the INVALID instruction, or the read's own failure. It reads the error's name,
+  JSON-RPC code 3 and the node's words, so an error of another copy of viem, and a revert a node
+  words under another code, read as a revert in the held-values reader, the token report and the
+  site's getter read. Each keeps the kinds it took as an answer: a list ends on a revert or INVALID
+  and never on no data; `paused()` is absent on a revert alone; a getter is absent on a revert or no
+  data and never on INVALID.
+- **An order fee's bundle** is parsed by the SDK's `orderFeeBundleIn`. `orderFeePaidIn`, the signer's
+  gate and the reports' signature reader split the bundle through it, and each rule on top is
+  unchanged.
+- **Whether runtime code pushes a constant** is the SDK's `codePushes`, which replaces
+  `codePushesSelector` and the text search of `scripts/reclaim-stakes.mjs`. It walks the opcodes and
+  takes a constant of 1 to 32 bytes pushed by any PUSH wide enough: a push wider than the constant
+  needs now counts in the SDK and the script, and the script no longer matches bytes inside another
+  push's data.
+- **Asking a log range again** on an empty or short answer is the `asks` option of
+  `fetchLogsChunked`: `first-non-empty` (the site, two asks) or `fullest` (the monitor, three). Both
+  rules are as they were.
+### One implementation for ten small jobs
+
+Ten jobs the SDK and the site each wrote more than once now have one implementation each. The SDK
+exports `hexEqual` (`sdk/src/types.ts`): two hex values are the same whatever their letter case, and a
+missing value equals nothing, itself included. Every two-sided lowercase comparison of hex values in
+`sdk/src` and the site calls it, where the inline form threw on a missing value. `isNewProcessId` is
+the one reading of "this commitment opens a process" and takes a missing id as not new; the site's
+three strict comparisons now read an id written with `0X` as new, as the id's own derivation does.
+`computeDeadline` takes its time to live as a number or a bigint, and the site's `chainDeadline` calls
+it with `readChainTimestamp`. A token figure with its symbol is `tokenFigureWithSymbol`
+(`frontend/lib/shared/utils.ts`): while the token's decimals are unread it is empty, where three
+panels showed the symbol alone. The SDK also gains `b64UrlDecodeCanonical`
+(`sdk/src/handoff/ecdh.ts`) and `bigintAsDecimal`, a `JSON.stringify` replacer.
+### One read of a committed order's signed edges, and one definition of a wallet's processes
+
+The site read an order's edges off the agreement held under its `checkoutHash`; the SDK's
+`processEdges` first checked that the agreement's leaves hash to that `checkoutHash`. The check is now
+in one function, `signedFollows` (`@figaro-protocol/sdk/derive`), which `processEdges` and the site's
+canvas, order page and evidence file all read through. On the site, an agreement that does not hash
+to its order's `checkoutHash`, or whose topology leaf holds a blank link or is no list, now gives that
+order no edge, where its links were read before with the blank ones dropped. The site's fetch already
+refuses such a document, so no page changes for an agreement read from the network.
+
+`FigaroContext.getMyProcesses` takes its list from `walletRecord`: a process is the wallet's when the
+wallet is the buyer or the seller of one of its orders. It was the root buyer or a seller before.
+FigaroCore refuses a later order whose buyer is not the root buyer, so the two agree on every process
+a chain holds. The SDK also exports `parseKeyRegistryLogs`, the parse of the list of keys' events by
+kind, which the site's one fold of the three families reads.
+
+### One reading of a clause spec's `block` hints
+
+The SDK and the site each parsed the design and checkout hints of a clause spec's `block`, with
+different rules. `readBlockHints` (`sdk/src/projection.ts`) is now the one reading: it returns the
+hints, or the errors by path and no hints. The site's load (`parseBlockBinding`) calls it and parses
+only the attributes the site alone presents, and the site's accessors read the SDK's hints.
+`parseProjectionHints` throws for a `block` it used to read in part: a fills list holding an empty
+name, a catalog measure with no `from` or an empty `combine`, a scope outside `"agreement"` and
+`"process"`, a missing `design` or `article`, a malformed mark or derivation. `clauseSpecViewAtUri`
+returns null for such a spec. A catalog measure under an empty key is left out. The SDK no longer
+exports `parsePricedLinesMark`, `parseCheckoutDerivations`, `parseTimeWindowMark` and
+`parseEndpointsMark`; it exports `readBlockHints`, `readProjectionHints` and `parseFieldNameMark`.
 ### The contracts' coverage floor counts deployed contracts only
 
 The Foundry coverage figure counted test files, deploy scripts, mocks and the Echidna harness beside the
@@ -50,6 +143,41 @@ parallel process that covers weather or disruption (`docs-site/site/building/des
 two places). Neither has a role beside the Core: cover that comes from outside a wallet pays a seller
 that keeps the goods, which breaks the first Nash equilibrium. A party covers a loss from its own
 savings. The passages now say so or name neither.
+### The relay reads the latest block in one place
+
+The relay read the latest block twice: once for the batch's clock and the block's gas limit
+(`latest_header`, `prover/sequencer/src/submitter.rs`) and once for the base fee the order fee is
+defined by (`read_base_fee`, `prover/sequencer/src/payment.rs`). `read_base_fee` now calls
+`latest_header`. One answer changes: when the node returns no latest block, a quote or a payment
+check fails with "the node returned no latest block", where it said "the latest block has no base
+fee". A block that has no base fee, and a read that fails, are reported as before.
+`the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read` in `payment.rs` holds the
+three.
+### The relay's release builds its guest by the box's recipe; scripts and workflows share one copy of each step
+
+`sequencer-release.yml` built the guest in SP1's image named by its tag alone, while
+`scripts/prover-box/build-guest.sh` pulls the image by a pinned digest. The release now runs that
+script (through `.github/actions/box-build`, as the key preview does), so a release refuses a checkout
+that differs from the tagged commit and builds in the pinned image; its notes give the same command.
+Nothing the guest is built from changed.
+
+A caller meets these changes:
+
+- **A relay's verification key** is read by `relay_vkey` (`scripts/deploy-common.sh`) at every shell
+  and workflow site and in `scripts/check-deployment.mjs`: a key is `0x` and 64 hex digits from a
+  run that ended with status 0. `deploy-local.sh` no longer exports a malformed value, and
+  `test-deploy-resume.sh` refuses when the relay prints no key; the walkaway workflow takes upper-case
+  digits.
+- **Tool releases** (Foundry, Halmos, Medusa, TLC with its sha256) are stated in `tool-versions` and
+  read with `scripts/tool-version.sh`; `scripts/fetch-tlc.sh` downloads the TLC jar CI runs.
+- **The local chain** is started by `start_devnet_anvil` (`scripts/devstack-common.sh`) for
+  `devup.sh` and CI, with as many accounts as `test/fixtures/anvilAccounts.ts` holds.
+  `scripts/setup-local.sh` is gone: `devup.sh` is the one way to bring up the devnet.
+- **Coverage** leaves out the tests `scripts/coverage.sh` names, and `foundry.toml`'s coverage
+  profile names none.
+- **Import remappings** are `remappings.txt`'s alone; `foundry.toml` states none, and forge resolves
+  the same eight as before.
+- `scripts/test-tla.sh` finds a `TLA2TOOLS` given as an absolute path.
 
 ### The data explorer ranks nothing
 

@@ -1442,7 +1442,9 @@ second check closes that: the reader recomputes the CID of the fetched bytes
 in the form the URI's CID states (`checkContentAddress`,
 `sdk/src/contentAddress.ts`) and accepts the bytes only on a match. The SDK
 joins the two checks in `anchorClauseSpecAtUri`, and `clauseSpecViewAtUri`
-builds from it the view a `SpecSource` serves. The reference frontend's
+builds from it the view a `SpecSource` serves, and builds none from a `block`
+it cannot read whole (`readBlockHints` in `sdk/src/projection.ts`, the one
+reading of the hints, which the reference frontend's load calls too). The reference frontend's
 default fetcher (`defaultClauseSpecFetcher` in
 `frontend/lib/shared/clauseSpecSource.ts`) runs the same check, imported from
 the SDK, before the key check. Bytes that
@@ -1465,7 +1467,7 @@ registry, which accepts any string.
 **Why it is correct**: The key leaves the `block` out so that a designer may
 change presentation without changing the clause; it does not make the `block`
 anyone's to change in transit. The `block` is more than presentation to the
-SDK's sign gate. `parseProjectionHints` (`sdk/src/projection.ts`) reads the
+SDK's sign gate. `readBlockHints` (`sdk/src/projection.ts`) reads the
 designer's fills from `block.design.fills`, and the gate checks that those
 fills arrive unchanged (`designerValueIssues`). `specDenominationPinField`
 reads the article, the scope and the fills of `block.design` to find the field
@@ -2169,7 +2171,7 @@ router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
 (`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:340`; called from `acceptOrder`
 and `commitOrder` through
-`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:449`). A
+`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:447`). A
 buyer whose address holds code is answered by that code in Permit2, so the
 check leaves it to the transaction's dry run.
 
@@ -2547,7 +2549,9 @@ need.
 and evidence reports read the fee from the calldata of the transaction that
 committed the order (`orderFeePaidIn`): the amount, who paid it and each
 address paid, on the commit's line of the timeline, and in the financial
-statements a row in ETH for the account that paid. They state a payment, as
+statements a row in ETH for the account that paid. A bundle that allows a
+transfer to fail is named unread, with the reason: Multicall3 goes on past
+such a call when it fails, so its calldata does not say what was paid. They state a payment, as
 they state a bond; the fee's rule is told at the checkout's confirmation and
 here. A batched order's fee is paid in the transaction that lands its batch,
 which the reports read too (`batchOrderFeesPaidIn`), by the order's place

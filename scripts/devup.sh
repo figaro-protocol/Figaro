@@ -49,24 +49,18 @@ fi
 note "Anvil"
 if cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; then
     echo "  already reachable at $(printf '%s' "$RPC_URL" | node "$SCRIPT_DIR/url-host.mjs")"
-    # A reused anvil may predate the --accounts 47 bump; e2e wallets past its
-    # launch count (the TradeLens sellers' dedicated 41-46) would be unfunded and fail
-    # confusingly mid-spec. Warn, don't kill — the running chain may be in use.
-    HIGHEST_E2E_WALLET=$(cast wallet address --mnemonic "test test test test test test test test test test test junk" --mnemonic-index 46 2>/dev/null || true)
+    # A reused anvil may have been started with fewer accounts than the tests
+    # now use; e2e wallets past its launch count (the TradeLens sellers'
+    # dedicated ones are the last) would be unfunded and fail confusingly
+    # mid-spec. Warn, don't kill — the running chain may be in use.
+    HIGHEST_E2E_WALLET=$(anvil_accounts | tail -n 1)
     if [[ -n "$HIGHEST_E2E_WALLET" ]] && [[ "$(cast balance "$HIGHEST_E2E_WALLET" --rpc-url "$RPC_URL" 2>/dev/null || echo 0)" == "0" ]]; then
-        echo "  ⚠ account index 46 is unfunded — this anvil predates --accounts 47."
-        echo "    Kill it and re-run devup for a fresh 47-account chain."
+        echo "  ⚠ the last account the tests use, $HIGHEST_E2E_WALLET, is unfunded — this anvil was started with fewer accounts."
+        echo "    Kill it and re-run devup for a fresh chain with every account."
     fi
 else
     echo "  starting anvil (detached → /tmp/figaro-anvil.log)…"
-    nohup anvil --port 8545 --accounts 47 >/tmp/figaro-anvil.log 2>&1 &
-    for _ in $(seq 1 40); do
-        if cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; then break; fi
-        sleep 0.5
-    done
-    if ! cast block-number --rpc-url "$RPC_URL" >/dev/null 2>&1; then
-        echo "  ❌ anvil did not come up — see /tmp/figaro-anvil.log"; exit 1
-    fi
+    start_devnet_anvil /tmp/figaro-anvil.log || { echo "  ❌ anvil did not come up — see /tmp/figaro-anvil.log"; exit 1; }
     echo "  up"
 fi
 

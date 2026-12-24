@@ -101,7 +101,7 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
             },
         });
         await loadClauseSpec(key, "ipfs://fake-private-fills");
-        expect(getClauseSpec(key)?.block?.checkout.catalogueFills).toEqual(["grade"]);
+        expect(getClauseSpec(key)?.hints?.catalogueFills).toEqual(["grade"]);
         expect(clauseDesignFills(key)).toEqual([]);
         expect(clauseCatalogFills(key)).toEqual([]);
         expect(clauseProfileFills(key)).toEqual([]);
@@ -229,7 +229,7 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
         setClauseSpecFetcher(async () => canonicalize(restyled));
         const loaded = await loadClauseSpec(clauseKey, "ipfs://restyled");
         expect(loaded.clauseKey).toBe(clauseKey);
-        expect(loaded.block?.design.article).toBe("resolution");
+        expect(loaded.hints?.article).toBe("resolution");
         expect(getClauseSpecLoadError(clauseKey)).toBeUndefined();
     });
 

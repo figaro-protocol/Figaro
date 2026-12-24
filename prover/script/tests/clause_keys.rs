@@ -16,15 +16,12 @@
 use std::str::FromStr;
 
 use alloy_primitives::{keccak256, B256};
-use figaro_test_support::{canonicalize, load_spec_json, repo_root};
+use figaro_test_support::{canonicalize, fixture, load_spec_json, repo_root};
 
 #[test]
 fn every_clause_spec_canonicalizes_to_the_sdk_key() {
-    let path = repo_root().join("test/fixtures/clause-keys.json");
-    let text =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    let keys: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(&text).expect("fixture JSON");
+    let fixture = fixture("clause-keys.json");
+    let keys = fixture.as_object().expect("the fixture is one object");
 
     let mut on_disk: Vec<String> = std::fs::read_dir(repo_root().join("clauses"))
         .expect("clauses/")
@@ -41,7 +38,7 @@ fn every_clause_spec_canonicalizes_to_the_sdk_key() {
         "the fixture covers every clause spec, and only those"
     );
 
-    for (name, key) in &keys {
+    for (name, key) in keys {
         let expected = B256::from_str(key.as_str().expect("hex key")).expect("bytes32");
         assert_eq!(
             keccak256(load_spec_json(name).as_bytes()),
@@ -58,10 +55,7 @@ fn every_clause_spec_canonicalizes_to_the_sdk_key() {
 /// `sdk/tests/clauseKeys.test.ts`, with the same key.
 #[test]
 fn the_canonical_form_vector_hashes_to_the_sdk_key() {
-    let path = repo_root().join("test/fixtures/clause-key-canonical-form.json");
-    let text =
-        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    let mut spec: serde_json::Value = serde_json::from_str(&text).expect("vector JSON");
+    let mut spec = fixture("clause-key-canonical-form.json");
     spec.as_object_mut().expect("spec object").remove("block");
     let bytes = canonicalize(&spec);
     assert!(bytes.contains(r#""stages":{"0":["#), "{bytes}");

@@ -32,6 +32,7 @@
  */
 
 import { keccak256, sha256 } from "viem";
+import { equalBytes } from "./types.js";
 
 /**
  * The CID an IPFS URI names and the path below it (`""` when none), or
@@ -228,10 +229,6 @@ function unixfsRoots(bytes: Uint8Array, cid: ParsedCid): Uint8Array[] {
         roots.push(dagPbNode(links, rootData));
     }
     return roots;
-}
-
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-    return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
 /**

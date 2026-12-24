@@ -22,6 +22,7 @@
  * own copies of one draft and is never part of what a party signs.
  */
 
+import { canonicalize } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import {
     readJsonStorage,
@@ -215,11 +216,7 @@ function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
         };
     };
     // Keys sorted at every depth, so the order fields were written in does not count.
-    const canonical = (v: unknown) => JSON.stringify(v, (_k, val: unknown) =>
-        val && typeof val === "object" && !Array.isArray(val)
-            ? Object.fromEntries(Object.entries(val).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
-            : val);
-    return canonical(content(a)) === canonical(content(b));
+    return canonicalize(content(a)) === canonicalize(content(b));
 }
 
 // ── Autosave API ────────────────────────────────────────────────────────────

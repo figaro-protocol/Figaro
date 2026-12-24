@@ -22,7 +22,7 @@ import { commitWithOrderFee } from "../orderFee.js";
 import {
     restoreSignedProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
 } from "../commitments.js";
-import { isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
+import { hexEqual, isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
 import type { ProposedAction, InitiateProcessAction, ResolveProcessAction, AttestAction } from "./proposer.js";
 import { batchAttestationTypedData, type SequencerClient } from "./sequencer.js";
 
@@ -52,7 +52,7 @@ export async function resolveProcess(
     if (commitments.length > 0) {
         const account = walletClient.account?.address;
         const buyer = commitments[0].buyer;
-        if (!account || account.toLowerCase() !== buyer.toLowerCase()) {
+        if (!account || !hexEqual(account, buyer)) {
             throw new Error(
                 `resolveProcess: wallet account ${account ?? "(none)"} is not the rootBuyer ${buyer}. ` +
                 `Only the buyer can resolve a process.`,

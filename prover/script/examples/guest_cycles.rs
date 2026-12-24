@@ -21,20 +21,12 @@
 use alloy_primitives::{Address, B256, U256};
 use figaro_kernel::kernel::guest_input;
 use figaro_kernel::types::{BatchInput, ProcessState};
-use figaro_prove_test::{build_batch_input_of, build_canonical_batch_input};
-use sp1_sdk::{Prover, ProverClient, SP1Stdin};
+use figaro_prove_test::{build_batch_input_of, build_canonical_batch_input, execute_guest};
 
 /// The guest's cycle count for one batch, in SP1's executor.
 async fn cycles_of(input: &BatchInput) -> u64 {
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
     let guest = guest_input(input).expect("the batch's witness");
-    let mut stdin = SP1Stdin::new();
-    stdin.write(&guest);
-    let (_, report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("the guest executes");
+    let (_, report) = execute_guest(&guest).await;
     report.total_instruction_count()
 }
 

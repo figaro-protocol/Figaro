@@ -11,9 +11,9 @@
  * network.
  */
 
-import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, parseAbi, type Address, type Hex, type PublicClient } from "viem";
+import { parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { ABSENT, readNetwork, type NetworkRead } from "./networkRead";
-import { PROOF_GATEWAY_ABI, UPGRADE_STORAGE_KEYS } from "@figaro-protocol/sdk";
+import { PROOF_GATEWAY_ABI, UPGRADE_STORAGE_KEYS, contractRefusal } from "@figaro-protocol/sdk";
 
 /** The part of a viem public client these reads use. */
 export type CodeReader = Pick<PublicClient, "getCode" | "readContract" | "request">;
@@ -66,17 +66,10 @@ export async function readDeployedCode(client: CodeReader, address: Address): Pr
     return { code, proxy };
 }
 
-/** Whether a read error is the contract's own refusal (a revert, or no data
- *  for a function it does not have), as opposed to a read that reached no
- *  answer. */
-function isRefusal(err: unknown): boolean {
-    return err instanceof BaseError
-        && Boolean(err.walk((e) => e instanceof ContractFunctionRevertedError || e instanceof ContractFunctionZeroDataError));
-}
-
 /** Read a getter that takes no argument and answers one static value, as the
- *  32-byte word it returns. `absent` when the contract refuses the call (it
- *  has no such function); `failed` when no answer was reached. */
+ *  32-byte word it returns. `absent` when the contract refuses the call (a
+ *  revert, or no data for a function it does not have); `failed` when no
+ *  answer was reached, a call ending on the INVALID instruction included. */
 export async function readGetterWord(client: CodeReader, address: Address, getter: string): Promise<NetworkRead<Hex>> {
     if (!GETTER_NAME.test(getter)) throw new Error(`"${getter}" is not a function name`);
     const abi = parseAbi([`function ${getter}() view returns (bytes32)`]);
@@ -84,7 +77,8 @@ export async function readGetterWord(client: CodeReader, address: Address, gette
         const value = await client.readContract({ address, abi, functionName: getter } as Parameters<CodeReader["readContract"]>[0]);
         return { status: "present", value: value as Hex };
     } catch (err) {
-        if (isRefusal(err)) return ABSENT;
+        const refusal = contractRefusal(err);
+        if (refusal === "revert" || refusal === "no-data") return ABSENT;
         console.warn(`[contracts:${getter}] network read failed:`, err);
         return { status: "failed" };
     }

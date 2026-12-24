@@ -15,27 +15,8 @@ use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
 use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{KernelError, KernelOp, PublicValues};
-use figaro_prove_test::build_canonical_batch_input;
+use figaro_prove_test::{build_canonical_batch_input, execute_guest};
 use figaro_test_support::{domain, BUYER, CHAIN_ID, CORE};
-use sp1_sdk::{Prover, ProverClient, SP1Stdin};
-
-async fn execute_guest(input: &figaro_kernel::types::BatchInput) -> sp1_sdk::SP1PublicValues {
-    execute_guest_input(&figaro_kernel::kernel::guest_input(input).expect("the batch's witness"))
-        .await
-}
-
-/// Run the guest on a given input — one a dishonest prover may have altered.
-async fn execute_guest_input(guest: &figaro_kernel::types::GuestInput) -> sp1_sdk::SP1PublicValues {
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(guest);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("guest execution failed");
-    public_values
-}
 
 /// The refusal the guest's own rules give `guest` on the host: the guest
 /// runs `apply_guest(&input).expect(..)` (`prover/program/src/main.rs`), so an
@@ -58,7 +39,8 @@ async fn guest_output_matches_host_apply_batch_exactly() {
     let (host_pv, _positions, _events, _) =
         apply_batch_with_state(&input).expect("the relay's native run");
 
-    let pv_bytes = execute_guest(&input).await;
+    let guest = figaro_kernel::kernel::guest_input(&input).expect("the batch's witness");
+    let (pv_bytes, _report) = execute_guest(&guest).await;
     // Byte equality against the host encoding first — these are the exact
     // bytes the on-chain verifier hashes against the proof's digest.
     assert_eq!(pv_bytes.as_slice(), host_pv.abi_encode().as_slice());
@@ -111,7 +93,7 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
         "expected InvalidSignature, got {refusal:?}"
     );
 
-    let public_values = execute_guest_input(&input).await;
+    let public_values = execute_guest(&input).await.0;
 
     assert!(
         public_values.as_slice().is_empty(),
@@ -190,7 +172,7 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
         );
     }
 
-    let pv_bytes = execute_guest_input(&input).await;
+    let pv_bytes = execute_guest(&input).await.0;
     assert!(
         pv_bytes.as_slice().is_empty(),
         "the high-s twin must abort the guest before any commitment; got {} bytes",
@@ -219,7 +201,7 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
         "expected InvalidInclusionProof, got {refusal:?}"
     );
 
-    let public_values = execute_guest_input(&input).await;
+    let public_values = execute_guest(&input).await.0;
 
     assert!(
         public_values.as_slice().is_empty(),

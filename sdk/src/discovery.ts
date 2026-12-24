@@ -26,7 +26,7 @@
  * pinned document from IPFS is the consumer's job — the SDK is viem-only.
  */
 
-import { type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
+import { hexEqual, type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
 import { type PublicClient, type Log } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./abis.js";
 import { decodeLogs, fetchLogsChunked } from "./events.js";
@@ -103,13 +103,13 @@ export function computeClauseKey(spec: unknown): Hex {
 /** The list of keys' events of one kind, by key. Every kind is one stream from
  *  one address; the kind is an indexed topic of each event, so one decoder
  *  keeps the entries of the kind it is asked for and drops every other. */
-interface KeyRegistryEvents {
+export interface KeyRegistryEvents {
     registered: { key: Hex; registeredBy: Address; contentURI: string; blockNumber: number; logIndex: number; transactionHash: Hex | null }[];
     withdrawn: { key: Hex; registeredBy: Address; blockNumber: number; logIndex: number }[];
 }
 
-function parseKeyRegistryLogs(logs: Log[], kind: Hex): KeyRegistryEvents {
-    const ofKind = decodeLogs(logs, KEY_REGISTRY_ABI).filter((d) => String(d.args.kind).toLowerCase() === kind.toLowerCase());
+export function parseKeyRegistryLogs(logs: Log[], kind: Hex): KeyRegistryEvents {
+    const ofKind = decodeLogs(logs, KEY_REGISTRY_ABI).filter((d) => hexEqual(String(d.args.kind), kind));
     return {
         registered: ofKind.filter((d) => d.eventName === "Registered").map((d) => ({
             key: d.args.key as Hex,

@@ -145,7 +145,7 @@ export type { AttributionInput, ProcessDesignAttribution, ProcessDesignAttributi
 
 // ── Canonical graph queries ─────────────────────────────────────────────────
 
-export { followsOfEdges, marketShape, processEdges, walletRecord } from "./queries.js";
+export { followsOfEdges, marketShape, processEdges, signedFollows, walletRecord } from "./queries.js";
 export type {
     ChainShape,
     DenominationVolume,

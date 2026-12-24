@@ -5,9 +5,10 @@
 // with "private": true and no licence is accepted, since it is never published.
 // A Cargo.toml with no licence is reported and accepted, since the repository LICENSE
 // covers it; one that declares another licence fails. Each file it reads is printed.
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve, dirname } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, relative, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { filesUnder } from "./files-under.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP = new Set(["node_modules", ".git", "target", "out", ".next", "dist", "cache", "work", ".claude", ".venv"]);
@@ -18,16 +19,9 @@ const SKIP_AT_ROOT = new Set(["lib"]);
 const failures = [];
 const fail = (m) => failures.push(m);
 
-function walk(dir, hits = []) {
-    for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        const s = statSync(p);
-        if (s.isDirectory()) {
-            if (!SKIP.has(name) && !(dir === root && SKIP_AT_ROOT.has(name))) walk(p, hits);
-        } else if (name === "package.json" || name === "Cargo.toml" || name === "LICENSE") hits.push(p);
-    }
-    return hits;
-}
+const NAMED = new Set(["package.json", "Cargo.toml", "LICENSE"]);
+const walk = (dir) =>
+    filesUnder(dir, (p, name) => !SKIP.has(name) && !(dirname(p) === root && SKIP_AT_ROOT.has(name))).filter((p) => NAMED.has(basename(p)));
 
 const norm = (t) => t.replace(/\s+/g, " ").trim();
 const MIT_MARKERS = [

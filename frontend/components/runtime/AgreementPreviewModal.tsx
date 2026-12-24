@@ -30,7 +30,7 @@ import { feeInEther, type BatchPathCost, type OrderFeeConfirmation } from "@/lib
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { signedFieldRows } from "@/lib/checkout/signedCommitmentFields";
 import { formatSlippagePercent } from "@/lib/composability/swapVenue";
 
@@ -91,7 +91,7 @@ function SwapLegFigures({ swap, own, onShown }: { swap: SwapConfirmationDetails;
     // never the process token's. Until decimals() answers, no figure shows.
     const { decimals } = useTokenDecimals(inputToken);
     const { data: symbol } = useTokenSymbol(swap.inputToken);
-    const figure = (value: bigint) => `${tokenFigure(value, decimals)}${typeof symbol === "string" && symbol ? ` ${symbol}` : ""}`;
+    const figure = (value: bigint) => tokenFigureWithSymbol(value, decimals, symbol);
     const shown = decimals !== undefined;
     useEffect(() => { onShown(shown); }, [shown, onShown]);
     return (

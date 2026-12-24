@@ -41,6 +41,7 @@ import {
     showDeployment,
 } from "@/lib/shared/chains";
 import { hexEqual, isValidAddress } from "@/lib/shared/evm";
+import { truncateHex } from "@/lib/shared/formatHex";
 import { useMounted } from "@/lib/shared/useMounted";
 
 /** The route whose link names everything it reads (its header: a deliberate orphan). */
@@ -107,7 +108,7 @@ export function PageDeploymentNotice() {
     const label = (record: (typeof others)[number]) => {
         const name = chainById(record.chainId)?.name ?? `chain ${record.chainId}`;
         const shared = listedDeployments().filter((r) => r.chainId === record.chainId).length > 1;
-        return shared ? `${name} (Core ${record.figaroCore.slice(0, 10)}…)` : name;
+        return shared ? `${name} (Core ${truncateHex(record.figaroCore, { head: 10, tail: 0 })})` : name;
     };
     const links = others.map((record) => (
         <a

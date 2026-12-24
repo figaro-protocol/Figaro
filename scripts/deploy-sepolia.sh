@@ -222,7 +222,7 @@ confirm_signer
 # Sets PROGRAM_VKEY_ONCHAIN.
 check_pinned_vkey() {
   PROGRAM_VKEY_ONCHAIN=$(cast call --rpc-url "$RPC_URL" "$BATCH_VERIFIER_ADDR" 'programVKey()(bytes32)')
-  if [ "$(echo "$PROGRAM_VKEY_ONCHAIN" | tr '[:upper:]' '[:lower:]')" != "$(echo "$SP1_PROGRAM_VKEY" | tr '[:upper:]' '[:lower:]')" ]; then
+  if ! same_hex "$PROGRAM_VKEY_ONCHAIN" "$SP1_PROGRAM_VKEY"; then
     echo "❌ The verifier pins $PROGRAM_VKEY_ONCHAIN, not the SP1_PROGRAM_VKEY given ($SP1_PROGRAM_VKEY)."
     exit 1
   fi

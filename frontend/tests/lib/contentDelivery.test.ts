@@ -165,9 +165,9 @@ function parsed(raw: unknown): ClauseSpecWithBlock {
     const result = parseClauseSpec(raw);
     if (!result.ok) throw new Error(JSON.stringify(result.errors));
     const errors: SpecParseError[] = [];
-    const block = parseBlockBinding((raw as { block: unknown }).block, "$.block", errors);
-    if (block === null) throw new Error(JSON.stringify(errors));
-    return { ...result.spec, clauseKey: computeClauseKey(raw), block };
+    const read = parseBlockBinding((raw as { block: unknown }).block, "$.block", errors);
+    if (read === null) throw new Error(JSON.stringify(errors));
+    return { ...result.spec, clauseKey: computeClauseKey(raw), hints: read.hints, block: read.block };
 }
 
 /** The content hand-off clause in `clauses/`, whose stage 1 is private:

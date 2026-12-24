@@ -17,13 +17,14 @@
  * reason. The order's share of the batch's gas, which the operator keeps, is
  * no part of the fee.
  */
-import { formatEther, parseEventLogs } from "viem";
+import { parseEventLogs } from "viem";
 import { EV_ORDER_COMMITTED, batchOrderFeesPaidIn, orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { getBatchVerifier } from "@/lib/core/contracts";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { hexEqual } from "@/lib/shared/evm";
+import { feeInEther } from "@/lib/fee/orderFee";
 
 type Hex = `0x${string}`;
 
@@ -88,7 +89,12 @@ export async function readOrderFeePaid(
 ): Promise<OrderFeePaid | null> {
     const part = `Order fee of order ${orderHash}`;
     try {
-        if (!batch) return orderFeePaidIn(await client.getTransaction({ hash: transactionHash }));
+        if (!batch) {
+            const paid = orderFeePaidIn(await client.getTransaction({ hash: transactionHash }));
+            if (paid === null || !("unread" in paid)) return paid;
+            missing.push({ part, orderHash, reason: `${paid.unread}; the transaction is ${transactionHash}` });
+            return null;
+        }
         const { orderHashes, paid } = await landingOf(client, transactionHash, batch);
         const at = orderHashes.findIndex((h) => hexEqual(h, orderHash));
         const read = at < 0 ? { unread: "the receipt of the transaction that landed its batch holds no commit event of this order" } : paid;
@@ -111,9 +117,9 @@ export async function readOrderFeePaid(
 export function orderFeeDetails(paid: OrderFeePaid | null): Record<string, string> {
     if (!paid) return {};
     return {
-        orderFee: `${formatEther(paid.fee)} ETH`,
+        orderFee: feeInEther(paid.fee),
         orderFeePaidBy: paid.payer,
-        orderFeePaidTo: paid.transfers.map((t) => `${t.to} ${formatEther(t.value)} ETH`).join("; "),
+        orderFeePaidTo: paid.transfers.map((t) => `${t.to} ${feeInEther(t.value)}`).join("; "),
     };
 }
 

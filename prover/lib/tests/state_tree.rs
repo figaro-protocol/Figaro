@@ -664,7 +664,6 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
     use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, guest_input};
     use figaro_kernel::types::{Commitment, KernelOp, KernelStateSnapshot};
 
-    let domain = figaro_test_support::domain();
     let commit = |salt: u64| {
         let c = Commitment {
             process_id: B256::ZERO,
@@ -677,19 +676,11 @@ fn a_misstated_shape_reaches_another_previous_root_and_the_guest_commits_it() {
             salt: U256::from(salt),
             commit_deadline: U256::from(2000u64),
         };
-        KernelOp::Commit {
-            buyer_sig: figaro_test_support::sign_commitment(
-                &c,
-                &domain,
-                &figaro_test_support::make_signing_key(figaro_test_support::BUYER_KEY),
-            ),
-            seller_sig: figaro_test_support::sign_commitment(
-                &c,
-                &domain,
-                &figaro_test_support::make_signing_key(figaro_test_support::SELLER1_KEY),
-            ),
-            commitment: c,
-        }
+        figaro_test_support::signed_commit(
+            &c,
+            figaro_test_support::BUYER_KEY,
+            figaro_test_support::SELLER1_KEY,
+        )
     };
     let batch = |op: KernelOp, prev: KernelStateSnapshot| common::batch_on(vec![op], prev);
     // A stored state of six leaves (three orders and their processes), so

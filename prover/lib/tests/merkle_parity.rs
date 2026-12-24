@@ -31,14 +31,7 @@ use figaro_kernel::types::AttestationWitness;
 
 mod common;
 use common::{b256, read_json, words};
-
-/// The provenance leaf's canonical JSON over both keys.
-fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
-    format!(
-        "{{\"agreementHash\":\"{agreement_hash:#x}\",\"processDesignHash\":\"{process_design_hash:#x}\"}}"
-    )
-    .into_bytes()
-}
+use figaro_test_support::{provenance_leaf_bytes, provenance_leaf_key};
 
 /// The committed vectors, whatever `MERKLE_VECTORS` names.
 fn pinned_fixture() -> serde_json::Value {
@@ -128,7 +121,7 @@ fn opens_the_provenance_leaf(provenance: &serde_json::Value, root: B256) {
     let key = b256(&provenance["leafKey"]);
     assert_eq!(
         key,
-        keccak256(b"figaro-agreement-provenance"),
+        provenance_leaf_key(),
         "the provenance leaf's key is the agreement format's constant"
     );
     let clause_data = provenance["clauseData"].as_str().unwrap();
@@ -244,10 +237,7 @@ fn every_agreement_s_provenance_bytes_name_its_process_design() {
     for design in fx["processDesigns"].as_array().unwrap() {
         for entry in design["agreements"].as_array().unwrap() {
             let p = &entry["provenance"];
-            assert_eq!(
-                b256(&p["leafKey"]),
-                keccak256(b"figaro-agreement-provenance")
-            );
+            assert_eq!(b256(&p["leafKey"]), provenance_leaf_key());
             assert_eq!(b256(&p["agreementHash"]), b256(&entry["agreementHash"]));
             assert_eq!(
                 b256(&p["processDesignHash"]),

@@ -23,7 +23,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Button } from "@/components/ui/Button";
 import {
     WITHDRAW_GATE_EVENTS,
@@ -64,8 +64,7 @@ export function ReclaimStakeRow({
     signerIsRegistrant: boolean;
 }) {
     const { gate } = useWithdrawGate(target);
-    const [withdrawing, setWithdrawing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { busy: withdrawing, error, run } = useBusyAction();
     // Reflect a successful reclaim locally until the event refetch catches up.
     const [locallyWithdrawn, setLocallyWithdrawn] = useState(false);
     const withdrawn = stakeWithdrawn || locallyWithdrawn;
@@ -73,19 +72,11 @@ export function ReclaimStakeRow({
     // never disabling — shown while the reclaim is still available.
     const caveat = signerIsRegistrant && !withdrawn ? withdrawUnverifiedCaveat(gate) : null;
 
-    async function handleWithdraw() {
-        setWithdrawing(true);
-        setError(null);
-        try {
-            await withdraw(registrationKey);
-            setLocallyWithdrawn(true);
-            onReclaimed();
-        } catch (err) {
-            setError(extractErrorMessage(err, "Reclaiming the stake failed."));
-        } finally {
-            setWithdrawing(false);
-        }
-    }
+    const handleWithdraw = () => run("Reclaiming the stake failed.", async () => {
+        await withdraw(registrationKey);
+        setLocallyWithdrawn(true);
+        onReclaimed();
+    });
 
     return (
         <li

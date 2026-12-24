@@ -13,6 +13,7 @@
  */
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { TaxNumberOf } from "@/lib/data/audit/documentProjection";
+import { hexEqual } from "@/lib/shared/evm";
 
 /** One `MemberRegistered` row, a registration or a profile update, as the
  *  registry's indexer gives it. */
@@ -36,7 +37,7 @@ interface PartyOrder {
 export function profileUriInForce(rows: readonly ProfileRow[], member: string, atBlock: number): string | null {
     let found: ProfileRow | null = null;
     for (const row of rows) {
-        if (row.member.toLowerCase() !== member.toLowerCase() || row.blockNumber === undefined) continue;
+        if (!hexEqual(row.member, member) || row.blockNumber === undefined) continue;
         if (Number(row.blockNumber) > atBlock) continue;
         const later = found === null
             || Number(row.blockNumber) > Number(found.blockNumber)

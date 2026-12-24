@@ -136,19 +136,7 @@ jobs:
 
       # Plain files, read over HTTP as a visitor's host would serve them.
       - name: Serve the export and read it
-        run: |
-          node frontend/scripts/serve-export.mjs frontend/out 3100 &
-          server=$!
-          for _ in $(seq 1 30); do
-            curl -fsS -o /dev/null http://127.0.0.1:3100/ && break
-            sleep 1
-          done
-          for route in / /security/ /processes/ /communities/ /core/ /docs/ /sdk-api/; do
-            curl -fsS -o /dev/null "http://127.0.0.1:3100${route}" || { echo "not served: ${route}"; kill "$server"; exit 1; }
-          done
-          status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/no-such-page/)
-          kill "$server"
-          [ "$status" = "404" ] || { echo "an unknown page answered ${status}, not 404"; exit 1; }
+        run: bash frontend/scripts/probe-export.sh frontend/out 3100 / /security/ /processes/ /communities/ /core/ /docs/ /sdk-api/
 
       - name: List every file's hash
         run: |

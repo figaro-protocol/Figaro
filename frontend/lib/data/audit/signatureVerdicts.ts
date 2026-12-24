@@ -80,9 +80,9 @@ import { decodeFunctionData, type Hex } from "viem";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    MULTICALL3_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     computeOrderHash,
+    orderFeeBundleIn,
     verifyCommitmentSignature,
     type Commitment,
 } from "@figaro-protocol/sdk";
@@ -164,14 +164,15 @@ export function decodeCommitCalldata(
 }
 
 /** The calls a transaction's calldata carries: each call of a Multicall3
- *  `aggregate3Value` bundle, or the calldata itself. */
+ *  `aggregate3Value` bundle, split by the SDK's one parse of it
+ *  (`orderFeeBundleIn`), or the calldata itself. Every call is read, the ones
+ *  before the last too, and whatever contract the transaction called: a
+ *  commit found here is bound to its order by the order's hash and to its
+ *  parties by their signatures, never by its place or its carrier. */
 function callsIn(input: Hex): Hex[] {
-    try {
-        const { args } = decodeFunctionData({ abi: MULTICALL3_ABI, data: input });
-        return args[0].map((call) => call.callData);
-    } catch {
-        return [input];
-    }
+    const bundle = orderFeeBundleIn(input);
+    if (!bundle || bundle.committing === null) return [input];
+    return [...bundle.transfers, bundle.committing].map((call) => call.callData);
 }
 
 /**

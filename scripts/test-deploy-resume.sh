@@ -29,6 +29,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=anvil-fork.sh
 source "$SCRIPT_DIR/anvil-fork.sh"
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 node "$SCRIPT_DIR/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || exit 1
 export RELEASE_COMMIT
 : "${FORK_URL:?FORK_URL (a keyed RPC of Sepolia) is required}"
@@ -57,7 +59,7 @@ start_anvil_fork "$FORK_URL" "$FORK_PORT" 11155111 "$OUT_DIR/anvil.log"
 node "$SCRIPT_DIR/test-deploy-resume-node.mjs" "$REFUSING_PORT" "$FORK" "$LET_THROUGH" > "$OUT_DIR/node.log" 2>&1 &
 NODE_PID=$!
 trap 'kill "$ANVIL_PID" "$NODE_PID" 2>/dev/null || true' EXIT
-wait_for_rpc "$REFUSING"
+wait_for_rpc "$REFUSING" || { echo "❌ no node answers at $REFUSING ($OUT_DIR/anvil.log, $OUT_DIR/node.log)"; exit 1; }
 echo "   a fork of chain $(cast chain-id --rpc-url "$REFUSING") at block $(cast block-number --rpc-url "$FORK")"
 
 # The settings of the fork rehearsal. The fork signs, so no key is read.
@@ -65,7 +67,7 @@ unset PRIVATE_KEY DAO_WALLET
 DEPLOYER_ADDRESS="${DEPLOYER_ADDRESS:-$(exp '.wallets.deployer')}"
 SP1_VERIFIER_GATEWAY=$(exp '.batchVerifier.gateway')
 SWAP_ROUTER=$(exp '.witnessSwapAndCommitCoordinator.router')
-SP1_PROGRAM_VKEY=$("$RELAY_BIN" --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -1)
+SP1_PROGRAM_VKEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
 export DEPLOYER_ADDRESS SP1_VERIFIER_GATEWAY SWAP_ROUTER SP1_PROGRAM_VKEY
 export SP1_PROOF_MODE=groth16 FORGE_GAS_MULTIPLIER=200 SEPOLIA_DEPLOY_CONFIRM=yes SKIP_VERIFY=1 RECORD_DIR="$OUT_DIR/records"
 cast rpc anvil_setBalance "$DEPLOYER_ADDRESS" 0x56BC75E2D63100000 --rpc-url "$FORK" > /dev/null # 100 ETH, on the fork only

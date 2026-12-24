@@ -56,9 +56,9 @@ import {
     type ProcessDesignAgreement,
     type HydratedProcessDesign,
 } from "./process.js";
-import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec } from "./clauses/index.js";
-import { generateSalt } from "./commitments.js";
-import { errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
+import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec, type SpecParseError } from "./clauses/index.js";
+import { generateSalt, isNewProcessId } from "./commitments.js";
+import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── The spec seam ───────────────────────────────────────────────────────────
 
@@ -192,65 +192,130 @@ export interface SpecSource {
     list(): readonly ProjectionSpecView[];
 }
 
-/** Extract the reference tooling's collection hints from a raw spec document's `block`
- *  slice (`JSON.parse`d clause JSON, sectioned by phase: design / checkout /
- *  runtime). Everything else in `block` is presentation and deliberately not
- *  surfaced here. */
+/** What `readBlockHints` returns: the hints of a well-formed `block`, or
+ *  where it breaks the rule of `clause-spec.schema.json` and how. */
+export type BlockHintsReading =
+    | { ok: true; hints: ProjectionHints }
+    | { ok: false; errors: SpecParseError[] };
+
+/** The one reading of the design and checkout hints of a clause spec's
+ *  `block` (the value under the spec's top-level `block`, sectioned by phase:
+ *  design / checkout / runtime). An absent attribute is none; an attribute
+ *  that is present and malformed is an error at its path under `path`, and no
+ *  hints are returned: a reader refuses the spec, it never reads the rest of
+ *  a `block` it could not read whole. `design` and its `article` are
+ *  required. A catalog measure or a derivation that combines in a way this
+ *  version does not know (`isKnownCombine`) is left out, never an error: the
+ *  set is open. The part named for the phase after commit and the
+ *  presentation attributes are not read here. */
+export function readBlockHints(block: unknown, path = "$.block"): BlockHintsReading {
+    const errors: SpecParseError[] = [];
+    const hints = blockHints(block, path, errors);
+    return hints === null ? { ok: false, errors } : { ok: true, hints };
+}
+
+/** `readBlockHints` over a raw spec document (`JSON.parse`d clause JSON): a
+ *  document with no `block` has no hints. */
+export function readProjectionHints(rawSpec: unknown): BlockHintsReading {
+    const block = isPlainRecord(rawSpec) ? rawSpec.block : undefined;
+    return block === undefined ? { ok: true, hints: {} } : readBlockHints(block);
+}
+
+/** The hints a raw spec document's `block` gives (`readProjectionHints`).
+ *  Throws, naming each error by its path, when the `block` is malformed. */
 export function parseProjectionHints(rawSpec: unknown): ProjectionHints {
-    const block = (rawSpec as { block?: Record<string, unknown> } | null)?.block;
-    if (!isPlainRecord(block)) return {};
-    const hints: ProjectionHints = {};
-    const design = block.design;
-    if (isPlainRecord(design)) {
-        const d = design as Record<string, unknown>;
-        if (typeof d.article === "string") hints.article = d.article;
-        if (typeof d.scope === "string") hints.scope = d.scope;
-        const fills = parseFillList(d.fills);
-        if (fills) hints.designFills = fills;
+    const read = readProjectionHints(rawSpec);
+    if (!read.ok) {
+        throw new Error(`clause spec block is malformed: ${read.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
     }
+    return read.hints;
+}
+
+function blockHints(block: unknown, path: string, errors: SpecParseError[]): ProjectionHints | null {
+    const fail = (at: string, message: string): null => {
+        errors.push({ path: at, message });
+        return null;
+    };
+    if (!isPlainRecord(block)) return fail(path, "block binding must be an object");
+    const hints: ProjectionHints = {};
+
+    const design = block.design;
+    if (!isPlainRecord(design)) return fail(`${path}.design`, "design section is required and must be an object");
+    if (!nonEmptyString(design.article)) {
+        return fail(`${path}.design.article`, "article is required and must be a non-empty string (the drawer grouping heading)");
+    }
+    hints.article = design.article as string;
+    if (design.scope !== undefined) {
+        if (typeof design.scope !== "string" || !DESIGN_SCOPES.includes(design.scope)) {
+            return fail(`${path}.design.scope`, 'scope must be "agreement" or "process" when present');
+        }
+        hints.scope = design.scope;
+    }
+    const fills = parseFillList(design.fills, `${path}.design.fills`, errors);
+    if (fills === null) return null;
+    if (fills.length > 0) hints.designFills = fills;
+
     const checkout = block.checkout;
-    if (isPlainRecord(checkout)) {
-        const c = checkout as Record<string, unknown>;
-        const catalog = parseFillList(c.catalogueFills);
-        if (catalog) hints.catalogueFills = catalog;
-        const profile = parseFillList(c.profileFills);
-        if (profile) hints.profileFills = profile;
-        const measures = parseCatalogueMeasures(c.catalogueMeasures);
-        if (measures) hints.catalogueMeasures = measures;
-        const priced = parsePricedLinesMark(c.pricedLines);
-        if (priced) hints.pricedLines = priced;
-        const derives = parseCheckoutDerivations(c.derives);
-        if (derives) hints.derives = derives;
-        const timeWindow = parseTimeWindowMark(c.timeWindow);
-        if (timeWindow) hints.timeWindow = timeWindow;
-        const endpoints = parseEndpointsMark(c.endpoints);
-        if (endpoints) hints.endpoints = endpoints;
-        const dataSources = nonEmptyString(c.dataSources);
-        if (dataSources) hints.dataSources = dataSources;
+    if (checkout === undefined) return hints;
+    if (!isPlainRecord(checkout)) return fail(`${path}.checkout`, "checkout section must be an object when present");
+    const at = (attribute: string): string => `${path}.checkout.${attribute}`;
+    const present = (raw: unknown): boolean => raw !== undefined && raw !== null;
+
+    const catalog = parseFillList(checkout.catalogueFills, at("catalogueFills"), errors);
+    if (catalog === null) return null;
+    if (catalog.length > 0) hints.catalogueFills = catalog;
+    const profile = parseFillList(checkout.profileFills, at("profileFills"), errors);
+    if (profile === null) return null;
+    if (profile.length > 0) hints.profileFills = profile;
+    const measures = parseCatalogueMeasures(checkout.catalogueMeasures, at("catalogueMeasures"), errors);
+    if (measures === null) return null;
+    if (Object.keys(measures).length > 0) hints.catalogueMeasures = measures;
+    if (present(checkout.pricedLines)) {
+        const priced = parsePricedLinesMark(checkout.pricedLines);
+        if (!priced) return fail(at("pricedLines"), "pricedLines must name its field, quantity and unitPrice (and item and name, when present) as non-empty strings");
+        hints.pricedLines = priced;
+    }
+    if (checkout.derives !== undefined) {
+        const derives = parseCheckoutDerivations(checkout.derives);
+        if (!derives) return fail(at("derives"), "derives must map each content field to { rule, inputs }, every input { field } or { from, combine }");
+        if (Object.keys(derives).length > 0) hints.derives = derives;
+    }
+    if (present(checkout.timeWindow)) {
+        const timeWindow = parseFieldNameMark(checkout.timeWindow, ["start", "end"]);
+        if (!timeWindow) return fail(at("timeWindow"), "timeWindow must name its start and end as non-empty strings");
+        hints.timeWindow = { start: timeWindow.start!, end: timeWindow.end! };
+    }
+    if (present(checkout.endpoints)) {
+        const endpoints = parseFieldNameMark(checkout.endpoints, ["from", "to"]);
+        if (!endpoints) return fail(at("endpoints"), "endpoints must name its from and to as non-empty strings");
+        hints.endpoints = { from: endpoints.from!, to: endpoints.to! };
+    }
+    if (present(checkout.dataSources)) {
+        if (!nonEmptyString(checkout.dataSources)) return fail(at("dataSources"), "dataSources must be a non-empty string or null when present");
+        hints.dataSources = checkout.dataSources as string;
     }
     return hints;
 }
 
-/** A `block.checkout.timeWindow` mark, or undefined when it is absent or
- *  malformed: `start` and `end` are non-empty strings. Whether the named
- *  fields exist, with the format the window needs, is the quantity source's
- *  check against the spec's own fields. */
-export function parseTimeWindowMark(raw: unknown): TimeWindowMark | undefined {
-    if (!isPlainRecord(raw)) return undefined;
-    const start = nonEmptyString((raw as Record<string, unknown>).start);
-    const end = nonEmptyString((raw as Record<string, unknown>).end);
-    return start && end ? { start, end } : undefined;
-}
-
-/** A `block.checkout.endpoints` mark, or undefined when it is absent or
- *  malformed: `from` and `to` are non-empty strings. Whether the named
- *  fields exist, with the format a distance needs, is the quantity source's
- *  check against the spec's own fields. */
-export function parseEndpointsMark(raw: unknown): EndpointsMark | undefined {
-    if (!isPlainRecord(raw)) return undefined;
-    const from = nonEmptyString((raw as Record<string, unknown>).from);
-    const to = nonEmptyString((raw as Record<string, unknown>).to);
-    return from && to ? { from, to } : undefined;
+/** A mark that names content fields by role: each required role names a
+ *  field as a non-empty string, and each optional role does when present.
+ *  Null when the value is not such an object. Whether the named fields exist
+ *  with the types a role needs is the mark's reader's check against the
+ *  spec's own fields (`specMarkedFields`). */
+export function parseFieldNameMark(
+    raw: unknown,
+    required: readonly string[],
+    optional: readonly string[] = [],
+): Record<string, string | undefined> | null {
+    if (!isPlainRecord(raw)) return null;
+    const out: Record<string, string | undefined> = {};
+    for (const role of [...required, ...optional]) {
+        const value = raw[role];
+        if (value === undefined && optional.includes(role)) continue;
+        if (!nonEmptyString(value)) return null;
+        out[role] = value as string;
+    }
+    return out;
 }
 
 /** A non-empty string, or undefined. */
@@ -258,86 +323,119 @@ function nonEmptyString(raw: unknown): string | undefined {
     return typeof raw === "string" && raw.length > 0 ? raw : undefined;
 }
 
-/** A `block.checkout.pricedLines` mark, or undefined when it is absent or
- *  malformed: `field`, `quantity` and `unitPrice` are non-empty strings, and
- *  `item` and `name`, when present, are too. Whether the named fields exist,
- *  with the types their roles need, is `specPricedLines`'s check against the
- *  spec's own fields. */
-export function parsePricedLinesMark(raw: unknown): PricedLinesMark | undefined {
+/** A `block.checkout.pricedLines` mark, or undefined when it is malformed:
+ *  `field`, `quantity` and `unitPrice` are non-empty strings, and `item` and
+ *  `name`, when present, are too. Whether the named fields exist, with the
+ *  types their roles need, is `specPricedLines`'s check against the spec's
+ *  own fields. */
+function parsePricedLinesMark(raw: unknown): PricedLinesMark | undefined {
     if (!isPlainRecord(raw)) return undefined;
-    const r = raw as Record<string, unknown>;
-    const field = nonEmptyString(r.field);
-    const quantity = nonEmptyString(r.quantity);
-    const unitPrice = nonEmptyString(r.unitPrice);
+    const field = nonEmptyString(raw.field);
+    const quantity = nonEmptyString(raw.quantity);
+    const unitPrice = nonEmptyString(raw.unitPrice);
     if (!field || !quantity || !unitPrice) return undefined;
-    if (r.item !== undefined && !nonEmptyString(r.item)) return undefined;
-    if (r.name !== undefined && !nonEmptyString(r.name)) return undefined;
+    if (raw.item !== undefined && !nonEmptyString(raw.item)) return undefined;
+    if (raw.name !== undefined && !nonEmptyString(raw.name)) return undefined;
     return {
         field, quantity, unitPrice,
-        ...(r.item !== undefined && { item: r.item as string }),
-        ...(r.name !== undefined && { name: r.name as string }),
+        ...(raw.item !== undefined && { item: raw.item as string }),
+        ...(raw.name !== undefined && { name: raw.name as string }),
     };
 }
 
-/** The well-formed entries of a `block.checkout.derives` map, or undefined
- *  when none is. An entry names its `rule` and an `inputs` map whose every
- *  input is `{ field }` or a catalog measure (`{ from, combine }`); an entry
- *  with any malformed input is skipped whole, as an absent attribute is. */
-export function parseCheckoutDerivations(raw: unknown): Readonly<Record<string, CheckoutDerivation>> | undefined {
+/** A `block.checkout.derives` map, or undefined when it is malformed. An
+ *  entry names its `rule` and an `inputs` map whose every input is
+ *  `{ field }` or a catalog measure (`{ from, combine }`). An entry with an
+ *  input that combines in a way this version does not know is left out; any
+ *  other entry that cannot be read makes the map malformed. */
+function parseCheckoutDerivations(raw: unknown): Readonly<Record<string, CheckoutDerivation>> | undefined {
     if (!isPlainRecord(raw)) return undefined;
     const out: Record<string, CheckoutDerivation> = {};
-    for (const [field, entry] of Object.entries(raw as Record<string, unknown>)) {
-        if (field.length === 0 || !isPlainRecord(entry)) continue;
-        const { rule, inputs } = entry as Record<string, unknown>;
-        if (!nonEmptyString(rule) || !isPlainRecord(inputs)) continue;
-        const parsed: Record<string, DerivationInput> = {};
-        let ok = true;
-        for (const [name, input] of Object.entries(inputs as Record<string, unknown>)) {
-            const one = parseDerivationInput(input);
-            if (name.length === 0 || !one) { ok = false; break; }
-            parsed[name] = one;
-        }
-        if (ok) out[field] = { rule: rule as string, inputs: parsed };
+    for (const [field, entry] of Object.entries(raw)) {
+        const parsed = field.length > 0 ? parseCheckoutDerivation(entry) : undefined;
+        if (parsed) out[field] = parsed;
+        else if (!combinesInALaterWay(entry)) return undefined;
     }
-    return Object.keys(out).length > 0 ? out : undefined;
+    return out;
+}
+
+/** One derivation: its rule and its inputs, or undefined when any is malformed. */
+function parseCheckoutDerivation(entry: unknown): CheckoutDerivation | undefined {
+    if (!isPlainRecord(entry)) return undefined;
+    const { rule, inputs } = entry;
+    if (!nonEmptyString(rule) || !isPlainRecord(inputs)) return undefined;
+    const parsed: Record<string, DerivationInput> = {};
+    for (const [name, input] of Object.entries(inputs)) {
+        const one = parseDerivationInput(input);
+        if (name.length === 0 || !one) return undefined;
+        parsed[name] = one;
+    }
+    return { rule: rule as string, inputs: parsed };
+}
+
+/** Whether a derivation has an input that combines its catalog measure in a
+ *  way this version does not know. */
+function combinesInALaterWay(entry: unknown): boolean {
+    if (!isPlainRecord(entry) || !isPlainRecord(entry.inputs)) return false;
+    return Object.values(entry.inputs).some((input) => isPlainRecord(input)
+        && nonEmptyString(input.combine) !== undefined && !isKnownCombine(input.combine));
 }
 
 /** One derivation input: `{ field }` alone, or a well-formed catalog measure. */
 function parseDerivationInput(raw: unknown): DerivationInput | undefined {
     if (!isPlainRecord(raw)) return undefined;
-    const r = raw as Record<string, unknown>;
-    if (r.field !== undefined) {
-        const field = nonEmptyString(r.field);
-        return field && r.from === undefined && r.combine === undefined ? { field } : undefined;
+    if (raw.field !== undefined) {
+        const field = nonEmptyString(raw.field);
+        return field && raw.from === undefined && raw.combine === undefined ? { field } : undefined;
     }
-    const from = nonEmptyString(r.from);
-    if (!from || !isKnownCombine(r.combine)) return undefined;
-    return { from, combine: r.combine };
+    const from = nonEmptyString(raw.from);
+    if (!from || !isKnownCombine(raw.combine)) return undefined;
+    return { from, combine: raw.combine };
 }
 
-/** The well-formed entries of a `catalogueMeasures` map, or undefined when
- *  none is. An entry with an unknown `combine` is skipped, as an absent
- *  attribute is: the schema is open, so a later combinator never breaks an
- *  older reader. */
-function parseCatalogueMeasures(raw: unknown): Readonly<Record<string, CatalogueMeasure>> | undefined {
-    if (!isPlainRecord(raw)) return undefined;
+/** A `catalogueMeasures` map: absent is `{}`; present, every entry names its
+ *  catalog-item field (`from`) and how it combines, or the map is malformed
+ *  (null, with the error pushed). An entry with a `combine` this version does
+ *  not know is left out: the schema is open, so a later combinator never
+ *  breaks an older reader. An entry under an empty key names no content
+ *  field and is left out. */
+function parseCatalogueMeasures(
+    raw: unknown,
+    path: string,
+    errors: SpecParseError[],
+): Readonly<Record<string, CatalogueMeasure>> | null {
+    if (raw === undefined) return {};
+    if (!isPlainRecord(raw)) {
+        errors.push({ path, message: "must be an object mapping content field names to { from, combine } when present" });
+        return null;
+    }
     const out: Record<string, CatalogueMeasure> = {};
-    for (const [field, entry] of Object.entries(raw as Record<string, unknown>)) {
-        if (field.length === 0 || !isPlainRecord(entry)) continue;
-        const { from, combine } = entry as Record<string, unknown>;
-        if (typeof from !== "string" || from.length === 0) continue;
-        if (!isKnownCombine(combine)) continue;
-        out[field] = { from, combine };
+    for (const [field, entry] of Object.entries(raw)) {
+        const where = `${path}.${field}`;
+        const from = isPlainRecord(entry) ? nonEmptyString(entry.from) : undefined;
+        if (!isPlainRecord(entry) || !from) {
+            errors.push({ path: where, message: "must name the catalog-item field it is read from (a non-empty from)" });
+            return null;
+        }
+        if (!nonEmptyString(entry.combine)) {
+            errors.push({ path: `${where}.combine`, message: "combine must be a non-empty string" });
+            return null;
+        }
+        if (field.length === 0 || !isKnownCombine(entry.combine)) continue;
+        out[field] = { from, combine: entry.combine };
     }
-    return Object.keys(out).length > 0 ? out : undefined;
+    return out;
 }
 
-/** A non-empty array of non-empty field names, or undefined. */
-function parseFillList(raw: unknown): readonly string[] | undefined {
-    if (Array.isArray(raw) && raw.length > 0 && raw.every((f) => typeof f === "string" && f.length > 0)) {
-        return raw as string[];
+/** A list of field names: absent is `[]`; present, an array of non-empty
+ *  strings, or the list is malformed (null, with the error pushed). */
+function parseFillList(raw: unknown, path: string, errors: SpecParseError[]): readonly string[] | null {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.some((f) => typeof f !== "string" || f.length === 0)) {
+        errors.push({ path, message: "must be an array of non-empty field names when present" });
+        return null;
     }
-    return undefined;
+    return raw as string[];
 }
 
 /** Whether the spec lists `fieldName` in `block.design.fills`: the designer
@@ -834,7 +932,7 @@ function designClauseBags(
 ): DesignOrderBag[] {
     const processClauses = design.assembly.processClauses ?? {};
     return design.assembly.agreements
-        .filter((entry) => entry.agreementHash.toLowerCase() === agreementHash.toLowerCase())
+        .filter((entry) => hexEqual(entry.agreementHash, agreementHash))
         .map((entry) => {
             const composed = agreementClauses(design, entry);
             const clauses: Record<string, Record<string, unknown>> = {};
@@ -921,7 +1019,7 @@ function designIssues(
     } catch (cause) {
         return [{ clause: "(provenance)", path: "processDesignHash", message: `the design does not hash: ${errorMessage(cause)}` }];
     }
-    if (processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase()) {
+    if (!hexEqual(processDesignHash, provenance.processDesignHash)) {
         return [{
             clause: "(provenance)",
             path: "processDesignHash",
@@ -1068,7 +1166,7 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
     } catch (cause) {
         return [{ clause: "(topology)", path: "follows", message: errorMessage(cause) }];
     }
-    if (isZeroProcessId(commitment.processId) && agreement.follows.length > 0) {
+    if (isNewProcessId(commitment.processId) && agreement.follows.length > 0) {
         return [{
             clause: "(topology)",
             path: "follows",
@@ -1076,11 +1174,6 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
         }];
     }
     return [];
-}
-
-/** Whether a commitment's `processId` is zero: the commitment opens a process. */
-function isZeroProcessId(processId: Hex): boolean {
-    return /^0x0{64}$/i.test(processId);
 }
 
 /** The counter-signer's own read of one order an agreement's topology leaf
@@ -1127,7 +1220,7 @@ export function followedOrderIssues(
     const entries = design.assembly.agreements;
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const candidates = entries.filter((entry) =>
-        entry.agreementHash.toLowerCase() === provenance.agreementHash.toLowerCase()
+        hexEqual(entry.agreementHash, provenance.agreementHash)
         && processDesignFollows(entry).length === follows.length);
     let first: CommitmentAgreementIssue[] | undefined;
     for (const entry of candidates) {
@@ -1135,20 +1228,20 @@ export function followedOrderIssues(
         processDesignFollows(entry).forEach((parentId, i) => {
             const edge = follows[i]!;
             const issue = (message: string) => found.push({ clause: "(topology)", path: `follows.${i}`, message });
-            const read = followed.find((r) => r.orderHash.toLowerCase() === edge.toLowerCase());
+            const read = followed.find((r) => hexEqual(r.orderHash, edge));
             if (!read) return issue(`the order follows ${edge}, which the chain records as no committed order`);
-            if (read.processId.toLowerCase() !== commitment.processId.toLowerCase()) {
+            if (!hexEqual(read.processId, commitment.processId)) {
                 return issue(`the order follows ${edge}, committed in process ${read.processId}; this commitment joins process ${commitment.processId}`);
             }
             const parentAgreement = read.agreement;
             if (!parentAgreement?.provenance) {
                 return issue(`the order follows ${edge}, whose agreement was not read, so its place in the design cannot be checked`);
             }
-            if (parentAgreement.provenance.processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase()) {
+            if (!hexEqual(parentAgreement.provenance.processDesignHash, provenance.processDesignHash)) {
                 return issue(`the order follows ${edge}, which instantiates assembly ${parentAgreement.provenance.processDesignHash}; this order instantiates ${provenance.processDesignHash}`);
             }
             const parentEntry = byId.get(parentId);
-            if (!parentEntry || parentEntry.agreementHash.toLowerCase() !== parentAgreement.provenance.agreementHash.toLowerCase()) {
+            if (!parentEntry || !hexEqual(parentEntry.agreementHash, parentAgreement.provenance.agreementHash)) {
                 return issue(`the order follows ${edge}, which instantiates registered agreement ${parentAgreement.provenance.agreementHash}; the design's entry follows ${parentId} at this place, which binds ${parentEntry?.agreementHash ?? "no registered agreement"}`);
             }
         });
@@ -1512,7 +1605,7 @@ function commitmentAgreementIssues(
     // required by its spec), so only a pin that IS present is compared.
     const pinned = denominationPin(agreement, specs);
     const pin = pinned ? addressLeaf(pinned.clauseEntry, pinned.field) : undefined;
-    if (pinned && pin && pin.toLowerCase() !== commitment.token.toLowerCase()) {
+    if (pinned && pin && !hexEqual(pin, commitment.token)) {
         issues.push({
             clause: pinned.clauseEntry.clause,
             path: pinned.field,
@@ -1535,7 +1628,7 @@ function commitmentAgreementIssues(
                 message: `agreement content failed to encode: ${errorMessage(cause)}`,
             });
         }
-        if (computed && computed.toLowerCase() !== expectedHash.toLowerCase()) {
+        if (computed && !hexEqual(computed, expectedHash)) {
             issues.push({
                 clause: "(merkle)",
                 path: "checkoutHash",

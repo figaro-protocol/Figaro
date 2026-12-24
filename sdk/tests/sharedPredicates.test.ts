@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import * as sdk from "../src/index.js";
+import { equalBytes } from "../src/types.js";
+import { b64UrlDecodeCanonical } from "../src/handoff/ecdh.js";
 import { logClient } from "./coreLogs.js";
 
 describe("the shape predicates (src/types.ts)", () => {
@@ -34,6 +36,44 @@ describe("the shape predicates (src/types.ts)", () => {
             expect(predicate(Symbol("s"))).toBe(false);
             expect(predicate(undefined)).toBe(false);
         }
+    });
+
+    it("hexEqual ignores case, and a missing value equals nothing, itself included", () => {
+        const lower = `0x${"ab".repeat(20)}`;
+        expect(sdk.hexEqual(lower, `0x${"AB".repeat(20)}`)).toBe(true);
+        expect(sdk.hexEqual(lower, `0X${"aB".repeat(20)}`)).toBe(true);
+        expect(sdk.hexEqual(lower, `0x${"ab".repeat(19)}ac`)).toBe(false);
+        expect(sdk.hexEqual(lower, `${lower}00`)).toBe(false);
+        for (const missing of [null, undefined]) {
+            expect(sdk.hexEqual(missing, lower)).toBe(false);
+            expect(sdk.hexEqual(lower, missing)).toBe(false);
+            expect(sdk.hexEqual(missing, missing)).toBe(false);
+        }
+        expect(sdk.hexEqual(null, undefined)).toBe(false);
+        // A value that is no text, reaching the function past its types, equals nothing either.
+        expect(sdk.hexEqual(1 as unknown as string, 1 as unknown as string)).toBe(false);
+        expect(sdk.hexEqual([lower] as unknown as string, lower)).toBe(false);
+    });
+
+    it("equalBytes takes the same bytes at the same length and nothing else", () => {
+        expect(equalBytes(Uint8Array.of(1, 2, 3), Uint8Array.of(1, 2, 3))).toBe(true);
+        expect(equalBytes(new Uint8Array(0), new Uint8Array(0))).toBe(true);
+        expect(equalBytes(Uint8Array.of(1, 2, 3), Uint8Array.of(1, 2, 4))).toBe(false);
+        expect(equalBytes(Uint8Array.of(1, 2), Uint8Array.of(1, 2, 0))).toBe(false);
+    });
+
+    it("b64UrlDecodeCanonical decodes only the canonical unpadded form and names the rule another form breaks", () => {
+        expect(b64UrlDecodeCanonical("AQID")).toEqual(Uint8Array.of(1, 2, 3));
+        expect(b64UrlDecodeCanonical("AQI")).toEqual(Uint8Array.of(1, 2));
+        expect(b64UrlDecodeCanonical("-_8")).toEqual(Uint8Array.of(0xfb, 0xff));
+        for (const text of ["", "AQI=", "+/8", "AQ ID", "A", "AQIDA"]) expect(b64UrlDecodeCanonical(text), text).toBe("not base64url");
+        // Stray bits in the last character: the same bytes as "AQI" and "AQ", so not the canonical text.
+        for (const text of ["AQJ", "AR"]) expect(b64UrlDecodeCanonical(text), text).toBe("not canonical base64url");
+    });
+
+    it("bigintAsDecimal writes a bigint as its decimal string at any depth and leaves every other value", () => {
+        expect(JSON.stringify({ a: 1n, b: [2n ** 64n, -3n], c: "4", d: 5, e: null }, sdk.bigintAsDecimal))
+            .toBe('{"a":"1","b":["18446744073709551616","-3"],"c":"4","d":5,"e":null}');
     });
 
     it("isPlainRecord takes an object, never null or an array", () => {
