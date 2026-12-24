@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import { createWalletClient, http, verifyTypedData } from "viem";
 import { expect } from "vitest";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
-import { buildBuyerOffer, counterSignOffer } from "../src/agent/originate.js";
+import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agent/originate.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
@@ -61,8 +61,34 @@ export const SEALED_ANSWER: OfferResponderOptions = {
     readProfile: PUBLISHED,
 };
 
-export const buyerW = createWalletClient({ account: BUYER, transport: http("http://127.0.0.1:0") });
-export const sellerW = createWalletClient({ account: SELLER, transport: http("http://127.0.0.1:0") });
+/** A wallet client for `account`. Signing with a local account sends no
+ *  request, so the transport reaches nothing. */
+export const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, transport: http("http://127.0.0.1:0") });
+export const buyerW = walletOf(BUYER);
+export const sellerW = walletOf(SELLER);
+
+/** The commit deadline the offers carry, and the chain's time an hour before it. */
+export const DEADLINE = 1_900_000_000n;
+export const CHAIN_NOW = DEADLINE - 3600n;
+
+/** A seller's policy for a root offer in the test token: a cap above the payment. */
+export const POLICY: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
+
+/** A process design of one agreement that composes the commerce clause and
+ *  fixes none of its values: the offer's overrides give the line. */
+export const COMMERCE_DESIGN = hydrateAuthored({
+    agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
+});
+
+/** The commerce clause's values for one item at `unitPrice`. */
+export const itemLine = (unitPrice: bigint | string) => ({ lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: unitPrice.toString() }] });
+
+/** The buyer's offer over `params`, without its signature: the draft a
+ *  candidate seller is sent. */
+export async function buyerDraft(params: Parameters<typeof buildBuyerOffer>[1]): Promise<CommitmentPayload> {
+    const { buyerSig: _stripped, ...draft } = await buildBuyerOffer(buyerW, params);
+    return draft;
+}
 
 export const assembly = hydrateAuthored({
     agreements: [{
@@ -86,7 +112,7 @@ export async function buildOffer(): Promise<CommitmentPayload> {
  *  test currency, a cap above the payment). */
 export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
     sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-    { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n },
+    POLICY,
     assembly, profileBinding(assembly),
 );
 

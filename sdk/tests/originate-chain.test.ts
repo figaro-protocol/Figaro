@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createWalletClient, http, type PublicClient } from "viem";
+import type { PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     buildChainOffers, originateChain, counterSignOffer, buildBuyerOffer, originateProcess,
@@ -10,18 +10,15 @@ import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash, COMMITMENT_TYPES, ZERO_PROCESS_ID } from "../src/commitments.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, CHAIN_NOW, DEADLINE, buyerW, walletOf as w } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const S0 = privateKeyToAccount(ANVIL_KEYS[1]);
 const S1 = privateKeyToAccount(ANVIL_KEYS[2]);
 const S2 = privateKeyToAccount(ANVIL_KEYS[3]);
 /** The chain's now the sellers bound the deadline from: the orders'
  *  deadline (1_900_000_000) is one hour past it. */
-const CHAIN_NOW = 1_900_000_000n - 3600n;
 
-const w = (acc: typeof BUYER) => createWalletClient({ account: acc, transport: http("http://localhost:0") });
-const buyerW = w(BUYER);
 
 // A 3-order value-added chain: root (agreement-0) + two subs under it (like the seed chain).
 const assembly = hydrateAuthored({
@@ -39,7 +36,7 @@ const nodes: ChainNodeSpec[] = [
 const SPECS = specSourceFromFixtures([
     "figaro-commerce", "figaro-courier-process", "figaro-merchant-process",
 ]);
-const params = { assembly: assembly, currency: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: 1_900_000_000n, specs: SPECS };
+const params = { assembly: assembly, currency: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
 
 // A chain-tolerant operator policy: no requireRootShape (sub-orders carry the
 // running cumulative value), the chain's currency, cap above the 1800 total.
@@ -143,7 +140,7 @@ describe("the buyer commits only the offer it sent", () => {
         assembly: { ...assembly, assembly: { agreements: [assembly.assembly.agreements[0]] } },
         currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
         buyer: BUYER.address, seller: S0.address,
-        overrides: nodes[0].overrides, salt: 7n, deadline: 1_900_000_000n, specs: SPECS,
+        overrides: nodes[0].overrides, salt: 7n, deadline: DEADLINE, specs: SPECS,
     };
 
     it("originateProcess refuses a reply that returns another buyer-signed commitment", async () => {

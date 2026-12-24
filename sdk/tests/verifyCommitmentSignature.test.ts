@@ -6,18 +6,14 @@
  * does not.
  */
 import { describe, it, expect } from "vitest";
-import { createWalletClient, http, type Address } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import type { Address } from "viem";
 import { buildDomain, COMMITMENT_TYPES, RESOLVE_PROCESS_TYPES, verifyCommitmentSignature, verifyResolveProcessSignature } from "../src/commitments.js";
 import type { Commitment } from "../src/types.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, buyerW } from "./offerHandshake.js";
 import { CORE, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CTX = { chainId: CHAIN_ID, core: CORE };
 
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
 
 const commitment: Commitment = {
     processId: `0x${"00".repeat(32)}`,

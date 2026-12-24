@@ -16,8 +16,7 @@
  * method fails here until it is added to the sweep.
  */
 import { describe, expect, it } from "vitest";
-import { createWalletClient, encodeFunctionData, http, keccak256, stringToHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { encodeFunctionData, keccak256, stringToHex } from "viem";
 import { buildBuyerOffer } from "../src/agent/originate.js";
 import { candidateForm } from "../src/agent/dispatchRace.js";
 import { serializeCommitmentPayload, type CommitmentPayload } from "../src/agent/coordination.js";
@@ -29,11 +28,9 @@ import { fieldCarriesPrivate } from "../src/clauses/spec.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import type { Hex } from "../src/types.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as Hex;
 
 /** A clause no one has seen, whose committed set is private: the code that
@@ -58,11 +55,11 @@ async function signedOffer(): Promise<CommitmentPayload> {
     const design = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    return buildBuyerOffer(createWalletClient({ account: BUYER, transport: http("http://localhost:0") }), {
+    return buildBuyerOffer(buyerW, {
         assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
-        deadline: 1_900_000_000n, specs: SPECS,
+        deadline: DEADLINE, specs: SPECS,
         overrides: {
-            [COMMERCE]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "500" }] },
+            [COMMERCE]: itemLine(500n),
             [PRIVATE_KEY]: { gateCode: GATE_CODE },
         },
     });

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Hex, PublicClient } from "viem";
-import { buildBuyerOffer, makeSellerOfferHandler, originateProcess, type OfferPolicy } from "../src/agent/originate.js";
+import { buildBuyerOffer, makeSellerOfferHandler, originateProcess } from "../src/agent/originate.js";
 import { InProcessChannel } from "../src/agent/coordination.js";
 import {
     checkAgreementPresentations,
@@ -21,7 +21,7 @@ import {
 import { encodePresentationRequest, type PresentationRequestV1 } from "../src/clauses/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { SELLER, buyerW, sellerW } from "./offerHandshake.js";
+import { CHAIN_NOW, DEADLINE, POLICY as policy, SELLER, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
@@ -32,12 +32,10 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
 });
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
-const CHAIN_NOW = 1_900_000_000n - 3600n;
 // The handler and the buyer's loop read only the chain id and the chain's
 // clock here; the bond approval is off and no test reaches a commit.
 const pub = { getChainId: async () => CHAIN_ID, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
 const addresses = { core: CORE } as Parameters<typeof makeSellerOfferHandler>[2];
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
 const fetchJson = async () => null;
 
 function designFor(holder: PresentationRequestV1["holder"]) {
@@ -46,9 +44,9 @@ function designFor(holder: PresentationRequestV1["holder"]) {
         agreements: [{ id: "agreement-0", follows: [], clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-credential-proof")]: { presentationRequest: request } } }],
     });
 }
-const overrides = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] } };
+const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 const offerParams = (assembly: ReturnType<typeof designFor>, salt: bigint) => ({
-    assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, overrides, specs: SPECS, salt,
+    assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
 });
 const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: { challenge, audience } });
 
