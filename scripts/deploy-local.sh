@@ -161,38 +161,32 @@ drop_env() {
   fi
 }
 
-# ── Multicall3, which carries the order fee with each commit ────────────────
-# A public chain holds it at its one address; a local chain does not. On a
-# local Anvil with no code there, the canonical runtime code is set at that
-# address (scripts/fixtures/multicall3-runtime-code.json, read from a public
-# chain), and its hash is checked against the one the fixture states.
-MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
-MULTICALL3_ADDR=$(jq -r .address "$MULTICALL3_FIXTURE")
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ] && [ "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")" = "0x" ]; then
-  cast rpc anvil_setCode "$MULTICALL3_ADDR" "$(jq -r .code "$MULTICALL3_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
-  if [ "$(cast keccak "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")")" != "$(jq -r .codeHash "$MULTICALL3_FIXTURE")" ]; then
-    echo "❌ Multicall3's code at $MULTICALL3_ADDR does not hash to the fixture's codeHash"
+# ── Contracts a public chain holds at one address each ─────────────────────
+# Multicall3 carries the order fee with each commit, and an order on the batch
+# path pays through MetaMask's Delegation Framework. A public chain holds each
+# at its one address; a local chain does not. On a local Anvil, where an
+# address holds no code, the runtime code of the fixture is set there
+# (scripts/fixtures/multicall3-runtime-code.json and
+# delegation-framework-runtime-code.json, both read from a public chain), and
+# what the chain then holds is checked against the hash the fixture states.
+CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
+set_fixture_code() { # <name> <address> <code> <code hash>
+  if [ "$(cast code "$2" --rpc-url "$RPC_URL")" != "0x" ]; then return 0; fi
+  cast rpc anvil_setCode "$2" "$3" --rpc-url "$RPC_URL" > /dev/null
+  if [ "$(cast keccak "$(cast code "$2" --rpc-url "$RPC_URL")")" != "$4" ]; then
+    echo "❌ $1's code at $2 does not hash to the fixture's codeHash"
     exit 1
   fi
-  echo "   Multicall3 set at $MULTICALL3_ADDR"
-fi
-
-# ── The Delegation Framework, which an order on the batch path pays through ──
-# As Multicall3 above: a public chain holds its contracts at one address each,
-# and a local Anvil gets their runtime code from the fixture
-# (scripts/fixtures/delegation-framework-runtime-code.json), each checked
-# against the hash the fixture states.
-FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
+  echo "   $1 set at $2"
+}
+if [ "$CHAIN_ID" = "31337" ]; then
+  MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
+  set_fixture_code Multicall3 "$(jq -r .address "$MULTICALL3_FIXTURE")" \
+    "$(jq -r .code "$MULTICALL3_FIXTURE")" "$(jq -r .codeHash "$MULTICALL3_FIXTURE")"
+  FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
   for name in $(jq -r '.contracts | keys[]' "$FRAMEWORK_FIXTURE"); do
-    addr=$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")
-    if [ "$(cast code "$addr" --rpc-url "$RPC_URL")" != "0x" ]; then continue; fi
-    cast rpc anvil_setCode "$addr" "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
-    if [ "$(cast keccak "$(cast code "$addr" --rpc-url "$RPC_URL")")" != "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")" ]; then
-      echo "❌ $name's code at $addr does not hash to the fixture's codeHash"
-      exit 1
-    fi
-    echo "   $name set at $addr"
+    set_fixture_code "$name" "$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")" \
+      "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")"
   done
 fi
 
@@ -314,7 +308,7 @@ echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS
 # compiled artifacts in out/, so each contract's code is compared too. The
 # devnet run is the rehearsal of deployments/1.expected.json.
 # Run on a devnet only: the expectations are 31337's.
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
+if [ "$CHAIN_ID" = "31337" ]; then
     echo ""
     echo "🔎 Checking the deployment against deployments/31337.expected.json..."
     # The check fetches each registered clause's spec to read its held-values
