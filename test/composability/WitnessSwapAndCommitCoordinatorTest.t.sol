@@ -13,22 +13,21 @@ import "src/mocks/MockReentrantToken.sol";
 import "src/mocks/MockSwapVenue.sol";
 import "src/mocks/MockWitnessPermit2.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {WitnessSwapLegs} from "test/helpers/WitnessSwapLegs.sol";
 
 /// @title WitnessSwapAndCommitCoordinatorTest — the swap route carries a signed witness
 /// @notice Covers WitnessSwapAndCommitCoordinator end to end: every leg
 ///         carries a real Permit2 WITNESS signature, and adds the front-run
 ///         proof: a substituted `swapData` fails signature verification.
-contract WitnessSwapAndCommitCoordinatorTest is Test {
+contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore internal core;
     /// @dev The Core's domain, read from it once deployed: a signature made
     ///      after a cheatcode (`vm.prank`, `vm.expectRevert`) reads no contract,
     ///      so the cheatcode reaches the call under test.
     bytes32 internal coreDomain;
     MockWitnessPermit2 internal permit2;
     MockSwapVenue internal router;
-    WitnessSwapAndCommitCoordinator internal coord;
 
     MockERC20 internal bond; // process bond currency (e.g. USDC)
     MockERC20 internal buyerInput; // token the buyer holds (e.g. DAI)
@@ -36,9 +35,6 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
     uint256 internal constant BUYER_KEY = 0xB0B;
     uint256 internal constant SELLER_KEY = 0x5E11;
-    address internal buyer;
-    address internal seller;
-    address internal relayer = address(0xBEEF); // any caller — the coordinator is a pure executor
 
     uint256 internal constant P = 1000 ether; // payment; buyer bond 2P, seller bond 2P at root
     uint256 internal constant MINT = 1_000_000 ether;
@@ -72,42 +68,19 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
     // ── Helpers ───────────────────────────────────────────────────
 
+    /// @dev The mock, whose digest rules are Permit2's.
+    function _permit2() internal view override returns (address) {
+        return address(permit2);
+    }
+
     function _rootCommitment(uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(bond),
-            payment: P,
-            runningTotal: P,
-            checkoutHash: keccak256("witness-swap-commit-root"),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return _rootCommitment(address(bond), P, keccak256("witness-swap-commit-root"), salt);
     }
 
     /// @dev Build the swap calldata for a leg routing `amountIn` of `input` to
     ///      `recipient` (normally the coordinator).
     function _swapData(MockERC20 input, uint256 amountIn, address recipient) internal view returns (bytes memory) {
         return abi.encodeCall(MockSwapVenue.swap, (address(input), address(bond), amountIn, recipient));
-    }
-
-    /// @dev The Permit2 witness digest a party signs, reconstructed with the
-    ///      SAME rules as MockWitnessPermit2 (spender = the coordinator), for
-    ///      the leg funding `role`'s bond of commitment `c`.
-    function _permitDigest(
-        CommitmentTypes.Commitment memory c,
-        uint8 role,
-        address inputToken,
-        uint256 maxInput,
-        uint256 nonce,
-        uint256 deadline,
-        bytes memory swapData
-    ) internal view returns (bytes32) {
-        bytes32 witness = coord.swapWitness(inputToken, maxInput, swapData, c.hashStruct(), role);
-        return SigningTestHelper.permitWitnessDigest(
-            permit2.DOMAIN_SEPARATOR(), address(coord), witness, inputToken, maxInput, nonce, deadline
-        );
     }
 
     /// @dev A witness-signed swap-funding leg: swaps `amountIn` of `input` to the
@@ -132,17 +105,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
         bytes memory swapData,
         uint256 partyKey
     ) internal view returns (WitnessSwapAndCommitCoordinator.SwapFunding memory) {
-        uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = _permitDigest(c, role, address(input), maxInput, 0, deadline, swapData);
-        return WitnessSwapAndCommitCoordinator.SwapFunding({
-            enabled: true,
-            inputToken: address(input),
-            maxInput: maxInput,
-            permitNonce: 0,
-            permitDeadline: deadline,
-            permitSignature: SigningTestHelper.sign(partyKey, digest),
-            swapData: swapData
-        });
+        return _signedLeg(c.hashStruct(), role, address(input), maxInput, 0, swapData, swapData, partyKey);
     }
 
     /// @dev The order's two signatures, the buyer's and the seller's.
@@ -249,10 +212,6 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
 
         assertEq(bond.balanceOf(address(core)), 4 * P + 2 * P + 4 * P, "the first order's bonds, then 2P and 4P");
         assertEq(bond.balanceOf(buyer), 0, "the buyer's 2P output was its whole bond");
-    }
-
-    function _disabled() internal pure returns (WitnessSwapAndCommitCoordinator.SwapFunding memory f) {
-        // all zero, enabled = false
     }
 
     /// @dev Give a party `amountIn` of `input` + a Permit2 approval of the
@@ -577,8 +536,7 @@ contract WitnessSwapAndCommitCoordinatorTest is Test {
             _disabled()
         );
 
-        CommitmentTypes.Commitment[] memory cs = new CommitmentTypes.Commitment[](1);
-        cs[0] = c;
+        CommitmentTypes.Commitment[] memory cs = SigningTestHelper.listOf(c);
         cs[0].processId = processId;
         vm.prank(address(coord));
         vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
