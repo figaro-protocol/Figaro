@@ -2,11 +2,8 @@
 # test-echidna.sh — Reproducible Echidna property-based fuzzing.
 #
 # Runs one harness:
-#   FigaroCore (src/echidna/EchidnaFuzzer.sol) — 8 invariants
-#        echidna_solvency                  echidna_token_conservation
-#        echidna_active_count_consistent   echidna_buyer_dominance
-#        echidna_cumulative_accounting     echidna_atomic_resolution
-#        echidna_state_monotonicity        echidna_valid_calls_land
+#   FigaroCore (src/echidna/EchidnaFuzzer.sol): every `echidna_` property the
+#   harness declares. The harness is the one list of them.
 #
 # At 50,000 test limit, seqLen 30, 300s wall-clock timeout, property mode.
 #
