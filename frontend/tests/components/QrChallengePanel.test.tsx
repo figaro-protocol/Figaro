@@ -5,8 +5,8 @@
  * identity and verifies a scanned payload locally — match, different-order
  * link, or not-a-payload.
  */
-import { describe, expect, it, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QrChallengePanel } from "@/components/runtime/QrChallengePanel";
 import { getInteractionSurface } from "@/components/runtime/interactionSurfaces";
@@ -15,8 +15,6 @@ const PROCESS_ID = "0x" + "11".repeat(32);
 const ORDER_HASH = "0x" + "22".repeat(32);
 const OTHER_PROCESS = "0x" + "33".repeat(32);
 const OTHER_ORDER = "0x" + "44".repeat(32);
-
-afterEach(cleanup);
 
 describe("interactionSurfaces registry", () => {
     it("routes qr-challenge to the panel; a never-seen interface routes to nothing", () => {

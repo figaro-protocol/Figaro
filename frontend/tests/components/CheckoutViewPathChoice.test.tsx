@@ -17,8 +17,9 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { DENOM, SELLER } from "../support/checkoutPageMock";
+import { DENOM } from "../support/checkoutPageMock";
 import { QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 
 const m = vi.hoisted(() => ({

@@ -17,14 +17,12 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import "../support/auditPageQuiet";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: BUYER, seller: SELLER }] };
 const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
     rows: [] as unknown[],
@@ -39,25 +37,18 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
     readOrderFeesPaid: async () => ({ byOrder: new Map(), missing: [] }),
 }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
-    verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
-}));
-vi.mock("@/lib/core/witnessContent", () => ({ resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
-vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { OrderState, orderFromSdk } from "@/lib/core/store";
 import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 
 const spec = pinSpec({
     clauseId: "figaro-test-row-boundary",
@@ -72,8 +63,7 @@ const spec = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
 });
 
 /** The one label a row carries: exactly one, with its boundary and a source. */

@@ -8,8 +8,8 @@
  * the SDK's own message.
  */
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/hooks/useProcessOrders", () => ({ useWalletOrders: () => ({ status: "pending" }) }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useAgreementsOfOrders: () => new Map() }));
@@ -39,8 +39,6 @@ const agreement = {
 const checkoutHash = computeCheckoutHash(agreement);
 const dataHash = hashClauseData(agreement.clauses[0]);
 const { leaf, proof } = buildSignedClauseInclusionProof(agreement, KEY_A);
-
-afterEach(() => cleanup());
 
 function openClauseMode(entry: unknown) {
     render(<HashVerifier />);

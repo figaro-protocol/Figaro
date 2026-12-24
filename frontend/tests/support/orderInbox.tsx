@@ -40,13 +40,10 @@ export function wrapper(services: RuntimeServices) {
 /** What `useAccount` and `useWalletClient` answer; each test sets them. */
 export const useAccountMock = vi.fn();
 export const useWalletClientMock = vi.fn();
-const CLIENT = { chain: { id: 31337 } };
 
-vi.mock("wagmi", () => ({
+vi.mock("wagmi", async () => (await import("./wagmiMock")).wagmiMock({}, {
     useAccount: () => useAccountMock(),
     useWalletClient: () => useWalletClientMock(),
-    useChainId: () => 31337,
-    usePublicClient: () => CLIENT,
 }));
 // The order history the committed-order filter reads: no order is on-chain yet.
 vi.mock("@/lib/core/indexer", () => ({

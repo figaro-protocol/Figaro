@@ -11,10 +11,10 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { privateGradeClause } from "../support/privateGradeClause";
-import { SELLER, subOrderPlan } from "../support/checkoutPageMock";
+import { WON_RACE, subOrderPlan } from "../support/checkoutPageMock";
 
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 
@@ -78,28 +78,18 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFund
 
 import "../support/checkoutPageQuiet";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { loadPinned } from "../support/pinnedSpec";
 
 const PRIVATE = privateGradeClause("test-race-reset-private");
 
 beforeAll(async () => {
     PRIVATE_KEY.key = PRIVATE.clauseKey;
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://race-reset-private");
+    await loadPinned(PRIVATE, "mem://race-reset-private");
 });
 
 /** The root order's blinding value in one walk's inputs. */
 const rootBlinding = (params: { clauseFills?: Record<string, Record<string, Record<string, unknown>>> }) =>
     params.clauseFills?.["agreement-0"]?.[PRIVATE.clauseKey]?.blinding;
-
-/** A race outcome for the raced sub-order, as the race hands it back. */
-const OUTCOME = {
-    nodeId: "agreement-1",
-    blinding: {},
-    selection: { seller: "0x00000000000000000000000000000000000000cc", price: "2", item: { id: "ride", name: "Ride" } },
-    salt: () => 1n,
-    deadline: 9_999_999_999n,
-    race: {},
-};
 
 describe("CheckoutView — the blinding store across a race reset", () => {
     it("after Race again the root's blinding value is drawn anew", async () => {
@@ -111,7 +101,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         const first = rootBlinding(RACE.starts[0]);
         expect(first).toMatch(/^0x[0-9a-f]{64}$/);
         // The race won, then the buyer races again.
-        RACE.result = OUTCOME;
+        RACE.result = WON_RACE;
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
         fireEvent.click(screen.getByTestId("race-reset"));
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
@@ -130,7 +120,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         // The buyer fills the private term of each order, then the race wins.
         await screen.findByTestId("race-start");
         for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = OUTCOME;
+        RACE.result = WON_RACE;
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
         const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
@@ -153,7 +143,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         const view = render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("race-start");
         for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = { ...OUTCOME, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } };
+        RACE.result = { ...WON_RACE, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } };
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
         const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
@@ -183,7 +173,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         const view = render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("race-start");
         for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = OUTCOME;
+        RACE.result = WON_RACE;
         view.rerender(<CheckoutView sellerAddress={SELLER} />);
         // An attempt signs the root under its seed, then fails.
         fireEvent.click(await screen.findByTestId("btn-place-order"));

@@ -13,24 +13,15 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER } from "../support/sharePanelPage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { clipboard } from "../support/browserState";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
-const SELLER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc";
 const SELLER_KEY = generateOrderKeypair();
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER }, {
-    useWalletClient: () => ({ data: null }),
-}));
 
-// The order hash the panel keys the order by needs a core domain.
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 
-vi.mock("@/lib/data/runtimeServicesContext", () => ({
-    useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }),
-}));
 
 /** What the seller's profile read answers. */
 let profile: "with-key" | "no-key" | "failed" = "with-key";
@@ -63,7 +54,6 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
         return shareImpl();
     },
 }));
-vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ keepSentOrder: vi.fn() }));
 
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
 import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
@@ -89,12 +79,6 @@ async function renderSealed() {
     renderPanel();
     await screen.findByTestId("commitment-sealing-sealed");
     await waitFor(() => expect(screen.getByTestId("copy-commitment-link")).toBeEnabled());
-}
-
-function clipboard() {
-    const writeText = vi.fn(async (_t: string) => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    return writeText;
 }
 
 beforeEach(() => {

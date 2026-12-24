@@ -8,6 +8,8 @@
  * member's state and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import "../support/mounted";
+import { REGISTERED_MEMBER, withdrawalStatus } from "../support/memberLandingReads";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
@@ -58,12 +60,10 @@ vi.mock("wagmi", async () => {
         useReadContract: () => ({ data: undefined, isLoading: false, refetch: () => {} }),
     });
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 // The member's state, read: registered, with its stake, and what the chain says it is owed.
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
-    useMemberProfile: () => REGISTERED,
+    useMemberProfile: () => REGISTERED_MEMBER,
     useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
     useWithdrawalStatus: () => w.withdrawal,
     useWithdrawalCooldown: () => ({ data: 60n }),
@@ -76,22 +76,13 @@ vi.mock("@/lib/registries/profileErasure", () => ({ unpinSupersededProfileArtifa
 import ManageMembershipPage from "@/app/(app)/members/manage/page";
 import { activeChain } from "@/lib/shared/chains";
 
-const REGISTERED = {
-    read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } },
-    refetch: () => Promise.resolve(),
-};
 const OWED = 5n * 10n ** 16n;
 
 beforeEach(() => {
     w.simulate = vi.fn(async () => ({}));
     w.send = vi.fn(async () => w.tx);
     w.estimated = [];
-    w.withdrawal = {
-        pending: { status: "present", value: 0n },
-        releaseAt: { status: "pending" },
-        withdrawable: { status: "present", value: false },
-        refetch: () => {},
-    };
+    w.withdrawal = withdrawalStatus();
 });
 
 /** What the page asked the wallet to send, as the contract reads it. */

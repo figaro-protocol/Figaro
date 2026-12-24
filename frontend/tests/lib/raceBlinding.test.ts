@@ -13,6 +13,7 @@ import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -27,7 +28,7 @@ const PRIVATE = pinSpec({
     description: "A private committed value with few possibilities.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 

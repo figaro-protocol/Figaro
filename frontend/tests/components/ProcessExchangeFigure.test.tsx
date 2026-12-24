@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * The figure of one process with several sellers. Proves: each seller's bond
  * is twice the running total at its order, through the SDK's arithmetic (the
@@ -8,13 +7,9 @@
  * the accessible title and description are bound by aria-labelledby. Does not
  * prove: the layout as rendered in a browser.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render } from "@testing-library/react";
 import { ProcessExchangeFigure } from "@/components/figures/ProcessExchangeFigure";
-
-afterEach(() => {
-    cleanup();
-});
 
 describe("ProcessExchangeFigure", () => {
     it("draws each seller's bond as twice the running total, and what each party gets back", () => {

@@ -20,12 +20,14 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { PROCESS, WALLET } from "../support/parties";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ERROR_TEXT, flush } from "../support/readStates";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const PROCESS = `0x${"5e".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending";
 
@@ -45,22 +47,11 @@ const m = vi.hoisted(() => ({
     corpusRead: undefined as unknown,
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => (m.connected
-        ? { address: WALLET, isConnected: true, status: "connected" }
-        : { address: undefined, isConnected: false, status: "disconnected" as const }),
-    useChainId: () => 31337,
-    usePublicClient: () => m.client,
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (m.connected ? WALLET : undefined), client: () => m.client }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/",
-}));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => m.params));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 // /orders/view
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
@@ -109,7 +100,6 @@ import { orderFromSdk } from "@/lib/core/store";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 /** The one line a page shows in the place of a failed read (`NetworkReadFailedNotice`). */
 const NOTICE = /The network could not be read for [^.]*, so nothing is shown here\./;
 const stripNotice = (text: string) => text.replace(new RegExp(NOTICE.source, "g"), "");
@@ -146,9 +136,6 @@ function setReads(c: ReadCase) {
 }
 
 /** Let the page's effects run and its read's promise resolve. */
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 interface PageRow {
     route: string;
@@ -253,10 +240,12 @@ const PAGES: PageRow[] = [
         ["overlays", /0 overlays in this corpus[\s\S]*No attestation has been recorded on the network this site reads/, ["overlay-count", "overlay-empty"]],
         ["value-flow", /Nothing has resolved on the network this site reads[\s\S]*No commit receipt this site read carries a swap leg/, ["denomination-empty", "venue-posture"]],
         ["trade", /0 processes · 0 order chains · 0 attestations/, []],
+        // The wallet layer, for a typed address the corpus holds nothing of.
+        ["wallet", new RegExp(`No orders for ${WALLET.slice(0, 6)}`), []],
     ] as const).map(([view, emptyState, ids]): PageRow => ({
         route: `/data/explore (${view})`,
         view: () => <DataExplorePage />,
-        params: { view },
+        params: view === "wallet" ? { view, wallet: WALLET } : { view },
         frame: "data-explore-page",
         emptyState,
         loading: /Reading the data and projecting the graphs/,

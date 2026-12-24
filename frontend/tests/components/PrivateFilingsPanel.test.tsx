@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
@@ -62,7 +63,6 @@ vi.mock("@/lib/core/attestationIndexer", () => ({
 vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
     useAttestationCoordinatorActions: () => ({ submitAttestation: vi.fn() }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { PrivateFilingsPanel } from "@/components/runtime/PrivateFilingsPanel";
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
@@ -70,14 +70,16 @@ import { createMockChannel } from "@/lib/data/handoff/mockChannel";
 import { requestPrivateFilings, sendPrivateFilings, filingsCeremonyId } from "@/lib/data/handoff/privateFilings";
 import { KEPT_WITNESS_STORAGE_KEY, keepPrivateWitnessContent, readHeldWitness } from "@/lib/core/witnessContent";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { channelSigner } from "../support/recordingChannel";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { loadPinned } from "../support/pinnedSpec";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const READING_FIELDS = [
     { name: "reading", type: "string", required: true, disposition: "private", label: "Reading" },
-    { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+    BLINDING_FIELD,
 ];
 
 /** A clause no file in `clauses/` holds: assembly-scoped, two private
@@ -100,8 +102,7 @@ const BLINDING_1 = `0x${"b1".repeat(32)}` as Hex;
 const BLINDING_2 = `0x${"b2".repeat(32)}` as Hex;
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://test-private-filings-panel");
+    await loadPinned(PRIVATE, "mem://test-private-filings-panel");
 });
 
 let orderSeq = 0;

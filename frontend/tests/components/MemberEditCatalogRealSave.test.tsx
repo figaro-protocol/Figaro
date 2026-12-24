@@ -17,6 +17,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
 import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
@@ -53,7 +54,7 @@ vi.mock("wagmi", () => {
         waitForTransactionReceipt: async () => ({ status: "success" }),
     };
     return {
-        useAccount: () => ({ address: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", isConnected: true }),
+        useAccount: () => ({ address: SELLER, isConnected: true }),
         useChainId: () => 31337,
         usePublicClient: () => client,
         useWriteContract: () => ({
@@ -66,7 +67,6 @@ vi.mock("wagmi", () => {
         useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
     };
 });
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),

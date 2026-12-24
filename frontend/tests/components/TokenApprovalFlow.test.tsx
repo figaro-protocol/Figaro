@@ -42,13 +42,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
     }),
 }));
 
-vi.mock("@/lib/core/useTokenDecimals", () => ({
-    __esModule: true,
-    default: () => ({
-        decimals: mocks.decimals,
-        loading: false,
-    }),
-}));
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => mocks.decimals));
 
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 

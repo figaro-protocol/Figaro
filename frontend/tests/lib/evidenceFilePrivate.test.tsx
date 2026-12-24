@@ -38,6 +38,7 @@ import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import { OrderState, type Order } from "@/lib/core/store";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const BUYER = "0x00000000000000000000000000000000000000b1";
 const SELLER = "0x00000000000000000000000000000000000000a1";
@@ -50,12 +51,12 @@ const PRIVATE = pinSpec({
     description: "A private committed value and a private witness stage.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });
@@ -186,7 +187,7 @@ const MARKED = pinSpec({
     description: "A private committed value.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 const PUBLIC = pinSpec({

@@ -16,8 +16,9 @@ import type { Agreement } from "@figaro-protocol/sdk";
 import { extractContract } from "@/lib/data/audit/contractExtract";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { OrderState, type Order } from "@/lib/core/store";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { serveSpec } from "../support/pinnedSpec";
 
 afterEach(() => {
     _resetClauseSpecCache_TESTING_ONLY();
@@ -34,13 +35,6 @@ const ROOT: Order = {
     salt: 1n, commitDeadline: 1n, checkoutHash: CHECKOUT,
 } as Order;
 
-/** Serve one spec of the test's own to the spec cache, as the registry read does. */
-async function serveSpec(spec: Record<string, unknown>): Promise<string> {
-    const pinned = pinSpec(spec);
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(pinned.clauseKey, `mem://${String(spec.clauseId)}`);
-    return pinned.clauseKey;
-}
 
 const spec = (clauseId: string, fields: string[], runtime: Record<string, unknown> = {}) => ({
     clauseId, version: 1, title: clauseId, description: "A clause of the test's own.",

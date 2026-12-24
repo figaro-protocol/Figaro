@@ -11,13 +11,13 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
-import { CO_SELLER, DENOM, SELLER } from "../support/checkoutPageMock";
+import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
 
-const BUYER = "0x00000000000000000000000000000000000000bb";
 
 const m = vi.hoisted(() => ({
     // nodeId → the clause map the node's agreement composes.

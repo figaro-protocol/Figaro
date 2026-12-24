@@ -131,7 +131,7 @@ describe("AgreementReview renders every committed clauseEntry (finding 1)", () =
     });
 
     it("shows each line's unit price in the token's units, beside the raw figure", () => {
-        const commitment = { processId: ZERO_BYTES32, payment: 180_000_000n, runningTotal: 180_000_000n, salt: 1n, commitDeadline: 1_900_000_000n } as unknown as Commitment;
+        const commitment = madeUpCommitment({ payment: 180_000_000n, runningTotal: 180_000_000n });
         const one = { clauses: [{ clause: STRANGER.clauseKey, data: { rows: [{ label: "Desk", count: 1, each: "180000000" }] } }] } as unknown as Agreement;
         decimalsState.decimals = 6;
         render(<AgreementReview commitment={commitment} agreement={one} />);

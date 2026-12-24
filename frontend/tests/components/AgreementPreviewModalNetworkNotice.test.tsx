@@ -6,16 +6,11 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/previewModalQuiet";
 import { render, screen } from "@testing-library/react";
 
 let chainId: number | undefined = 31337;
 vi.mock("wagmi", () => ({ useConnection: () => ({ chainId }), useChainId: () => 31337 }));
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => <div data-testid="review-stub" /> }));
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children, ...rest }: { children: React.ReactNode; "data-testid"?: string }) => (
-        <div data-testid={rest["data-testid"]}>{children}</div>
-    ),
-}));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
 

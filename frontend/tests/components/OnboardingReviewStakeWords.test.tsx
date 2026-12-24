@@ -15,22 +15,14 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import { FILLED_DRAFT, review } from "../support/onboardingReviewQuiet";
 import { render } from "@testing-library/react";
 import { treeSourceFiles } from "../lib/__fixtures__/sourceTree";
 
 const m = vi.hoisted(() => ({ account: { address: undefined as string | undefined, isConnected: false } }));
 
-vi.mock("wagmi", () => ({ useAccount: () => m.account, usePublicClient: () => undefined }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-const FILLED = {
-    profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
-    assemblies: [{ processDesignHash: `0x${"ab".repeat(32)}` }],
-    catalog: { items: [{ id: "i", name: "Item", description: "", price: "1", available: true }] },
-};
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: FILLED, clear: vi.fn() }),
-    onboardingStepLabel: (s: string) => s,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => m.account }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: (address: string | undefined) => (address
         ? { read: { status: "present", value: { registered: false } } }
@@ -38,16 +30,13 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
-vi.mock("@/lib/registries/usePublishMemberProfile", () => ({
-    usePublishMemberProfile: () => ({ publish: vi.fn(), isPending: false, isConfirming: false, isSuccess: false, error: null }),
-}));
-vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 
 const STAKE_WORDS = /Stake: 0\.01 tokens of the chain’s native token/;
 
 beforeEach(() => {
+    review.state = { ...FILLED_DRAFT, assemblies: [{ processDesignHash: `0x${"ab".repeat(32)}` }] };
     m.account = { address: undefined, isConnected: false };
 });
 

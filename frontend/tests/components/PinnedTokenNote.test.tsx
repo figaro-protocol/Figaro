@@ -8,6 +8,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { ProcessDesign } from "@figaro-protocol/sdk";
 
@@ -22,7 +23,6 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({
 import { PinnedTokenNote } from "@/components/members/PinnedTokenNote";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
-const TOKEN = "0x00000000000000000000000000000000000000a1";
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce", "figaro-utility-token"]);

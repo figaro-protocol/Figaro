@@ -10,6 +10,7 @@
  * wire carry neither the private value nor a public term.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedKeyRead } from "../support/signedSealingKey";
 import {
@@ -38,8 +39,9 @@ import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingServi
 import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { BUYER, coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
+import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -53,13 +55,12 @@ const ACCOUNTS = [A, B, C];
 
 /** The private value: a string no other byte of a payload carries. */
 const SECRET = "Back door of 41 Quay Street";
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 const PRIVATE = pinSpec({
     clauseId: "test-race-drop-off",
     version: 1,
     title: "Drop-off place",
     description: "Where the goods are left, known to the counterparty alone.",
-    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
 });
 const PUBLIC = pinSpec({
     clauseId: "test-race-note",

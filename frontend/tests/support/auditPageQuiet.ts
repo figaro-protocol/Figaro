@@ -1,0 +1,15 @@
+/**
+ * The audit evidence view with what a test of its rows does not read stood in:
+ * every commit signature verifies, this device holds no witness content, and
+ * the pin-erasure and credential controls render nothing. A test that reads a
+ * failed verdict or held content states its own stand-ins instead.
+ */
+import { vi } from "vitest";
+
+vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
+    verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
+}));
+vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null, resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
+vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
+vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
+vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));

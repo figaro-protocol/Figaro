@@ -7,30 +7,21 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { HASH, SLUG, publishedBy } from "../support/designerViewPage";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, stringToBytes } from "viem";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 const AUTHOR = ANVIL_ACCOUNTS[1];
-const HASH = `0x${"ab".repeat(32)}` as const;
-const SLUG = deriveProcessDesignSlug(HASH);
 
 const mocks = vi.hoisted(() => ({ readContract: vi.fn(), connected: true, withdraw: vi.fn() }));
 const CLIENT = { chain: { id: 31337 }, readContract: (...a: unknown[]) => mocks.readContract(...a) };
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.connected ? AUTHOR : undefined, client: () => CLIENT }));
 // The one registry reader answers with the registration the slug derives from.
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
 // The withdraw gate this page reads; a case may set it to a read that failed.
 const GATE = vi.hoisted(() => ({ value: { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } } as unknown }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
-}));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     usePublishedAssemblies: () => PUBLISHED.value,
@@ -41,18 +32,9 @@ vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/withdrawGate")>();
     return { ...actual, useWithdrawGate: () => ({ gate: GATE.value }) };
 });
-vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 
-PUBLISHED.value = {
-    read: { status: "present", value: [{ slug: SLUG, processDesignHash: HASH, contentURI: "ipfs://a", registeredBy: AUTHOR, stakeWithdrawn: false }] },
-    refetch: () => undefined,
-};
+PUBLISHED.value = publishedBy(AUTHOR);
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";

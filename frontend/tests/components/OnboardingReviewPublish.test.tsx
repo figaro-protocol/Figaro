@@ -8,6 +8,8 @@
  * pins and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import "../support/mounted";
+import { TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
@@ -28,7 +30,6 @@ const w = vi.hoisted(() => {
 });
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
-const TOKEN = "0x0000000000000000000000000000000000000001";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     address: () => w.address,
@@ -47,8 +48,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),

@@ -15,9 +15,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT } from "../support/graphCorpusNet";
+import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
 
 const { gateway, NO_ASSEMBLIES, params } = vi.hoisted(() => ({
     gateway: { release: null as null | (() => void), asked: 0 },

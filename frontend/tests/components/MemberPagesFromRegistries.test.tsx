@@ -18,6 +18,9 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { CORE } from "../support/parties";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { encodeEventTopics } from "viem";
@@ -31,7 +34,6 @@ const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const CORE = "0x2222222222222222222222222222222222222222" as Hex;
 
 const node = vi.hoisted(() => ({
     client: {
@@ -40,31 +42,25 @@ const node = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => node.client,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => node.client }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
-        contracts: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
+        contracts: { core: CORE, batchVerifier: "" },
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));
 
 // The pages' other reads, as their own tests stand them in.
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
 vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({ items: [], addItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn() }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));

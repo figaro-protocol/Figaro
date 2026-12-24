@@ -16,6 +16,7 @@
  * write (`useTokenTransfer`, tested in `tests/lib/useTokenTransfer.test.tsx`).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER_2, TOKEN } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
@@ -57,10 +58,7 @@ vi.mock("@/lib/core/useTokenTransfer", () => ({
 
 import { PartyTransferPanel, transferRecipients } from "@/components/runtime/PartyTransferPanel";
 
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 const SELLER_1 = "0x00000000000000000000000000000000000000a1" as const;
-const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 const ORDERS = [
     { buyer: BUYER, seller: SELLER_1 },
     { buyer: BUYER, seller: SELLER_2 },

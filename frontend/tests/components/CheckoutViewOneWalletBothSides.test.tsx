@@ -9,8 +9,9 @@
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, SELLER } from "../support/checkoutPageMock";
+import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
 
 const STRANGER = "0x00000000000000000000000000000000000000bb";
 

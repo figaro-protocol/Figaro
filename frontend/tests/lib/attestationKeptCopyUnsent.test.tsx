@@ -36,6 +36,7 @@ import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoord
 import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const PRIVATE = pinSpec({
     clauseId: "test-kept-copy-unsent",
@@ -46,7 +47,7 @@ const PRIVATE = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });

@@ -14,7 +14,10 @@
  */
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+// The kitchen of `checkoutPageMock`, the lead seller of the checkout.
+import { SELLER as LEAD } from "../support/parties";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { flush } from "../support/readStates";
 import type { Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { sealedLinkSearch } from "../support/sealedLink";
@@ -24,14 +27,11 @@ const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const DENOM = "0x00000000000000000000000000000000000000d2";
-const LEAD = "0x00000000000000000000000000000000000000aa";
 
 const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
     search: "",
     client: { chain: { id: 31337 } },
-    empty: { status: "present", value: [] as unknown[] },
-    absent: { status: "absent" },
     calls: [] as { token: unknown; probe: unknown }[],
     signs: [] as string[],
 }));
@@ -43,18 +43,8 @@ vi.mock("@/lib/core/useTokenContractRead", () => ({
         return { status: "pending" };
     },
 }));
-vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
-    usePayloadPath: () => ({ status: "present", value: "direct" }),
-}));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams(m.search),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-}));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn(), runWithApproval: vi.fn() }) }));
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({
         step: "idle", error: null,
@@ -68,10 +58,6 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     readFollowedOrders: async () => [],
     readSellerBinding: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
-vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.empty }) }));
-vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
 
 // /s/checkout
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
@@ -96,8 +82,7 @@ vi.mock("@/lib/checkout", () => ({
         order: { step: "idle", error: null, payload: null },
     }),
 }));
-const CART = { items: [{ sellerId: "0x00000000000000000000000000000000000000aa", catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
-vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
+vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
@@ -105,7 +90,7 @@ vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker
 vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/signPageQuiet";
+import "../support/signPageIdle";
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
@@ -115,9 +100,6 @@ import { signedOrder } from "../support/signedOrder";
 /** An order of 1000 base units, running total 2000, carrying the signatures named. */
 const payload = (signatures: { buyer?: boolean; seller?: boolean }) => signedOrder(BUYER, SELLER, signatures, 2000n);
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 /** Whether `a` comes before `b` in the page. */
 function precedes(a: Element, b: Element): boolean {

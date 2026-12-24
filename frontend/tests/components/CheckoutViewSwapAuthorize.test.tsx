@@ -21,11 +21,12 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
 import { parseEther } from "viem";
-import { FUNDING_TOKEN, SELLER, type SwapRecord } from "../support/checkoutPageMock";
+import { FUNDING_TOKEN, type SwapRecord } from "../support/checkoutPageMock";
 
 const H = vi.hoisted(() => ({ attempts: [], quoted: [], marginAsked: [], floor: false, bondApprovalOwed: false }) as SwapRecord & {
     /** Whether the bond's allowance is short of the locked total. */

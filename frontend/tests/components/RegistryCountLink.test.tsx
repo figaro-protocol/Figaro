@@ -1,5 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/plainLinks";
 import { render, screen } from "@testing-library/react";
 
 const clausesMock = vi.fn();
@@ -11,9 +12,6 @@ vi.mock("@/lib/registries/useAgreementRegistry", () => ({ usePublishedAgreements
 vi.mock("@/lib/registries/useProcessRegistry", () => ({
     getAssemblyLoadError: () => undefined, usePublishedAssemblies: () => assembliesMock() }));
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => membersMock() }));
-vi.mock("next/link", () => ({
-    default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
-}));
 
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
 

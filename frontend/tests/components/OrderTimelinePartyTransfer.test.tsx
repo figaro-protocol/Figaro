@@ -12,6 +12,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 const STRANGER = "0x00000000000000000000000000000000000000e7" as const;
@@ -23,10 +24,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }));
-vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
-    const { workspaceOf } = await import("../support/orderPage");
-    return { useSemanticProcessWorkspace: () => workspaceOf(m.model) };
-});
+vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
 vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({ ResolutionProceedsPanel: () => null }));
 vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({ PayoutRoutingPanel: () => null }));
@@ -39,7 +37,7 @@ vi.mock("@/components/runtime/PartyTransferPanel", () => ({
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import { BUYER, PROCESS, SELLER, TOKEN, oneOrderProcess } from "../support/orderPage";
+import { oneOrderProcess } from "../support/orderPage";
 
 describe("/orders/view — the party transfer panel", () => {
     beforeEach(() => {

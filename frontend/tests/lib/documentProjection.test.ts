@@ -3,8 +3,8 @@ import { projectDocuments as projectHeld, type DocumentLayout } from "@/lib/data
 import { DOCUMENT_LAYOUTS } from "@/lib/data/audit/documentLayouts";
 import { OrderState, type Order } from "@/lib/core/store";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
 afterEach(() => {
     _resetClauseSpecCache_TESTING_ONLY();
@@ -208,13 +208,6 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
 
 // ── A document reads the marks a spec declares, never a field's name ──────────
 
-/** Serve one spec of the test's own to the spec cache, as the registry read does. */
-async function serveSpec(spec: Record<string, unknown>): Promise<string> {
-    const pinned = pinSpec(spec);
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(pinned.clauseKey, `mem://${String(spec.clauseId)}`);
-    return pinned.clauseKey;
-}
 
 const strangerSpec = (clauseId: string, fields: { name: string; type: string; values?: string[] }[], block: Record<string, unknown>) => ({
     clauseId, version: 1, title: clauseId, description: "A clause no reference spec matches.",
@@ -336,6 +329,7 @@ import {
     projectFinancialStatements as sdkStatements,
 } from "@figaro-protocol/sdk/derive";
 import { calculateBonds } from "@figaro-protocol/sdk";
+import { serveSpec } from "../support/pinnedSpec";
 
 /** The SDK's statements of one process or one seller, as the document the
  *  audit page and the evidence file draw. */

@@ -14,6 +14,7 @@ import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type AbiEvent, 
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { registeredLog } from "./registeredLog";
 
 type Contracts = typeof import("@/lib/registries/contracts");
 type IpfsService = typeof import("@/lib/shared/ipfsService");
@@ -140,11 +141,7 @@ export const memberLeaving = (member: string, blockNumber: bigint) =>
 
 /** One entry of the list of keys: its `Registered` log and its row. */
 export function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumber: bigint) {
-    const args = { kind, key, registeredBy: DESIGNER };
-    emit(KEY_REGISTRY, "Registered", {
-        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "Registered", args), data: stringData(contentURI),
-        eventName: "Registered", args: { ...args, contentURI },
-    });
+    emit(KEY_REGISTRY, "Registered", { blockNumber, logIndex: 0, ...registeredLog({ kind, key, contentURI, registeredBy: DESIGNER }) });
     net.bindings.set(`${kind.toLowerCase()}:${key.toLowerCase()}`, [DESIGNER, blockNumber, false, contentURI]);
 }
 

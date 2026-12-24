@@ -6,11 +6,12 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/memberDetailQuiet";
+import "../support/clauseSpecsLoaded";
+import { SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { MemberCatalog } from "@/lib/registries/types";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
-const TOKEN = "0x00000000000000000000000000000000000007ed";
 
 const CATALOG: MemberCatalog = {
     name: "Test Seller",
@@ -23,18 +24,14 @@ const CATALOG: MemberCatalog = {
 };
 
 const m = vi.hoisted(() => ({ decimals: undefined as number | undefined, decimalsAsked: [] as unknown[] }));
-vi.mock("@/lib/core/useTokenDecimals", () => ({
-    default: (token: unknown) => {
-        m.decimalsAsked.push(token);
-        return { decimals: m.decimals, ready: m.decimals !== undefined, loading: false };
-    },
+vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock((token) => {
+    m.decimalsAsked.push(token);
+    return m.decimals;
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: { status: "present", value: [CATALOG] } }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
-vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({
         items: [{ catalogItemId: "a", sellerId: SELLER, sellerAddress: SELLER, sellerName: "Test Seller", name: "Pizza", price: "1.5", quantity: 2 }],
@@ -43,12 +40,7 @@ vi.mock("@/lib/checkout/cartStore", () => ({
         clearCart: vi.fn(),
     }),
 }));
-vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
-    useMemberResolutionHistory: () => ({ resolutionHistory: null, isLoading: false }),
-}));
 vi.mock("@/components/modules/MemberBrandingModule", () => ({ MemberLogo: () => null }));
-vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity: () => null }));
-vi.mock("@/components/runtime/MemberResolutionHistory", () => ({ MemberResolutionHistory: () => null }));
 
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 

@@ -13,10 +13,11 @@
  * with its hydrated document, when the test releases it, and refuses the other.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT } from "../support/graphCorpusNet";
+import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
 
 const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
     const at = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as `0x${string}`;

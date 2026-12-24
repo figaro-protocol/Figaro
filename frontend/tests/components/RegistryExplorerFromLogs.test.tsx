@@ -22,12 +22,8 @@ const mocks = vi.hoisted(() => ({ cachedGetContractEvents: vi.fn(), searchParams
 const KEY_REGISTRY = "0x3333333333333333333333333333333333333333";
 const REGISTRANT = ANVIL_ACCOUNTS[1];
 
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/registries",
-    useRouter: () => ({ replace: () => undefined }),
-    useSearchParams: () => new URLSearchParams(mocks.searchParams),
-}));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).idleContractsWagmiMock(() => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/registries", () => new URLSearchParams(mocks.searchParams)));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).idleContractsWagmiMock(() => REGISTRANT));
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).contractEventsCacheMock((...a: unknown[]) => mocks.cachedGetContractEvents(...a)));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();

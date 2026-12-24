@@ -11,11 +11,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const L = vi.hoisted(() => ({ starts: true, loaded: [] as string[] }));
 
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/shared/qrWalletConnector", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/shared/qrWalletConnector")>()),
     loadQrWalletConnector: async (id: string) => {

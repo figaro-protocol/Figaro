@@ -7,11 +7,14 @@
  * commits==resolves gate, and calls `useWithdrawAgreement` with its key.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WithdrawGate } from "@figaro-protocol/sdk/derive";
 
-const DESIGNER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const STRANGER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc" as const;
+const STRANGER = ANVIL_ACCOUNTS[2].toLowerCase() as `0x${string}`;
 const KEY_A = `0x${"a1".repeat(32)}` as const;
 const KEY_B = `0x${"b2".repeat(32)}` as const;
 const KEY_C = `0x${"c3".repeat(32)}` as const;
@@ -37,15 +40,7 @@ const mocks = vi.hoisted(() => ({
     scopedTo: [] as (string | undefined)[],
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     usePublishedAgreements: (registeredBy: `0x${string}` | undefined) => {
         mocks.scopedTo.push(registeredBy);
@@ -79,7 +74,7 @@ function row(agreementHash: `0x${string}`, registeredBy: `0x${string}`, stakeWit
 
 describe("RegisteredAgreementsReclaim", () => {
     beforeEach(() => {
-        mocks.address = DESIGNER;
+        mocks.address = WALLET;
         mocks.scan = { read: { status: "pending" }, refetch: () => {} };
         mocks.docs.clear();
         mocks.gate = { status: "present", value: OPEN_GATE };
@@ -99,7 +94,7 @@ describe("RegisteredAgreementsReclaim", () => {
     it("reads the registry scoped to the connected wallet", () => {
         mocks.scan = { ...mocks.scan, read: { status: "present", value: [] } };
         render(<RegisteredAgreementsReclaim />);
-        expect(mocks.scopedTo.every((s) => s === DESIGNER)).toBe(true);
+        expect(mocks.scopedTo.every((s) => s === WALLET)).toBe(true);
         expect(screen.getByTestId("agreements-reclaim-empty")).toBeTruthy();
     });
 
@@ -113,7 +108,7 @@ describe("RegisteredAgreementsReclaim", () => {
     // The read is already scoped to the wallet (the case above); this is the row filter
     // behind it, so a row of another wallet that a read returned is never offered the reclaim.
     it("as a second filter behind the scoped read, offers the reclaim on no row another wallet registered", () => {
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER), row(KEY_B, STRANGER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET), row(KEY_B, STRANGER)] } };
         render(<RegisteredAgreementsReclaim />);
         expect(screen.getByTestId(`agreement-reclaim-row-${KEY_A}`)).toBeTruthy();
         expect(screen.queryByTestId(`agreement-reclaim-row-${KEY_B}`)).toBeNull();
@@ -122,7 +117,7 @@ describe("RegisteredAgreementsReclaim", () => {
 
     it("labels a row by its pinned document's name and clause count; an unread document gets no stand-in title", () => {
         mocks.docs.set(KEY_A.toLowerCase(), { name: "Courier leg", clauses: { [KEY_C]: {}, [KEY_B]: {} } });
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER), row(KEY_C, DESIGNER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET), row(KEY_C, WALLET)] } };
         render(<RegisteredAgreementsReclaim />);
         const named = screen.getByTestId(`agreement-reclaim-row-${KEY_A}`);
         expect(named.textContent).toMatch(/Courier leg/);
@@ -134,7 +129,7 @@ describe("RegisteredAgreementsReclaim", () => {
     });
 
     it("reclaims the stake with the row's agreement key and flips the row to reclaimed", async () => {
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET)] } };
         render(<RegisteredAgreementsReclaim />);
         const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
         expect(button.disabled).toBe(false);
@@ -149,21 +144,21 @@ describe("RegisteredAgreementsReclaim", () => {
 
     it("shows the registry's refusal on the row", async () => {
         mocks.withdraw.mockRejectedValue(new Error("Only the wallet that registered this agreement can reclaim its registration stake."));
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET)] } };
         render(<RegisteredAgreementsReclaim />);
         fireEvent.click(screen.getByTestId("agreement-withdraw-button"));
         expect((await screen.findByTestId("agreement-withdraw-error")).textContent).toMatch(/Only the wallet that registered/);
     });
 
     it("keeps an already-reclaimed registration listed, its reclaim disabled", () => {
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER, true)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
         render(<RegisteredAgreementsReclaim />);
         expect(screen.getByTestId(`agreement-reclaim-state-${KEY_A}`).textContent).toBe("stake reclaimed");
         expect((screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("disables the reclaim while a verified in-flight trade composes the agreement or while the gate is read; offers none for a gate that could not be read", () => {
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET)] } };
         mocks.gate = { status: "present", value: { canWithdraw: false, inFlightCount: 1, unverifiedCount: 0 } as WithdrawGate };
         const { unmount } = render(<RegisteredAgreementsReclaim />);
         const blocked = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
@@ -185,7 +180,7 @@ describe("RegisteredAgreementsReclaim", () => {
     });
 
     it("surfaces unverifiable in-flight trades as a caveat beside an enabled reclaim", () => {
-        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, DESIGNER)] } };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET)] } };
         mocks.gate = { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 2 } as WithdrawGate };
         render(<RegisteredAgreementsReclaim />);
         expect((screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement).disabled).toBe(false);

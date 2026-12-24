@@ -18,8 +18,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { SELLER } from "../support/checkoutPageMock";
+import { SELLER } from "../support/parties";
+import { render, screen, waitFor } from "@testing-library/react";
+import { flush } from "../support/readStates";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
 const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
@@ -46,7 +47,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
         read: {
             status: "present",
             value: [{
-                address: "0x00000000000000000000000000000000000000aa",
+                address: SELLER,
                 name: "Seller",
                 defaultTokenAddress: "0x00000000000000000000000000000000000000b1",
                 acceptedTokens: m.accepted,
@@ -115,9 +116,6 @@ const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unab
 const LINE = "line:i1";
 const WEI = 10n ** 18n;
 
-async function settle() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 beforeEach(() => {
     m.quoteAsked = 0;
@@ -137,7 +135,7 @@ describe("CheckoutView — the venue quote", () => {
         // The translation row is on screen and its quote has been asked and failed.
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
         await waitFor(() => expect(m.quoteAsked).toBeGreaterThan(0));
-        await settle();
+        await flush();
 
         expect(screen.queryByTestId("checkout-locked-total")).toBeNull();
         expect(screen.queryByText("Payment to seller")).toBeNull();
@@ -149,7 +147,7 @@ describe("CheckoutView — the venue quote", () => {
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
         await waitFor(() => expect(m.quoteAsked).toBeGreaterThan(0));
-        await settle();
+        await flush();
 
         expect(screen.queryByTestId(`payment-translation-quote-${LINE}`)).toBeNull();
         expect((screen.getByTestId(`payment-translation-amount-${LINE}`) as HTMLInputElement).value).toBe("");
@@ -186,7 +184,7 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.contracts = null;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
-        await settle();
+        await flush();
         expect(m.quoteAsked).toBe(0);
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
@@ -197,7 +195,7 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.accepted = [{ address: DENOM, symbol: "DNM" }];
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-quote-${LINE}`)).toBeInTheDocument();
-        await settle();
+        await flush();
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
     });

@@ -24,11 +24,15 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, TOKEN } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-    COMMITMENT_TYPES, agreementHashOf, buildDomain, processDesignHashOf,
-    type Hex, type HydratedProcessDesign,
+    COMMITMENT_TYPES,
+    buildDomain,
+    processDesignHashOf,
+    type Hex,
+    type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
 import { answerOffer, deserializeCommitmentPayload, serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
@@ -41,14 +45,14 @@ import { useDispatchRace } from "@/lib/checkout/dispatchRace";
 import type { MemberCatalog } from "@/lib/registries/types";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { ANVIL_KEYS } from "../anvilAccounts";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { rootAndSubDesign } from "../support/racedCheckout";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
-const CHAIN_ID = 31337;
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}, { useWalletClient: () => ({ data: undefined }) }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({ handoffMessaging: {} }) }));
 /** How the members registry answers a profile read: every member publishes
  *  its key, the sellers publish no profile (so no sealing key), or a failure. */
@@ -76,9 +80,8 @@ vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: { getBlock: async () => ({ timestamp: 1_900_000_000n }) },
 }));
 
-const BUYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
+const BUYER = ANVIL_ACCOUNTS[0].toLowerCase() as Hex;
 const LEAD = "0x2222222222222222222222222222222222222222" as Hex;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Hex;
 
 /** Four sellers, each with a key of its own. */
 const FORGER = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -101,16 +104,7 @@ let designHash: Hex;
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
     const clauses = { [keyOf("figaro-commerce")]: {} };
-    const agreementHash = agreementHashOf({ clauses });
-    hydrated = {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: { [agreementHash.toLowerCase() as Hex]: { clauses } },
-    };
+    hydrated = rootAndSubDesign(clauses, clauses);
     designHash = processDesignHashOf(hydrated.assembly);
 });
 

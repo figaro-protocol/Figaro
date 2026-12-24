@@ -5,19 +5,17 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const reads = vi.hoisted(() => ({ registration: undefined as unknown, publish: vi.fn() }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("next/link", () => ({
-    default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 const STATE = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
-    assemblies: [{ bindingId: "b", subjectAddress: ADDRESS, processDesignHash: `0x${"ab".repeat(32)}` }],
+    assemblies: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],
     catalog: { items: [{ id: "i", name: "Item", description: "", price: "1", available: true }] } as { items: unknown[] },
 };
 vi.mock("@/lib/registries/onboardingState", () => ({
@@ -81,11 +79,11 @@ describe("OnboardingReview — Publish hands over the reviewed draft", () => {
         await screen.findByText("ipfs://profile-pinned");
         expect(reads.publish).toHaveBeenCalledTimes(1);
         const [handed] = reads.publish.mock.calls[0] as [{ profileMetadata: { name: string; processBindings?: Array<{ processDesignHash: string; subjectAddress: string }> }; items: unknown[]; wallet: string }];
-        expect(handed.wallet).toBe(ADDRESS);
+        expect(handed.wallet).toBe(WALLET);
         expect(handed.items).toEqual(STATE.catalog.items);
         expect(handed.profileMetadata.name).toBe("Seller");
         expect(handed.profileMetadata.processBindings?.map((b) => [b.processDesignHash, b.subjectAddress.toLowerCase()]))
-            .toEqual([[`0x${"ab".repeat(32)}`, ADDRESS]]);
+            .toEqual([[`0x${"ab".repeat(32)}`, WALLET]]);
         expect(container.textContent).toContain("ipfs://catalog-pinned");
     });
 
