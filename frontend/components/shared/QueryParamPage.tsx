@@ -18,6 +18,12 @@
  * (`tests/components/NoWalletPagesCoverage.test.ts`). No read
  * starts and no default subject stands in (docs/OPEN_WORLD.md § 1 "No
  * fallbacks").
+ *
+ * The page has one top heading either way. With a subject, the subject's view
+ * carries it. With none, the shell carries the page's own `title` above its
+ * line. The loading line carries none: a visit that names a subject is past
+ * its loading line only when the subject's own heading stands
+ * (`tests/e2e/crawl.stranger.spec.ts`).
  */
 
 import { Suspense, type ReactNode } from "react";
@@ -54,6 +60,8 @@ export interface QueryParamPageProps<Value extends string> {
     /** What the page shows, as the end of "This page shows …": the one line a
      *  visit that names no subject reads. */
     shows: string;
+    /** The page's own title: the top heading of a visit that names no subject. */
+    title: string;
     children: (value: Value) => ReactNode;
 }
 
@@ -65,11 +73,12 @@ export function QueryParamPage<Value extends string>(props: QueryParamPageProps<
     );
 }
 
-function QueryParamRecord<Value extends string>({ param, validate, shows, children }: QueryParamPageProps<Value>) {
+function QueryParamRecord<Value extends string>({ param, validate, shows, title, children }: QueryParamPageProps<Value>) {
     const value = useSearchParams().get(param);
     if (value === null || !validate(value)) {
         return (
             <div className="container mx-auto px-6 py-12">
+                <h1 className="text-heading-h2 text-ink-heading mb-4">{title}</h1>
                 <p className="text-sm text-ink-muted" data-testid="query-param-none">
                     This page shows {shows}, and its address names none: add <code>?{param}=…</code> to it.
                 </p>

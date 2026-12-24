@@ -6,8 +6,8 @@
  * The pages are read from the directory tree, never from a kept list: a page
  * added under `app/(marketing)` is held to this the day it is added. For each:
  *
- * - it has one top heading (a page whose subject rides in the address has
- *   none until it reads the address);
+ * - it has one top heading, a page whose subject rides in the address
+ *   included, before it reads the address;
  * - every link inside the site names a page the site has (a route of `app/`,
  *   a page of the manual, a file under `public/`, or the SDK reference the
  *   build writes there), and a link to a place on a page names an `id` that
@@ -115,17 +115,20 @@ describe("the marketing pages the export prerenders", () => {
         expect(files.filter((file) => file.includes("/papers/"))).toEqual([]);
     });
 
-    // A page whose subject rides in the address (`QueryParamPage`) prerenders
-    // as the one line that says its address names none; its heading comes with
-    // the subject, after the page reads the address.
-    const namesNoSubject = (page: Rendered) => page.root.querySelector('[data-testid="query-param-none"]') !== null;
-
     it("each have one top heading, with words in it", () => {
         const wrong = rendered
-            .filter((page) => !namesNoSubject(page))
             .map((page) => ({ route: page.route, headings: [...page.root.querySelectorAll("h1")].map((h) => h.textContent?.trim() ?? "") }))
             .filter(({ headings }) => headings.length !== 1 || headings[0] === "");
         expect(wrong).toEqual([]);
+    });
+
+    // `/communities` links to this page with no design named, so the page
+    // is read as it stands then: its own title above the line that says its
+    // address names none.
+    it("a page whose subject rides in the address has its own title as its top heading with no subject named", () => {
+        const bare = rendered.filter((page) => page.root.querySelector('[data-testid="query-param-none"]') !== null);
+        expect(bare.map((page) => page.route)).toEqual(["/communities/agreements"]);
+        expect(bare.map((page) => page.root.querySelector("h1")?.textContent)).toEqual(["The agreements of a process."]);
     });
 
     it("never have two top headings", () => {

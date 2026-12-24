@@ -54,7 +54,7 @@ function ProcessDispute({ processId, orders }: { processId: string; orders: Orde
  *  says in one line that a missing or malformed process id names none. */
 export function ProcessAuditClient() {
     return (
-        <QueryParamPage param="process" validate={processIdParam} shows="the evidence file of one process">
+        <QueryParamPage param="process" validate={processIdParam} shows="the evidence file of one process" title="Process audit">
             {(processId) => <ProcessAudit processId={processId} />}
         </QueryParamPage>
     );

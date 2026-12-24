@@ -12,7 +12,7 @@ import { CheckoutView } from "./_components/CheckoutView";
  */
 export default function CheckoutPage() {
     return (
-        <QueryParamPage param="seller" validate={walletParam} shows="the checkout of an order from one seller">
+        <QueryParamPage param="seller" validate={walletParam} shows="the checkout of an order from one seller" title="Checkout">
             {(seller) => <CheckoutView sellerAddress={seller} />}
         </QueryParamPage>
     );

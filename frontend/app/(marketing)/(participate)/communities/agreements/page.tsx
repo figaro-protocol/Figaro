@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { DesignAgreements } from "@/components/assemblies/DesignAgreements";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { MarketingHero } from "@/components/marketing/MarketingHero";
 
 export const metadata: Metadata = withOg({
     title: "The agreements of a process — Figaro",
@@ -13,8 +14,10 @@ export const metadata: Metadata = withOg({
  * /communities/agreements?slug=<slug> — one registered process design's
  * agreements as terms a person reads, with no wallet. The slug is an
  * open-world id, so it rides in a query parameter read client-side
- * (`DesignAgreements` through `QueryParamPage`); the page prerenders to a
- * static shell.
+ * (`DesignAgreements` through `QueryParamPage`'s boundary); the page
+ * prerenders to a static shell. Its top heading stands here, outside that
+ * boundary, so the prerendered page carries it whatever the address names:
+ * `/communities` links here with no design named.
  */
 export default function Page() {
     return (
@@ -28,6 +31,7 @@ export default function Page() {
                     ]}
                 />
             </div>
+            <MarketingHero title="The agreements of a process." />
             <DesignAgreements />
         </>
     );
