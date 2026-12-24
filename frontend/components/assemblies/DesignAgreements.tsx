@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { SearchParamsBoundary, processIdParam, slugParam } from "@/components/shared/QueryParamPage";
+import { processIdParam, QueryParamNone, SearchParamsBoundary, slugParam } from "@/components/shared/QueryParamPage";
 import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { composesForumUrl } from "@/lib/shared/clauseSpecSource";
@@ -351,12 +351,10 @@ function DesignAgreementsRecord() {
         : slug !== null && slugParam(slug) ? <DesignBySlug slug={slug} /> : null;
     if (!subject) {
         return (
-            <div className="container mx-auto px-6 py-12">
-                <p className="text-sm text-ink-muted" data-testid="query-param-none">
-                    This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
-                    <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
-                </p>
-            </div>
+            <QueryParamNone>
+                This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
+                <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
+            </QueryParamNone>
         );
     }
     return (

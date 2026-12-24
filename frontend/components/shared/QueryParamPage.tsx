@@ -77,13 +77,23 @@ function QueryParamRecord<Value extends string>({ param, validate, shows, title,
     const value = useSearchParams().get(param);
     if (value === null || !validate(value)) {
         return (
-            <div className="container mx-auto px-6 py-12">
-                <h1 className="text-heading-h2 text-ink-heading mb-4">{title}</h1>
-                <p className="text-sm text-ink-muted" data-testid="query-param-none">
-                    This page shows {shows}, and its address names none: add <code>?{param}=…</code> to it.
-                </p>
-            </div>
+            <QueryParamNone title={title}>
+                This page shows {shows}, and its address names none: add <code>?{param}=…</code> to it.
+            </QueryParamNone>
         );
     }
     return <>{children(value)}</>;
+}
+
+/** The place of a page whose address names no subject: the one line that says
+ *  what the page shows and that its address names none, under the page's own
+ *  `title` when the caller gives one (a page that reads its parameters itself
+ *  and has its heading elsewhere gives none). */
+export function QueryParamNone({ title, children }: { title?: string; children: ReactNode }) {
+    return (
+        <div className="container mx-auto px-6 py-12">
+            {title && <h1 className="text-heading-h2 text-ink-heading mb-4">{title}</h1>}
+            <p className="text-sm text-ink-muted" data-testid="query-param-none">{children}</p>
+        </div>
+    );
 }
