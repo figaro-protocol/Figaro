@@ -390,9 +390,11 @@ Each passage was found wrong, and is still there unless its line says otherwise.
   accept only Sepolia's USDC, and the plan's token is empty. Check:
   `node scripts/seed/plan.mjs` finds nothing undecided on chain 1, and no Sepolia
   address.
-- **The route contract** has no deploy script, and no deployment record names
-  it: a reader finds it from a process's own commit. Whoever offers routes deploys
-  one; the script and its check are written before the first.
+- **The route contract** has no deploy script. A deployment record names it
+  (`routeDeposits`, from `NEXT_PUBLIC_ROUTE_DEPOSITS`), and the reports read a
+  route's events from that address alone; no script writes the setting yet, so
+  no report shows a route's rows. Whoever offers routes deploys one; the script
+  and its check are written before the first.
 - **Two runbooks,** one for the last tests and one for the key and the deployment,
   each run as written against a copy of the chain.
 - **At the Sepolia deployment:** rewrite the published signer policy, which still
