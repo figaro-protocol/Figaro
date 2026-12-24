@@ -765,10 +765,14 @@ export function CheckoutView({ sellerAddress }: Props) {
     // declares no unit system has them shown as declared, which is the metric form.
     const cartUnitSystem = memberCatalog.unitSystem ?? "metric";
     const catalogItemOf = (catalogItemId: string) => memberCatalog.items.find((m) => m.id === catalogItemId);
-    const cartMeasure = (measure: "massGrams" | "volumeMl") =>
-        cartItems.reduce((sum, cartItem) => sum + (catalogItemOf(cartItem.catalogItemId)?.[measure] ?? 0) * cartItem.quantity, 0);
-    const cartMassGrams = cartMeasure("massGrams");
-    const cartVolumeMl = cartMeasure("volumeMl");
+    // A measure is read off the catalog item's own typed property, never by a quoted name.
+    const cartMeasure = (measureOf: (catalogItem: NonNullable<typeof memberCatalog>["items"][number]) => number | undefined) =>
+        cartItems.reduce((sum, cartItem) => {
+            const catalogItem = catalogItemOf(cartItem.catalogItemId);
+            return sum + ((catalogItem && measureOf(catalogItem)) || 0) * cartItem.quantity;
+        }, 0);
+    const cartMassGrams = cartMeasure((catalogItem) => catalogItem.massGrams);
+    const cartVolumeMl = cartMeasure((catalogItem) => catalogItem.volumeMl);
 
     // ONE walk-params construction — the race's dry draft walks and the final
     // commit walk MUST build from identical inputs (the walk's digest
