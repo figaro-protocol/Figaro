@@ -67,6 +67,8 @@ import { AgreementReview, pricedLineItems } from "@/components/runtime/Agreement
 import { unitPriceFigure } from "@/components/runtime/unitPriceAmount";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
+import { processDesignRefusedText } from "@/components/shared/ProcessDesignRefusedNotice";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
@@ -569,7 +571,11 @@ function SignPageContent() {
         // stands, so only a `(merkle)` issue says the terms do not match the
         // signed checkoutHash.
         const mismatch = issues.some((issue) => issue.clause === "(merkle)");
-        return { ok: check.ok && followedIssues.length === 0, unreadDesign, issues, mismatch };
+        // The design was read and the SDK refuses it for what it holds
+        // (`getProcessDesignRefusal`): the gate's read answers null for it,
+        // so the verdict above refuses, and the review words it as refused.
+        const refusedDesign = unreadDesign ? getProcessDesignRefusal(unreadDesign) ?? null : null;
+        return { ok: check.ok && followedIssues.length === 0, unreadDesign, refusedDesign, issues, mismatch };
     }, [parsed, commitment, designRead, isSeller, isPublicForm]);
 
     // The seller's own binding of the process design the order names, read
@@ -726,11 +732,15 @@ function SignPageContent() {
 
                     {agreementCheck && !agreementCheck.ok && (
                         <div className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg" data-testid="sign-agreement-invalid">
-                            {agreementCheck.unreadDesign !== null && (
+                            {agreementCheck.unreadDesign !== null && (agreementCheck.refusedDesign ? (
+                                <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-design-refused">
+                                    {processDesignRefusedText(agreementCheck.unreadDesign, agreementCheck.refusedDesign)} Do not proceed.
+                                </p>
+                            ) : (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-unread">
                                     The process design this agreement names, {agreementCheck.unreadDesign}, was not read, so its designer values cannot be checked — do not proceed.
                                 </p>
-                            )}
+                            ))}
                             {agreementCheck.issues.length > 0 && (
                                 <>
                                     <p className="font-semibold mb-1" data-testid="sign-agreement-refused">

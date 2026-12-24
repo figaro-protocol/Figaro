@@ -26,6 +26,9 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => nu
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { agreementHashOf, processDesignHashOf, type ProcessDesign } from "@figaro-protocol/sdk";
+import { hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
+import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 describe("ViewAssemblyClient — a failed binding read surfaces no process design", () => {
     it("bindings read fails: the one line that says so, and no 'Reclaim stake' for the event's registeredBy", async () => {
@@ -97,6 +100,41 @@ describe("ViewAssemblyClient — the scan of the published process designs", () 
         expect(screen.queryByTestId("assembly-view-loading")).toBeNull();
         expect(screen.queryByTestId("assembly-view-read-failed")).toBeNull();
         expect(screen.queryByTestId("view-fork-button")).toBeNull();
+    });
+});
+
+// A registered design that composes one clause key for the whole design and
+// in an agreement is refused by the SDK (`ProcessDesignRefusedError`). The
+// real `hydrateOrReject` reads it here; the page says the design is refused
+// and why, and does not say the network could not be read.
+describe("ViewAssemblyClient — a process design the SDK refuses", () => {
+    const TWICE = `0x${"0a".repeat(32)}` as const;
+    const registered = { clauses: { [TWICE]: {} } };
+    const design: ProcessDesign = {
+        processClauses: { [TWICE]: {} },
+        agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: {}, follows: [] }],
+    };
+    const REFUSED = processDesignHashOf(design);
+    afterEach(() => {
+        view.published = publishedBy(AUTHOR);
+        view.hydrate = null;
+    });
+
+    it("says the design is refused and the SDK's reason, shows nothing of the design, and never the line of a failed read", async () => {
+        view.published = publishedBy(AUTHOR, REFUSED);
+        view.hydrate = () => hydrateOrReject(design, async () => registered);
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        const { container } = render(<ViewAssemblyClient slug={deriveProcessDesignSlug(REFUSED)} />);
+        const line = await screen.findByTestId("assembly-view-refused");
+        expect(line.textContent).toBe(
+            `The process design ${REFUSED} is refused: clause ${TWICE} is composed for the whole process design and also in agreement agreement-0 (${design.agreements[0].agreementHash}): a clause key stands at one level only. `
+            + "Reading it again changes nothing, and no order is placed or signed under it.",
+        );
+        expect(container.textContent).toBe(line.textContent);
+        expect(screen.queryByTestId("assembly-view-read-failed")).toBeNull();
+        expect(screen.queryByTestId("assembly-view-loading")).toBeNull();
+        expect(screen.queryByTestId("view-fork-button")).toBeNull();
+        expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
     });
 });
 

@@ -25,6 +25,8 @@ import {
     anchorRegisteredAgreement,
     canonicalize,
     hydrateProcessDesign,
+    processDesignHashOf,
+    ProcessDesignRefusedError,
     type Anchored,
     type ProcessDesign,
     type RegisteredAgreement,
@@ -208,30 +210,57 @@ export function warmRegisteredAgreement(agreementHash: `0x${string}`, contentURI
     fetchRegisteredAgreement(agreementHash, contentURI).catch(() => undefined);
 }
 
+/** The process designs the SDK refused for what they hold
+ *  (`ProcessDesignRefusedError`: one clause key composed for the whole design
+ *  and in an agreement), by process design hash: the SDK's reason. The hash
+ *  covers the design and each agreement it binds, so a refusal is FINAL: it
+ *  is an answer about the document, never a read that failed, and the design
+ *  is not read again in the hope of another. */
+const refusedDesigns = new Map<string, string>();
+
+/** The SDK's reason for refusing a process design this tab has read, if it
+ *  refused it. Every reader of a design goes through `hydrateOrReject`, which
+ *  answers null for a refused design; a surface asks here to tell that null
+ *  from an absent document, words it with `ProcessDesignRefusedNotice`, and
+ *  offers no order under the design. */
+export function getProcessDesignRefusal(processDesignHash: string): string | undefined {
+    return refusedDesigns.get(processDesignHash.toLowerCase());
+}
+
 /** The SDK's `hydrateProcessDesign` over `readAgreement`, with the reader's
  *  rejection passed on. The SDK reads a reader's throw as an absent agreement;
  *  here a gateway that did not answer stays a read that failed, so the
- *  hydration rejects with it. Null when an agreement is absent. */
+ *  hydration rejects with it. Null when an agreement is absent, and null for
+ *  a design the SDK refuses, whose reason is then kept under the design's
+ *  hash (`getProcessDesignRefusal`). */
 export async function hydrateOrReject(
     assembly: Anchored<ProcessDesign> | ProcessDesign,
     readAgreement: (agreementHash: `0x${string}`) => Promise<unknown>,
 ): Promise<HydratedProcessDesign | null> {
     const unanswered: unknown[] = [];
-    const hydrated = await hydrateProcessDesign(assembly, async (agreementHash) => {
-        try {
-            return await readAgreement(agreementHash);
-        } catch (err) {
-            unanswered.push(err);
-            throw err;
-        }
-    });
+    let hydrated: HydratedProcessDesign | null;
+    try {
+        hydrated = await hydrateProcessDesign(assembly, async (agreementHash) => {
+            try {
+                return await readAgreement(agreementHash);
+            } catch (err) {
+                unanswered.push(err);
+                throw err;
+            }
+        });
+    } catch (err) {
+        if (!(err instanceof ProcessDesignRefusedError)) throw err;
+        refusedDesigns.set(processDesignHashOf(assembly).toLowerCase(), err.message);
+        return null;
+    }
     if (hydrated === null && unanswered.length > 0) throw unanswered[0];
     return hydrated;
 }
 
 /** Hydrate an anchored assembly: every agreement's registered agreement read
  *  through `fetchRegisteredAgreement` and verified against its key. Null when
- *  any agreement's agreement is absent — the assembly is not offered. Rejects
+ *  any agreement's agreement is absent, or the design is refused
+ *  (`getProcessDesignRefusal`) — the assembly is not offered. Rejects
  *  when a gateway did not answer with one of them. */
 export function hydrateAnchoredAssembly(
     assembly: Anchored<ProcessDesign> | ProcessDesign,

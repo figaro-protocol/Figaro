@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { processDesignRefusedText } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
 import { processIdParam, QueryParamNone, SearchParamsBoundary, slugParam } from "@/components/shared/QueryParamPage";
 import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
@@ -312,6 +314,10 @@ function DesignByKey({ processDesignHash }: { processDesignHash: `0x${string}` }
     }
     const design = read.value;
     if (!design.hydrated) {
+        // Registered, and refused by the SDK for what it holds: an answer
+        // about the design, not a read that failed.
+        const refusal = getProcessDesignRefusal(design.processDesignHash);
+        if (refusal) return <Line testId="design-refused">{processDesignRefusedText(design.processDesignHash, refusal)}</Line>;
         // Registered, and its document, or one of its agreements, could not
         // be read or is not the one its key names: never "not registered".
         return (

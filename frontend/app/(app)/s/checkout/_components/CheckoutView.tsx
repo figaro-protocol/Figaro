@@ -45,6 +45,8 @@ import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathC
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { PageUnread } from "@/components/shared/PageUnread";
+import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
 import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
 import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import {
@@ -187,6 +189,15 @@ export function CheckoutView({ sellerAddress }: Props) {
         () => sellerBoundAssemblies.map((a) => withBoundCoSellers(a, sellerCatalogs)),
         [sellerBoundAssemblies, sellerCatalogs],
     );
+
+    // The process designs the seller's profile binds that the SDK refuses for
+    // what they hold (`getProcessDesignRefusal`): each is left out of the
+    // choice set, as final, and the page says which and why. Read once the
+    // bound designs have answered, which is when a refusal is known.
+    const refusedDesigns = boundRead.status !== "present" ? [] : (memberCatalog?.processBindings ?? []).flatMap((binding) => {
+        const reason = getProcessDesignRefusal(binding.processDesignHash);
+        return reason ? [{ processDesignHash: binding.processDesignHash, reason }] : [];
+    });
 
     // The buyer's options ARE the seller's bound assemblies — each is one
     // option, labeled by the assembly's own name and keyed by its slug.
@@ -1424,6 +1435,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                             seller offers more than one. The options + labels come
                             from the assemblies themselves; the checkout hardcodes
                             no modality. */}
+                        {refusedDesigns.map((refused) => (
+                            <ProcessDesignRefusedNotice key={refused.processDesignHash} {...refused} testId="checkout-design-refused" />
+                        ))}
                         {assemblyOptions.length === 1 && (
                             <div>
                                 <p className="text-xs font-semibold text-ink-muted mb-1">Method</p>

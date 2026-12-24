@@ -84,6 +84,8 @@ import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { TOOL_LINK } from "../_components/toolClasses";
 
@@ -109,6 +111,9 @@ type ResolvedSource =
     /** A read answered with nothing usable (no registry named, a binding not
      *  found, content that does not hash to its key): the page renders nothing. */
     | { kind: "absent" }
+    /** The SDK refuses the design for what it holds: the page says so with
+     *  the SDK's reason, shows no process design and offers no act. */
+    | { kind: "refused"; processDesignHash: `0x${string}`; reason: string }
     /** A read failed: the page says that the network could not be read, and
      *  shows no process design and offers no act. */
     | { kind: "failed" };
@@ -237,7 +242,8 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 const hydratedAssembly = await fetchHydratedAssembly(row.contentURI, row.processDesignHash);
                 if (canceled) return;
                 if (!hydratedAssembly) {
-                    setResolved({ kind: "absent" });
+                    const reason = getProcessDesignRefusal(row.processDesignHash);
+                    setResolved(reason ? { kind: "refused", processDesignHash: row.processDesignHash, reason } : { kind: "absent" });
                     return;
                 }
                 // The binding is authoritative for registeredBy + withdrawn
@@ -433,6 +439,14 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     }
 
     if (resolved.kind === "absent") return null;
+
+    if (resolved.kind === "refused") {
+        return (
+            <div className="min-h-screen bg-canvas p-8">
+                <ProcessDesignRefusedNotice processDesignHash={resolved.processDesignHash} reason={resolved.reason} testId="assembly-view-refused" />
+            </div>
+        );
+    }
 
     if (resolved.kind === "failed") {
         return (

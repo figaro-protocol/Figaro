@@ -24,9 +24,9 @@ vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () =>
 export const HASH = `0x${"ab".repeat(32)}` as const;
 export const SLUG = deriveProcessDesignSlug(HASH);
 
-/** What `usePublishedAssemblies` answers: the one registration, live, by `author`. */
-export const publishedBy = (author: string) => ({
-    read: { status: "present", value: [{ slug: SLUG, processDesignHash: HASH, contentURI: "ipfs://a", registeredBy: author, stakeWithdrawn: false }] },
+/** What `usePublishedAssemblies` answers: the one registration, live, by `author`, of `HASH` unless another hash is given. */
+export const publishedBy = (author: string, processDesignHash: `0x${string}` = HASH) => ({
+    read: { status: "present", value: [{ slug: deriveProcessDesignSlug(processDesignHash), processDesignHash, contentURI: "ipfs://a", registeredBy: author, stakeWithdrawn: false }] },
     refetch: () => undefined,
 });
 
@@ -39,6 +39,9 @@ export const view = {
     published: publishedBy(AUTHOR) as unknown,
     /** Fields the pinned document holds beside its name and its agreements. */
     doc: {} as Record<string, unknown>,
+    /** The read of the design's document and its agreements, when a test runs
+     *  its own in place of the "Point of sale" answer. */
+    hydrate: null as null | (() => Promise<unknown>),
     /** The withdraw gate: open, nothing in flight, nothing unverified. */
     gate: { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } } as unknown,
     /** The reclaim the page's button calls. */
@@ -48,7 +51,7 @@ export const view = {
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     usePublishedAssemblies: () => view.published,
-    fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
+    fetchHydratedAssembly: async () => view.hydrate ? view.hydrate() : ({ assembly: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
 }));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: view.withdraw }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => ({

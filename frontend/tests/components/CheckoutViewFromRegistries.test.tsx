@@ -94,4 +94,29 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         expect(screen.queryByTestId("method-static")).toBeNull();
         expect(screen.queryByTestId("checkout-agreement-terms")).toBeNull();
     });
+
+    // A clause key stands at one level of a process design. A registrant can
+    // still pin a design that composes one key for the whole design and in an
+    // agreement; the SDK refuses it (`ProcessDesignRefusedError`), and that is
+    // an answer about the design, not a read that failed.
+    it("a bound process design the SDK refuses: the page says it is refused and why, offers no method, and does not call it unread", async () => {
+        const { assembly, agreements } = referenceAssembly("pos.json");
+        const first = assembly.agreements[0];
+        const twice = Object.keys(agreements[first.agreementHash.toLowerCase() as Hex].clauses)[0];
+        clearNet();
+        const refused = registerReferenceDesign("pos.json", (design) => ({ ...design, processClauses: { ...design.processClauses, [twice]: {} } }));
+        expect(refused).not.toBe(designHash);
+        registerKitchen(SELLER, refused, 18);
+        const { container } = render(<CheckoutView sellerAddress={SELLER} />);
+        const line = await screen.findByTestId("checkout-design-refused", undefined, { timeout: 5000 });
+        expect(line.textContent).toBe(
+            `The process design ${refused} is refused: clause ${twice} is composed for the whole process design and also in agreement ${first.id} (${first.agreementHash}): a clause key stands at one level only. `
+            + "Reading it again changes nothing, and no order is placed or signed under it.",
+        );
+        expect(screen.queryByTestId("method-static")).toBeNull();
+        expect(screen.queryByTestId("checkout-agreement-terms")).toBeNull();
+        expect(screen.queryByTestId("checkout-read-failed")).toBeNull();
+        expect(container.textContent ?? "").not.toMatch(/could not be read/);
+        expect(screen.queryByTestId("btn-place-order")).toBeNull();
+    });
 });
