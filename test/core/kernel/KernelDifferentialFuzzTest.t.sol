@@ -402,10 +402,7 @@ contract KernelDifferentialFuzzTest is Test {
             SigningTestHelper.walletResolveEntry(
                 r.processId, authorization, list.length, SigningTestHelper.packCommitments(list)
             ),
-            hex"02",
-            SENTINEL_PROCESS_ID,
-            new bytes(65),
-            bytes2(uint16(0))
+            SigningTestHelper.signedResolveEntry(SENTINEL_PROCESS_ID, new bytes(65), 0, "")
         );
         vm.serializeString(key, "form", "walletCode");
         vm.serializeBytes32(key, "authorizationSeed", fillSeed);

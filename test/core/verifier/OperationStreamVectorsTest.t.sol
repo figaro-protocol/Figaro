@@ -440,10 +440,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
             // inside the next entry, which is at least two bytes long.
             if (ends[i] == cut) cut += 1;
         }
-        bytes memory prefix = new bytes(cut);
-        for (uint256 i = 0; i < cut; i++) {
-            prefix[i] = stream[i];
-        }
+        bytes memory prefix = _short(stream, stream.length - cut);
         (bool ok, bytes memory reason) = address(verifier)
             .call(BatchHashes.emptyBatchCalldata(address(verifier), verifier.stateRoot(), keccak256("cut"), prefix));
         assertFalse(ok, "a cut stream never lands");
@@ -517,13 +514,13 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         bytes memory auth = _authorization(h | (uint256(3) << 32)); // 300 bytes
 
         // 0x01: a commit one byte short of its seller's signature.
-        _refused(_short(bytes.concat(hex"01", order, sig, sig), 1), "a commit cut in its signature");
+        _refused(_short(SigningTestHelper.commitEntry(c, sig, sig), 1), "a commit cut in its signature");
         // 0x01: a commit cut before its deadline, which would otherwise read
         // as zero and be refused as expired: the length is checked first.
-        _refused(_short(bytes.concat(hex"01", order, sig, sig), 200), "a commit cut before its deadline");
+        _refused(_short(SigningTestHelper.commitEntry(c, sig, sig), 200), "a commit cut before its deadline");
         // 0x02: a signed resolve listing two orders, one byte short.
         _refused(
-            _short(bytes.concat(hex"02", processId, sig, abi.encodePacked(uint16(2)), order, order), 1),
+            _short(SigningTestHelper.signedResolveEntry(processId, sig, 2, bytes.concat(order, order)), 1),
             "a signed resolve cut in its last order"
         );
         // 0x04: an authorization longer than the bytes that follow it.
@@ -533,30 +530,17 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         );
         // 0x04: a count of two over one listed order.
         _refused(
-            bytes.concat(
-                hex"04", processId, abi.encodePacked(uint16(auth.length)), auth, abi.encodePacked(uint16(2)), order
-            ),
+            SigningTestHelper.walletResolveEntry(processId, auth, 2, order),
             "a wallet-code resolve listing fewer orders than its count"
         );
         // 0x05: an attestation whose authorization runs past the stream.
         _refused(
-            _short(
-                bytes.concat(
-                    abi.encodePacked(hex"05", uint8(0), order),
-                    abi.encodePacked(keccak256("clause"), uint8(1), keccak256("content")),
-                    abi.encodePacked(uint16(auth.length), auth)
-                ),
-                1
-            ),
+            _short(SigningTestHelper.walletAttestEntry(0, c, keccak256("clause"), 1, keccak256("content"), auth), 1),
             "a wallet-code attestation cut in its authorization"
         );
         // 0x05: a role beyond the seller's and the buyer's.
         _refused(
-            bytes.concat(
-                abi.encodePacked(hex"05", uint8(2), order),
-                abi.encodePacked(keccak256("clause"), uint8(1), keccak256("content")),
-                abi.encodePacked(uint16(auth.length), auth)
-            ),
+            SigningTestHelper.walletAttestEntry(2, c, keccak256("clause"), 1, keccak256("content"), auth),
             "a wallet-code attestation under a third role"
         );
     }

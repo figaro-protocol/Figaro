@@ -161,13 +161,6 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         return _settleExecGas(positions, events, hex"");
     }
 
-    function _payouts(uint256 n, uint256 seed) internal view returns (FigaroBatchVerifier.NetPosition[] memory ps) {
-        ps = new FigaroBatchVerifier.NetPosition[](n);
-        for (uint256 i = 0; i < n; i++) {
-            ps[i] = FigaroBatchVerifier.NetPosition(address(token), address(uint160(seed + i)), 0, 1 ether);
-        }
-    }
-
     function _deposits(uint256 n, uint256 seed) internal returns (FigaroBatchVerifier.NetPosition[] memory ps) {
         ps = new FigaroBatchVerifier.NetPosition[](n);
         for (uint256 i = 0; i < n; i++) {
@@ -226,28 +219,28 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     // commitment is 252 packed bytes, a signature 65, a count a big-endian
     // uint16.
 
-    /// @dev The packed order `seed` of `processId`.
-    function _packedCommitment(uint256 seed, bytes32 processId) internal view returns (bytes memory) {
-        return SigningTestHelper.packCommitment(
-            CommitmentTypes.Commitment({
-                processId: processId,
-                buyer: address(uint160(0xB0B)),
-                seller: address(uint160(0x5E11 + seed)),
-                token: address(token),
-                payment: 1 ether,
-                runningTotal: (seed + 1) * 1 ether,
-                checkoutHash: keccak256(abi.encode("checkout", seed)),
-                salt: seed,
-                commitDeadline: 4_000_000_000
-            })
-        );
+    /// @dev The order `seed` of `processId`.
+    function _order(uint256 seed, bytes32 processId) internal view returns (CommitmentTypes.Commitment memory) {
+        return CommitmentTypes.Commitment({
+            processId: processId,
+            buyer: address(uint160(0xB0B)),
+            seller: address(uint160(0x5E11 + seed)),
+            token: address(token),
+            payment: 1 ether,
+            runningTotal: (seed + 1) * 1 ether,
+            checkoutHash: keccak256(abi.encode("checkout", seed)),
+            salt: seed,
+            commitDeadline: 4_000_000_000
+        });
     }
 
     /// @dev The first `orders` packed orders of `processId`, one after another.
-    function _listed(uint256 orders, bytes32 processId) internal view returns (bytes memory listed) {
+    function _listed(uint256 orders, bytes32 processId) internal view returns (bytes memory) {
+        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](orders);
         for (uint256 i = 0; i < orders; i++) {
-            listed = bytes.concat(listed, _packedCommitment(i, processId));
+            list[i] = _order(i, processId);
         }
+        return SigningTestHelper.packCommitments(list);
     }
 
     function _signature(uint256 seed) internal pure returns (bytes memory) {
@@ -257,7 +250,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
     function _commitEntries(uint256 n) internal view returns (bytes memory stream) {
         for (uint256 i = 0; i < n; i++) {
             stream = bytes.concat(
-                stream, hex"01", _packedCommitment(i, bytes32(0)), _signature(2 * i), _signature(2 * i + 1)
+                stream, SigningTestHelper.commitEntry(_order(i, bytes32(0)), _signature(2 * i), _signature(2 * i + 1))
             );
         }
     }

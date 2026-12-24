@@ -86,6 +86,15 @@ abstract contract FigaroBatchVerifierFixture is Test {
         publicValues = _pvWithOperations(positions, events, newRoot, hex"");
     }
 
+    /// @dev `n` positions, each paying one token out to its own account, the
+    ///      accounts numbered from `seed`.
+    function _payouts(uint256 n, uint256 seed) internal view returns (FigaroBatchVerifier.NetPosition[] memory ps) {
+        ps = new FigaroBatchVerifier.NetPosition[](n);
+        for (uint256 i = 0; i < n; i++) {
+            ps[i] = FigaroBatchVerifier.NetPosition(address(token), address(uint160(seed + i)), 0, 1 ether);
+        }
+    }
+
     // ── What the bound verifier is asked: the key, the values and the proof, once ──
 
     /// @dev A proof that is not empty, so a settle that hands the verifier an
@@ -1243,10 +1252,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
     function test_Gas_settleBatch_100Payouts_underBlockGasBudget() public {
         uint256 n = 100;
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](n);
-        for (uint256 i = 0; i < n; i++) {
-            positions[i] = FigaroBatchVerifier.NetPosition(address(token), address(uint160(0x1000 + i)), 0, 1 ether);
-        }
+        FigaroBatchVerifier.NetPosition[] memory positions = _payouts(n, 0x1000);
         FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory pv = _pvWithOperations(positions, events, keccak256("wide-root"), hex"");
 

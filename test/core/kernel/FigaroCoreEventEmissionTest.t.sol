@@ -98,20 +98,12 @@ contract FigaroCore_EventEmission is FigaroCoreFixture {
     // ═══════════════════════════════════════════════════════════════
 
     function test_rootOrder_emitsOrderSeller() public {
-        vm.recordLogs();
-        (, bytes32 orderHash,) = _commitRoot(50 ether, 1);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
+        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
+        (, bytes32 orderHash) = SigningTestHelper.orderIds(coreDomain, c);
 
-        bool found = false;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == SELLER_SIG) {
-                assertEq(logs[i].topics[1], orderHash, "indexed orderHash");
-                assertEq(logs[i].topics[2], bytes32(uint256(uint160(seller1))), "indexed seller");
-                found = true;
-                break;
-            }
-        }
-        assertTrue(found, "OrderSeller not emitted");
+        vm.expectEmit(true, true, true, true, address(core));
+        emit OrderEvents.OrderSeller(orderHash, seller1);
+        _commitSigned(c, SELLER1_KEY);
     }
 
     // ═══════════════════════════════════════════════════════════════

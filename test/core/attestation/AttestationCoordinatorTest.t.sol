@@ -420,8 +420,6 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         (bytes32 driverHash, CommitmentTypes.Commitment memory driverC) =
             _commitSub(processId, seller2, 10 ether, 60 ether, SELLER2_KEY, 11, agreementRoot);
 
-        bytes32 attSig = keccak256("Attestation(bytes32,bytes32,address,bytes32,uint8,bytes32)");
-
         // ── Stage 0: PreparationStarted (restaurant) ─────────────
         vm.prank(seller1);
         coordinator.attestAsSeller(rootC, LIFECYCLE_CLAUSE, 0, EMPTY, proofLifecycle, EMPTY);
@@ -461,27 +459,12 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         vm.prank(seller2);
         coordinator.attestAsSeller(driverC, PROXIMITY_CLAUSE, 3, EMPTY, proofProximity, deliveryProofRef);
 
-        vm.recordLogs();
+        // ── The final Delivered attestation: the driver's order, the driver
+        //    as attester, the lifecycle clause, stage 4, the proximity proof ──
+        vm.expectEmit(true, true, true, true, address(coordinator));
+        emit AttestationCoordinator.Attestation(driverHash, processId, seller2, LIFECYCLE_CLAUSE, 4, deliveryProofRef);
         vm.prank(seller2);
         coordinator.attestAsSeller(driverC, LIFECYCLE_CLAUSE, 4, EMPTY, proofLifecycle, deliveryProofRef);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-
-        // ── Verify final Delivered attestation event ───────────────
-        bool found = false;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == attSig) {
-                assertEq(logs[i].topics[1], driverHash, "orderHash");
-                assertEq(logs[i].topics[2], bytes32(processId), "processId");
-                assertEq(logs[i].topics[3], bytes32(uint256(uint160(seller2))), "driver as attester");
-                (bytes32 clauseId, uint8 stage, bytes32 contentRef) =
-                    abi.decode(logs[i].data, (bytes32, uint8, bytes32));
-                assertEq(clauseId, LIFECYCLE_CLAUSE, "registered delivery lifecycle clause");
-                assertEq(stage, 4, "stage Delivered");
-                assertEq(contentRef, deliveryProofRef, "proximity proof ref");
-                found = true;
-            }
-        }
-        assertTrue(found, "Delivered attestation event emitted");
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -523,25 +506,14 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     }
 
     function test_theAttestationEchoesTheContentRefItIsGiven() public {
-        (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(1 ether, 3, LIFECYCLE_CLAUSE, "");
+        (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c) =
+            _commitRootSingle(1 ether, 3, LIFECYCLE_CLAUSE, "");
         bytes memory content = "arbitrary-content-bytes";
-        bytes32 expected = keccak256(content);
 
-        bytes32 attSig = keccak256("Attestation(bytes32,bytes32,address,bytes32,uint8,bytes32)");
-        vm.recordLogs();
+        vm.expectEmit(true, true, true, true, address(coordinator));
+        emit AttestationCoordinator.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
         vm.prank(seller1);
         coordinator.attestAsSeller(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), keccak256(content));
-
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        bool found = false;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == attSig) {
-                (,, bytes32 contentRef) = abi.decode(logs[i].data, (bytes32, uint8, bytes32));
-                assertEq(contentRef, expected, "contentRef = keccak256(content)");
-                found = true;
-            }
-        }
-        assertTrue(found, "Attestation event emitted");
     }
 
     // Fuzz companion to test_theAttestationEchoesTheContentRefItIsGiven — universal coverage
@@ -550,23 +522,12 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     // can't be expressed as pure AC-level CVL rules without a mock-validator
     // scene.
     function testFuzz_theAttestationEchoesAnyContentRefItIsGiven(bytes calldata content) public {
-        (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(1 ether, 4, LIFECYCLE_CLAUSE, "");
-        bytes32 expected = keccak256(content);
+        (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c) =
+            _commitRootSingle(1 ether, 4, LIFECYCLE_CLAUSE, "");
 
-        bytes32 attSig = keccak256("Attestation(bytes32,bytes32,address,bytes32,uint8,bytes32)");
-        vm.recordLogs();
+        vm.expectEmit(true, true, true, true, address(coordinator));
+        emit AttestationCoordinator.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
         vm.prank(seller1);
         coordinator.attestAsSeller(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), keccak256(content));
-
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        bool found;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == attSig) {
-                (,, bytes32 contentRef) = abi.decode(logs[i].data, (bytes32, uint8, bytes32));
-                assertEq(contentRef, expected, "contentRef = keccak256(content) for any content");
-                found = true;
-            }
-        }
-        assertTrue(found, "Attestation event emitted");
     }
 }
