@@ -100,7 +100,11 @@ describe("swapVenue — the venue is DERIVED from the router; two siblings behin
 describe("capWithSlippage refuses a loose, MEV-extractable input cap", () => {
     it("caps within range and refuses beyond MAX_SLIPPAGE_BPS", () => {
         expect(capWithSlippage(1_000n, 0)).toBe(1_000n);
+        expect(capWithSlippage(1_000n, 50)).toBe(1_005n);
         expect(capWithSlippage(1_000n, 100)).toBe(1_010n); // 1%
+        expect(capWithSlippage(1_000n, 250)).toBe(1_025n);
+        expect(capWithSlippage(1_242n, 100)).toBe(1_255n); // 1242 + ceil(12.42)
+        expect(capWithSlippage(1_242n, 1_000)).toBe(1_367n); // 1242 + ceil(124.2)
         expect(capWithSlippage(1_000n, MAX_SLIPPAGE_BPS)).toBe(1_100n); // 10%, the ceiling
         expect(() => capWithSlippage(1_000n, MAX_SLIPPAGE_BPS + 1)).toThrow(/out of range/);
         expect(() => capWithSlippage(1_000n, 5_000)).toThrow(/MEV-extractable/);
