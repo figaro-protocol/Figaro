@@ -133,7 +133,7 @@ describe("gate — an order fee's bundle", () => {
     it("refuses a committing call that may fail, and a bundle that is transfers alone", () => {
         const { calls, value } = bundle();
         const looseCommit = calls.map((c, i) => (i === calls.length - 1 ? { ...c, allowFailure: true } : c));
-        expect(send(looseCommit, value)).toEqual(refused("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
+        expect(send(looseCommit, value)).toEqual(refusal("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
         // With no committing call the last transfer is read as one, and is none.
         const transfersAlone = calls.slice(0, -1);
         expect(send(transfersAlone, sum(transfersAlone)).reason).toMatch(/is not an allowlisted call that commits an order$/);

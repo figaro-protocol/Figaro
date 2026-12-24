@@ -12,7 +12,7 @@ import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
 import { logClient, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, SELLER, VERIFIER } from "./parties.js";
+import { BUYER, CORE, SELLER, TOKEN, VERIFIER } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
@@ -197,7 +197,7 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
         const getLogs = vi.fn(async () => answers[Math.min(n++, answers.length - 1)]!);
         return { getLogs, getBlockNumber: vi.fn(async () => 0n) } as unknown as PublicClient;
     }
-    const range = { address: ADDRESS, fromBlock: 0n, toBlock: 5n };
+    const range = { address: CORE, fromBlock: 0n, toBlock: 5n };
 
     it("asks once by default, whatever the answer", async () => {
         const client = answering([[], [fakeLog(1n)]]);
@@ -233,8 +233,8 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
     });
 
     it("asks each sub-range on its own", async () => {
-        const client = mockClient([fakeLog(12n)]);
-        await fetchLogsChunked(client, { address: ADDRESS, fromBlock: 0n, toBlock: 19n, chunkSize: 10n, asks: { count: 2, keep: "first-non-empty" } });
+        const client = logClient({ logs: [fakeLog(12n)] });
+        await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 19n, chunkSize: 10n, asks: { count: 2, keep: "first-non-empty" } });
         // The empty first sub-range twice, the second once.
         expect((client.getLogs as ReturnType<typeof vi.fn>).mock.calls.map(([q]) => (q as { fromBlock: bigint }).fromBlock)).toEqual([0n, 0n, 10n]);
     });
@@ -588,19 +588,19 @@ describe("FigaroContext — the edges of each check", () => {
         // refuses such a commit (`NotProcessBuyer`), so no chain holds one;
         // over events that did, the per-order reading is the one kept.
         const later = {
-            address: CORE, blockNumber: 4n, logIndex: 0, transactionHash: id(0xf2),
+            address: CORE, blockNumber: 4n, logIndex: 0, transactionHash: word(0xf2),
             data: encodeAbiParameters(
                 parseAbiParameters("address, address, uint256, uint256, bytes32, uint256, uint256"),
-                [SELLER, TOKEN, 5n, 15n, id(0xc0), 1n, 2n],
+                [SELLER, TOKEN, 5n, 15n, word(0xc0), 1n, 2n],
             ),
-            topics: encodeEventTopics({ abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash: id(2), processId: id(1), buyer: OTHER } }),
+            topics: encodeEventTopics({ abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash: word(2), processId: word(1), buyer: OTHER } }),
         } as unknown as Log;
-        const ctx = new FigaroContext(twoContractClient([committed(CORE, 1, 3n, 0), later]), { core: CORE });
+        const ctx = new FigaroContext(logClient({ logs: [committed(CORE, 1, 3n, 0), later] }), { core: CORE });
         await ctx.sync();
-        expect(ctx.getProcess(id(1))!.rootBuyer.toLowerCase()).toBe(BUYER.toLowerCase());
-        expect(ctx.getMyProcesses(OTHER).map((p) => p.processId)).toEqual([id(1)]);
+        expect(ctx.getProcess(word(1))!.rootBuyer.toLowerCase()).toBe(BUYER.toLowerCase());
+        expect(ctx.getMyProcesses(OTHER).map((p) => p.processId)).toEqual([word(1)]);
         expect(ctx.getProcessesAsBuyer(OTHER)).toEqual([]);
-        expect(ctx.getMyProcesses(BUYER).map((p) => p.processId)).toEqual([id(1)]);
+        expect(ctx.getMyProcesses(BUYER).map((p) => p.processId)).toEqual([word(1)]);
     });
 
     it("finds no process for a wallet whose address sorts after the buyer's and the seller's", async () => {
