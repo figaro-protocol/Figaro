@@ -23,7 +23,8 @@ import { signedKeyRead } from "../support/signedSealingKey";
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ chainId: 31337 }));
 vi.mock("@/lib/core/useTokenDecimals",async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
-import { SignedUnsentRow, type UnsentHold } from "@/app/(app)/orders/_components/OrdersList";
+import { SignedUnsentRow } from "@/app/(app)/orders/_components/OrdersList";
+import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
 import { markedOrder } from "../support/signedOrder";
 
 const PAYLOAD = markedOrder({
@@ -46,8 +47,8 @@ const keyPending: SealingKeyReader = async () => PENDING;
 function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
     sending?: boolean;
     readKey?: SealingKeyReader;
-    hold?: UnsentHold | null;
-    onHold?: (hold: UnsentHold | null) => void;
+    hold?: SealingKeyHold | null;
+    onHold?: (hold: SealingKeyHold | null) => void;
     onSend?: () => void;
     onDiscard?: () => void;
 } = {}) {

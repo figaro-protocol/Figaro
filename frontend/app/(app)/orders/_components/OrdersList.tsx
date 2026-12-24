@@ -89,6 +89,8 @@ import { useMounted } from "@/lib/shared/useMounted";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
+import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
+import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { StatusPill, processTone } from "./StatusPill";
@@ -264,18 +266,20 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     );
 }
 
-/** Why a signed order did not leave: the counterparty publishes no sealing
- *  key (nothing leaves until it publishes one), or its profile could not be
- *  read (nothing leaves until it is). */
-export type UnsentHold = "no-key" | "unbound-key" | "read-failed";
-
 /** The hold a send or a copy ran into, or null for any other failure. */
-export function unsentHoldOf(error: unknown): UnsentHold | null {
+export function unsentHoldOf(error: unknown): SealingKeyHold | null {
     if (error instanceof UnboundSealingKeyError) return "unbound-key";
     if (error instanceof NoSealingKeyError) return "no-key";
     if (error instanceof SealingKeyReadFailedError) return "read-failed";
     return null;
 }
+
+/** The row's test id for each hold. */
+const UNSENT_HOLD_TEST_ID: Record<SealingKeyHold, string> = {
+    "read-failed": "order-unsent-key-read-failed",
+    "no-key": "order-unsent-no-key",
+    "unbound-key": "order-unsent-unbound-key",
+};
 
 // ── Signed, not yet sent: I signed, the relay has not happened — Send / Discard ──
 export function SignedUnsentRow({
@@ -290,8 +294,8 @@ export function SignedUnsentRow({
     error: string | null;
     /** Reads the counterparty's sealing key from its member profile. */
     readKey: SealingKeyReader;
-    hold: UnsentHold | null;
-    onHold: (hold: UnsentHold | null) => void;
+    hold: SealingKeyHold | null;
+    onHold: (hold: SealingKeyHold | null) => void;
 }) {
     const { commitment } = entry.payload;
     const chainId = useChainId();
@@ -338,21 +342,14 @@ export function SignedUnsentRow({
                         </p>
                     )}
                     {error && <p className="mt-1 text-xs text-error-fg" data-testid="order-unsent-error">{error}</p>}
-                    {hold === "read-failed" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-key-read-failed">
-                            {counterpartyName}&apos;s member profile could not be read, so it is not known whether it
-                            publishes a sealing key. Nothing was sent or copied; try again.
-                        </p>
-                    )}
-                    {hold === "no-key" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-no-key">
-                            Nothing was sent or copied: {counterpartyName} must publish its sealing key in its member profile first.
-                        </p>
-                    )}
-                    {hold === "unbound-key" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-unbound-key">
-                            Nothing was sent or copied: the sealing key in {counterpartyName}&rsquo;s member profile is not signed by its wallet, so it may not be theirs. They must publish it again from their member profile&rsquo;s Agents page.
-                        </p>
+                    {hold && (
+                        <SealingKeyHoldNotice
+                            hold={hold}
+                            name={counterpartyName}
+                            held="attempt"
+                            testId={UNSENT_HOLD_TEST_ID[hold]}
+                            className="mt-1"
+                        />
                     )}
                 </div>
                 <div className="text-right shrink-0 space-y-2">
@@ -625,8 +622,8 @@ export function OrdersList() {
     const readSealingKey = useMemo(() => sealingKeyReaderFor(publicClient, chainId), [publicClient, chainId]);
     const { busyKey: sendingUnsent, errors: unsentError, run: runUnsent } = useRowAct();
     // Per order: why the last send or copy held it back.
-    const [unsentHold, setUnsentHold] = useState<Record<string, UnsentHold>>({});
-    const holdUnsent = useCallback((orderId: string, hold: UnsentHold | null) => {
+    const [unsentHold, setUnsentHold] = useState<Record<string, SealingKeyHold>>({});
+    const holdUnsent = useCallback((orderId: string, hold: SealingKeyHold | null) => {
         setUnsentHold((prev) => {
             const { [orderId]: _h, ...rest } = prev;
             return hold ? { ...rest, [orderId]: hold } : rest;
