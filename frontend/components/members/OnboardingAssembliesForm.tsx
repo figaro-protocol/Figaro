@@ -496,10 +496,9 @@ function CoSellerClauseEditor({
                 })}
                 <Button
                     type="button"
-                    variant="ghost"
+                    variant="quiet"
                     size="sm"
                     onClick={addRow}
-                    className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-ink-heading"
                     data-testid={`co-seller-${clauseKey}-add`}
                 >
                     + Add another

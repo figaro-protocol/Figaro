@@ -29,6 +29,14 @@ const buttonVariants = cva(
                 secondary: "bg-subtle text-ink-primary border border-default hover:bg-subtle-hover",
                 ghost: "bg-transparent text-ink-primary border border-transparent hover:bg-subtle",
                 link: "bg-transparent border border-transparent text-ink-primary underline-offset-4 hover:underline",
+                // A secondary act set in muted text beside or under the thing it
+                // acts on (a "Cancel" beside a confirm, an "+ Add item" under a
+                // list): no fill at rest or on hover, the text darkens. Flush
+                // with the text around it (no side padding, below).
+                quiet: "bg-transparent border border-transparent text-ink-muted hover:text-ink-heading",
+                // The same, underlined: a muted text link that opens an act
+                // (a "Delete catalog entirely" under a form).
+                quietLink: "bg-transparent border border-transparent text-ink-muted underline underline-offset-4 hover:text-ink-heading",
             },
             size: {
                 // min-h-11 (44px) satisfies WCAG 2.5.5 Target Size.
@@ -55,6 +63,8 @@ const buttonVariants = cva(
                 inline: "p-0",
             },
         },
+        // The quiet looks are text among text: no side padding at any size.
+        compoundVariants: [{ variant: ["quiet", "quietLink"], class: "px-0" }],
         defaultVariants: {
             variant: "default",
             size: "default",

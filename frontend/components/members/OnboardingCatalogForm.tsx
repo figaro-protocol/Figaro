@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
-import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import {
     onboardingPrevHref,
@@ -35,11 +35,11 @@ import {
 } from "@/lib/registries/unitConversion";
 import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { plural } from "@/lib/shared/utils";
 import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { KnownClause } from "@/lib/shared/clauseSpecSource";
 import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
-import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import {
     catalogClausesForBindings,
     catalogFieldsOfClause,
@@ -218,13 +218,11 @@ export function OnboardingCatalogForm({
     // binds an assembly that composes none of them and is asked for none. A
     // newly registered product-property clause surfaces with zero change here.
     const { version: clauseSpecsVersion } = useClauseSpecs();
-    const { read: choicesRead } = useAssemblyChoices();
-    const assemblyChoices = choicesRead.status === "present" ? choicesRead.value : null;
     // A failed read would show items without the fields the bound process
     // designs ask for: the step says so and saves nothing.
-    const choicesReadFailed = choicesRead.status === "failed";
+    const { choices: assemblyChoices, readFailed: choicesReadFailed } = useListedAssemblyChoices();
     const catalogClauses = useMemo(
-        () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices ?? []),
+        () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [clauseSpecsVersion, state.assemblies, assemblyChoices],
     );
@@ -419,10 +417,10 @@ export function OnboardingCatalogForm({
                 <div className="flex items-center justify-between gap-4 pt-2">
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="quiet"
                         size="sm"
                         onClick={addItem}
-                        className="px-0 text-sm text-ink-muted hover:bg-transparent hover:text-ink-heading"
+                        className="text-sm"
                     >
                         + Add item
                     </Button>
@@ -444,7 +442,7 @@ export function OnboardingCatalogForm({
                 </div>
                 {importedCount !== null && importedCount > 0 && (
                     <p className="text-xs text-ink-body" data-testid="catalog-csv-imported">
-                        Imported {importedCount} item{importedCount === 1 ? "" : "s"} from CSV.
+                        Imported {plural(importedCount, "item", "items")} from CSV.
                     </p>
                 )}
                 {importErrors.length > 0 && (
@@ -497,10 +495,10 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                 {onRemove && (
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="quiet"
                         size="sm"
                         onClick={onRemove}
-                        className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-error-fg"
+                        className="hover:text-error-fg"
                     >
                         Remove
                     </Button>

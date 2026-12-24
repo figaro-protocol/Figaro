@@ -698,10 +698,10 @@ export function OnboardingProfileForm({
                     })}
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="quiet"
                         size="sm"
                         onClick={addTokenRow}
-                        className="px-0 text-sm text-ink-muted hover:bg-transparent hover:text-ink-heading"
+                        className="text-sm"
                     >
                         + Add token
                     </Button>

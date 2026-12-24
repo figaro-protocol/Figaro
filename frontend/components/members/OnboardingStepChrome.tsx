@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingNextHref, useOnboardingState, type OnboardingStep } from "@/lib/registries/onboardingState";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /**
  * The chrome every wizard-step form in `components/members/Onboarding*Form.tsx`
@@ -135,7 +136,7 @@ export function useOnboardingStepState(step: OnboardingStep["id"]) {
  */
 export function useListedAssemblyChoices(): { choicesLoaded: boolean; choices: AssemblyChoice[]; readFailed: boolean } {
     const { read } = useAssemblyChoices();
-    const choices = useMemo(() => (read.status === "present" ? read.value : []), [read]);
+    const choices = useMemo(() => presentValue(read) ?? [], [read]);
     return { choicesLoaded: read.status === "present", choices, readFailed: read.status === "failed" };
 }
 
