@@ -87,7 +87,7 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
-import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
+import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { hexEqual } from "@/lib/shared/evm";
@@ -271,15 +271,13 @@ export async function verifyOrderCommitSignatures(
     orderHash: string,
 ): Promise<OrderSignatureVerdicts> {
     const view = await openHistoryView();
-    const all = await getAllOrderCommitted(chainId, { view });
-    const log = all.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
+    const committed = committedOrderLog(await getAllOrderCommitted(chainId, { view }), orderHash);
     // The order readers fold both emitters: a commit the verifier logged was
     // checked inside the proof that landed its batch, never by calldata here.
-    const verifier = getBatchVerifier();
-    if (log && verifier && hexEqual(log.address as string, verifier)) {
-        return provedOrUnavailable(chainId, orderHash, view, log.transactionHash ?? null);
+    if (committed?.path === "batch") {
+        return provedOrUnavailable(chainId, orderHash, view, committed.log.transactionHash ?? null);
     }
-    const transactionHash = log?.transactionHash ?? null;
+    const transactionHash = committed?.log.transactionHash ?? null;
     if (!transactionHash) return provedOrUnavailable(chainId, orderHash, view);
 
     // A failed transaction read rejects: the reader renders no verdict for

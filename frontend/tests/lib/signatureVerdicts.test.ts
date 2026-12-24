@@ -36,7 +36,13 @@ vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
     return {
         ...actual,
-        CONTRACTS: { ...actual.CONTRACTS, core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" },
+        // The verifier the record names is the one `getBatchVerifier` answers:
+        // the order readers tell a batched commit by its emitter's address.
+        CONTRACTS: {
+            ...actual.CONTRACTS,
+            core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5",
+            get batchVerifier() { return getBatchVerifierMock() ?? ""; },
+        },
         getBatchVerifier: () => getBatchVerifierMock(),
     };
 });

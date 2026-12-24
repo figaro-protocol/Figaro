@@ -21,7 +21,7 @@ import { parseEventLogs } from "viem";
 import { EV_ORDER_COMMITTED, batchOrderFeesPaidIn, orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { getBatchVerifier } from "@/lib/core/contracts";
-import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
+import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { hexEqual } from "@/lib/shared/evm";
 import { feeInEther } from "@/lib/fee/orderFee";
@@ -150,9 +150,10 @@ export async function readOrderFeesPaid(
     const byOrder = new Map<string, OrderFeePaid>();
     const missing: Unread[] = [];
     for (const orderHash of orderHashes) {
-        const log = all.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
+        const committed = committedOrderLog(all, orderHash);
+        const log = committed?.log;
         if (!log?.transactionHash) continue;
-        const batched = landings && hexEqual(log.address as string, landings.verifier) ? landings : undefined;
+        const batched = committed?.path === "batch" ? landings : undefined;
         const paid = await readOrderFeePaid(view.client as unknown as TransactionReader, log.transactionHash as Hex, orderHash, missing, batched);
         if (paid) byOrder.set(orderHash.toLowerCase(), paid);
     }
