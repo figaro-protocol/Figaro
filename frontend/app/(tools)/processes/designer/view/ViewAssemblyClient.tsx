@@ -62,7 +62,8 @@ import {
 import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
 import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
-import { readNetwork } from "@/lib/shared/networkRead";
+import { readNetworkDocument } from "@/lib/shared/networkRead";
+import { readRegistryBinding } from "@/lib/registries/registryDocument";
 import { ReclaimStakeButton, ReclaimStakeNotices, useReclaimStake } from "@/components/registries/ReclaimStake";
 import { usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { assemblyToOrders } from "@/lib/designer/assemblyToDraft";
@@ -79,6 +80,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { designerEditHref, forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { hexEqual } from "@/lib/shared/evm";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -237,14 +239,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 // The binding is authoritative for registeredBy + withdrawn
                 // state. A failed read is `failed` — never the event's
                 // registeredBy with a not-withdrawn assumption.
-                const binding = await readNetwork("ViewAssemblyClient.bindings", async () => {
-                    const b = (await client.readContract({
-                        address: registry,
-                        abi: KEY_REGISTRY_ABI,
-                        functionName: "bindings",
-                        args: [PROCESS_DESIGN_KIND, row.processDesignHash],
-                    })) as readonly [`0x${string}`, bigint, boolean, string];
-                    return { registeredBy: b[0], stakeWithdrawn: b[2] };
+                const binding = await readNetworkDocument("ViewAssemblyClient.bindings", async () => {
+                    const b = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client);
+                    return b && { registeredBy: b[0], stakeWithdrawn: b[2] };
                 });
                 if (canceled) return;
                 // Only a registration whose stake is read surfaces.
@@ -351,15 +348,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         const registry = getKeyRegistry();
         if (!reviewedHash || !client || !registry) return;
         let canceled = false;
-        client.readContract({
-            address: registry,
-            abi: KEY_REGISTRY_ABI,
-            functionName: "bindings",
-            args: [PROCESS_DESIGN_KIND, reviewedHash],
-        }).then((binding) => {
+        readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, reviewedHash, client).then((binding) => {
             if (canceled) return;
-            const [registeredBy, registeredAt] = binding as readonly [`0x${string}`, bigint, boolean, string];
-            setAnchoredBinding(registeredAt > 0n ? { registeredBy } : null);
+            setAnchoredBinding(binding && { registeredBy: binding[0] });
         }).catch(() => { /* unknown — publish's simulate stays the backstop */ });
         return () => {
             canceled = true;
@@ -505,9 +496,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 actions={
                     <div className="flex items-center gap-3 pt-2">
                         <Link
-                            href={`/processes/designer/view?slug=${encodeURIComponent(receipt.slug)}&just-published=1`}
+                            href={designerViewHref(receipt.slug, "just-published=1")}
                             className="text-sm text-ink-muted hover:text-ink-heading underline"
-                            title={`Opens the public read-only view at /processes/designer/view?slug=${receipt.slug}`}
+                            title={`Opens the public read-only view at ${designerViewHref(receipt.slug)}`}
                         >
                             Open public read-only view →
                         </Link>
@@ -731,7 +722,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                         >
                             This composition is already anchored on the list of keys under the process design kind as{" "}
                             <Link
-                                href={`/processes/designer/view?slug=${encodeURIComponent(deriveProcessDesignSlug(review.processDesignHash))}`}
+                                href={designerViewHref(deriveProcessDesignSlug(review.processDesignHash))}
                                 className="font-mono underline"
                             >
                                 {deriveProcessDesignSlug(review.processDesignHash)}

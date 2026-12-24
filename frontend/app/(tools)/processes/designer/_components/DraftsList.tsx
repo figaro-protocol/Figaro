@@ -11,6 +11,7 @@ import {
 } from "@/lib/designer/syntheticDesignStore";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
 import { designerEditHref } from "@/lib/designer/forkAssembly";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 
 export function DraftsList() {
     const [drafts, setDrafts] = useState<DraftIndexEntry[] | null>(null);
@@ -73,7 +74,7 @@ export function DraftsList() {
                             Edit
                         </Link>
                         <Link
-                            href={`/processes/designer/view?slug=${encodeURIComponent(d.slug)}`}
+                            href={designerViewHref(d.slug)}
                             className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
                             data-testid={`draft-inspect-${d.slug}`}
                         >

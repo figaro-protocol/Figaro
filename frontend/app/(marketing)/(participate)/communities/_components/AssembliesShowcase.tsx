@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { deriveAssemblySlug } from "@/lib/shared/assembly";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
@@ -11,10 +10,12 @@ import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
-import { profileToListing } from "@/lib/registries/memberListing";
+import { listingProcessDesignSlugs, profileToListing, sellerPageHref } from "@/lib/registries/memberListing";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import { hexEqual } from "@/lib/shared/evm";
 import { FaqList } from "@/components/assemblies/FaqList";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * The users' showcase: every process design a designer has published, read from
@@ -26,6 +27,11 @@ import { FaqList } from "@/components/assemblies/FaqList";
  * questions, and who to order from.
  */
 type Seller = { address: `0x${string}`; name: string };
+
+/** This page as one process design's: `/communities?slug=`. */
+const processPageHref = (slug: string): string => `/communities?slug=${encodeURIComponent(slug)}`;
+/** The page of a design's agreements, by the design's hash. */
+const agreementsPageHref = (processDesignHash: string): string => `/communities/agreements?hash=${processDesignHash}`;
 
 /** Who is bound to each assembly, or null while that is not known: the
  *  members read is not present, or a live member's profile is still unread
@@ -49,7 +55,7 @@ function useSellersByAssembly(): SellersByAssembly | null {
                 continue;
             }
             const listing = profileToListing(row.profile, row.address);
-            for (const slug of new Set(listing.bindings.map((b) => deriveAssemblySlug(b.assemblyHash)))) {
+            for (const slug of listingProcessDesignSlugs(listing)) {
                 const sellers = bySlug.get(slug) ?? [];
                 sellers.push({ address: row.address, name: listing.name });
                 bySlug.set(slug, sellers);
@@ -79,7 +85,7 @@ function AssemblyCard({ choice, sellers }: { choice: AssemblyChoice; sellers: Se
         <li className="flex flex-col" data-testid="showcase-assembly">
             <ProcessDesignImageView choice={choice} className="w-full h-40 rounded object-cover mb-3" />
             <h3 className="text-heading-h3 text-ink-heading mb-1">
-                <Link href={`/communities?slug=${encodeURIComponent(choice.slug)}`} className="hover:underline">
+                <Link href={processPageHref(choice.slug)} className="hover:underline">
                     {choice.name}
                 </Link>
             </h3>
@@ -87,13 +93,13 @@ function AssemblyCard({ choice, sellers }: { choice: AssemblyChoice; sellers: Se
             <AssemblyShapeLine choice={choice} className="text-xs" />
             <p className="text-sm text-ink-muted mt-2 grow">{line}</p>
             <p className="text-sm mt-2">
-                <Link href={`/communities/agreements?hash=${choice.processDesignHash}`} className="text-ink-heading font-medium hover:underline">
+                <Link href={agreementsPageHref(choice.processDesignHash)} className={PROSE_LINK}>
                     Read the agreements
                 </Link>
             </p>
             <div className="mt-4">
                 {faqCount > 0 ? (
-                    <CtaLink href={`/communities?slug=${encodeURIComponent(choice.slug)}#faq`}>FAQ</CtaLink>
+                    <CtaLink href={`${processPageHref(choice.slug)}#faq`}>FAQ</CtaLink>
                 ) : choice.state !== "loaded" ? null : (
                     <span className="inline-flex min-w-[200px] justify-center items-center px-9 py-sm text-sm text-ink-muted rounded-tile border border-default" data-testid="showcase-no-faq">
                         No FAQ yet
@@ -114,15 +120,15 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                 {assembly?.description && <p className="text-base text-ink-body leading-relaxed mb-5">{assembly.description}</p>}
                 <AssemblyShapeLine choice={choice} className="text-sm" />
                 <p className="text-sm mt-4">
-                    <Link href="/communities" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/communities" className={PROSE_LINK}>
                         Every process
                     </Link>
                     {" · "}
-                    <Link href={`/communities/agreements?hash=${choice.processDesignHash}`} className="text-ink-heading font-medium hover:underline">
+                    <Link href={agreementsPageHref(choice.processDesignHash)} className={PROSE_LINK}>
                         Read the agreements
                     </Link>
                     {" · "}
-                    <Link href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`} className="text-ink-heading font-medium hover:underline">
+                    <Link href={designerViewHref(choice.slug)} className={PROSE_LINK}>
                         The design, for builders
                     </Link>
                 </p>
@@ -137,7 +143,7 @@ function AssemblyDetail({ choice, sellers }: { choice: AssemblyChoice; sellers: 
                     <ul className="[&>li]:border-b [&>li]:border-default text-base">
                         {bound.map((s) => (
                             <li key={s.address} className="py-2.5">
-                                <Link href={`/s/view?seller=${s.address.toLowerCase()}`} className="text-ink-heading font-medium hover:underline">
+                                <Link href={sellerPageHref(s.address.toLowerCase())} className={PROSE_LINK}>
                                     {s.name || <code className="font-mono text-sm">{s.address}</code>}
                                 </Link>
                             </li>
@@ -183,7 +189,7 @@ export function AssembliesShowcase() {
                 <MarketingSection title={isLoading ? "Reading the registry…" : "Not read."} sectionId="assembly">
                     <p className="text-base text-ink-body leading-relaxed">
                         {isLoading ? null : "No process at this address could be read from the network: none is registered under it, more than one begins with it, or its document could not be read."}{" "}
-                        <Link href="/communities" className="text-ink-heading font-medium hover:underline">Every process</Link>
+                        <Link href="/communities" className={PROSE_LINK}>Every process</Link>
                     </p>
                 </MarketingSection>
             );

@@ -27,6 +27,7 @@ import {
 } from "@/lib/registries/assemblyChoices";
 import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
 import { forkPublishedAssembly } from "@/lib/designer/forkAssembly";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
 
@@ -104,7 +105,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                             Fork
                         </Button>
                         <Link
-                            href={`/processes/designer/view?slug=${encodeURIComponent(choice.slug)}`}
+                            href={designerViewHref(choice.slug)}
                             className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
                             data-testid={`published-inspect-${choice.slug}`}
                         >

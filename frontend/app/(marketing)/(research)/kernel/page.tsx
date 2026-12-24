@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { LockedFundsStateFigure } from "@/components/figures/LockedFundsStateFigure";
 import { KERNEL_EQUILIBRIUM } from "@figaro-protocol/sdk";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 // Every outcome on this page is rendered from the Core's equilibrium module,
 // imported above, the one owner of those words; the theorem itself is the
@@ -30,7 +31,7 @@ export default function Kernel() {
                 Why keeping its word is each party&apos;s better move, and why each needs the others to keep theirs. Three things do the work someone in the middle does today, and none does it alone: the terms each party signs before the work, one closing that pays every seller at once, and a bond each party locks.
             </p>
             <p className="text-body-lead text-ink-muted mb-8">
-                This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className="text-ink-heading font-medium hover:underline">Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Data</Link>.
+                This page sets out the last two, which a smart contract holds; the terms are on <Link href="/clauses" className={PROSE_LINK}>Clauses</Link>, and the evidence a trade leaves is on <Link href="/data" className={PROSE_LINK}>Data</Link>.
             </p>
             <h2 id="refusals" className="text-heading-h2 text-ink-heading mb-5">
                 Three refusals.
@@ -47,10 +48,10 @@ export default function Kernel() {
                 </li>
             </ul>
             <p className="text-base text-ink-body leading-relaxed mb-5">
-                The rest is arithmetic, held by a smart contract running in the open, permissionless and decentralized. Each bond makes keeping its word its party&apos;s better move while the others keep theirs: the seller performs, and the buyer closes once the work is delivered, so each can count on the other to finish (this is the first Nash equilibrium; the proof is the asymmetric-bonding paper&apos;s, linked below). The buyer locks twice the payment; each seller locks twice the running total; the amounts, worked through, are on <Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the worked example</Link>.
+                The rest is arithmetic, held by a smart contract running in the open, permissionless and decentralized. Each bond makes keeping its word its party&apos;s better move while the others keep theirs: the seller performs, and the buyer closes once the work is delivered, so each can count on the other to finish (this is the first Nash equilibrium; the proof is the asymmetric-bonding paper&apos;s, linked below). The buyer locks twice the payment; each seller locks twice the running total; the amounts, worked through, are on <Link href="/agents/worked-example" className={PROSE_LINK}>the worked example</Link>.
             </p>
             <p className="text-base text-ink-body leading-relaxed mb-4">
-                Why twice the value, and not the payment plus a small margin? Because at twice the value there is no amount that is clever to steal &mdash; the theorem and its proof are in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>. What it comes to, for either side:
+                Why twice the value, and not the payment plus a small margin? Because at twice the value there is no amount that is clever to steal &mdash; the theorem and its proof are in <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>Asymmetric Bonding and Buyer Dominance</Link>. What it comes to, for either side:
             </p>
             <div className="overflow-x-auto mb-5">
                 <table className="w-full max-w-xl text-sm text-left">
@@ -104,13 +105,13 @@ A bond left locked stays in the smart contract, reaching no one &mdash; nothing 
             </h2>
             <p className="text-base text-ink-body leading-relaxed mb-5">
                 Most real work is not two people. The same move repeats: every contributor posts their own bond, each bonding against everything already added ahead of them, and the buyer&apos;s single all-or-nothing closing holds the whole chain together &mdash; every bond is refunded, or none is. No coordinator arrives as the chain lengthens. The bonds are the same two-party arithmetic run once per link, and the one closing makes every seller depend on all the others. The chains published as reusable shapes are listed on{" "}
-                <Link href="/processes" className="text-ink-heading font-medium hover:underline">
+                <Link href="/processes" className={PROSE_LINK}>
                     Processes
                 </Link>
                 .
             </p>
             <p className="text-base text-ink-body leading-relaxed mt-10">
-                The derivation is in <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link>, and the smart contracts themselves are on <Link href="/core" className="text-ink-heading font-medium hover:underline">the Core&apos;s page</Link>.
+                The derivation is in <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>Asymmetric Bonding and Buyer Dominance</Link>, and the smart contracts themselves are on <Link href="/core" className={PROSE_LINK}>the Core&apos;s page</Link>.
             </p>
         </section>
     );

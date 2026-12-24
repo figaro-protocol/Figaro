@@ -5,6 +5,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Research — Figaro",
@@ -67,7 +68,7 @@ export default function ResearchDoor() {
                 lead={
                     <>
                         The arguments, proofs and checks behind Figaro, set out to be examined before anything is trusted. Read through the field&apos;s own definitions, Figaro is a cryptoeconomic system, and{" "}
-                        <Link href="/papers/figaro-as-a-cryptoeconomic-system" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/papers/figaro-as-a-cryptoeconomic-system" className={PROSE_LINK}>
                             Figaro as a Cryptoeconomic System
                         </Link>
                         , the paper that makes that reading, is the first to read.
@@ -89,13 +90,13 @@ export default function ResearchDoor() {
                     </p>
                     <p>
                         <strong className="text-ink-heading">Enforcement.</strong> A court, a firm or a platform makes a broken promise good after the fact. On Figaro each party bears the cost of its own promise before the work.{" "}
-                        <Link href="/papers/coordination-substrates" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/papers/coordination-substrates" className={PROSE_LINK}>
                             Coordination Substrates: Firm, Court, and Bond
                         </Link>
                     </p>
                     <p>
                         <strong className="text-ink-heading">Organization.</strong> A leader gives the work its direction and makes people collaborate. In a process, the signed terms give the direction, each seller stands behind the work before it, and nobody is paid until everybody is.{" "}
-                        <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>
                             Asymmetric Bonding and Buyer Dominance
                         </Link>
                     </p>
@@ -104,13 +105,13 @@ export default function ResearchDoor() {
                     </p>
                     <p>
                         <strong className="text-ink-heading">Who earns from the data.</strong> A platform sells it and pays the party nothing. On Figaro the party sells it on its own terms, and the buyer checks it against the fingerprint already on the chain.{" "}
-                        <Link href="/papers/self-authenticating-data-sales" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/papers/self-authenticating-data-sales" className={PROSE_LINK}>
                             Self-Authenticating Data Sales
                         </Link>
                     </p>
                     <p>
                         <strong className="text-ink-heading">Books and filings.</strong> Books are kept by hand and sampled afterwards. On Figaro they are derived from the trade&apos;s own data when they are read, each line checkable against the chain.{" "}
-                        <Link href="/papers/self-closing-ledger-periods" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/papers/self-closing-ledger-periods" className={PROSE_LINK}>
                             Bookkeeping as Protocol Byproduct
                         </Link>
                     </p>

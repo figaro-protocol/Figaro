@@ -83,6 +83,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { withFieldValue } from "@/lib/checkout/checkoutDerivations";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
@@ -654,7 +655,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         // Preserve a ?e2e= mode flag — the review page must stay in
         // devnet/mock mode across this canvas redirect.
         const e2e = searchParams.get("e2e");
-        const reviewPath = `/processes/designer/view?slug=${encodeURIComponent(result.snapshot.slug)}&intent=publish`;
+        const reviewPath = designerViewHref(result.snapshot.slug, "intent=publish");
         router.push(e2e ? `${reviewPath}&e2e=${encodeURIComponent(e2e)}` : reviewPath);
     }, [buildSnapshot, router, searchParams, slug]);
 

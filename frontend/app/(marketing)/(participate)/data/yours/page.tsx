@@ -4,7 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { MerkleForestFigure } from "@/components/figures/MerkleForestFigure";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Your data — Figaro",
@@ -15,32 +15,28 @@ export const metadata: Metadata = withOg({
 export default function Data() {
     return (
         <>
-            <div className="container mx-auto px-6 pt-8">
-                <Breadcrumb
-                    items={[
-                        { label: "Participate", href: "/participate" },
-                        { label: "Your data" },
-                    ]}
-                />
-            </div>
             <MarketingHero
+                breadcrumb={[
+                    { label: "Participate", href: "/participate" },
+                    { label: "Your data" },
+                ]}
                 title="Your data. Your terms."
                 lead={
                     <>
-                        What your trades leave you as a buyer or a seller, how you sell access to it, and what you can erase. Each trade leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className="text-ink-heading font-medium hover:underline">the two traces</Link>).
+                        What your trades leave you as a buyer or a seller, how you sell access to it, and what you can erase. Each trade leaves a fingerprint on the chain and its detail with you, pinned where you choose and disclosed only when you choose (<Link href="/data" className={PROSE_LINK}>the two traces</Link>).
                     </>
                 }
             />
 
             <MarketingSection title="Two clauses, and no new smart contract.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The data market runs on two ordinary clauses. One sets the disclosure regime for a process&apos;s own data. The other sets the terms of a specific sale. Two reference process designs show the whole round trip. One is a credentialed survey whose flight data is licensed onward. The other is a standing subscription to another member&apos;s growing data. Browse the <Link href="/clauses" className="text-ink-heading font-medium hover:underline">clauses</Link> and <Link href="/processes" className="text-ink-heading font-medium hover:underline">process designs</Link> for the exact terms, and publish your own beside them. The reference set is a starting point, not the catalog.
+                    The data market runs on two ordinary clauses. One sets the disclosure regime for a process&apos;s own data. The other sets the terms of a specific sale. Two reference process designs show the whole round trip. One is a credentialed survey whose flight data is licensed onward. The other is a standing subscription to another member&apos;s growing data. Browse the <Link href="/clauses" className={PROSE_LINK}>clauses</Link> and <Link href="/processes" className={PROSE_LINK}>process designs</Link> for the exact terms, and publish your own beside them. The reference set is a starting point, not the catalog.
                 </p>
             </MarketingSection>
 
             <MarketingSection title="What the chain keeps.">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    A trade commits its fingerprint on-chain, and resolution closes it. The fingerprint is a hash of the agreement, timestamped and permanent, never the agreement itself. The agreement becomes a merkle tree: the clauses are its leaves, and the root is the fingerprint the chain keeps. The detail itself lives on storage you control, which is why the ownership is real. What the fingerprint buys is narrow, and worth being exact about. It proves that a specific piece of data matches a specific resolved trade. It proves nothing about what that data says. What keeps that data accurate, when the chain cannot check it, is on <Link href="/data" className="text-ink-heading font-medium hover:underline">Evidence</Link>.
+                    A trade commits its fingerprint on-chain, and resolution closes it. The fingerprint is a hash of the agreement, timestamped and permanent, never the agreement itself. The agreement becomes a merkle tree: the clauses are its leaves, and the root is the fingerprint the chain keeps. The detail itself lives on storage you control, which is why the ownership is real. What the fingerprint buys is narrow, and worth being exact about. It proves that a specific piece of data matches a specific resolved trade. It proves nothing about what that data says. What keeps that data accurate, when the chain cannot check it, is on <Link href="/data" className={PROSE_LINK}>Evidence</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-8">
                     The arrangement is easiest to see as a direction of travel. Value converges. Every payment and every bond is pulled into one resolution. It radiates back out the moment the buyer resolves, payouts and bonds together, in a single transaction. The data does the opposite. Only a fingerprint crosses onto the chain. The detail disperses to the people who produced it. What travels outward is the aggregate public map, to everyone at once. A platform ran both the other way.
@@ -56,7 +52,7 @@ export default function Data() {
 
             <MarketingSection title="What arrives carries its provenance.">
                 <p className="text-base text-ink-body leading-relaxed">
-                    Where licensed data came from does not rest on the seller&apos;s word. A delivery that names its source trades carries a proof tying it back to the exact resolved trades that produced it, each bound under its agreement&apos;s root. The proof is checked against those trades&apos; own on-chain fingerprints. So a buyer can confirm where the data came from without trusting the seller selling it. That is what makes selling access to it practical in the first place. The proof says nothing about whether the content is true; what stands behind an attestation is on <Link href="/attestations" className="text-ink-heading font-medium hover:underline">Evidence</Link>.
+                    Where licensed data came from does not rest on the seller&apos;s word. A delivery that names its source trades carries a proof tying it back to the exact resolved trades that produced it, each bound under its agreement&apos;s root. The proof is checked against those trades&apos; own on-chain fingerprints. So a buyer can confirm where the data came from without trusting the seller selling it. That is what makes selling access to it practical in the first place. The proof says nothing about whether the content is true; what stands behind an attestation is on <Link href="/attestations" className={PROSE_LINK}>Evidence</Link>.
                 </p>
             </MarketingSection>
 
