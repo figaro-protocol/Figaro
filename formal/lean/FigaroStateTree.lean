@@ -361,22 +361,14 @@ theorem nodup_shape {L L' : List Leaf} (hL : L.Nodup) (hL' : L'.Nodup) (hm : ∀
     exact absurd (by simp) (List.nodup_cons.1 hL).1
   · exact Or.inr (Or.inr ⟨⟨a, b, r, rfl⟩, ⟨a', b', r', rfl⟩⟩)
 
-/-- When the left half is empty the right half is everything. -/
-theorem part_false_nil {L : List Leaf} {d : Nat} (h : part false d L = []) : part true d L = L := by
+/-- When one half is empty the other half is everything. -/
+theorem part_nil {c : Bool} {L : List Leaf} {d : Nat} (h : part c d L = []) : part (!c) d L = L := by
   unfold part at *
   rw [List.filter_eq_nil_iff] at h
   rw [List.filter_eq_self]
   intro a ha
   have := h a ha
-  revert this; cases bit a.1 d <;> simp
-
-theorem part_true_nil {L : List Leaf} {d : Nat} (h : part true d L = []) : part false d L = L := by
-  unfold part at *
-  rw [List.filter_eq_nil_iff] at h
-  rw [List.filter_eq_self]
-  intro a ha
-  have := h a ha
-  revert this; cases bit a.1 d <;> simp
+  revert this; cases c <;> cases bit a.1 d <;> simp
 
 /-! ### T, its summary, and `summarize` -/
 
@@ -402,25 +394,23 @@ set of two or more leaves is the node over its halves' summaries. -/
 theorem combine_parts (y1 y2 : Leaf) (r : List Leaf) (d e : Nat) :
     combine keccak (sumT keccak (part false d (y1 :: y2 :: r)) e) (sumT keccak (part true d (y1 :: y2 :: r)) e)
       = .node (nodeHash keccak (T keccak (part false d (y1 :: y2 :: r)) e) (T keccak (part true d (y1 :: y2 :: r)) e)) := by
+  -- A half whose summary is empty is empty, so the other half is the whole set.
+  have other : ∀ c : Bool, sumT keccak (part c d (y1 :: y2 :: r)) e = .empty →
+      part (!c) d (y1 :: y2 :: r) = y1 :: y2 :: r := by
+    intro c hc
+    apply part_nil
+    rcases list_shape (part c d (y1 :: y2 :: r)) with h | ⟨q, h⟩ | ⟨a, b, s, h⟩ <;>
+      rw [h] at hc ⊢ <;> simp [sumT] at hc
   rw [← sumT_hash, ← sumT_hash]
   apply combine_node
   · intro ⟨hl, hr⟩
-    have hl' : part false d (y1 :: y2 :: r) = [] := by
-      rcases list_shape (part false d (y1 :: y2 :: r)) with h | ⟨q, h⟩ | ⟨a, b, s, h⟩ <;>
-        rw [h] at hl ⊢ <;> simp [sumT] at hl
-    have := part_false_nil hl'
+    have : part true d (y1 :: y2 :: r) = y1 :: y2 :: r := other false hl
     rw [this] at hr; simp [sumT] at hr
   · intro h ⟨hl, hr⟩
-    have hl' : part false d (y1 :: y2 :: r) = [] := by
-      rcases list_shape (part false d (y1 :: y2 :: r)) with h | ⟨q, h⟩ | ⟨a, b, s, h⟩ <;>
-        rw [h] at hl ⊢ <;> simp [sumT] at hl
-    have := part_false_nil hl'
+    have : part true d (y1 :: y2 :: r) = y1 :: y2 :: r := other false hl
     rw [this] at hr; simp [sumT] at hr
   · intro h ⟨hl, hr⟩
-    have hr' : part true d (y1 :: y2 :: r) = [] := by
-      rcases list_shape (part true d (y1 :: y2 :: r)) with h | ⟨q, h⟩ | ⟨a, b, s, h⟩ <;>
-        rw [h] at hr ⊢ <;> simp [sumT] at hr
-    have := part_true_nil hr'
+    have : part false d (y1 :: y2 :: r) = y1 :: y2 :: r := other true hr
     rw [this] at hl; simp [sumT] at hl
 
 /-- The code's `summarize` is the definition's `T`. -/
