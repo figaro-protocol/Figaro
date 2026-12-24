@@ -15,6 +15,19 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### One reading of a clause spec's `block` hints
+
+The SDK and the site each parsed the design and checkout hints of a clause spec's `block`, with
+different rules. `readBlockHints` (`sdk/src/projection.ts`) is now the one reading: it returns the
+hints, or the errors by path and no hints. The site's load (`parseBlockBinding`) calls it and parses
+only the attributes the site alone presents, and the site's accessors read the SDK's hints.
+`parseProjectionHints` throws for a `block` it used to read in part: a fills list holding an empty
+name, a catalog measure with no `from` or an empty `combine`, a scope outside `"agreement"` and
+`"process"`, a missing `design` or `article`, a malformed mark or derivation. `clauseSpecViewAtUri`
+returns null for such a spec. A catalog measure under an empty key is left out. The SDK no longer
+exports `parsePricedLinesMark`, `parseCheckoutDerivations`, `parseTimeWindowMark` and
+`parseEndpointsMark`; it exports `readBlockHints`, `readProjectionHints` and `parseFieldNameMark`.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause

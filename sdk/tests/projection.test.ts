@@ -25,6 +25,7 @@ import {
     publicForm,
     hashClauseData,
     parseProjectionHints,
+    readBlockHints,
     serializeProcessDesign,
     specHasPrivateField,
     validateCommitmentAgreement,
@@ -350,7 +351,12 @@ describe("projection — golden-vector byte-exactness", () => {
 
     it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
         const raw = rawSpecOf("figaro-applicable-law") as Record<string, any>;
-        const stale = viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } } });
+        // A spec that declares such a scope is refused where its block is read,
+        // so the view that carries one is built by hand.
+        expect(() => viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } } }))
+            .toThrow("$.block.design.scope");
+        const law = viewOf(raw);
+        const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "assembly" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
         const refused = /declares design\.scope "assembly" — a scope is "agreement" or "process"/;
         expect(() => buildProcessDesign({
@@ -550,7 +556,7 @@ describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and d
 
 describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
     const hintsOf = (catalogueMeasures: unknown) =>
-        parseProjectionHints({ block: { checkout: { catalogueMeasures } } }).catalogueMeasures;
+        parseProjectionHints({ block: { design: { article: "logistics" }, checkout: { catalogueMeasures } } }).catalogueMeasures;
 
     it("lifts each well-formed entry: the clause field, its catalog-item field and its combinator", () => {
         expect(hintsOf({
@@ -562,14 +568,111 @@ describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
         });
     });
 
-    it("skips an entry with no source field or an unknown combinator, as an absent attribute", () => {
+    it("leaves out an entry with an unknown combinator or an empty key, as an absent attribute", () => {
         expect(hintsOf({
             weight: { from: "massGrams", combine: "average" },
-            other: { combine: "sum" },
+            "": { from: "massGrams", combine: "sum" },
             kept: { from: "volumeMl", combine: "sum" },
         })).toEqual({ kept: { from: "volumeMl", combine: "sum" } });
         expect(hintsOf({})).toBeUndefined();
-        expect(hintsOf(["massGrams"])).toBeUndefined();
+    });
+
+    it("refuses the block for an entry with no source field, and for a map that is a list", () => {
+        expect(() => hintsOf({ other: { combine: "sum" }, kept: { from: "volumeMl", combine: "sum" } }))
+            .toThrow("$.block.checkout.catalogueMeasures.other");
+        expect(() => hintsOf(["massGrams"])).toThrow("$.block.checkout.catalogueMeasures");
+    });
+});
+
+describe("readBlockHints — the hints, or the errors and no hints", () => {
+    const FULL = {
+        design: { article: "terms", scope: "process", fills: ["a"] },
+        checkout: {
+            catalogueFills: ["b"],
+            profileFills: ["c"],
+            catalogueMeasures: { m: { from: "weight", combine: "sum" } },
+            pricedLines: { field: "lines", quantity: "qty", unitPrice: "price" },
+            derives: { d: { rule: "r", inputs: { x: { field: "c" }, y: { from: "weight", combine: "sum" } } } },
+            timeWindow: { start: "s", end: "e" },
+            endpoints: { from: "o", to: "t" },
+            dataSources: "processes",
+        },
+    };
+    const errorPaths = (block: unknown) => {
+        const read = readBlockHints(block);
+        return read.ok ? "read" : read.errors.map((e) => e.path);
+    };
+
+    it("reads every hint of a well-formed block", () => {
+        expect(readBlockHints(FULL)).toEqual({
+            ok: true,
+            hints: {
+                article: "terms", scope: "process", designFills: ["a"],
+                catalogueFills: ["b"], profileFills: ["c"],
+                catalogueMeasures: FULL.checkout.catalogueMeasures,
+                pricedLines: FULL.checkout.pricedLines,
+                derives: FULL.checkout.derives,
+                timeWindow: FULL.checkout.timeWindow,
+                endpoints: FULL.checkout.endpoints,
+                dataSources: "processes",
+            },
+        });
+    });
+
+    it("reads an absent, empty or null attribute as none", () => {
+        expect(readBlockHints({
+            design: { article: "terms", fills: [] },
+            checkout: { catalogueFills: [], profileFills: [], catalogueMeasures: {}, pricedLines: null, derives: {}, timeWindow: null, endpoints: null, dataSources: null },
+        })).toEqual({ ok: true, hints: { article: "terms" } });
+        expect(readBlockHints({ design: { article: "terms" } })).toEqual({ ok: true, hints: { article: "terms" } });
+    });
+
+    it("names the errors under the path it is given", () => {
+        const read = readBlockHints({ design: {} }, "block");
+        expect(read.ok ? [] : read.errors.map((e) => e.path)).toEqual(["block.design.article"]);
+    });
+
+    it.each([
+        ["a block that is no object", "terms", "$.block"],
+        ["a block with no design", { checkout: FULL.checkout }, "$.block.design"],
+        ["an empty article", { ...FULL, design: { article: "" } }, "$.block.design.article"],
+        ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "assembly" } }, "$.block.design.scope"],
+        ["design fills holding an empty name", { ...FULL, design: { article: "terms", fills: ["a", ""] } }, "$.block.design.fills"],
+        ["design fills that are no list", { ...FULL, design: { article: "terms", fills: "a" } }, "$.block.design.fills"],
+        ["a checkout that is no object", { ...FULL, checkout: [] }, "$.block.checkout"],
+        ["catalogue fills holding an empty name", { ...FULL, checkout: { catalogueFills: ["b", ""] } }, "$.block.checkout.catalogueFills"],
+        ["profile fills holding a number", { ...FULL, checkout: { profileFills: [1] } }, "$.block.checkout.profileFills"],
+        ["a measure naming no from", { ...FULL, checkout: { catalogueMeasures: { m: { combine: "sum" } } } }, "$.block.checkout.catalogueMeasures.m"],
+        ["a measure with an empty combine", { ...FULL, checkout: { catalogueMeasures: { m: { from: "w", combine: "" } } } }, "$.block.checkout.catalogueMeasures.m.combine"],
+        ["priced lines naming no unit price", { ...FULL, checkout: { pricedLines: { field: "lines", quantity: "qty" } } }, "$.block.checkout.pricedLines"],
+        ["a derivation naming no rule", { ...FULL, checkout: { derives: { d: { inputs: {} } } } }, "$.block.checkout.derives"],
+        ["a derivation under an empty key", { ...FULL, checkout: { derives: { "": { rule: "r", inputs: {} } } } }, "$.block.checkout.derives"],
+        ["a time window naming no end", { ...FULL, checkout: { timeWindow: { start: "s" } } }, "$.block.checkout.timeWindow"],
+        ["endpoints with an empty destination", { ...FULL, checkout: { endpoints: { from: "o", to: "" } } }, "$.block.checkout.endpoints"],
+        ["empty data sources", { ...FULL, checkout: { dataSources: "" } }, "$.block.checkout.dataSources"],
+    ])("refuses %s, with no hints", (_name, block, path) => {
+        expect(errorPaths(block)).toEqual([path]);
+    });
+
+    it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest", () => {
+        const read = readBlockHints({
+            design: { article: "logistics" },
+            checkout: {
+                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" }, density: { from: "density", combine: "average" } },
+                derives: {
+                    billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } },
+                    later: { rule: "r", inputs: { mass: { from: "g", combine: "average" } } },
+                },
+            },
+        });
+        expect(read).toEqual({
+            ok: true,
+            hints: {
+                article: "logistics",
+                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" } },
+                derives: { billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } },
+            },
+        });
     });
 });
 

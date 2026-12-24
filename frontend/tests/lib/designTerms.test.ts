@@ -178,7 +178,7 @@ describe("projectDesignTerms — a registered process design read as terms", () 
         const articles = second.articles.map((g) => g.article);
         expect(new Set(articles).size).toBe(articles.length);
         for (const group of second.articles) {
-            for (const c of group.clauses) expect(getClauseSpec(c.clauseKey)?.block?.design.article).toBe(group.article);
+            for (const c of group.clauses) expect(getClauseSpec(c.clauseKey)?.hints?.article).toBe(group.article);
         }
     });
 
