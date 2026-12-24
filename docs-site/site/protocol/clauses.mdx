@@ -213,7 +213,7 @@ const clauseKey = computeClauseKey(spec);  // keccak256 of the canonical spec wi
 anchorClauseSpec(fetchedBytes, clauseKey); // the parsed spec, or null when computeClauseKey(parsed) != clauseKey
 ```
 
-`anchorClauseSpec` parses what it fetched, drops the top-level `block`, canonicalizes and hashes (`anchorClauseSpec` `sdk/src/anchored.ts:65`): the byte form a spec is pinned in and its `block` do not change its key. It returns the spec with the `block` it was served, which the key does not cover ([Sharp edges](/protocol/sharp-edges/)).
+`anchorClauseSpec` parses what it fetched, drops the top-level `block`, canonicalizes and hashes (`anchorClauseSpec` `sdk/src/anchored.ts:63`): the byte form a spec is pinned in and its `block` do not change its key. It returns the spec with the `block` it was served, which the key does not cover ([Sharp edges](/protocol/sharp-edges/)).
 
 Withdrawing the stake marks the binding withdrawn and never deletes it: orders already committed against it still resolve, a reader decides whether to offer the clause for a new composition, and the key can never be registered again under its kind. Agreements register the same way under `AGREEMENT_KIND` (keyed by `agreementHash`) and process designs under `PROCESS_DESIGN_KIND` (keyed by `processDesignHash`), with the same permanence.
 

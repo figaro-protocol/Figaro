@@ -47,7 +47,8 @@ import { p256, p384, p521 } from "@noble/curves/nist";
 import { ed25519 } from "@noble/curves/ed25519";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2";
 import { bytesToHex } from "@noble/hashes/utils";
-import { b64UrlDecode, b64UrlEncode } from "./handoff/ecdh.js";
+import { b64UrlDecodeCanonical, b64UrlEncode } from "./handoff/ecdh.js";
+import { equalBytes } from "./types.js";
 
 /** A chain this reader cannot decide: the caller reports unchecked. */
 export class X509Unchecked extends Error {}
@@ -256,8 +257,6 @@ function signedBy(cert: Certificate, signer: CertificateKey): boolean {
     }
 }
 
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, k) => v === b[k]);
-
 /** The DER of each `x5c` entry: standard base64, not base64url, in its
  *  canonical padded form (RFC 7515 § 4.1.6). Throws when malformed. */
 export function x5cCertificates(x5c: unknown): Certificate[] {
@@ -267,8 +266,8 @@ export function x5cCertificates(x5c: unknown): Certificate[] {
             throw new Error("an x5c entry is not base64");
         }
         const url = entry.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-        const der = b64UrlDecode(url);
-        if (b64UrlEncode(der) !== url) throw new Error("an x5c entry is not canonical base64");
+        const der = b64UrlDecodeCanonical(url);
+        if (typeof der === "string") throw new Error("an x5c entry is not canonical base64");
         return readCertificate(der);
     });
 }
@@ -286,11 +285,11 @@ export function x5cCertificates(x5c: unknown): Certificate[] {
  * reader does not check. See the module comment for what is not checked.
  */
 export function validateCertificatePath(chain: readonly Certificate[], anchors: readonly Certificate[], now: number | undefined): void {
-    const k = chain.findIndex((c) => anchors.some((a) => sameBytes(a.der, c.der)));
+    const k = chain.findIndex((c) => anchors.some((a) => equalBytes(a.der, c.der)));
     const path = k === -1 ? chain : chain.slice(0, k);
     for (let j = 0; j + 1 < path.length; j++) {
         const [cert, signer] = [path[j]!, path[j + 1]!];
-        if (!sameBytes(cert.issuer, signer.subject)) throw new Error("a certificate of the x5c chain is not certified by the one that follows it");
+        if (!equalBytes(cert.issuer, signer.subject)) throw new Error("a certificate of the x5c chain is not certified by the one that follows it");
         if (!signer.basicConstraints?.cA) throw new Error("a certificate of the x5c chain signs another and is no CA");
         if (signer.basicConstraints.pathLen !== undefined && signer.basicConstraints.pathLen < j) {
             throw new Error("a certificate of the x5c chain stands above more intermediate certificates than its pathLenConstraint allows");
@@ -306,13 +305,13 @@ export function validateCertificatePath(chain: readonly Certificate[], anchors: 
         // The path ends below an anchor carried in x5c: that anchor signs the last certificate of the path.
         if (path.length === 0) return;
         const last = path[path.length - 1]!, anchor = chain[k]!;
-        if (!sameBytes(last.issuer, anchor.subject) || !signedBy(last, anchor.key)) {
+        if (!equalBytes(last.issuer, anchor.subject) || !signedBy(last, anchor.key)) {
             throw new Error("the certificate below the trust anchor in the x5c chain is not signed by it");
         }
         return;
     }
     const last = chain[chain.length - 1]!;
-    const named = anchors.filter((a) => sameBytes(a.subject, last.issuer));
+    const named = anchors.filter((a) => equalBytes(a.subject, last.issuer));
     if (named.length === 0) throw new X509Unchecked("the x5c chain reaches none of the trust anchors this reader supplied");
     if (!named.some((a) => signedBy(last, a.key))) throw new Error("the last certificate of the x5c chain is not signed by the trust anchor it names");
 }
@@ -345,4 +344,4 @@ export function certificateJwk(cert: Certificate): Record<string, unknown> | und
 }
 
 /** Whether two certificates are the same DER. */
-export const sameCertificate = (a: Certificate, b: Certificate): boolean => sameBytes(a.der, b.der);
+export const sameCertificate = (a: Certificate, b: Certificate): boolean => equalBytes(a.der, b.der);

@@ -1,6 +1,7 @@
 import { defineChain, type Chain } from "viem";
 import * as viemChains from "viem/chains";
 import { isAddress } from "viem";
+import { hexEqual } from "./evm";
 import { PUBLISHED_RECORDS, buildRecord, type DeploymentRecord } from "./deploymentRecords";
 
 /** Anvil's default chainId — the single source for the devnet chain id. */
@@ -66,8 +67,6 @@ export type PageDeployment =
     | { kind: "published"; record: DeploymentRecord }
     | { kind: "unlisted"; chainId: number | null; core: string | null };
 
-const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
 /** A published deployment record the page can show: one on a chain viem's registry
  *  knows. The page signs for its deployment's chain, so a deployment record whose chain
  *  it cannot name is never shown with another chain beside its addresses. */
@@ -93,8 +92,8 @@ export function resolvePageDeployment(
     const onChain = published.filter((r) => showable(r) && (chainId === null || r.chainId === chainId));
     const buildOnChain = chainId === null || build.chainId === chainId;
     if (core !== null) {
-        if (buildOnChain && sameAddress(build.figaroCore, core)) return { kind: "build", named: true };
-        const exact = onChain.find((r) => sameAddress(r.figaroCore, core));
+        if (buildOnChain && hexEqual(build.figaroCore, core)) return { kind: "build", named: true };
+        const exact = onChain.find((r) => hexEqual(r.figaroCore, core));
         return exact ? { kind: "published", record: exact } : { kind: "unlisted", chainId, core };
     }
     if (buildOnChain && isAddress(build.figaroCore, { strict: false })) return { kind: "build", named: true };
@@ -108,7 +107,7 @@ export function resolvePageDeployment(
 const listedPublished: readonly DeploymentRecord[] = buildChain.id === DEVNET_CHAIN_ID ? [] : PUBLISHED_RECORDS;
 
 const sameDeployment = (a: DeploymentRecord, b: DeploymentRecord) =>
-    a.chainId === b.chainId && sameAddress(a.figaroCore, b.figaroCore);
+    a.chainId === b.chainId && hexEqual(a.figaroCore, b.figaroCore);
 
 /** The deployments this build lists: its own when it has a Core, then the
  *  published deployment records, a deployment named once (the build's own deployment record first:

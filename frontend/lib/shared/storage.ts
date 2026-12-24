@@ -6,6 +6,8 @@
  * sandboxed frame) and may be full: a read then yields its fallback, a write
  * returns `false`, and nothing throws into the caller.
  */
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
+
 export type StorageArea = "local" | "session";
 
 function storageArea(area: StorageArea): Storage | null {
@@ -96,7 +98,7 @@ export function readJsonStorage<T>(key: string, fallback: T, area: StorageArea =
 export function writeJsonStorage<T>(key: string, value: T, area: StorageArea = "local"): boolean {
     let text: string;
     try {
-        text = JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+        text = JSON.stringify(value, bigintAsDecimal);
     } catch {
         return false;
     }

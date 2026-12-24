@@ -25,7 +25,7 @@ import { decodeFunctionData, encodeFunctionData, parseAbi, type PublicClient, ty
 import { CORE_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
-import type { Address, Commitment, FigaroAddresses, Hex } from "./types.js";
+import { hexEqual, type Address, type Commitment, type FigaroAddresses, type Hex } from "./types.js";
 
 // ── The rule ────────────────────────────────────────────────────────────────
 
@@ -281,7 +281,7 @@ export function orderFeePaidIn(
     tx: { from: Address; to?: Address | null; input: Hex },
     multicall3: Address = MULTICALL3_ADDRESS,
 ): OrderFeePaid | OrderFeeUnread | null {
-    if (!tx.to || tx.to.toLowerCase() !== multicall3.toLowerCase()) return null;
+    if (!tx.to || !hexEqual(tx.to, multicall3)) return null;
     const bundle = orderFeeBundleIn(tx.input);
     if (!bundle || bundle.committing === null) return null;
     const { transfers } = bundle;
@@ -370,7 +370,7 @@ export async function planOrderFee(
         value: trial.value,
     });
     const failed = offered.filter((_, i) => result[i]?.success !== true);
-    if (failed.some((s) => s.to.toLowerCase() === recipients.dao.toLowerCase())) {
+    if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
         throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
     }
     const refused = failed.map((s) => s.role).filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");

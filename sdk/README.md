@@ -665,7 +665,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:92`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:93`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS

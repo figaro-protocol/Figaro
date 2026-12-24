@@ -47,6 +47,7 @@ import {
     checkAgreementPresentations,
     makePresentationAttachments,
     presentationRequestsOf,
+    readChainTimestamp,
     registerPresentationVerifier,
     SD_JWT_VC_STANDARD,
     verifySdJwtVcPresentation,
@@ -182,8 +183,7 @@ export function withPresentations(
  *  unchecked (`checkPresentation`). */
 async function chainNow(publicClient: ReturnType<typeof usePublicClient>): Promise<number | undefined> {
     try {
-        const block = await publicClient?.getBlock({ blockTag: "latest" });
-        return block ? Number(block.timestamp) : undefined;
+        return publicClient ? Number(await readChainTimestamp(publicClient)) : undefined;
     } catch {
         return undefined;
     }

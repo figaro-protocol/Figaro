@@ -34,6 +34,7 @@ import {
 } from "@react-pdf/renderer";
 import { tokenFigure } from "@/lib/shared/utils";
 import type { AuditBundle } from "./auditBundle";
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { RenderedDocument } from "./documentProjection";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
@@ -558,7 +559,7 @@ function ProcessLogsPage({ doc }: { doc: AuditBundle["processLogs"] }) {
                                     : `Copy kept in the browser profile this file was built in, when the attester ${e.attester} filed the attestation from it.`}
                             </Text>
                             {Object.entries(e.heldValues ?? {}).map(([name, value]) => (
-                                <MetaRow key={name} k={name} v={typeof value === "string" ? value : JSON.stringify(value, (_k, x) => (typeof x === "bigint" ? x.toString() : x))} mono />
+                                <MetaRow key={name} k={name} v={typeof value === "string" ? value : JSON.stringify(value, bigintAsDecimal)} mono />
                             ))}
                             <MetaRow k="content bytes" v={e.heldContent!} mono />
                         </View>

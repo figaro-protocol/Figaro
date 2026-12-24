@@ -57,8 +57,8 @@ import {
     type HydratedProcessDesign,
 } from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec } from "./clauses/index.js";
-import { generateSalt } from "./commitments.js";
-import { errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
+import { generateSalt, isNewProcessId } from "./commitments.js";
+import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── The spec seam ───────────────────────────────────────────────────────────
 
@@ -834,7 +834,7 @@ function designClauseBags(
 ): DesignOrderBag[] {
     const processClauses = design.assembly.processClauses ?? {};
     return design.assembly.agreements
-        .filter((entry) => entry.agreementHash.toLowerCase() === agreementHash.toLowerCase())
+        .filter((entry) => hexEqual(entry.agreementHash, agreementHash))
         .map((entry) => {
             const composed = agreementClauses(design, entry);
             const clauses: Record<string, Record<string, unknown>> = {};
@@ -921,7 +921,7 @@ function designIssues(
     } catch (cause) {
         return [{ clause: "(provenance)", path: "processDesignHash", message: `the design does not hash: ${errorMessage(cause)}` }];
     }
-    if (processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase()) {
+    if (!hexEqual(processDesignHash, provenance.processDesignHash)) {
         return [{
             clause: "(provenance)",
             path: "processDesignHash",
@@ -1068,7 +1068,7 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
     } catch (cause) {
         return [{ clause: "(topology)", path: "follows", message: errorMessage(cause) }];
     }
-    if (isZeroProcessId(commitment.processId) && agreement.follows.length > 0) {
+    if (isNewProcessId(commitment.processId) && agreement.follows.length > 0) {
         return [{
             clause: "(topology)",
             path: "follows",
@@ -1076,11 +1076,6 @@ function topologyIssues(agreement: Agreement, commitment: Commitment): Commitmen
         }];
     }
     return [];
-}
-
-/** Whether a commitment's `processId` is zero: the commitment opens a process. */
-function isZeroProcessId(processId: Hex): boolean {
-    return /^0x0{64}$/i.test(processId);
 }
 
 /** The counter-signer's own read of one order an agreement's topology leaf
@@ -1127,7 +1122,7 @@ export function followedOrderIssues(
     const entries = design.assembly.agreements;
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const candidates = entries.filter((entry) =>
-        entry.agreementHash.toLowerCase() === provenance.agreementHash.toLowerCase()
+        hexEqual(entry.agreementHash, provenance.agreementHash)
         && processDesignFollows(entry).length === follows.length);
     let first: CommitmentAgreementIssue[] | undefined;
     for (const entry of candidates) {
@@ -1135,20 +1130,20 @@ export function followedOrderIssues(
         processDesignFollows(entry).forEach((parentId, i) => {
             const edge = follows[i]!;
             const issue = (message: string) => found.push({ clause: "(topology)", path: `follows.${i}`, message });
-            const read = followed.find((r) => r.orderHash.toLowerCase() === edge.toLowerCase());
+            const read = followed.find((r) => hexEqual(r.orderHash, edge));
             if (!read) return issue(`the order follows ${edge}, which the chain records as no committed order`);
-            if (read.processId.toLowerCase() !== commitment.processId.toLowerCase()) {
+            if (!hexEqual(read.processId, commitment.processId)) {
                 return issue(`the order follows ${edge}, committed in process ${read.processId}; this commitment joins process ${commitment.processId}`);
             }
             const parentAgreement = read.agreement;
             if (!parentAgreement?.provenance) {
                 return issue(`the order follows ${edge}, whose agreement was not read, so its place in the design cannot be checked`);
             }
-            if (parentAgreement.provenance.processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase()) {
+            if (!hexEqual(parentAgreement.provenance.processDesignHash, provenance.processDesignHash)) {
                 return issue(`the order follows ${edge}, which instantiates assembly ${parentAgreement.provenance.processDesignHash}; this order instantiates ${provenance.processDesignHash}`);
             }
             const parentEntry = byId.get(parentId);
-            if (!parentEntry || parentEntry.agreementHash.toLowerCase() !== parentAgreement.provenance.agreementHash.toLowerCase()) {
+            if (!parentEntry || !hexEqual(parentEntry.agreementHash, parentAgreement.provenance.agreementHash)) {
                 return issue(`the order follows ${edge}, which instantiates registered agreement ${parentAgreement.provenance.agreementHash}; the design's entry follows ${parentId} at this place, which binds ${parentEntry?.agreementHash ?? "no registered agreement"}`);
             }
         });
@@ -1512,7 +1507,7 @@ function commitmentAgreementIssues(
     // required by its spec), so only a pin that IS present is compared.
     const pinned = denominationPin(agreement, specs);
     const pin = pinned ? addressLeaf(pinned.clauseEntry, pinned.field) : undefined;
-    if (pinned && pin && pin.toLowerCase() !== commitment.token.toLowerCase()) {
+    if (pinned && pin && !hexEqual(pin, commitment.token)) {
         issues.push({
             clause: pinned.clauseEntry.clause,
             path: pinned.field,
@@ -1535,7 +1530,7 @@ function commitmentAgreementIssues(
                 message: `agreement content failed to encode: ${errorMessage(cause)}`,
             });
         }
-        if (computed && computed.toLowerCase() !== expectedHash.toLowerCase()) {
+        if (computed && !hexEqual(computed, expectedHash)) {
             issues.push({
                 clause: "(merkle)",
                 path: "checkoutHash",

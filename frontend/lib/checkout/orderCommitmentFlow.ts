@@ -54,13 +54,13 @@ import { historyDisagreementSentence } from "@/lib/shared/historyDisagreementTex
 import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { assertAgreementSignable, isNewProcessId, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
+import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
 import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
 import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
@@ -421,7 +421,7 @@ export function useOrderCommitmentFlow() {
         swapFunded: boolean,
         relay: KnownRelay | null | undefined,
     ): Promise<void> => {
-        if (!hexEqual(commitment.processId, ZERO_PROCESS_ID)) {
+        if (!isNewProcessId(commitment.processId)) {
             // A read that fails decides nothing here: the path's contract,
             // or the relay's door, refuses a process it does not hold.
             // The party's own act, which the path's contract refuses when

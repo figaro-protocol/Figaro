@@ -40,13 +40,13 @@ import {
 } from "@/lib/checkout/orderSignedAndShared";
 import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import type { PresentationAttachment } from "@figaro-protocol/sdk";
+import { isNewProcessId, type PresentationAttachment } from "@figaro-protocol/sdk";
 import { presentationRequestsHeldBy, withPresentations, type PresentationHolder } from "@/lib/checkout/presentationCheck";
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
-import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
+import { hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { copyToClipboard } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -286,7 +286,7 @@ export function CommitmentSharePanel({
     if (!payload) return null;
 
     const commitment = payload.commitment;
-    const isRoot = commitment.processId === ZERO_PROCESS_ID;
+    const isRoot = isNewProcessId(commitment.processId);
     const hasBuyerSig = !!payload.buyerSig;
     const hasSellerSig = !!payload.sellerSig;
 

@@ -38,7 +38,7 @@ import {
 } from "./projection.js";
 import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./process.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
-import { isPlainRecord, isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";
 import type { CatalogItemMetadata } from "./memberCatalog.js";
 
@@ -728,7 +728,7 @@ export function profileValuesFor(
     seller: `0x${string}`,
     catalogs: readonly PricingCatalog[],
 ): Readonly<Record<string, Record<string, unknown>>> | undefined {
-    return catalogs.find((c) => c.address.toLowerCase() === seller.toLowerCase())?.profileClauseValues;
+    return catalogs.find((c) => hexEqual(c.address, seller))?.profileClauseValues;
 }
 
 // ── Sub-order seller plan (the per-clause binding cursor) ──────────────────
@@ -856,7 +856,7 @@ export function resolveSubOrderPricing(args: {
     itemId?: string;
 }): SubOrderPricing {
     const catalog = args.sellerCatalogs.find(
-        (c) => c.address.toLowerCase() === args.seller.toLowerCase(),
+        (c) => hexEqual(c.address, args.seller),
     );
     const item = catalog?.items.find((i) =>
         i.available !== false && (args.itemId === undefined || i.id === args.itemId)) ?? null;

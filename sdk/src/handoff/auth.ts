@@ -33,7 +33,7 @@
  */
 import { keccak256, toBytes, verifyTypedData, type Address, type Hex } from "viem";
 import { buildDomain } from "../commitments.js";
-import { isSignature65Hex, isAddressHex } from "../types.js";
+import { hexEqual, isSignature65Hex, isAddressHex } from "../types.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
 import type { SealedReplyKey } from "./ecdh.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
@@ -150,7 +150,7 @@ async function verifySigned(
 ): Promise<HandoffVerdict> {
     const refuse = (refusal: HandoffRefusal): HandoffVerdict => ({ accepted: false, refusal });
     if (msg.ceremony !== expect.ceremony) return refuse("wrong-ceremony");
-    if (typeof msg.senderAddress !== "string" || msg.senderAddress.toLowerCase() !== expect.sender.toLowerCase()) {
+    if (typeof msg.senderAddress !== "string" || !hexEqual(msg.senderAddress, expect.sender)) {
         return refuse("wrong-sender");
     }
     if (!Number.isSafeInteger(msg.ts) || msg.ts < 0 || BigInt(msg.ts) > MAX_UINT64) return refuse("bad-time");

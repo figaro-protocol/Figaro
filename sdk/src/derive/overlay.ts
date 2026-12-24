@@ -35,7 +35,7 @@
  * as a party or as a data-market buyer.
  */
 
-import type { Hex, Address } from "../types.js";
+import { hexEqual, type Hex, type Address } from "../types.js";
 import type { ResolutionUniverse, UniverseAttestationEvent } from "../events.js";
 import type { SpecSource, ProjectionSpecView } from "../projection.js";
 import { decodeContentFromSpec } from "../clauses/index.js";
@@ -111,7 +111,7 @@ export function extractOverlays(
     for (const { event, content } of records) {
         let graph = graphs.get(event.clauseId);
         if (!graph) {
-            const provenanceLeaf = event.clauseId.toLowerCase() === PROVENANCE_LEAF_KEY.toLowerCase();
+            const provenanceLeaf = hexEqual(event.clauseId, PROVENANCE_LEAF_KEY);
             graph = {
                 boundary: "protocol-derived",
                 clauseKey: event.clauseId,

@@ -1,27 +1,12 @@
 import { bytesToHex, isAddress, getAddress, type Address } from "viem";
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as Address;
-// The bytes32 sentinels and the 32-byte shape predicate — single home is the
-// SDK; re-exported here so frontend call sites keep one import path.
+// The bytes32 sentinels, the 32-byte shape predicate and case-insensitive hex
+// equality (a missing value equals nothing) — single home is the SDK;
+// re-exported here so frontend call sites keep one import path.
+import { hexEqual } from "@figaro-protocol/sdk";
 export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex } from "@figaro-protocol/sdk";
-
-/**
- * Case-insensitive equality for any 0x-hex value: addresses (which
- * may carry EIP-55 mixed-case checksums), keccak hashes, clause IDs,
- * merkle leaves. Returns `false` if either side is `null` or
- * `undefined` so call sites can drop their explicit guards.
- *
- * Replaces the inlined `a.toLowerCase() === b.toLowerCase()` pattern
- * that was scattered across the codebase as the de-facto comparison
- * primitive for 0x-hex values.
- */
-export function hexEqual(
-    a: string | null | undefined,
-    b: string | null | undefined,
-): boolean {
-    if (a == null || b == null) return false;
-    return a.toLowerCase() === b.toLowerCase();
-}
+export { hexEqual };
 
 /**
  * True when a hex string carries no bytes — `null`, `undefined`, `""`, or the
