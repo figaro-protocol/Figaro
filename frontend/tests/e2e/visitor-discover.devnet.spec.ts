@@ -16,6 +16,7 @@
 import { test, expect } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { discoverAnchoredAssemblies, memberProfileBindings } from './devnet-helpers';
+import { collectConsoleErrors } from './test-helpers';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
 /** populate-test-data.mjs owns anvil[5..12]; the names are its rows. */
@@ -51,9 +52,7 @@ test.describe('/discover as a visitor (devnet)', () => {
     });
 
     test('the visitor path logs no console or page error', async ({ page }) => {
-        const errors: string[] = [];
-        page.on('pageerror', (e) => errors.push(e.message));
-        page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+        const errors = collectConsoleErrors(page);
 
         await page.goto('/discover', { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('member-card').first()).toBeVisible({ timeout: 30_000 });

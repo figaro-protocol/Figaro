@@ -23,7 +23,7 @@
 import { test, expect } from '@playwright/test';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
-import { E2E_CHAIN, readLocalDeploymentConfig, readRegisteredAgreementDocument, scanContractEvents, localPublicClient } from './devnet-helpers';
+import { E2E_CHAIN, readRegisteredAgreementDocument, scanContractEvents, localPublicClient, keyRegistryAddress, membersRegistryAddress, isRegisteredMember } from './devnet-helpers';
 
 test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain holds, content resolved', () => {
     test.setTimeout(E2E_CHAIN === 'sepolia' ? 600_000 : 300_000);
@@ -32,27 +32,36 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
     const RESOLVE_TIMEOUT = E2E_CHAIN === 'sepolia' ? 300_000 : 60_000;
 
     test('clauses, agreements, assemblies, members: row set == chain, every row resolved', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
         const publicClient = localPublicClient();
+        /** The keys the key registry logged under `kind` for one of its events, scanned from the deployment block. */
+        const keysLogged = async (eventName: 'Registered' | 'DepositWithdrawn', kind: `0x${string}`) =>
+            (await scanContractEvents(publicClient, { address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName, args: { kind } }))
+                .map((e) => (e.args as { key?: `0x${string}` }).key);
+        const lowered = (keys: readonly (string | undefined)[]) => new Set(keys.map((key) => String(key ?? '').toLowerCase()).filter(Boolean));
+        const slugsOf = (keys: readonly (`0x${string}` | undefined)[]) => new Set(keys.map((key) => deriveProcessDesignSlug(key as `0x${string}`)));
+        /** The explorer's rows, each named by its `attribute` less `prefix`, are exactly `expected`, and the registry read has finished. */
+        const expectRowSet = async (attribute: 'id' | 'data-testid', prefix: string, expected: ReadonlySet<string>, { lowercase = false } = {}) => {
+            const rows = page.locator(`li[${attribute}^="${prefix}"]`);
+            await expect.poll(async () => (await rows.evaluateAll(
+                (els, [attr, pre, lower]) => els.map((e) => (e.getAttribute(attr) ?? '').replace(pre, '')).map((id) => (lower ? id.toLowerCase() : id)),
+                [attribute, prefix, lowercase] as const,
+            )).sort(), { timeout: 60_000 }).toEqual([...expected].sort());
+            await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        };
 
         // ── Truth: the four event streams, from the deployment block ──
-        const clauseEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND } });
-        const clauseKeys = new Set(clauseEvents.map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
-        const agreementEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: AGREEMENT_KIND } });
-        const agreementHashes = new Set(agreementEvents.map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
-        const assemblyEvents = await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND } });
-        const slugs = new Set(assemblyEvents.map((e) => deriveProcessDesignSlug((e.args as { key: `0x${string}` }).key)));
+        const clauseKeys = lowered(await keysLogged('Registered', CLAUSE_KIND));
+        const agreementHashes = lowered(await keysLogged('Registered', AGREEMENT_KIND));
+        const slugs = slugsOf(await keysLogged('Registered', PROCESS_DESIGN_KIND));
         // A registration whose stake is withdrawn keeps its binding readable (a
         // row in the explorer, never cleared), and nothing about its content is
         // asserted here — on the public network a withdrawn registration's
         // document may be keyed under another format than the one in force, so
         // it need not key to its registration and an assembly over it need not
         // hydrate.
-        const withdrawnAgreements = new Set((await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: AGREEMENT_KIND } }))
-            .map((e) => String((e.args as { key?: string }).key ?? '').toLowerCase()).filter(Boolean));
-        const withdrawnSlugs = new Set((await scanContractEvents(publicClient, { address: config.keyRegistry as `0x${string}`, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND } }))
-            .map((e) => deriveProcessDesignSlug((e.args as { key: `0x${string}` }).key)));
-        const memberEvents = await scanContractEvents(publicClient, { address: config.membersRegistry as `0x${string}`, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered' });
+        const withdrawnAgreements = lowered(await keysLogged('DepositWithdrawn', AGREEMENT_KIND));
+        const withdrawnSlugs = slugsOf(await keysLogged('DepositWithdrawn', PROCESS_DESIGN_KIND));
+        const memberEvents = await scanContractEvents(publicClient, { address: membersRegistryAddress(), abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered' });
         const members = new Set(memberEvents.map((e) => String((e.args as { member?: string }).member ?? '').toLowerCase()).filter(Boolean));
         expect(clauseKeys.size, 'the registry holds clauses').toBeGreaterThan(0);
         expect(agreementHashes.size, 'the registry holds agreements').toBeGreaterThan(0);
@@ -64,20 +73,14 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // hold one.
         const liveMembers = new Set<string>();
         for (const member of members) {
-            const live = await publicClient.readContract({
-                address: config.membersRegistry as `0x${string}`, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [member as `0x${string}`],
-            });
-            if (live) liveMembers.add(member);
+            if (await isRegisteredMember(member as `0x${string}`)) liveMembers.add(member);
         }
         expect(liveMembers.size, E2E_CHAIN === 'sepolia' ? 'the registry holds members with a live stake' : 'the member count is read')
             .toBeGreaterThanOrEqual(E2E_CHAIN === 'sepolia' ? 1 : 0);
 
         // ── Clauses: the row set is the chain's; every spec resolved; every heading a real article ──
         await page.goto('/registries?family=clauses');
-        const clauseRows = page.locator('li[id^="clause-"]');
-        await expect.poll(async () => (await clauseRows.evaluateAll((els) => els.map((e) => e.id.replace(/^clause-/, '').toLowerCase()))).sort(), { timeout: 60_000 })
-            .toEqual([...clauseKeys].sort());
-        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expectRowSet('id', 'clause-', clauseKeys, { lowercase: true });
         const headings = await page.getByRole('heading', { level: 3 }).allTextContents();
         for (const h of headings) expect(h, 'a heading is an article, not a content state').not.toMatch(/content (not served|unavailable)/);
         await expect(page.getByTestId('registry-count')).toContainText(`${clauseKeys.size} of ${clauseKeys.size} clauses`);
@@ -96,10 +99,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
             agreementBindings.set(key, read!.binding.registeredBy);
         }
         await page.goto('/registries?family=agreements&stake=all');
-        const agreementRows = page.locator('li[data-testid^="agreement-row-"]');
-        await expect.poll(async () => (await agreementRows.evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace(/^agreement-row-/, '')))).sort(), { timeout: 60_000 })
-            .toEqual([...agreementHashes].sort());
-        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expectRowSet('data-testid', 'agreement-row-', agreementHashes);
         for (const [key, registeredBy] of agreementBindings) {
             const row = page.getByTestId(`agreement-row-${key}`);
             await expect(row.getByTestId(`agreement-hash-${key}`)).toHaveText(new RegExp(key, 'i'));
@@ -109,10 +109,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // ── Assemblies: every anchored composition, each named from its resolved assembly ──
         // Every anchored composition, the withdrawn ones included: the row set is the chain's.
         await page.goto('/registries?family=assemblies&stake=all');
-        const assemblyRows = page.locator('li[id^="assembly-"]');
-        await expect.poll(async () => (await assemblyRows.evaluateAll((els) => els.map((e) => e.id.replace(/^assembly-/, '')))).sort(), { timeout: 60_000 })
-            .toEqual([...slugs].sort());
-        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expectRowSet('id', 'assembly-', slugs);
         for (const slug of slugs) {
             if (withdrawnSlugs.has(slug)) continue; // withdrawn: the row stands, its assembly is not held to resolve
             const name = (await page.getByTestId(`assembly-view-${slug}`).textContent())?.trim();
@@ -126,9 +123,6 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // The explorer's default view is the live-stake set.
         await page.goto('/registries?family=members');
         await expect(page.getByTestId('registry-count')).toContainText(`${liveMembers.size} of ${liveMembers.size} members with a live stake`, { timeout: 60_000 });
-        const memberRows = page.locator('li[data-testid^="member-row-"]');
-        await expect.poll(async () => (await memberRows.evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace(/^member-row-/, '')))).sort(), { timeout: 60_000 })
-            .toEqual([...liveMembers].sort());
-        await expect(page.getByTestId('registry-loading'), 'the registry read has finished').toHaveCount(0, { timeout: RESOLVE_TIMEOUT });
+        await expectRowSet('data-testid', 'member-row-', liveMembers);
     });
 });

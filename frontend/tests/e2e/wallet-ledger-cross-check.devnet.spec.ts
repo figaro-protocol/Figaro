@@ -28,14 +28,8 @@
  */
 import { test, expect } from '@playwright/test';
 import { createPublicClient, getAddress, http, type Hex } from 'viem';
-import {
-    parseOrderCommittedLogs,
-    parseOrderResolvedLogs,
-    parseProcessResolvedLogs,
-} from '@figaro-protocol/sdk';
 import { projectResolutionGraph, walletLedger, type ReadScope } from '@figaro-protocol/sdk/derive';
-import { LOCAL_ANVIL, localPublicClient, readLocalDeploymentConfig } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { LOCAL_ANVIL, localPublicClient, orderEmitters, readOrderEvents } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { TEST_TOKEN_ABI } from './devnet-steps';
@@ -53,15 +47,13 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
     test.setTimeout(240_000);
 
     test('a wallet with resolved orders: its ledger equals the SDK\'s fold over the events, and a second endpoint agrees', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const emitters = [config.figaroCore, config.batchVerifier].filter((a): a is Hex => !!a);
-        expect(emitters.length, 'the deployment names FigaroCore (run ./scripts/deploy-local.sh)').toBeGreaterThan(0);
+        const emitters = orderEmitters();
         const chain = localPublicClient();
 
         // ── WALLET: the buyer of the newest resolved process ──
-        const resolvedAll = await chain.getContractEvents({ address: emitters, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n });
+        const resolvedAll = (await readOrderEvents({}, emitters)).processResolved;
         expect(resolvedAll.length, 'the chain holds a resolved process (run the trading specs first)').toBeGreaterThan(0);
-        const wallet = getAddress(resolvedAll.at(-1)!.args.buyer as Hex);
+        const wallet = getAddress(resolvedAll.at(-1)!.buyer);
 
         // ── LEDGER ──
         await page.goto(`/data/explore?view=wallet&wallet=${wallet}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
@@ -78,15 +70,7 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
         expect(toBlock, 'the page read no block past the head').toBeLessThanOrEqual(head);
 
         // The SDK's own fold, over the order emitters' events in that range.
-        const read = (eventName: 'OrderCommitted' | 'OrderResolved' | 'ProcessResolved') =>
-            chain.getContractEvents({ address: emitters, abi: CORE_ABI, eventName, fromBlock, toBlock });
-        const [committed, resolved, processResolved] = await Promise.all([read('OrderCommitted'), read('OrderResolved'), read('ProcessResolved')]);
-        type SdkLogs = Parameters<typeof parseOrderCommittedLogs>[0];
-        const graph = projectResolutionGraph({
-            orderCommitted: parseOrderCommittedLogs(committed as unknown as SdkLogs),
-            orderResolved: parseOrderResolvedLogs(resolved as unknown as SdkLogs),
-            processResolved: parseProcessResolvedLogs(processResolved as unknown as SdkLogs),
-        });
+        const graph = projectResolutionGraph(await readOrderEvents({ fromBlock, toBlock }, emitters));
         const scope: ReadScope = { chainId: LOCAL_ANVIL.id, endpoint: pageHost, fromBlock, toBlock, contracts: emitters };
         const ledger = walletLedger(graph, wallet, scope);
         expect(ledger.orders.some((o) => o.observedPayout !== null), 'the wallet holds a resolved order in the range the page read').toBe(true);

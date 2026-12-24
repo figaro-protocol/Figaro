@@ -25,16 +25,9 @@
  * several).
  */
 import { test, expect, type Locator } from '@playwright/test';
-import { type Hex, type Log } from 'viem';
-import {
-    Topology,
-    parseOrderCommittedLogs,
-    parseOrderResolvedLogs,
-    parseProcessResolvedLogs,
-} from '@figaro-protocol/sdk';
+import { Topology } from '@figaro-protocol/sdk';
 import { projectAllFinancialStatements, type FinancialStatements } from '@figaro-protocol/sdk/derive';
-import { localPublicClient, readLocalDeploymentConfig } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
+import { localPublicClient, orderEmitters, readOrderEvents } from './devnet-helpers';
 
 /** The words the page heads each scope with (`STATEMENT_TITLE`, `statementSubject`). */
 function expectedHeader(s: FinancialStatements): { scope: string; label: string; value: string } {
@@ -52,29 +45,18 @@ test.describe('THE FINANCIAL STATEMENTS OF A RESOLVED PROCESS — /audit/view ag
     test.setTimeout(240_000);
 
     test('each figure of every statement equals the SDK\'s projection over the chain\'s events', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const emitters = [config.figaroCore, config.batchVerifier].filter((a): a is Hex => !!a);
-        expect(emitters.length, 'the deployment names FigaroCore (run ./scripts/deploy-local.sh)').toBeGreaterThan(0);
-        const chain = localPublicClient();
-        const toBlock = await chain.getBlockNumber({ cacheTime: 0 });
+        const emitters = orderEmitters();
+        const toBlock = await localPublicClient().getBlockNumber({ cacheTime: 0 });
 
         // ── PROCESS: the newest resolved one ──
-        const resolvedAll = await chain.getContractEvents({ address: emitters, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n, toBlock });
+        const resolvedAll = (await readOrderEvents({ toBlock }, emitters)).processResolved;
         expect(resolvedAll.length, 'the chain holds a resolved process (run the trading specs first)').toBeGreaterThan(0);
-        const processId = resolvedAll.at(-1)!.args.processId as Hex;
+        const processId = resolvedAll.at(-1)!.processId;
 
         // ── THE SDK's PROJECTION, over each emitter's own events ──
-        type SdkLogs = Log[];
         const topology = new Topology();
         for (const emitter of emitters) {
-            const read = (eventName: 'OrderCommitted' | 'OrderResolved' | 'ProcessResolved') =>
-                chain.getContractEvents({ address: emitter, abi: CORE_ABI, eventName, fromBlock: 0n, toBlock });
-            const [committed, resolved, processResolved] = await Promise.all([read('OrderCommitted'), read('OrderResolved'), read('ProcessResolved')]);
-            topology.applyEvents({
-                orderCommitted: parseOrderCommittedLogs(committed as unknown as SdkLogs),
-                orderResolved: parseOrderResolvedLogs(resolved as unknown as SdkLogs),
-                processResolved: parseProcessResolvedLogs(processResolved as unknown as SdkLogs),
-            });
+            topology.applyEvents(await readOrderEvents({ toBlock }, [emitter]));
         }
         const process = topology.getProcess(processId);
         expect(process, `the emitters' events hold the orders of process ${processId}`).toBeTruthy();
