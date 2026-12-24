@@ -59,6 +59,11 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // document may be keyed under another format than the one in force, so
         // it need not key to its registration and an assembly over it need not
         // hydrate.
+        // A clause whose stake is withdrawn leaves the explorer's default view,
+        // which is the live-stake set, and stays in the `stake=all` view: its
+        // binding is permanent and a key registers once, so withdrawn is final.
+        const withdrawnClauses = lowered(await keysLogged('DepositWithdrawn', CLAUSE_KIND));
+        const liveClauseKeys = new Set([...clauseKeys].filter((key) => !withdrawnClauses.has(key)));
         const withdrawnAgreements = lowered(await keysLogged('DepositWithdrawn', AGREEMENT_KIND));
         const withdrawnSlugs = slugsOf(await keysLogged('DepositWithdrawn', PROCESS_DESIGN_KIND));
         const memberEvents = await scanContractEvents(publicClient, { address: membersRegistryAddress(), abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered' });
@@ -78,12 +83,17 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         expect(liveMembers.size, E2E_CHAIN === 'sepolia' ? 'the registry holds members with a live stake' : 'the member count is read')
             .toBeGreaterThanOrEqual(E2E_CHAIN === 'sepolia' ? 1 : 0);
 
-        // ── Clauses: the row set is the chain's; every spec resolved; every heading a real article ──
+        // ── Clauses: the default view is the chain's live-stake set, and the
+        //    `stake=all` view is every registration the chain holds, the
+        //    withdrawn ones included; every spec resolved; every heading a real
+        //    article ──
         await page.goto('/registries?family=clauses');
+        await expectRowSet('id', 'clause-', liveClauseKeys, { lowercase: true });
+        await expect(page.getByTestId('registry-count')).toContainText(`${liveClauseKeys.size} of ${liveClauseKeys.size} clauses with a live stake`);
+        await page.goto('/registries?family=clauses&stake=all');
         await expectRowSet('id', 'clause-', clauseKeys, { lowercase: true });
         const headings = await page.getByRole('heading', { level: 3 }).allTextContents();
         for (const h of headings) expect(h, 'a heading is an article, not a content state').not.toMatch(/content (not served|unavailable)/);
-        await expect(page.getByTestId('registry-count')).toContainText(`${clauseKeys.size} of ${clauseKeys.size} clauses`);
 
         // ── Agreements: each registration's pinned document, fetched through the
         //    gateway chain out of band, re-keys to the registry's key; the
