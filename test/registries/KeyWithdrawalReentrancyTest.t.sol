@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
+import {MockKeyBurner} from "src/mocks/MockKeyBurner.sol";
 
 /// @notice A registrant whose receive hook calls `withdrawDeposit` again,
 ///         from inside the stake's transfer. It records what the inner call
@@ -34,17 +35,6 @@ contract ReenteringRegistrant {
         innerSucceeded = ok;
         if (!ok) innerRevertData = ret;
     }
-}
-
-/// @notice A rival that registers a key and withdraws its stake inside one
-///         call, so one transaction leaves the key bound and withdrawn.
-contract KeyBurner {
-    function burn(KeyRegistry registry, bytes32 kind, bytes32 key) external payable {
-        registry.register{value: msg.value}(kind, key, "ipfs://burn");
-        registry.withdrawDeposit(kind, key);
-    }
-
-    receive() external payable {}
 }
 
 /// @notice The one-call stake withdrawal of `KeyRegistry` pays a stake once,
@@ -101,10 +91,12 @@ contract KeyWithdrawalReentrancyTest is Test {
     /// comes back whole, the key stays bound for good and no one can register
     /// it again, and the designer escapes only by registering other bytes.
     function test_aKeyRegisteredAndWithdrawnInOneTransactionIsBurnedForEveryone() public {
-        KeyBurner rival = new KeyBurner();
-        vm.deal(address(this), 2 * STAKE);
+        MockKeyBurner rival = new MockKeyBurner();
+        address sender = makeAddr("rival's sender");
+        vm.deal(sender, STAKE);
+        vm.prank(sender);
         rival.burn{value: STAKE}(registry, KIND, KEY);
-        assertEq(address(rival).balance, STAKE, "the rival ends with its stake back");
+        assertEq(sender.balance, STAKE, "the rival ends with its stake back");
         assertEq(address(registry).balance, 0, "the registry holds nothing for the burned key");
 
         address designer = makeAddr("designer");

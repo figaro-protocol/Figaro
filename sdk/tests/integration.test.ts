@@ -24,11 +24,9 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { createPublicClient, createWalletClient, http, parseAbi, type Hex, type Address } from "viem";
+import { createPublicClient, createWalletClient, http, type Hex, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import * as fs from "node:fs";
-import * as path from "node:path";
 
 import {
     CORE_ABI,
@@ -50,7 +48,7 @@ import {
     type OfferPolicy,
 } from "../src/agent/index.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, requireAnvil } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
@@ -73,14 +71,6 @@ const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);
 
 // ── Contract bytecode loaders ───────────────────────────────────────────────
-
-function loadBytecode(contractPath: string): Hex {
-    const repoRoot = path.resolve(import.meta.dirname, "../..");
-    const artifact = JSON.parse(
-        fs.readFileSync(path.join(repoRoot, "out", contractPath), "utf-8"),
-    );
-    return artifact.bytecode.object as Hex;
-}
 
 // ── Test suite ──────────────────────────────────────────────────────────────
 
@@ -115,12 +105,7 @@ describe("SDK Integration (Anvil)", () => {
         // Deploy MockERC20
         const tokenBytecode = loadBytecode("MockERC20.sol/MockERC20.json");
         const tokenHash = await buyerWallet.deployContract({
-            abi: parseAbi([
-                "constructor(string name, string symbol)",
-                "function mint(address to, uint256 amount) external",
-                "function approve(address spender, uint256 amount) external returns (bool)",
-                "function balanceOf(address account) external view returns (uint256)",
-            ]),
+            abi: MOCK_ERC20_ABI,
             bytecode: tokenBytecode,
             args: ["TestToken", "TT"],
         });
@@ -151,22 +136,17 @@ describe("SDK Integration (Anvil)", () => {
         const bonds = calculateBonds(PAYMENT, PAYMENT);
 
         // ── 1. Mint tokens to both parties ──────────────────────────────
-        const MOCK_ABI = parseAbi([
-            "function mint(address to, uint256 amount) external",
-            "function approve(address spender, uint256 amount) external returns (bool)",
-            "function balanceOf(address account) external view returns (uint256)",
-        ]);
 
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "mint",
             args: [buyerAccount.address, bonds.buyerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "mint",
             args: [sellerAccount.address, bonds.sellerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
@@ -174,14 +154,14 @@ describe("SDK Integration (Anvil)", () => {
         // ── 2. Approve FigaroCore to spend bonds ────────────────────────
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "approve",
             args: [coreAddress, bonds.buyerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         await sellerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "approve",
             args: [coreAddress, bonds.sellerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
@@ -267,13 +247,8 @@ describe("SDK Integration (Anvil)", () => {
     }, 60_000);
 
     it("RFQ round-trip: quote request → counter-drafts → cheapest wins → commit → resolve; the loser holds NOTHING", async () => {
-        const MOCK_ABI = parseAbi([
-            "function mint(address to, uint256 amount) external",
-            "function approve(address spender, uint256 amount) external returns (bool)",
-            "function balanceOf(address account) external view returns (uint256)",
-        ]);
         const balanceOf = (who: Address) => publicClient.readContract({
-            address: tokenAddress, abi: MOCK_ABI, functionName: "balanceOf", args: [who],
+            address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [who],
         }) as Promise<bigint>;
 
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
@@ -320,13 +295,13 @@ describe("SDK Integration (Anvil)", () => {
 
         // ── 3. Fund + approve ONLY the parties that commit; baselines. ──
         const bonds = calculateBonds(WINNING_QUOTE, WINNING_QUOTE);
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "mint", args: [buyerAccount.address, bonds.buyerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [buyerAccount.address, bonds.buyerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "mint", args: [sellerAccount.address, bonds.sellerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [sellerAccount.address, bonds.sellerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "approve", args: [coreAddress, bonds.buyerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.buyerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
+        await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
         const [buyer0, winner0, loser0, core0] = await Promise.all([
             balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(loserAccount.address), balanceOf(coreAddress),

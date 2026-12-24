@@ -12,23 +12,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockReentrantToken.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-
-/// @title BuyerWalletForwarder — the buyer's wallet code, called back by the bond token
-/// @notice Etched at the buyer's address, as code an EIP-7702 delegation
-///         installs, so a call the token makes through it reaches the Core
-///         with the buyer as `msg.sender`. It hands back the target's answer or
-///         its revert data unchanged.
-contract BuyerWalletForwarder {
-    function forward(address target, bytes calldata data) external returns (bytes memory) {
-        (bool ok, bytes memory ret) = target.call(data);
-        if (!ok) {
-            assembly {
-                revert(add(ret, 0x20), mload(ret))
-            }
-        }
-        return ret;
-    }
-}
+import {MockForwarder} from "src/mocks/MockForwarder.sol";
 
 /// @title ReentrancyAdversarialTest — a malicious denomination token tries to
 ///        re-enter FigaroCore and the batch verifier during a token movement.
@@ -172,12 +156,11 @@ contract ReentrancyAdversarialTest is Test {
         // reaches the Core as the buyer, the one sender `resolveProcess`
         // accepts. Arm the token to re-enter resolveProcess, with the same
         // arguments, through it during the first payout transfer.
-        vm.etch(buyer, address(new BuyerWalletForwarder()).code);
+        vm.etch(buyer, address(new MockForwarder()).code);
         token.arm(
             buyer,
             abi.encodeCall(
-                BuyerWalletForwarder.forward,
-                (address(core), abi.encodeCall(core.resolveProcess, (processId, commitments)))
+                MockForwarder.forward, (address(core), abi.encodeCall(core.resolveProcess, (processId, commitments)))
             )
         );
         _assertArmedCallSucceedsOutsideTheGuard();

@@ -5,28 +5,20 @@
  * a figure, a refusal) stays in the test, between the steps.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createWalletClient, http, parseAbi, type Hex } from 'viem';
+import { createWalletClient, http, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { buildCommitment, buildDomain, calculateBonds, generateSalt } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverSeedAssemblies, ensureDeliveryAssembly, fundDevnetWallets, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient, memberProfileBindings, pinJSONToIPFS,
     readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, type SeedMemberProfile,
+    TEST_TOKEN_ABI,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet } from './devnet-multi-test';
 import { attachLocalSigner } from './local-signer';
 
-/** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
-export const TEST_TOKEN_ABI = parseAbi([
-    'function balanceOf(address account) view returns (uint256)',
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-    'function transfer(address to, uint256 amount) returns (bool)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
-    'function mint(address to, uint256 amount)',
-]);
+export { TEST_TOKEN_ABI };
 
 /** `who`'s balance of `token`, read from the token contract. */
 export const tokenBalance = (token: Hex, who: Hex): Promise<bigint> =>
