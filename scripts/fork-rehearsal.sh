@@ -114,7 +114,7 @@ if cast chain-id --rpc-url "$FORK" > /dev/null 2>&1; then
 fi
 start_anvil_fork "$FORK_URL" "$FORK_PORT" "$CHAIN_ID" "$REHEARSAL_DIR/anvil.log"
 trap 'kill "$ANVIL_PID" 2>/dev/null || true' EXIT
-wait_for_rpc "$FORK"
+wait_for_rpc "$FORK" || true # the next line says so when it did not start
 [ "$(cast chain-id --rpc-url "$FORK")" = "$CHAIN_ID" ] || { echo "❌ the fork did not start"; exit 1; }
 echo "   fork at block $(cast block-number --rpc-url "$FORK")"
 

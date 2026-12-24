@@ -16,10 +16,7 @@ sleep 1
 nohup "$HOME/.foundry/bin/anvil" --fork-url "$FORK_RPC" \
   --port 8546 --host 127.0.0.1 > "$HOME/anvil-fork.log" 2>&1 &
 echo "anvil pid $!"
-for i in $(seq 1 30); do
-  curl -sf -X POST -H "Content-Type: application/json" \
-    --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
-    http://127.0.0.1:8546 > /dev/null && { echo FORK-UP; exit 0; }
-  sleep 2
-done
+# shellcheck source=../devstack-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../devstack-common.sh"
+wait_for_rpc http://127.0.0.1:8546 && { echo FORK-UP; exit 0; }
 echo FORK-FAILED; exit 1

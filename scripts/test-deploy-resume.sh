@@ -59,7 +59,7 @@ start_anvil_fork "$FORK_URL" "$FORK_PORT" 11155111 "$OUT_DIR/anvil.log"
 node "$SCRIPT_DIR/test-deploy-resume-node.mjs" "$REFUSING_PORT" "$FORK" "$LET_THROUGH" > "$OUT_DIR/node.log" 2>&1 &
 NODE_PID=$!
 trap 'kill "$ANVIL_PID" "$NODE_PID" 2>/dev/null || true' EXIT
-wait_for_rpc "$REFUSING"
+wait_for_rpc "$REFUSING" || { echo "❌ no node answers at $REFUSING ($OUT_DIR/anvil.log, $OUT_DIR/node.log)"; exit 1; }
 echo "   a fork of chain $(cast chain-id --rpc-url "$REFUSING") at block $(cast block-number --rpc-url "$FORK")"
 
 # The settings of the fork rehearsal. The fork signs, so no key is read.
