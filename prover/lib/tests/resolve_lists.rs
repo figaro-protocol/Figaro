@@ -13,34 +13,27 @@
 /// sequence of a correct list is free on both paths.
 ///
 /// Every batch runs through both entries of the rules (`common::run_both`).
-use alloy_primitives::{keccak256, Address, B256, U256};
+use alloy_primitives::{keccak256, B256, U256};
 
-use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::order_hash_in;
+use figaro_kernel::kernel::{derive_commitment_ids, order_hash_in};
 use figaro_kernel::types::*;
 
 mod common;
-use common::{batch, ether, run_both};
+use common::run_both;
 use figaro_test_support::{
-    domain, key_address, make_signing_key, sign_resolve, signed_commit, BUYER, BUYER_KEY,
-    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
+    address_of, batch, domain, ether, make_signing_key, root_order, signed_commit, signed_resolve,
+    BUYER, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
 };
 
-fn address_of(secret: u64) -> Address {
-    key_address(&make_signing_key(secret))
-}
-
+/// A resolve signed by the key of `signer` under the parity domain.
 fn resolve_op(process_id: B256, value: U256, list: Vec<Commitment>, signer: u64) -> KernelOp {
-    KernelOp::Resolve {
+    signed_resolve(
         process_id,
-        running_total: value,
-        commitments: list,
-        buyer_sig: sign_resolve(&process_id, &value, &domain(), &make_signing_key(signer)),
-    }
-}
-
-fn order_hash(process_id: &B256, c: &Commitment) -> B256 {
-    order_hash_in(process_id, c)
+        value,
+        list,
+        &domain(),
+        &make_signing_key(signer),
+    )
 }
 
 /// One process of `n` orders (n is 2 or 3): a root of 100 ether to the first
@@ -63,17 +56,14 @@ fn process_of(buyer_key: u64, n: usize, salt: u64) -> Process {
     let sellers = [SELLER1_KEY, SELLER2_KEY, SELLER3_KEY];
     let payments = [100u64, 50, 30];
     let root = Commitment {
-        process_id: B256::ZERO,
         buyer,
-        seller: address_of(SELLER1_KEY),
-        token: TOKEN,
-        payment: ether(100),
-        running_total: ether(100),
-        checkout_hash: keccak256(format!("resolve-lists-root-{salt}")),
-        salt: U256::from(salt),
-        commit_deadline: U256::from(2000u64),
+        ..root_order(
+            ether(100),
+            keccak256(format!("resolve-lists-root-{salt}")),
+            salt,
+        )
     };
-    let id = typed_data_hash(&domain(), &commitment_struct_hash(&root));
+    let (_, id) = derive_commitment_ids(&domain(), &root);
     let mut orders = vec![root];
     let mut total = 100u64;
     for i in 1..n {
@@ -123,7 +113,7 @@ fn expect_not_committed(p: &Process, at: &[usize], repeated: usize) {
         Err(KernelError::OrderNotCommitted(h)) => {
             assert_eq!(
                 h,
-                order_hash(&p.id, &p.orders[repeated]),
+                order_hash_in(&p.id, &p.orders[repeated]),
                 "list {at:?}: the repeated order"
             )
         }
@@ -205,7 +195,7 @@ fn a_resolve_list_naming_an_order_of_another_process_is_refused() {
             Err(KernelError::OrderNotCommitted(h)) => {
                 assert_eq!(
                     h,
-                    order_hash(&p.id, &other.orders[foreign]),
+                    order_hash_in(&p.id, &other.orders[foreign]),
                     "place {place}"
                 )
             }
@@ -248,7 +238,7 @@ fn a_wallet_code_resolve_listing_another_buyer_s_orders_is_refused() {
     match run_both(&batch(ops)) {
         Err(KernelError::OrderNotCommitted(h)) => assert_eq!(
             h,
-            order_hash(&p.id, &other.orders[0]),
+            order_hash_in(&p.id, &other.orders[0]),
             "the first listed order"
         ),
         other => panic!("expected OrderNotCommitted, got {other:?}"),

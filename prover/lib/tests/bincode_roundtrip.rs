@@ -22,8 +22,8 @@ use figaro_kernel::types::*;
 mod common;
 use common::one_of_each_operation;
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_resolve, signed_commit, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    batch, domain, make_signing_key, root_order, signed_commit, signed_resolve, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1_KEY, TOKEN,
 };
 
 /// Serialize as SP1's stdin does, read back as the guest does, and hold the
@@ -90,34 +90,18 @@ fn a_guest_input_with_every_variant_crosses_bincode_unchanged() {
 #[test]
 fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
     let domain = domain();
-    let order = Commitment {
-        process_id: B256::ZERO,
-        buyer: BUYER,
-        seller: SELLER1,
-        token: TOKEN,
-        payment: U256::from(100u64),
-        running_total: U256::from(100u64),
-        checkout_hash: keccak256("bincode"),
-        salt: U256::from(1u64),
-        commit_deadline: U256::from(2000u64),
-    };
+    let order = root_order(U256::from(100u64), keccak256("bincode"), 1);
     let (_, process_id) = derive_commitment_ids(&domain, &order);
-    let buyer = make_signing_key(BUYER_KEY);
-    let input = BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations: vec![
-            signed_commit(&order, BUYER_KEY, SELLER1_KEY),
-            KernelOp::Resolve {
-                process_id,
-                running_total: order.payment,
-                commitments: vec![order.clone()],
-                buyer_sig: sign_resolve(&process_id, &order.payment, &domain, &buyer),
-            },
-        ],
-        prev_state: empty_snapshot(),
-    };
+    let input = batch(vec![
+        signed_commit(&order, BUYER_KEY, SELLER1_KEY),
+        signed_resolve(
+            process_id,
+            order.payment,
+            vec![order.clone()],
+            &domain,
+            &make_signing_key(BUYER_KEY),
+        ),
+    ]);
     let guest = guest_input(&input).expect("the witness builds");
     assert!(
         !guest.prev_witness.processes.is_empty() && !guest.prev_witness.orders.is_empty(),
@@ -134,7 +118,7 @@ fn eight_distinct_words() -> PublicValues {
     PublicValues {
         prev_state_root: B256::repeat_byte(0x01),
         new_state_root: B256::repeat_byte(0x02),
-        chain_id: 31337,
+        chain_id: CHAIN_ID,
         verifying_contract: BUYER,
         token_ops_hash: B256::repeat_byte(0x03),
         attestation_events_hash: B256::repeat_byte(0x04),
@@ -155,7 +139,7 @@ fn the_public_values_are_eight_words_each_at_its_index() {
 
     let word = |i: usize| B256::from_slice(&abi[i * 32..(i + 1) * 32]);
     let mut chain_word = [0u8; 32];
-    chain_word[24..].copy_from_slice(&31337u64.to_be_bytes());
+    chain_word[24..].copy_from_slice(&CHAIN_ID.to_be_bytes());
     let mut addr_word = [0u8; 32];
     addr_word[12..].copy_from_slice(BUYER.as_slice());
     let mut ts_word = [0u8; 32];
