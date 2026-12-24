@@ -22,7 +22,7 @@ import { encodePresentationRequest, type PresentationRequestV1 } from "../src/cl
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, SELLER, buyerW, sellerW } from "./offerHandshake.js";
+import { SELLER, buyerW, sellerW } from "./offerHandshake.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {

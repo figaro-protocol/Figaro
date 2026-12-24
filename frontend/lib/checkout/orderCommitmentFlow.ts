@@ -880,6 +880,25 @@ export function useOrderCommitmentFlow() {
         if (destination === "no-key") throw new NoSealingKeyError(incoming.commitment.buyer);
     }, [chainId, publicClient]);
 
+    /** Send a candidate's answer `returned` to the buyer of `incoming`,
+     *  sealed. An answer that differs from the draft it answers goes on the
+     *  draft's own conversation id ("request-thread"). */
+    const relayAnswer = useCallback((
+        incoming: CommitmentPayload,
+        returned: CommitmentPayload,
+        senderAddress: string,
+        thread?: "request-thread",
+    ) => relayCommitmentPayload({
+        payload: returned,
+        recipientAddress: incoming.commitment.buyer,
+        senderAddress,
+        walletClient: walletClient ?? null,
+        chainId,
+        handoffMessaging: services.handoffMessaging,
+        readKey: sealingKeyReaderFor(publicClient, chainId),
+        ...(thread ? { threadOrderId: commitmentOrderHash(incoming.commitment, chainId) } : {}),
+    }), [chainId, walletClient, services, publicClient]);
+
     const counterSignAndReturn = useCallback(async (
         incoming: CommitmentPayload,
         ownPresentations?: readonly PresentationAttachment[] | null,
@@ -908,22 +927,14 @@ export function useOrderCommitmentFlow() {
             // The answer goes to the reply key the buyer signed into its
             // draft, else to its published key (`prepareOrder`); with
             // neither, `assertAnswerCanGo` stopped it above.
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-            });
+            await relayAnswer(incoming, returned, address);
             // The answer went sealed to the buyer; the tab keeps the seller's
             // own copy, so `/orders` shows it until the buyer answers.
             keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * CANDIDATE side (RFQ): an inbound QUOTE REQUEST → the person names their
@@ -959,25 +970,16 @@ export function useOrderCommitmentFlow() {
             const sellerSig = await signAs(counter.commitment, counter.agreement);
             const returned: CommitmentPayload = { commitment: counter.commitment, agreement: counter.agreement, sellerSig };
             setStep("sharing");
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-                // A quote is a DIFFERENT struct than the request (the whole
-                // point) — it answers on the REQUEST's conversation id, where
-                // the buyer is listening, and the sealed answer's route is
-                // found under it.
-                threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
-            });
+            // A quote is a DIFFERENT struct than the request (the whole
+            // point) — it answers on the REQUEST's conversation id, where
+            // the buyer is listening, and the sealed answer's route is
+            // found under it.
+            await relayAnswer(incoming, returned, address, "request-thread");
             keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * CANDIDATE side (a race draft or a quote request in its PUBLIC form): a
@@ -1011,22 +1013,13 @@ export function useOrderCommitmentFlow() {
             // to the reply key the buyer signed into its draft, else to its
             // published key (`prepareOrder`); with neither,
             // `assertAnswerCanGo` stopped it above.
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-                // A quoted answer carries another figure: it answers on the
-                // draft's conversation id, where the buyer is listening.
-                threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
-            });
+            // A quoted answer carries another figure: it answers on the
+            // draft's conversation id, where the buyer is listening.
+            await relayAnswer(incoming, returned, address, "request-thread");
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the

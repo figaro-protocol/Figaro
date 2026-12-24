@@ -89,6 +89,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { PresentationAttachment } from "@figaro-protocol/sdk";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
 
 /** The reasons a sealed order that reached the wallet was not opened, in
@@ -880,15 +881,7 @@ function SignPageContent() {
                         testId="sign-token-contract"
                     />
 
-                    {/* Signature status */}
-                    <div className="flex gap-2 text-xs">
-                        <span className={`px-2 py-0.5 rounded ${hasBuyerSig ? "bg-success/20 text-success-fg" : "bg-warning/20 text-warning-fg"}`}>
-                            Buyer: {hasBuyerSig ? "Signed" : "Pending"}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded ${hasSellerSig ? "bg-success/20 text-success-fg" : "bg-warning/20 text-warning-fg"}`}>
-                            Seller: {hasSellerSig ? "Signed" : "Pending"}
-                        </span>
-                    </div>
+                    <SignatureStatusLine hasBuyerSig={hasBuyerSig} hasSellerSig={hasSellerSig} />
 
                     {loadedFromChannel && (
                         <p className="text-xs text-success-fg rounded bg-success/10 border border-success/30 px-2 py-1">
