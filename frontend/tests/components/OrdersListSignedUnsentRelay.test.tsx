@@ -38,7 +38,6 @@ const m = vi.hoisted(() => ({
     client: { chain: { id: 31337 } },
     sent: [] as Array<{ recipientAddress: string; message: SealedCommitmentPayloadMessage }>,
     sellerKey: "",
-    committed: [] as string[],
     inbox: [] as Array<{ payload: unknown; json: string; orderId: string; witnessed: boolean }>,
 }));
 // The seller's member profile publishes its sealing key.
@@ -65,19 +64,6 @@ vi.mock("wagmi", () => ({
     useWriteContract: () => ({ writeContract: () => undefined, data: undefined, isPending: false, isError: false }),
     useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
 }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
-// The chain holds no order yet: the signed one was never relayed.
-vi.mock("@/lib/core/indexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
-    getCoreEvents: async () => {
-        const events = { orderCommitted: m.committed.map((orderHash) => ({ orderHash })), orderResolved: [], processResolved: [] };
-        return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
-    },
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 // The pending predicates and the chain read are the real ones; the channel
 // hands this wallet nothing back of what it sent, and the inbox holds what a
 // test puts in it.
@@ -104,8 +90,8 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: async () => undefined }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
+import { ordersChain } from "../support/ordersListPage";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import {
     SIGNED_SENT_STORAGE_KEY,
@@ -149,7 +135,7 @@ const SELLER_SEALING = generateOrderKeypair();
 beforeEach(() => {
     sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
     sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
-    m.committed = [];
+    ordersChain.committed = [];
     m.inbox = [];
     m.sellerKey = SELLER_SEALING.publicKeyHex;
     m.address = BUYER.address;
@@ -208,7 +194,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
     it("drops the sent order once the chain holds it, and forgets the copy", async () => {
         const payload = await signedPayload();
         const id = keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
-        m.committed = [id];
+        ordersChain.committed = [id];
         render(<OrdersList />);
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-pending-row")).toBeNull();
@@ -241,7 +227,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         first.unmount();
 
         // The chain read now returns the commit: the row and the copy go.
-        m.committed = [id];
+        ordersChain.committed = [id];
         render(<OrdersList />);
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-signed-both-row")).toBeNull();

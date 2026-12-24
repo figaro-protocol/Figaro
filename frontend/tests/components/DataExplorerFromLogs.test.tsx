@@ -12,14 +12,10 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { cachedGetLogsMock, CORE, VERIFIER } from "../support/graphCorpusNet";
 
-const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, NO_ASSEMBLIES, SPECS, nav } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
+const { NO_ASSEMBLIES, nav } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
-    SPECS: { version: 0, loaded: true },
     nav: { searchParams: "view=market" },
 }));
 
@@ -28,19 +24,10 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
     useSearchParams: () => new URLSearchParams(nav.searchParams),
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
-vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/data/analystEndpoint", () => ({
     getAnalystUrl: () => null,
     readAnalystStatus: async () => null,

@@ -14,7 +14,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
 const BUYER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
@@ -70,22 +69,9 @@ import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel"
 import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { sealedMessageFromText } from "@/lib/data/handoff/sealedOrders";
+import { markedOrder } from "../support/signedOrder";
 
-const PAYLOAD = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25_000_000n,
-        runningTotal: 25_000_000n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
-    agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-    buyerSig: "0xabcdef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = markedOrder({ processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER });
 
 function deferred() {
     let resolve!: (v: string) => void;

@@ -69,13 +69,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWriteContract: () => ({ writeContractAsync: writeContractMock, data: undefined, isPending: false }),
     useSignTypedData: () => ({ signTypedDataAsync: signTypedDataMock }),
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 // The order hashes here are labels, not the hashes of the rows' fields; the
 // check that a row hashes to its order hash is `committedRowCommitment.test.ts`'s.
 vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {

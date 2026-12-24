@@ -16,17 +16,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word } from "./__fixtures__/coreLogs";
+import { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT } from "../support/graphCorpusNet";
 
-const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, CLIENT, SPECS, PUBLISHED } = vi.hoisted(() => {
+const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
     const at = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as `0x${string}`;
     return {
-        cachedGetLogsMock: vi.fn(),
         fetchHydratedMock: vi.fn(),
-        CORE: "0x1111111111111111111111111111111111111111",
-        COORDINATOR: "0x3333333333333333333333333333333333333333",
-        VERIFIER: "0x2222222222222222222222222222222222222222",
-        CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
-        SPECS: { version: 0, loaded: true },
         // One stable answer of the registry's scan: two published designs.
         PUBLISHED: {
             read: {
@@ -41,19 +36,9 @@ const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, CLIEN
     };
 });
 
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetContractEvents: async () => [],
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     usePublishedAssemblies: () => PUBLISHED,

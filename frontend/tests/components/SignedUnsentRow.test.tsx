@@ -22,22 +22,13 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/core/useTokenDecimals",async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { SignedUnsentRow, type UnsentHold } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
 
-const PAYLOAD = {
-    commitment: {
-        processId: `0x${"11".repeat(32)}`,
-        buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-        seller: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25_000_000n,
-        runningTotal: 25_000_000n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
-    agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-    buyerSig: "0xabcdef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = markedOrder({
+    processId: `0x${"11".repeat(32)}`,
+    buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    seller: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+});
 
 const LISTINGS = [
     { address: PAYLOAD.commitment.buyer, name: "Buyer B1" },
