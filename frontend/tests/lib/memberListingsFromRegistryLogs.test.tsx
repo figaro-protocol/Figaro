@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 
 // The join under test: the members registry's logs → the one member read
@@ -30,7 +31,6 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
     (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));

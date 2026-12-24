@@ -10,7 +10,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
 
 const STRANGER = "0x00000000000000000000000000000000000000bb";
@@ -39,13 +39,14 @@ vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status:
 
 import "../support/checkoutPageIdle";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { flush } from "../support/readStates";
 
 const LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";
 
 async function renderAs(buyer: string | undefined) {
     m.buyer = buyer;
     const view = render(<CheckoutView sellerAddress={SELLER} />);
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await flush();
     return view;
 }
 

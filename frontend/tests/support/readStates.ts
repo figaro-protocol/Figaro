@@ -18,6 +18,9 @@ export async function flush() {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 }
 
+/** Three turns of the microtask queue inside `act`: a resolved read and the render it causes land, with no timer run (for tests under fake timers). */
+export const flushMicrotasks = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+
 /** One turn of the timer queue, outside `act`: the reads already started settle. */
 export async function flushReads() {
     await new Promise((r) => setTimeout(r, 0));

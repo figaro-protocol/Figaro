@@ -13,8 +13,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import "../support/mounted";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { flush } from "../support/readStates";
 
 const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
@@ -58,7 +60,6 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
     useSearchParams: () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
@@ -114,7 +115,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         m.view = view;
         const { container } = render(<DataExplorer />);
         await waitFor(() => expect(screen.queryByText(/Reading the data and projecting the graphs/)).toBeNull());
-        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        await flush();
         const text = container.textContent ?? "";
         expect(text.length).toBeGreaterThan(0);
         expect(text).not.toMatch(ERROR_TEXT);

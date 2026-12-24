@@ -13,7 +13,7 @@
  */
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { loadPinned } from "../support/pinnedSpec";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 
@@ -38,8 +38,7 @@ const pinned = pinSpec(MODALITY_SPEC);
 
 /** Serve the modality spec to the spec cache, as the registry read does. */
 export async function loadModalitySpec(): Promise<void> {
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(pinned.clauseKey, "mem://test-modality");
+    await loadPinned(pinned, "mem://test-modality");
 }
 
 const agreementOf = (seller: `0x${string}`, modality: string, follows?: Agreement["follows"]): Agreement => ({

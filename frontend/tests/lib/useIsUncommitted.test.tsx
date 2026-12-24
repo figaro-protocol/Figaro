@@ -33,6 +33,7 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => 
 
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
+import { flushMicrotasks } from "../support/readStates";
 
 const PAYLOAD = {
     commitment: {
@@ -50,7 +51,6 @@ const PAYLOAD = {
     buyerSig: "0xdeadbeef",
 } as unknown as CommitmentPayload;
 const EMPTY = { events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] };
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
 describe("useIsUncommitted — a failed read is unknown, retried on the schedule, then known", () => {
     beforeEach(() => {
@@ -69,13 +69,13 @@ describe("useIsUncommitted — a failed read is unknown, retried on the schedule
         expect(result.current.known).toBe(false);
         expect(result.current.isUncommitted(PAYLOAD)).toBe(false);
 
-        await flush();
+        await flushMicrotasks();
         expect(getCoreEventsMock).toHaveBeenCalledTimes(1);
         expect(result.current.known).toBe(false);
         expect(result.current.isUncommitted(PAYLOAD)).toBe(false);
 
         await act(async () => { vi.advanceTimersByTime(contentRetryDelayMs(0)); });
-        await flush();
+        await flushMicrotasks();
         expect(getCoreEventsMock).toHaveBeenCalledTimes(2);
         expect(result.current.known).toBe(true);
         expect(result.current.isUncommitted(PAYLOAD)).toBe(true);
@@ -84,7 +84,7 @@ describe("useIsUncommitted — a failed read is unknown, retried on the schedule
     it("a read that lands first time is known at once", async () => {
         getCoreEventsMock.mockResolvedValue(EMPTY);
         const { result } = renderHook(() => useIsUncommitted());
-        await flush();
+        await flushMicrotasks();
         expect(getCoreEventsMock).toHaveBeenCalledTimes(1);
         expect(result.current.known).toBe(true);
         expect(result.current.isUncommitted(PAYLOAD)).toBe(true);
@@ -102,7 +102,7 @@ describe("useIsUncommitted — an order committed on either path is committed", 
     it("a root order the batch verifier committed, its id derived under the verifier's domain, is not pending", async () => {
         getCoreEventsMock.mockResolvedValue(committedAs(computeOrderHash(PAYLOAD.commitment, 31337, VERIFIER)));
         const { result } = renderHook(() => useIsUncommitted());
-        await flush();
+        await flushMicrotasks();
         expect(result.current.known).toBe(true);
         expect(result.current.isUncommitted(PAYLOAD)).toBe(false);
     });
@@ -110,7 +110,7 @@ describe("useIsUncommitted — an order committed on either path is committed", 
     it("a root order FigaroCore committed is not pending", async () => {
         getCoreEventsMock.mockResolvedValue(committedAs(computeOrderHash(PAYLOAD.commitment, 31337, CORE)));
         const { result } = renderHook(() => useIsUncommitted());
-        await flush();
+        await flushMicrotasks();
         expect(result.current.isUncommitted(PAYLOAD)).toBe(false);
     });
 });

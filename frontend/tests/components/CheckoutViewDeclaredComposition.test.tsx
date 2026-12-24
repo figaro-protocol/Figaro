@@ -12,7 +12,7 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { BUYER, SELLER } from "../support/parties";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
@@ -48,6 +48,7 @@ vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status:
 import "../support/checkoutPageIdle";
 import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { flush } from "../support/readStates";
 
 // A stranger's clause: it declares a composition under an interface no one
 // in the repository has named, and two composition fields, one required.
@@ -82,7 +83,7 @@ async function renderWith(node: "agreement-0" | "agreement-1" | "agreement-2", c
         : [{ id: "agreement-0" }, { id: "agreement-1" }, { id: "agreement-2" }];
     m.clausesByNode = { [node]: { [clauseKey]: {} } };
     const view = render(<CheckoutView sellerAddress={SELLER} />);
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await flush();
     return view;
 }
 

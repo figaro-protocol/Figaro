@@ -5,6 +5,7 @@
  * message says the profile update itself stands.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
@@ -25,7 +26,6 @@ vi.mock("next/navigation", () => {
     return { useRouter: () => router };
 });
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useMembersRegistry", async () => {
     const React = await import("react");
     return {
