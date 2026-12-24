@@ -43,9 +43,18 @@ interface Props {
     onChanged?: () => void;
 }
 
+/** What the holder keeps in this browser: its private entries, and the sealing keys among them. */
+function keptBy(holder: WitnessHolder): { count: number; keysHeld: number } {
+    return { count: countHeldWitnessContent(holder), keysHeld: heldSealingKeys(holder).keys.length };
+}
+
+/** An export's file name: the chain and the head of the holder's address. */
+function exportFileName(holder: WitnessHolder, kind: "" | "-encrypted"): string {
+    return `figaro-private-filings${kind}-${holder.chainId}-${holder.address.slice(0, 10).toLowerCase()}.json`;
+}
+
 export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: Props) {
-    const [count, setCount] = useState(() => countHeldWitnessContent(holder));
-    const [keysHeld, setKeysHeld] = useState(() => heldSealingKeys(holder).keys.length);
+    const [{ count, keysHeld }, setKept] = useState(() => keptBy(holder));
     const [note, setNote] = useState<string | null>(null);
     const [confirmRemove, setConfirmRemove] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -54,17 +63,14 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
     // Read again during render, on the render the holder or the key changes
     // (`useDepsChanged`), as the initial count is.
     const countInputsChanged = useDepsChanged([holder, refreshKey]);
-    if (countInputsChanged) {
-        setCount(countHeldWitnessContent(holder));
-        setKeysHeld(heldSealingKeys(holder).keys.length);
-    }
+    if (countInputsChanged) setKept(keptBy(holder));
 
     const handleExport = useCallback(() => {
         const text = exportKeptWitnessContent(holder);
         if (!text) return;
         saveBlob(
             new Blob([text], { type: "application/json" }),
-            `figaro-private-filings-${holder.chainId}-${holder.address.slice(0, 10).toLowerCase()}.json`,
+            exportFileName(holder, ""),
         );
         setNote(`Exported ${plural(count, "entry", "entries")}. The file holds the content in plaintext: keep it where only you can open it.`);
     }, [holder, count]);
@@ -89,7 +95,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
         }
         saveBlob(
             new Blob([await sealHoldings(text, derived.key, holder)], { type: "application/json" }),
-            `figaro-private-filings-encrypted-${holder.chainId}-${holder.address.slice(0, 10).toLowerCase()}.json`,
+            exportFileName(holder, "-encrypted"),
         );
         setNote(`Exported ${plural(count, "entry", "entries")}, encrypted with a key only this wallet's signature gives.`);
     }, [holder, count, keyFromWallet]);
@@ -107,8 +113,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
         }
         const result = importKeptWitnessContent(holder, text);
         setNote(result.refusal ?? `Imported ${plural(result.kept, "entry", "entries")}${result.dropped > 0 ? `; ${plural(result.dropped, "entry", "entries")} failed a check and ${result.dropped === 1 ? "was" : "were"} dropped` : ""}.`);
-        setCount(countHeldWitnessContent(holder));
-        setKeysHeld(heldSealingKeys(holder).keys.length);
+        setKept(keptBy(holder));
         onChanged?.();
     }, [holder, onChanged, keyFromWallet]);
 
@@ -116,8 +121,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
         const removed = forgetHeldWitnessContent(holder);
         setConfirmRemove(false);
         setNote(`Removed ${plural(removed, "entry", "entries")} from this browser.`);
-        setCount(0);
-        setKeysHeld(0);
+        setKept({ count: 0, keysHeld: 0 });
         onChanged?.();
     }, [holder, onChanged]);
 
