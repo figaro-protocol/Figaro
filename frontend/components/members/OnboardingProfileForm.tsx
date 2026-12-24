@@ -129,23 +129,39 @@ export function fromDraft(draft: OnboardingProfileDraft | undefined): FormState 
     };
 }
 
-export function toDraft(form: FormState): OnboardingProfileDraft {
+/** Whether a row's address can stand in the profile: all lower case, or mixed
+ *  case with a valid EIP-55 checksum. The zero address and a bad checksum cannot. */
+function isSavableTokenAddress(address: string): boolean {
+    const integrity = addressIntegrity(address);
+    return integrity === "lowercase" || integrity === "checksum-valid";
+}
+
+/**
+ * The rows of the accepted-token list that count, as the profile carries them:
+ * a savable address (`isSavableTokenAddress`), a symbol the chain gave, and the
+ * first row of each address. The ONE rule: what is saved, what the default
+ * pricing token is chosen among, and whether the list holds a token at all.
+ */
+export function validAcceptedTokens(rows: FormState["acceptedTokens"]): AcceptedTokenMetadata[] {
     const seen = new Set<string>();
-    const validTokens: AcceptedTokenMetadata[] = [];
-    for (const t of form.acceptedTokens) {
-        const integrity = addressIntegrity(t.address);
-        const formatOk = integrity === "lowercase" || integrity === "checksum-valid";
-        if (!formatOk || !t.symbol.trim()) continue;
+    const valid: AcceptedTokenMetadata[] = [];
+    for (const t of rows) {
+        if (!isSavableTokenAddress(t.address) || !t.symbol.trim()) continue;
         const lc = t.address.toLowerCase();
         if (seen.has(lc)) continue;
         seen.add(lc);
-        validTokens.push({
+        valid.push({
             address: t.address as `0x${string}`,
             symbol: t.symbol.trim(),
             ...(t.name ? { name: t.name } : {}),
             ...(t.logoURI ? { logoURI: t.logoURI } : {}),
         });
     }
+    return valid;
+}
+
+export function toDraft(form: FormState): OnboardingProfileDraft {
+    const validTokens = validAcceptedTokens(form.acceptedTokens);
 
     const defaultToken = validTokens.find(
         (t) => hexEqual(t.address, form.defaultTokenAddress),
@@ -237,10 +253,7 @@ export function OnboardingProfileForm({
         update({ profile: toDraft(form) });
     }, [form, hydrated, update]);
 
-    const validTokens = useMemo(
-        () => form.acceptedTokens.filter((t) => isValidAddress(t.address) && t.symbol.trim()),
-        [form.acceptedTokens],
-    );
+    const validTokens = useMemo(() => validAcceptedTokens(form.acceptedTokens), [form.acceptedTokens]);
 
     // Auto-select the first valid token as the default pricing token
     // when (a) nothing is selected yet, or (b) the previously-selected
@@ -788,9 +801,10 @@ interface AcceptedTokenRowProps {
  */
 function AcceptedTokenRow({ value, onChange, onRemove, hasError = false, isDuplicate = false }: AcceptedTokenRowProps) {
     const integrity = addressIntegrity(value.address);
-    const formatOk = integrity === "lowercase" || integrity === "checksum-valid";
+    const formatOk = isSavableTokenAddress(value.address);
     // Only fetch symbol() once the address passes local checks AND
-    // isn't a flagged duplicate — saves an RPC call per bad row.
+    // isn't a flagged duplicate — saves an RPC call per bad row. The row's
+    // is the one read: the input below shows what it gives and reads nothing.
     const { data: resolvedSymbol, isLoading } = useTokenSymbol(formatOk && !isDuplicate ? value.address : "");
 
     // When the on-chain symbol resolves, persist it. Guard avoids loops.
@@ -832,6 +846,8 @@ function AcceptedTokenRow({ value, onChange, onRemove, hasError = false, isDupli
                 onChange={(addr) => onChange({ address: addr, symbol: "" })}
                 onRemove={onRemove}
                 hasError={rowHasError}
+                symbol={resolvedSymbol}
+                symbolLoading={isLoading}
             />
             {symbolHint && <p className="text-xs text-ink-muted">{symbolHint}</p>}
         </div>

@@ -5,16 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { TokenAddressInput } from '@/components/members/TokenAddressInput';
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-// ── Override global wagmi mock for useReadContract ────────────────────────────
-
-const useReadContractMock = vi.fn();
-
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}, {
-    useReadContract: (...args: unknown[]) => useReadContractMock(...args),
-}));
-
 // `isValidAddress` (pure function) is unit-tested in tests/lib/addressIntegrity.test.ts.
-// This file covers the COMPONENT behavior only.
+// This file covers the COMPONENT behavior only. The input reads nothing from
+// the chain: its caller hands it the symbol its own read gave (`symbol`,
+// `symbolLoading`), so one row makes one read under one rule.
 
 // ── TokenAddressInput ─────────────────────────────────────────────────────────
 
@@ -22,7 +16,6 @@ describe('TokenAddressInput', () => {
     const VALID_ADDR = ANVIL_ACCOUNTS[1];
 
     it('calls onChange when the user types', async () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
         const onChange = vi.fn();
         render(<TokenAddressInput value="" onChange={onChange} />);
 
@@ -33,37 +26,32 @@ describe('TokenAddressInput', () => {
     });
 
     it('shows the resolved symbol when the address is valid and symbol loaded', () => {
-        useReadContractMock.mockReturnValue({ data: 'USDC', isLoading: false });
-        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} />);
+        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} symbol="USDC" />);
 
         expect(screen.getByText('USDC')).toBeInTheDocument();
     });
 
     it('shows "…" while symbol is loading', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: true });
-        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} />);
+        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} symbolLoading />);
 
         expect(screen.getByText('…')).toBeInTheDocument();
     });
 
     it('a failed symbol() read shows no indicator at all — nothing that says the token is valid', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error('rpc down') });
-        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} />);
+        render(<TokenAddressInput value={VALID_ADDR} onChange={vi.fn()} symbol={undefined} symbolLoading={false} />);
 
         const input = screen.getByPlaceholderText('0x… token address');
         expect(input.parentElement!.querySelector('span')).toBeNull();
     });
 
     it('shows no symbol indicator for an invalid address, even when a symbol would resolve', () => {
-        useReadContractMock.mockReturnValue({ data: 'USDC', isLoading: true });
-        render(<TokenAddressInput value="0xbad" onChange={vi.fn()} />);
+        render(<TokenAddressInput value="0xbad" onChange={vi.fn()} symbol="USDC" symbolLoading />);
 
         const input = screen.getByPlaceholderText('0x… token address');
         expect(input.parentElement!.querySelector('span')).toBeNull();
     });
 
     it('applies the error-token border for an invalid partial address', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
         render(<TokenAddressInput value="0xbad" onChange={vi.fn()} />);
 
         // The bare `error` token, not a tinted `/N` fraction: here the border is
@@ -74,14 +62,12 @@ describe('TokenAddressInput', () => {
     });
 
     it('does not show the remove button when onRemove is omitted', () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
         render(<TokenAddressInput value="" onChange={vi.fn()} />);
 
         expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     });
 
     it('calls onRemove when the remove button is clicked', async () => {
-        useReadContractMock.mockReturnValue({ data: undefined, isLoading: false });
         const onRemove = vi.fn();
         render(<TokenAddressInput value="" onChange={vi.fn()} onRemove={onRemove} />);
 

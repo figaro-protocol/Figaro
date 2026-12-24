@@ -5,7 +5,7 @@
  * only what the chain said: nothing.
  */
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { WALLET } from "../support/parties";
 import { render } from "@testing-library/react";
@@ -24,7 +24,7 @@ vi.mock("@/components/members/commonTokens", () => ({ getCommonTokens: () => [] 
 const STATE = {
     profile: {
         name: "Seller",
-        acceptedTokens: [{ address: TOKEN, symbol: "" }],
+        acceptedTokens: [{ address: TOKEN, symbol: "" }] as { address: string; symbol: string }[],
         defaultTokenAddress: TOKEN,
     },
 };
@@ -64,5 +64,31 @@ describe("OnboardingProfileForm — a failed symbol() read gives no verdict", ()
         expect(text).not.toMatch(/not an ERC-20/i);
         expect(text).not.toMatch(/unreachable/i);
         expect(text).not.toContain("✓");
+    });
+});
+
+// The default pricing token is chosen among the rows the profile will carry
+// (`validAcceptedTokens`): a row the save drops is never offered as the token
+// the catalog is priced in.
+describe("OnboardingProfileForm — the default pricing token is offered among the saved rows only", () => {
+    const ZERO = "0x0000000000000000000000000000000000000000";
+    const BAD_CHECKSUM = "0x5FbDB2315678afecb367f032d93F642f64180aa3".replace("5Fb", "5fB");
+    const STORED = STATE.profile.acceptedTokens;
+    afterEach(() => {
+        STATE.profile.acceptedTokens = STORED;
+    });
+    const offered = (container: HTMLElement) =>
+        [...container.querySelectorAll<HTMLInputElement>('input[name="defaultTokenAddress"]')].map((r) => r.value);
+
+    it.each([
+        ["a second row of the same token", { address: TOKEN, symbol: "TKN" }],
+        ["the zero address", { address: ZERO, symbol: "ZERO" }],
+        ["an address whose checksum is wrong", { address: BAD_CHECKSUM, symbol: "BAD" }],
+    ])("%s is not offered", (_label, row) => {
+        read.error = new Error("unanswered");
+        read.symbol = undefined;
+        STATE.profile.acceptedTokens = [{ address: TOKEN, symbol: "TKN" }, row];
+        const { container } = render(<OnboardingProfileForm />);
+        expect(offered(container)).toEqual([TOKEN]);
     });
 });
