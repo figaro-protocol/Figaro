@@ -16,6 +16,7 @@ import {
     requestOrderAllowance, signOrderAllowance, type WalletRpc,
 } from "../src/orderPayment.js";
 import type { Address, Hex } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
 
 const OPERATOR: Address = "0x1111111111111111111111111111111111111111";
 const MANAGER: Address = "0x2222222222222222222222222222222222222222";
@@ -211,7 +212,7 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
         const calls: Call[] = [];
         const pulled = charges.filter((c) => c.from);
         if (pulled.length > 0) {
-            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: 31337, expiry: 1_700_003_600, salt: BigInt(i) })));
+            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: CHAIN_ID, expiry: 1_700_003_600, salt: BigInt(i) })));
             const redeem = encodeFunctionData({
                 abi: BATCH_LANDING_ABI,
                 functionName: "redeemDelegations",

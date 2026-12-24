@@ -377,7 +377,7 @@ describe("the founder's address", () => {
     });
 
     it("is refused where none is stated", () => {
-        expect(founderOf(31337)).toBe(FOUNDER_BY_CHAIN[31337]);
+        expect(founderOf(CHAIN_ID)).toBe(FOUNDER_BY_CHAIN[CHAIN_ID]);
         expect(() => founderOf(1)).toThrow(/states no founder's address for chain 1/);
         expect(() => founderOf(424242)).toThrow(/chain 424242/);
     });

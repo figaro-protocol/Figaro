@@ -30,7 +30,7 @@ import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLI
 import { hydrateAuthored } from "./hydrate.js";
 import type { Hex } from "../src/types.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CORE, TOKEN } from "./parties.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -59,7 +59,7 @@ async function signedOffer(): Promise<CommitmentPayload> {
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
     return buildBuyerOffer(createWalletClient({ account: BUYER, transport: http("http://localhost:0") }), {
-        assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: 31337, core: CORE,
+        assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
         deadline: 1_900_000_000n, specs: SPECS,
         overrides: {
             [COMMERCE]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "500" }] },

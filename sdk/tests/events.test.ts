@@ -12,7 +12,7 @@ import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
 import { logClient, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, SELLER, TOKEN, VERIFIER } from "./parties.js";
+import { BUYER, CORE, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
@@ -400,7 +400,6 @@ describe("logReadRetry", () => {
 
 // ── Attestations from both resolution paths ─────────────────────────────────
 
-const COORDINATOR = "0x000000000000000000000000000000000000a77e" as Address;
 
 /** A real `Attestation` log, encoded with the coordinator's ABI (the batch
  *  verifier re-emits under the same topic), under `address`. */

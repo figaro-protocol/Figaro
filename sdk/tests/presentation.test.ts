@@ -21,6 +21,7 @@ import {
 import { encodePresentationRequest, type PresentationRequestV1, type PresentationV1 } from "../src/clauses/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { presentationRequestsOf } from "../src/presentation.js";
+import { CHAIN_ID } from "./parties.js";
 
 const STAND_IN = "test-stand-in-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -103,7 +104,7 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
         standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
     });
-    const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: 31337, contract: CORE });
+    const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE });
 
     it("the holder's attachment for an order verifies for that order and does not verify for another", async () => {
         const a = order(1n);
@@ -115,7 +116,7 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
         expect(forA.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
         const forB = await checkAgreementPresentations({ ...ctx(order(2n)), attachments, fetchJson, holder: "seller" });
         expect(forB.map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);
-        expect(presentationChallenge(order(2n), 31337, CORE).challenge).not.toBe(presentationChallenge(a, 31337, CORE).challenge);
+        expect(presentationChallenge(order(2n), CHAIN_ID, CORE).challenge).not.toBe(presentationChallenge(a, CHAIN_ID, CORE).challenge);
     });
 
     it("a request with no attachment is unchecked; a holder filter keeps only that party's requests", async () => {
@@ -151,7 +152,7 @@ describe("presentation — the edges of each check", () => {
             processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
             payment: 100n, runningTotal: 100n, checkoutHash, salt: 1n, commitDeadline: 2000n,
         } as Commitment,
-        agreement, specs: TWO, chainId: 31337, contract: CORE,
+        agreement, specs: TWO, chainId: CHAIN_ID, contract: CORE,
     });
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
         standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },

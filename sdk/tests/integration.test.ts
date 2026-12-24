@@ -55,6 +55,7 @@ import { readFundingLegs } from "../src/derive/fundingLegs.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 // ── The chain, or the file fails ────────────────────────────────────────────
 
@@ -164,7 +165,7 @@ describe("SDK Integration (Anvil)", () => {
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         // ── 3. Build commitment via SDK ─────────────────────────────────
-        const domain = buildDomain(31337, coreAddress);
+        const domain = buildDomain(CHAIN_ID, coreAddress);
         const checkoutHash = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 
         // Deadline derives from CHAIN time — block.timestamp is FigaroCore's
@@ -256,7 +257,7 @@ describe("SDK Integration (Anvil)", () => {
         const CEILING = 1000n * 10n ** 18n;
         const WINNING_QUOTE = 500n * 10n ** 18n;
         const LOSING_QUOTE = 700n * 10n ** 18n;
-        const ctx = { chainId: 31337, core: coreAddress };
+        const ctx = { chainId: CHAIN_ID, core: coreAddress };
 
         // ── 1. The buyer drafts one quote request per candidate at their
         //       ceiling; the priced fields name the buyer's OWN clause. ──
@@ -270,7 +271,7 @@ describe("SDK Integration (Anvil)", () => {
         ];
         const requestFor = (candidate: Address) => buildQuoteRequest({
             assembly: assembly, buyer: buyerAccount.address, seller: candidate, currency: tokenAddress,
-            ceiling: CEILING, chainId: 31337, core: coreAddress, pricedFields,
+            ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {
                 [keyOf("figaro-commerce")]: {
@@ -308,7 +309,7 @@ describe("SDK Integration (Anvil)", () => {
         // ── 4. The buyer signs EXACTLY ONE quote — the selection — and
         //       commits it. The winner's countersignature is already on the
         //       struct; the losing quote expires inert at its deadline. ──
-        const domain = buildDomain(31337, coreAddress);
+        const domain = buildDomain(CHAIN_ID, coreAddress);
         const buyerSig = await buyerWallet.signTypedData({
             domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: winner!.reply.commitment,
         });

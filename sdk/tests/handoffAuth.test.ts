@@ -83,7 +83,7 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
     });
 
     it("refuses a message signed under another contract of the same chain", async () => {
-        const msg = await sellerOffer({}, { chainId: 31337, contract: VERIFIER });
+        const msg = await sellerOffer({}, { chainId: CHAIN_ID, contract: VERIFIER });
         expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
     });
 

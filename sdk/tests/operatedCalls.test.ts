@@ -14,6 +14,7 @@ import {
     OPERATED_CALLS, SIGNING_DOMAINS, operatedSelectors, selectorNames,
     policyCallsFromRecord, checkPolicyCalls, validatePolicy, APPROVE_SELECTOR,
 } from "../src/signer/index.js";
+import { CHAIN_ID } from "./parties.js";
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;
 const TOKEN = A(0xee);
@@ -21,7 +22,7 @@ const TOKEN = A(0xee);
 /** A record holding every key the source names, each at its own address. */
 function fullRecord(): Record<string, unknown> {
     const keys = new Set<string>([...Object.keys(OPERATED_CALLS), ...SIGNING_DOMAINS]);
-    return Object.fromEntries([["chainId", 31337], ...[...keys].map((k, i) => [k, A(i + 1)])]);
+    return Object.fromEntries([["chainId", CHAIN_ID], ...[...keys].map((k, i) => [k, A(i + 1)])]);
 }
 
 const sig = (s: string) => toFunctionSelector(s);
@@ -83,7 +84,7 @@ describe("policyCallsFromRecord — the source paired with one record's addresse
         expect(calls.contracts[record.keyRegistry as Address]).toEqual(operatedSelectors().keyRegistry);
         expect(calls.contracts[TOKEN]).toEqual([APPROVE_SELECTOR]);
         const r = validatePolicy({
-            chainId: 31337, verifyingContracts: calls.verifyingContracts, contracts: calls.contracts, token: TOKEN,
+            chainId: CHAIN_ID, verifyingContracts: calls.verifyingContracts, contracts: calls.contracts, token: TOKEN,
             ceilings: { perAction: "1", perPeriod: "2", periodSecs: 86400 },
             egress: ["http://127.0.0.1:8545"], rpcUrl: "http://127.0.0.1:8545",
         });

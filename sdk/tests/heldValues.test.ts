@@ -30,6 +30,7 @@ import klerosSpecRaw from "../../clauses/figaro-arbitration-kleros.json" with { 
 import klerosCoreSpecRaw from "../../clauses/figaro-arbitration-kleros-core.json" with { type: "json" };
 import courtList from "../../test/fixtures/kleros-courts.json" with { type: "json" };
 import coreCourtList from "./fixtures/kleros-core-courts.json" with { type: "json" };
+import { CHAIN_ID } from "./parties.js";
 
 interface Court { id: number; parent: number; name: string; policy: string }
 interface Chain { chainId: number; arbitrator: string; policyRegistry: string; courts: Court[] }
@@ -182,8 +183,8 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
     });
 
     it("a chain the hint gives no contracts for is unhinted, and a checkout offers every value there", async () => {
-        expect(await readHeldValuesOutcome(hint, 31337, clientHolding(SEPOLIA))).toEqual({ kind: "unhinted" });
-        expect(await readHeldValues(hint, 31337, clientHolding(SEPOLIA))).toBe("all");
+        expect(await readHeldValuesOutcome(hint, CHAIN_ID, clientHolding(SEPOLIA))).toEqual({ kind: "unhinted" });
+        expect(await readHeldValues(hint, CHAIN_ID, clientHolding(SEPOLIA))).toBe("all");
     });
 
     it("a standard a stranger registers is read through the same call", async () => {
