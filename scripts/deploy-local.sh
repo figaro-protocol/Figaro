@@ -89,21 +89,26 @@ FORGE_OUT=$(forge script script/Deploy.s.sol:Deploy \
     --broadcast --slow --via-ir $VERIFY_FLAG 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
 echo "$FORGE_OUT"
 
-# ── Parse addresses from console.log output (macOS-safe: no grep -P) ────────────
-CORE_ADDR=$(echo "$FORGE_OUT"        | grep 'FigaroCore deployed at:'             | grep -oE '0x[0-9a-fA-F]+')
-TOKEN_ADDR=$(echo "$FORGE_OUT"       | grep 'MockERC20 deployed at:'              | grep -oE '0x[0-9a-fA-F]+')
-PERMIT_ADDR=$(echo "$FORGE_OUT"      | grep 'MockPermitToken deployed at:'        | grep -oE '0x[0-9a-fA-F]+')
-ATTESTATION_ADDR=$(echo "$FORGE_OUT" | grep 'AttestationCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-SWAP_COORD_ADDR=$(echo "$FORGE_OUT"  | grep 'WitnessSwapAndCommitCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-KEY_ADDR=$(echo "$FORGE_OUT"         | grep 'KeyRegistry deployed at:'            | grep -oE '0x[0-9a-fA-F]+')
-MEMBERS_ADDR=$(echo "$FORGE_OUT"    | grep 'MembersRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
-DAO_TREASURY_ADDR=$(echo "$FORGE_OUT" | grep 'MockTreasuryMultisig deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-BATCH_VERIFIER_ADDR=$(echo "$FORGE_OUT" | grep 'FigaroBatchVerifier deployed at:' | grep -oE '0x[0-9a-fA-F]+')
+# ── Parse addresses from console.log output ─────────────────────────────────
+# printed_address (deploy-common.sh) reads a line forge did not print as empty,
+# so the refusal below names it; under `set -e` a failing grep would end this
+# script unexplained.
+CORE_ADDR=$(printed_address 'FigaroCore deployed at:')
+TOKEN_ADDR=$(printed_address 'MockERC20 deployed at:')
+PERMIT_ADDR=$(printed_address 'MockPermitToken deployed at:')
+ATTESTATION_ADDR=$(printed_address 'AttestationCoordinator deployed at:')
+SWAP_COORD_ADDR=$(printed_address 'WitnessSwapAndCommitCoordinator deployed at:')
+KEY_ADDR=$(printed_address 'KeyRegistry deployed at:')
+MEMBERS_ADDR=$(printed_address 'MembersRegistry deployed at:')
+DAO_TREASURY_ADDR=$(printed_address 'MockTreasuryMultisig deployed at:')
+BATCH_VERIFIER_ADDR=$(printed_address 'FigaroBatchVerifier deployed at:')
 
-if [ -z "$CORE_ADDR" ]; then
-  echo "❌ Could not parse FigaroCore address from forge output. Aborting env update."
-  exit 1
-fi
+for parsed in CORE_ADDR TOKEN_ADDR PERMIT_ADDR ATTESTATION_ADDR SWAP_COORD_ADDR KEY_ADDR MEMBERS_ADDR DAO_TREASURY_ADDR BATCH_VERIFIER_ADDR; do
+  if [ -z "${!parsed}" ]; then
+    echo "❌ Could not parse $parsed from forge output. Aborting env update."
+    exit 1
+  fi
+done
 
 # ── Gas top-up for anvil[10..19] — belt-and-suspenders, local Anvil only ──
 # Anvil MUST be started with every account of test/fixtures/anvilAccounts.ts
