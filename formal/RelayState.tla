@@ -374,13 +374,6 @@ RebuildableFromChain ==
 (* the verifier's root (in the kept file, or in the journal — adopted).    *)
 (* Otherwise it refuses: no step.                                          *)
 (***************************************************************************)
-StartHolding(r) ==
-    /\ ~alive[r]
-    /\ kept[r] = vRoot
-    /\ alive' = [alive EXCEPT ![r] = TRUE]
-    /\ mirror' = [mirror EXCEPT ![r] = kept[r]]
-    /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, ready, phase, inflight, kept, journal, knownRevoked>>
-
 StartAdopting(r) ==
     /\ ~alive[r]
     /\ kept[r] # vRoot
@@ -389,8 +382,9 @@ StartAdopting(r) ==
     /\ \E written \in BOOLEAN : Adopt(r, vRoot, written)
     /\ UNCHANGED <<vRoot, hist, published, nextId, revoked, ready, phase, inflight, knownRevoked>>
 
-\* The verifier could not be read at start (it may not be deployed yet):
-\* the relay starts on its kept file, and the batch loop reads again.
+\* The relay starts on its kept file: the file holds the verifier's root,
+\* or the verifier could not be read at start (it may not be deployed yet)
+\* and the batch loop reads again. The step is the same in both cases.
 StartUnread(r) ==
     /\ ~alive[r]
     /\ alive' = [alive EXCEPT ![r] = TRUE]
@@ -569,7 +563,7 @@ Crash(r) ==
 
 Next ==
     \/ /\ \E r \in Relays :
-            \/ StartHolding(r) \/ StartAdopting(r) \/ StartUnread(r) \/ StartFromChain(r)
+            \/ StartAdopting(r) \/ StartUnread(r) \/ StartFromChain(r)
             \/ TickCurrent(r) \/ TickAdopt(r) \/ TickOutOfStep(r)
             \/ Build(r) \/ Send(r) \/ HoldAfterSend(r)
             \/ Landed(r) \/ NotLanded(r) \/ RefusedRevoked(r) \/ Crash(r)
