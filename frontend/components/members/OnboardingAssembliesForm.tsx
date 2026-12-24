@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { bindingIdOf } from "@/lib/shared/bindingId";
 import { ZERO_ADDRESS, hexEqual } from "@/lib/shared/evm";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
@@ -59,7 +60,7 @@ function buildBinding(
     paths: ResolutionUniverse[] | undefined,
 ): ProcessBindingRecord {
     return {
-        bindingId: `binding:${wallet.toLowerCase()}:${choice.processDesignHash.toLowerCase()}`,
+        bindingId: bindingIdOf(wallet, choice.processDesignHash),
         subjectAddress: wallet,
         processDesignHash: choice.processDesignHash,
         coSellerBindings: coSellerBindings.length > 0 ? coSellerBindings : undefined,

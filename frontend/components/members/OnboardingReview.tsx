@@ -16,6 +16,7 @@ import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboardingState";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { bindingIdOf } from "@/lib/shared/bindingId";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import {
     useMemberProfile,
@@ -87,7 +88,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
         processBindings: state.assemblies?.map((b) => ({
             ...b,
             subjectAddress: wallet,
-            bindingId: `binding:${wallet.toLowerCase()}:${b.processDesignHash.toLowerCase()}`,
+            bindingId: bindingIdOf(wallet, b.processDesignHash),
         })),
         // Absence is each optional list's no-declaration state — an
         // empty list pins NO field, never `[]`.

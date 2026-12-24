@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
+import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
 import { truncateHex } from "@/lib/shared/formatHex";
 import {
@@ -43,7 +44,6 @@ import {
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
-const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Process designs", members: "Members" };
 // ONE role, plainly phrased: the wallet that registered the row — both
 // contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
 // the same per-wallet role); the reader sees one expression.
@@ -51,7 +51,7 @@ const SORT_LABEL: Record<(typeof REGISTRY_SORTS)[number], string> = { article: "
 const STAKE_LABEL: Record<(typeof STAKE_VIEWS)[number], string> = { live: "Live stake", withdrawn: "Stake withdrawn", all: "All" };
 
 /** The family row, as the shared WAI-ARIA tab set's items. */
-const FAMILY_TABS = REGISTRY_FAMILIES.map((f) => ({ value: f, label: FAMILY_LABEL[f], testId: `registry-family-${f}` }));
+const FAMILY_TABS = REGISTRY_FAMILIES.map((f) => ({ value: f, label: REGISTRY_FAMILY_NAMES[f].title, testId: `registry-family-${f}` }));
 
 /** Row descriptions — the spec's / assembly's / profile's own short words. */
 type RowText = { description: string };
@@ -170,7 +170,7 @@ export function RegistryExplorer() {
 
             <p className="text-sm text-ink-muted leading-relaxed">
                 What is registered on the network this site reads &mdash; every row an on-chain
-                registration, its content fetched from IPFS. What a {FAMILY_LABEL[state.family].toLowerCase().replace(/s$/, "")}{" "}
+                registration, its content fetched from IPFS. What a {REGISTRY_FAMILY_NAMES[state.family].singular}{" "}
                 <em>is</em> lives on{" "}
                 <Link href={FAMILY_CONCEPT_ROUTE[state.family]} className="text-ink-heading hover:underline">
                     {FAMILY_CONCEPT_ROUTE[state.family]}
@@ -190,7 +190,7 @@ export function RegistryExplorer() {
                         type="search"
                         value={state.q}
                         onChange={(e) => setState({ q: e.target.value })}
-                        placeholder={`Search ${FAMILY_LABEL[state.family].toLowerCase()}…`}
+                        placeholder={`Search ${REGISTRY_FAMILY_NAMES[state.family].plural}…`}
                         aria-label="Search"
                         data-testid="registry-search"
                         className="flex-1 w-auto min-w-48"
@@ -251,7 +251,7 @@ export function RegistryExplorer() {
                 ) : familyStatus === "absent" ? null : (
                     <>
                         <p className="text-sm text-ink-body" data-testid="registry-count">
-                            {selected.length} of {familyTotal} {FAMILY_LABEL[state.family].toLowerCase()}
+                            {selected.length} of {familyTotal} {REGISTRY_FAMILY_NAMES[state.family].plural}
                             {state.stake === "live" ? " with a live stake" : state.stake === "withdrawn" ? " whose stake was withdrawn" : ""}
                             {state.q || state.article || state.registeredBy || state.clause ? " match" : ""}.
                         </p>
@@ -448,7 +448,7 @@ function Empty({ family }: { family: RegistryFamily }) {
     return (
         <p className="text-sm text-ink-muted leading-relaxed" data-testid="registry-empty">
             Nothing matches on the network this site is reading. The list is event-driven &mdash; it
-            fills as {family} register &mdash; and a resolved-empty read is absence, never a placeholder.
+            fills as {REGISTRY_FAMILY_NAMES[family].plural} register &mdash; and a resolved-empty read is absence, never a placeholder.
         </p>
     );
 }
