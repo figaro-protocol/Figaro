@@ -9,8 +9,10 @@ import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { ERROR_TEXT } from "../support/readStates";
+import { FAILED, PENDING } from "@/lib/shared/networkRead";
 
-const reads = vi.hoisted(() => ({ registration: undefined as unknown, publish: vi.fn() }));
+const reads = vi.hoisted(() => ({ registration: undefined as unknown, deposit: { status: "present", value: 10n ** 16n } as unknown, publish: vi.fn() }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 const STATE = {
@@ -25,7 +27,7 @@ vi.mock("@/lib/registries/onboardingState", () => ({
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     // The hooks' real shapes: `{ read }` for the registration, a read for the deposit.
     useMemberProfile: () => ({ read: reads.registration, refetch: () => undefined }),
-    useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
+    useRegistrationDeposit: () => reads.deposit,
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
 vi.mock("@/lib/registries/usePublishMemberProfile", () => ({
@@ -44,11 +46,50 @@ describe("OnboardingReview — a failed registration read offers no register/upd
         expect(screen.queryByText(/Stake:/)).toBeNull();
     });
 
+    // The page has no line of its own for this read: its place stays empty,
+    // and the draft, which is the browser's, shows as it stands.
+    it.each([
+        ["failed", FAILED],
+        ["in flight", PENDING],
+    ] as const)("%s: no 'Publish & register', no 'Update profile', no stake line, no error text and no loading line; the draft still shows", (_state, read) => {
+        reads.registration = read;
+        const { container } = render(<OnboardingReview />);
+        const text = container.textContent ?? "";
+        expect(screen.queryByText("Publish & register")).toBeNull();
+        expect(screen.queryByText("Update profile")).toBeNull();
+        expect(text).not.toMatch(/Stake:|Update your registered profile/);
+        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(/Loading/);
+        expect(text).toMatch(/Seller/);
+        expect(text).toMatch(/Item/);
+    });
+
     it("the chain's answer 'not registered': 'Publish & register' with the stake line", () => {
         reads.registration = { status: "present", value: { registered: false } };
         render(<OnboardingReview />);
         expect(screen.getByText("Publish & register")).toBeInTheDocument();
         expect(screen.getByText(/Stake:/)).toBeInTheDocument();
+    });
+});
+
+describe("OnboardingReview — the stake a registration places is shown only as the registry answers it", () => {
+    it.each([
+        ["failed", FAILED],
+        ["in flight", PENDING],
+    ] as const)("the stake read %s, the wallet not registered: the publish is offered with no stake line, no figure standing in and no error text", (_state, read) => {
+        reads.registration = { status: "present", value: { registered: false } };
+        const answered = reads.deposit;
+        reads.deposit = read;
+        try {
+            const { container } = render(<OnboardingReview />);
+            const text = container.textContent ?? "";
+            expect(screen.getByText("Publish & register")).toBeInTheDocument();
+            expect(text).not.toMatch(/Stake:|tokens of the chain/);
+            expect(text).not.toMatch(ERROR_TEXT);
+            expect(text).not.toMatch(/Loading/);
+        } finally {
+            reads.deposit = answered;
+        }
     });
 });
 

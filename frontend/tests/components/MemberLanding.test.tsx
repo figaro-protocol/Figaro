@@ -132,6 +132,25 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
         render(<MemberLanding />);
         await new Promise((r) => setTimeout(r, 20));
         expect(mocks.router.replace).not.toHaveBeenCalled();
+        expect(screen.getByTestId("member-read-failed")).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/Loading…|held for you|To register again/);
+    });
+
+    it.each([
+        ["the registration read", () => { mocks.profile = { read: { status: "pending" }, refetch: () => Promise.resolve() }; }],
+        ["unregistered, the owed-stake read", () => {
+            mocks.profile = { read: { status: "present", value: { registered: false } }, refetch: () => Promise.resolve() };
+            mocks.withdrawal = withdrawalStatus({ pending: { status: "pending" } });
+        }],
+    ])("%s in flight: the loading line, and no record, no act, no line about the network and no redirect", async (_read, set) => {
+        set();
+        render(<MemberLanding />);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(screen.getByText("Loading…")).toBeInTheDocument();
+        expect(screen.queryByTestId("member-read-failed")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(document.body.textContent).not.toMatch(/held for you|To register again/);
+        expect(mocks.router.replace).not.toHaveBeenCalled();
     });
 
     it("a releaseAt read with nothing to read never says 'Released 1/1/1970'", async () => {

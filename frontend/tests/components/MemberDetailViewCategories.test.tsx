@@ -3,6 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import "../support/memberDetailQuiet";
 import "../support/clauseSpecsLoaded";
 import { SELLER } from "../support/parties";
+import { ERROR_TEXT } from "../support/readStates";
 import { render, screen } from "@testing-library/react";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import type { MemberCatalog } from "@/lib/registries/types";
@@ -78,6 +79,27 @@ describe("MemberDetailView catalog categories", () => {
         catalogs.read = { status: "absent" };
         const { container } = render(<MemberDetailView sellerAddress={SELLER} />);
         expect(container.textContent).toBe("");
+    });
+
+    it("a catalog read in flight shows the loading line alone: no item, no 'Member not found', no line about the network", () => {
+        catalogs.read = { status: "pending" };
+        const { container } = render(<MemberDetailView sellerAddress={SELLER} />);
+        expect(screen.getByRole("heading", { name: "Loading…" })).toBeInTheDocument();
+        expect(container.textContent).toBe("SellerLoading…");
+        expect(screen.queryByTestId("member-detail-read-failed")).toBeNull();
+        expect(container.querySelector('[data-testid^="catalog-item"]')).toBeNull();
+    });
+
+    it("a catalog read that answered with no catalog of this address says it has no member page: no loading line, no line about the network, no item", () => {
+        catalogs.read = { status: "present", value: [] };
+        const { container } = render(<MemberDetailView sellerAddress={SELLER} />);
+        const text = container.textContent ?? "";
+        expect(text).toMatch(/Member not found/);
+        expect(screen.getByRole("heading", { name: `No member page for ${SELLER.toLowerCase().slice(0, 10)}…` })).toBeInTheDocument();
+        expect(text).not.toMatch(/Loading/);
+        expect(text).not.toMatch(ERROR_TEXT);
+        expect(screen.queryByTestId("member-detail-read-failed")).toBeNull();
+        expect(container.querySelector('[data-testid^="catalog-item"]')).toBeNull();
     });
 
     it("no unit system the seller never declared: mass shows in the unit it was declared in", () => {

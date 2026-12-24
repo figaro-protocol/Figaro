@@ -29,13 +29,19 @@
  * the proof.
  * While the order read is in flight, the page offers no act and no line.
  *
- * Does not prove: the interaction surfaces' send on the batch path
- * (`AddressDetailPanel`, `ContentDeliveryPanel`), which is
+ * The page hands each panel a clause declares (`AddressDetailPanel`,
+ * `ContentDeliveryPanel`) the path it derived: on a batched order each panel
+ * shows the line that says it offers no send, on a direct order neither does.
+ * Mutation caught: dropping `path={order.path}` where the page mounts the
+ * panels, or `path={path}` in `OrderInteractionSurfaces`.
+ *
+ * Does not prove: that a panel told its order is on the batch path offers no
+ * send once the counterparty's key is known, which is
  * `CeremonyPanelsRoundTrip.test.tsx`'s; the browser run against a real relay
  * is `relay-transport.devnet.spec.ts`.
  */
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageReads";
 import { COORDINATOR, ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -120,7 +126,14 @@ vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
     usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
 }));
 
+// The panels' channel: opened by a party's panel, never sent on here.
+vi.mock("@/lib/data/handoff/channel", async () => {
+    const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
+    return { getHandoffChannel: async (address: string) => createMockChannel(address) };
+});
+
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
+import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const CHECKOUT = word(0xc4ec);
 const RELAY = "http://relay.test";
@@ -438,6 +451,42 @@ describe("/orders/view — what the page says of gas on each path", () => {
         await openOrderAs(BUYER, CORE);
         await screen.findByTestId("capability-resolve-process");
         expect(screen.queryByTestId("batch-path-gas-note")).toBeNull();
+    });
+});
+
+describe("/orders/view hands the address and content panels the path the order was committed on", () => {
+    beforeAll(async () => { await primeClauseSpecs(["figaro-content-handoff", "figaro-geolocation"]); });
+    beforeEach(() => {
+        agreements.set(CHECKOUT, {
+            ...AGREEMENT,
+            clauses: [...AGREEMENT.clauses, { clause: keyOf("figaro-geolocation"), data: {} }, { clause: keyOf("figaro-content-handoff"), data: {} }],
+        });
+    });
+
+    it.each([
+        ["the buyer", BUYER],
+        ["the seller", SELLER],
+    ] as const)("on a batched order, %s's two panels say they offer no send, and show none", async (_party, wallet) => {
+        await openOrderAs(wallet, VERIFIER);
+        expect((await screen.findByTestId("interaction-address-batch-path")).textContent).toMatch(/batch path.*no send is offered/i);
+        expect((await screen.findByTestId("interaction-content-batch-path")).textContent).toMatch(/batch path.*no send is offered/i);
+        expect(screen.queryByTestId("interaction-address-send")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-file")).toBeNull();
+        expect(writeContractMock).not.toHaveBeenCalled();
+    });
+
+    it("on a direct order, both panels mount and neither shows the batch path's line", async () => {
+        await openOrderAs(BUYER, CORE);
+        await screen.findByTestId("interaction-address-panel");
+        await screen.findByTestId("interaction-content-panel");
+        expect(screen.queryByTestId("interaction-address-batch-path")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-batch-path")).toBeNull();
+    });
+
+    it("a visitor that is no party to the batched order is shown neither panel", async () => {
+        await openOrderAs("0x00000000000000000000000000000000000000e9", VERIFIER);
+        expect(screen.queryByTestId("interaction-address-panel")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-panel")).toBeNull();
     });
 });
 

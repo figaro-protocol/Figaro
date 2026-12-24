@@ -41,6 +41,23 @@ entry may have undone it. What holds now is in the documents and the code.
   shows it as the `h1` above the line that says the address names none; with a subject named, the
   subject's view carries the heading. `tests/components/MarketingPagesLinks.test.tsx` holds every
   marketing page to one top heading, with no page left out.
+### Site tests: the read states four pages lacked, and a batched order's panels on the order page
+
+Tests only; no page changed.
+
+- **Read states.** A page of the app is held, for the read its content comes from, to a case for the
+  read that failed, the read that answered with nothing and the read in flight, each showing what is its
+  own and nothing of the other two. The cases added: `/s/view` in flight and with no catalog for the address; `/processes/designer/view`
+  with the scan of the published process designs failed, in flight and answering with no registration of
+  the slug; `/members/manage` with the registration read, or the owed-stake read of an unregistered
+  wallet, in flight; `/members/review` with the registration read failed or in flight, the stake read
+  failed or in flight, and the published process designs failed, in flight or empty. The wizard steps'
+  in-flight case now holds that no row shows.
+- **A batched order's panels.** `/orders/view`, rendered from the batch verifier's logs with an agreement
+  whose clauses declare the address and the content panels, shows each party both panels with the line
+  that says no send is offered, and no send control; on a direct order both panels mount without the
+  line (`OrderTimelineBatchPathActs.test.tsx`). The panels' own case, with the counterparty's key known,
+  is `CeremonyPanelsRoundTrip.test.tsx`'s.
 
 ### The site's coverage figure counts all of the site's source
 

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import "../support/mounted";
 import { review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
+import { ERROR_TEXT } from "../support/readStates";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
@@ -79,10 +80,17 @@ describe("/members/review — the accepted tokens", () => {
         expect(screen.getByTestId("review-accepted-tokens").textContent).toBe("AAA, BBB");
     });
 
-    it("a registry read with nothing to read adds nothing, and nothing stands in", () => {
-        m.choices = { status: "absent" };
-        render(<OnboardingReview />);
+    it.each([
+        ["with nothing to read", { status: "absent" }],
+        ["that failed", { status: "failed" }],
+        ["in flight", { status: "pending" }],
+        ["that answered with no process design", { status: "present", value: [] }],
+    ])("a registry read %s adds nothing, and nothing stands in: no pinned token, no error text, no loading line", (_state, read) => {
+        m.choices = read;
+        const { container } = render(<OnboardingReview />);
         expect(screen.getByTestId("review-accepted-tokens").textContent).toBe("AAA");
         expect(screen.queryByTestId("accepted-token-pinned")).toBeNull();
+        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(/Loading/);
     });
 });

@@ -6,11 +6,13 @@
  * registeredBy; a read binding offers the author the reclaim.
  */
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import { HASH, SLUG, publishedBy } from "../support/designerViewPage";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, stringToBytes } from "viem";
+import { ERROR_TEXT, flush } from "../support/readStates";
+import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const AUTHOR = ANVIL_ACCOUNTS[1];
 
@@ -71,6 +73,46 @@ describe("ViewAssemblyClient — a failed binding read surfaces no process desig
             mocks.connected = true;
         }
     }, 30_000);
+});
+
+// The registry's scan of the published process designs is the read the slug
+// resolves through: each of its states is the whole page.
+describe("ViewAssemblyClient — the scan of the published process designs", () => {
+    const scan = (read: unknown) => ({ read, refetch: () => undefined });
+    afterEach(() => { PUBLISHED.value = publishedBy(AUTHOR); });
+
+    it("the scan fails: the one line that says so, and no loading line, no 'not found' and no process design", async () => {
+        PUBLISHED.value = scan(FAILED);
+        const { container } = render(<ViewAssemblyClient slug={SLUG} />);
+        await screen.findByTestId("assembly-view-read-failed");
+        expect(container.textContent).toBe("The network could not be read for this process design, so nothing is shown here.");
+        expect(screen.queryByTestId("assembly-view-loading")).toBeNull();
+        expect(screen.queryByTestId("assembly-view-error")).toBeNull();
+        expect(screen.queryByTestId("view-fork-button")).toBeNull();
+    });
+
+    it("the scan is in flight: the loading line alone, and no 'not found', no line about the network and no process design", async () => {
+        PUBLISHED.value = scan(PENDING);
+        const { container } = render(<ViewAssemblyClient slug={SLUG} />);
+        await flush();
+        expect(screen.getByTestId("assembly-view-loading").textContent).toBe("Loading…");
+        expect(container.textContent).toBe("Loading…");
+        expect(screen.queryByTestId("assembly-view-error")).toBeNull();
+        expect(screen.queryByTestId("assembly-view-read-failed")).toBeNull();
+        expect(screen.queryByTestId("view-fork-button")).toBeNull();
+    });
+
+    it("the scan answers with no registration of the slug: the page says none derives it, with no loading line, no line about the network and no process design", async () => {
+        PUBLISHED.value = scan(present([]));
+        const { container } = render(<ViewAssemblyClient slug={SLUG} />);
+        const said = await screen.findByTestId("assembly-view-error");
+        expect(said.textContent).toContain("Process design not found");
+        expect(said.textContent).toContain(`no on-chain registration derives the slug \u201c${SLUG}\u201d`);
+        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(screen.queryByTestId("assembly-view-loading")).toBeNull();
+        expect(screen.queryByTestId("assembly-view-read-failed")).toBeNull();
+        expect(screen.queryByTestId("view-fork-button")).toBeNull();
+    });
 });
 
 // The stake's state and its owner come from the list of keys' own answer for
