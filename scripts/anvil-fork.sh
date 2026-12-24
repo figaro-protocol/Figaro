@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 #
 # anvil-fork.sh — the Anvil fork of a public chain that the deploy rehearsals
-# run on: scripts/fork-rehearsal.sh and scripts/test-deploy-resume.sh.
+# run on (scripts/fork-rehearsal.sh and scripts/test-deploy-resume.sh), and the
+# one the proving box keeps (scripts/prover-box/run-fork.sh).
 #
 # Sourced, never run. Sourcing defines functions and one constant and runs
 # nothing. The caller sets REPO_ROOT and EXPECTED, the expectations file exp
@@ -14,13 +15,15 @@ source "$(dirname "${BASH_SOURCE[0]}")/devstack-common.sh"
 # start_anvil_fork <fork url> <port> <chain id> <log file>: starts an Anvil
 # fork of the chain at <fork url> on 127.0.0.1:<port>, its output to <log
 # file> (it can carry the fork URL: never print it), and leaves its process
-# id in ANVIL_PID. The caller sets the trap that stops it.
+# id in ANVIL_PID. An empty <chain id> takes the upstream's. The caller sets
+# the trap that stops it; with FORK_DETACHED=1 the fork outlives the caller's
+# session (nohup), for a caller that leaves it running.
 # The fork paces what it asks of the upstream node (FORK_CUPS, compute units a
 # second, default 50) and retries a refusal with a growing wait: with the
 # pacing off, a deploy's burst of state reads is answered "Too Many Requests"
 # by a keyed node on a metered plan, and the deploy fails on a read.
 start_anvil_fork() {
-  anvil --quiet --fork-url "$1" --port "$2" --chain-id "$3" \
+  ${FORK_DETACHED:+nohup} anvil --quiet --fork-url "$1" --port "$2" ${3:+--chain-id "$3"} \
     --compute-units-per-second "${FORK_CUPS:-50}" --retries 10 --fork-retry-backoff 1500 > "$4" 2>&1 &
   ANVIL_PID=$!
 }
