@@ -30,6 +30,10 @@ const mocks = vi.hoisted(() => ({
     router: { push: () => {}, replace: vi.fn() },
     fetchProfile: vi.fn(),
     account: {} as { address?: string; isConnected: boolean; status: string },
+    // The registry's withdrawal cooldown; undefined while its read has not landed.
+    cooldown: 60n as bigint | undefined,
+    // What the leave request throws, when it is refused.
+    requestRefusal: null as unknown,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
@@ -43,13 +47,14 @@ vi.mock("@/lib/registries/useMembersRegistry", async () => {
         useMemberProfile: () => mocks.profile,
         useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
         useWithdrawalStatus: () => mocks.withdrawal,
-        useWithdrawalCooldown: () => ({ data: 60n }),
+        useWithdrawalCooldown: () => ({ data: mocks.cooldown }),
         useWithdrawDeposit: () => ({ withdraw: () => mocks.withdraw(), isPending: false, isConfirming: false, error: null }),
         // The request confirms when `requestWithdrawal` resolves.
         useRequestWithdrawal: () => {
             const [hash, setHash] = React.useState<`0x${string}` | undefined>(undefined);
             return {
                 requestWithdrawal: async () => {
+                    if (mocks.requestRefusal) throw mocks.requestRefusal;
                     setHash(TX);
                 },
                 isPending: false,
@@ -83,6 +88,8 @@ beforeEach(() => {
     mocks.account = { address: WALLET, isConnected: true, status: "connected" };
     mocks.profile = REGISTERED_MEMBER;
     mocks.withdrawal = withdrawalStatus();
+    mocks.cooldown = 60n;
+    mocks.requestRefusal = null;
     mocks.router.replace.mockReset();
     mocks.withdraw.mockReset();
     mocks.withdraw.mockResolvedValue(TX);
@@ -195,6 +202,61 @@ describe("MemberLanding — leaving the registry", () => {
         expect(alert.textContent).toMatch(/you have left the registry/i);
         // Still the receipt view: the dismissal is there.
         expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    });
+
+    it("a refused unpin that carries no message is named, never the thrown value printed", async () => {
+        mocks.unpin.mockRejectedValue({ code: 500 });
+        await leave();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe("You have left the registry; your profile files stay pinned. Unpinning the profile files failed.");
+    });
+
+    it("a refused request that carries no message says leaving failed, never the thrown value printed", async () => {
+        mocks.requestRefusal = { code: 4001 };
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
+        expect((await screen.findByRole("alert")).textContent).toBe("Leaving the registry failed.");
+        expect(screen.queryByText("You have left the registry.")).toBeNull();
+        expect(mocks.unpin).not.toHaveBeenCalled();
+    });
+
+    // The cooldown is the chain's: its read not yet landed is not a cooldown of zero.
+    it("while the cooldown is unread, the receipt never says the stake is reclaimable now", async () => {
+        mocks.cooldown = undefined;
+        mocks.unpin.mockResolvedValue(undefined);
+        await leave();
+        const text = document.body.textContent ?? "";
+        expect(text).not.toMatch(/reclaimable\s+now/);
+        expect(text).toContain("is reclaimable after the cooldown this chain sets");
+    });
+
+    it("while the cooldown is unread, the confirmation still says the stake waits out a cooldown", async () => {
+        mocks.cooldown = undefined;
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        expect(document.body.textContent).toContain("is released separately, after the cooldown this chain sets.");
+    });
+
+    it("a cooldown the chain answers is stated as its length, in the confirmation and in the receipt", async () => {
+        mocks.cooldown = 172_800n;
+        mocks.unpin.mockResolvedValue(undefined);
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        expect(document.body.textContent).toContain("is released separately, after 2 days, the cooldown this chain sets.");
+        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
+        await screen.findByText("You have left the registry.");
+        expect(document.body.textContent).toContain("is reclaimable after 2 days, the cooldown this chain sets");
+    });
+
+    it("a cooldown of zero is stated as zero", async () => {
+        mocks.cooldown = 0n;
+        mocks.unpin.mockResolvedValue(undefined);
+        await leave();
+        expect(document.body.textContent).toContain("is reclaimable at once; the cooldown here is zero");
     });
 });
 

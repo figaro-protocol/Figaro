@@ -11,10 +11,9 @@
  * read, no connection or no call shows nothing, and nothing stands in for the
  * figure.
  */
-import { activeChain } from "@/lib/shared/chains";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { useGasCost } from "@/lib/shared/useGasCost";
-import { formatToken } from "@/lib/shared/utils";
+import { nativeAmount } from "@/lib/shared/nativeAmount";
 
 export function GasCostLine({ call, testId }: { call: ContractCall | null; testId: string }) {
     const read = useGasCost(call);
@@ -30,7 +29,7 @@ export function GasCostLine({ call, testId }: { call: ContractCall | null; testI
         <p className="text-xs text-ink-muted" data-testid={testId}>
             Gas cost of this transaction: about{" "}
             <span className="font-mono" data-testid={`${testId}-figure`}>
-                {formatToken(read.value, activeChain.nativeCurrency.decimals)}
+                {nativeAmount(read.value)}
             </span>{" "}
             tokens of the chain&rsquo;s native token, the chain&rsquo;s estimate for this exact call at its current gas price.
         </p>
