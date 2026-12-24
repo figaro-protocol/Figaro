@@ -20,14 +20,14 @@ FIGARO="${FIGARO_DIR:-$HOME/Figaro}"
 CHAIN_ID=$(cast chain-id --rpc-url "$RPC_TARGET")
 REC="${DEPLOYMENT_RECORD:-$FIGARO/deployments/$CHAIN_ID.json}"
 [ -f "$REC" ] || { echo "no deployment record at $REC for chain $CHAIN_ID"; exit 1; }
-addr() { python3 -c "import json;print(json.load(open('$REC'))['$1'])"; }
+addr() { jq -r ".$1 // empty" "$REC"; }
 [ "$(addr chainId)" = "$CHAIN_ID" ] || { echo "$REC is chain $(addr chainId), RPC_TARGET is chain $CHAIN_ID"; exit 1; }
 BATCH_VERIFIER="${BATCH_VERIFIER:-$(addr batchVerifier)}"
 LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:3001}"
 # The recipients of the order fee and the list of keys its designer is read
 # from: the record's, and the founder the chain's expectations file states.
 # Without them the relay takes no commit.
-founder() { python3 -c "import json;print(json.load(open('$FIGARO/deployments/$CHAIN_ID.expected.json'))['wallets']['founder'])"; }
+founder() { jq -r '.wallets.founder // empty' "$FIGARO/deployments/$CHAIN_ID.expected.json"; }
 DAO_ADDRESS="${DAO_ADDRESS:-$(addr daoTreasury)}"
 KEY_REGISTRY_ADDRESS="${KEY_REGISTRY_ADDRESS:-$(addr keyRegistry)}"
 FOUNDER_ADDRESS="${FOUNDER_ADDRESS:-$(founder)}"
