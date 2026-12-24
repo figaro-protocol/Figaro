@@ -77,7 +77,7 @@ Who fills a field is declared by the spec, never by the design: a field in `bloc
 | the air-service event log | nothing; an empty anchor | — | boarding started, doors closed, pushback, takeoff, landing, in block |
 | `figaro-applicable-law`, `figaro-arbitration-kleros` | the law and forum; the Kleros court | passenger, once for the process | none |
 
-Three terms the design leaves out, each for a reason the Core states. A clause that frees a bond in a weather event would be an exit from the bonded state, and the Core has no call that executes one; cover against weather is a parallel process with an insurer as its seller. A clause scoring which delays count against whom has nothing to read beyond the agreed windows. A reschedule is a new commitment, signed by both parties like any other.
+Three terms the design leaves out, each for a reason the Core states. A clause that frees a bond in a weather event would be an exit from the bonded state, and the Core has no call that executes one; a party covers such a loss from its own savings ([Composition](/protocol/composition/)). A clause scoring which delays count against whom has nothing to read beyond the agreed windows. A reschedule is a new commitment, signed by both parties like any other.
 
 ## 4. Publish the clause the set lacks
 
@@ -348,7 +348,7 @@ The exercise is a starting point; each of these is a design decision of yours, m
 
 - **The commit order.** It sets the providers' aggregate, as section 2 shows, and nothing else.
 - **The windows.** The particulars module gives every order the journey's window; a per-order window is one more entry per order in the map the route already uses.
-- **Disruption.** The bonded route runs first: providers put a slip right with the passenger before the passenger resolves. A delay-compensation mechanism, an insurer's parallel process and a forum the parties name compose beside the process, and none of them resolves it.
+- **Disruption.** The bonded route runs first: providers put a slip right with the passenger before the passenger resolves. A delay-compensation mechanism and a forum the parties name compose beside the process, and neither resolves it.
 - **The airline as buyer.** Compose the airline's own supply as a process design whose buyer is the airline (crew-hours, aircraft-time, fuel and the rest as its orders), and sell the passenger a seat in a one-order process design whose seller is the airline. The providers' bonds then stand behind the airline's resolution, and the passenger's order behind the passenger's, in two processes the Core never links.
 
 Publish the result as you published this one; sellers bind it in their profiles and any buyer reaches it from the chain, as the [previous tutorial](/building/run-a-published-composition/) did with a composition it found there.
