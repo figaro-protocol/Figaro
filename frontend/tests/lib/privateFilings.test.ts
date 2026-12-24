@@ -42,6 +42,7 @@ import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/share
 import { pinSpec } from "./primeClauseSpecs";
 import { channelSigner, recordingChannel } from "../support/recordingChannel";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
 const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -66,11 +67,11 @@ const PRIVATE = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
         "2": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });

@@ -4,12 +4,8 @@
  */
 import { present } from "@/lib/shared/networkRead";
 import type { OrderNodeModel, ProcessModel } from "@/lib/semantic/models";
+import { BUYER, ORDER, PROCESS, SELLER } from "./parties";
 
-export const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-export const SELLER = "0x00000000000000000000000000000000000000a1" as const;
-export const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
-export const PROCESS = `0x${"ba".repeat(32)}`;
-export const ORDER = `0x${"0b".repeat(32)}`;
 
 /** The workspace of a process already read, with nothing to act on. */
 export function workspaceOf(model: unknown, processAttestations: unknown[] = []) {
@@ -24,6 +20,16 @@ export function workspaceOf(model: unknown, processAttestations: unknown[] = [])
         actionError: null,
         relays: { read: present({ relay: null }) },
     };
+}
+
+/**
+ * The whole of a `vi.mock("@/hooks/useSemanticProcessWorkspace", …)` factory:
+ * the hook answers `workspaceOf` the model the test holds when the page reads.
+ *
+ *     vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
+ */
+export function workspaceMock(model: () => unknown) {
+    return { useSemanticProcessWorkspace: () => workspaceOf(model()) };
 }
 
 /** A process of one order from `SELLER` to `BUYER`. */

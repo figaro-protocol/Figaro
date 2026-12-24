@@ -5,6 +5,9 @@
  */
 import { pinSpec } from "../lib/primeClauseSpecs";
 
+/** The blinding field of a private set, as every spec here declares it. */
+export const BLINDING_FIELD = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true } as const;
+
 export function privateGradeClause(clauseId: string) {
     return pinSpec({
         clauseId,
@@ -13,7 +16,7 @@ export function privateGradeClause(clauseId: string) {
         description: "A private committed value with few possibilities.",
         fields: [
             { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     });
 }

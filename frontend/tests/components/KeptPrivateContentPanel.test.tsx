@@ -26,7 +26,7 @@ const m = vi.hoisted(() => ({
     imported: [] as string[],
 }));
 
-vi.mock("wagmi", () => ({ useWalletClient: () => ({ data: m.walletClient }) }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}, { useWalletClient: () => ({ data: m.walletClient }) }));
 vi.mock("@/lib/shared/download", () => ({ saveBlob: (blob: Blob, name: string) => { m.saved.push({ blob, name }); } }));
 vi.mock("@/components/runtime/StorageStandingLine", () => ({ StorageStandingLine: () => null }));
 vi.mock("@/lib/core/witnessContent", () => ({

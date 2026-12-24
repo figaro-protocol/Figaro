@@ -35,8 +35,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { emitsFrom } from "../support/historyViewMock";
+import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CORE, VERIFIER, CLIENT, BUYER } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
@@ -75,20 +77,10 @@ import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const PAYMENT = 7n * 10n ** 18n;
 /** The token `orderCommittedLog` names in every commitment. */
 const CURRENCY = "0x00000000000000000000000000000000000000c1";
 const RECIPIENT = "0x0000000000000000000000000000000000005e11";
-
-/** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
-function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
-    );
-}
 
 function logsAt(emitter: string) {
     return {
@@ -111,7 +103,7 @@ describe.each([
 
     it("an order resolved there reads as completed, with what the resolution moved for the buyer", async () => {
         const { committed, resolved, closed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -131,7 +123,7 @@ describe.each([
     it("no wallet, read present: a visitor with no wallet reads the order, its status and its timeline, and no prompt to connect stands in for them", async () => {
         account.address = undefined;
         const { committed, resolved, closed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         const { container } = render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -149,7 +141,7 @@ describe.each([
             contentRef: word(0xfeed), transactionHash: null, blockNumber: 6, universe: emitter === CORE ? "direct" : "batch",
         });
         const { committed, resolved, closed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -170,7 +162,7 @@ describe.each([
 
     it("an order only committed there reads as active, with no resolution shown", async () => {
         const { committed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed] });
         render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -183,7 +175,7 @@ describe.each([
     it("the seller of an order resolved there is offered the payout split, in the order's token", async () => {
         account.address = SELLER;
         const { committed, resolved, closed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -201,7 +193,7 @@ describe.each([
     it("the seller of an order only committed there is offered no split", async () => {
         account.address = SELLER;
         const { committed } = logsAt(emitter);
-        emits(emitter, { OrderCommitted: [committed] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed] });
         render(<OrderTimelineView processId={PROCESS} />);
 
         const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
@@ -215,7 +207,7 @@ describe.each([
         const rootPayment = 3n * 10n ** 18n;
         const running = rootPayment + PAYMENT;
         const ROOT_ORDER = word(0x0bd0);
-        emits(emitter, {
+        emitsFrom(cachedGetLogsMock, emitter, {
             OrderCommitted: [
                 orderCommittedLog({ address: emitter, blockNumber: 3n, orderHash: ROOT_ORDER, processId: PROCESS, buyer: BUYER, seller: "0x00000000000000000000000000000000000000a0", payment: rootPayment }),
                 orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT, runningTotal: running }),

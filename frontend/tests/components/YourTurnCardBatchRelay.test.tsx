@@ -20,6 +20,7 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE, VERIFIER } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { COMMITMENT_TYPES, buildDomain, type Hex } from "@figaro-protocol/sdk";
@@ -27,12 +28,9 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
 const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const CORE = "0x1111111111111111111111111111111111111111" as const;
-const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
 const OTHER_VERIFIER = "0x9999999999999999999999999999999999999999" as const;
 const VKEY = `0x${"5a".repeat(32)}` as Hex;
 const RELAY = "http://relay.test";
-const CHAIN_ID = 31337;
 
 const wallet = vi.hoisted(() => ({
     /** The connected wallet; the seller's unless a test connects the buyer. */
@@ -75,19 +73,13 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
-const COMMITMENT = {
-    processId: `0x${"11".repeat(32)}` as Hex,
-    buyer: BUYER_ACCOUNT.address,
-    seller: SELLER_ACCOUNT.address,
-    token: "0x00000000000000000000000000000000000000c1" as Hex,
-    payment: 25_000_000n,
-    runningTotal: 40_000_000n,
-    checkoutHash: `0x${"22".repeat(32)}` as Hex,
-    salt: 7n,
-    commitDeadline: 1_893_456_000n,
-};
+const COMMITMENT = markedOrder(
+    { processId: `0x${"11".repeat(32)}`, buyer: BUYER_ACCOUNT.address, seller: SELLER_ACCOUNT.address },
+    { runningTotal: 40_000_000n },
+).commitment;
 
 let batchPayload: CommitmentPayload;
 let directPayload: CommitmentPayload;

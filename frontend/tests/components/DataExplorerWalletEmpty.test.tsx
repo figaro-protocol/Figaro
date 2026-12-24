@@ -7,31 +7,24 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import "../support/mounted";
+import { WALLET } from "../support/parties";
+import { render } from "@testing-library/react";
+import { ERROR_TEXT, flush } from "../support/readStates";
 import { present } from "@/lib/shared/networkRead";
 import { emptyCorpus } from "../support/emptyCorpus";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
 const EMPTY_CORPUS = emptyCorpus();
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams({ view: "wallet", wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" }),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams({ view: "wallet", wallet: WALLET })));
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => present(EMPTY_CORPUS) }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 
 /** Let the page's effects run and its read's promise resolve. */
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 describe("/data/explore (wallet): a corpus that resolved empty", () => {
     it("the read resolves empty: absence, no loading line, no error text", async () => {

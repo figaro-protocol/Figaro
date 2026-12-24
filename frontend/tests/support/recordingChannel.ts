@@ -6,6 +6,7 @@
  * scoping are.
  */
 import { vi } from "vitest";
+import { CHAIN_ID, CORE } from "./parties";
 import type { PrivateKeyAccount } from "viem/accounts";
 import {
     handoffMessageTypedData,
@@ -18,8 +19,8 @@ import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
 /** The deployment the unit tests' orders live in: the chain `wagmiMock`
  *  answers and a stand-in FigaroCore address. */
 export const TEST_DEPLOYMENT: HandoffDeployment = {
-    chainId: 31337,
-    contract: "0x1111111111111111111111111111111111111111",
+    chainId: CHAIN_ID,
+    contract: CORE,
 };
 
 /** A wallet key's `signAuth`: the typed data of each message, signed under

@@ -2,14 +2,17 @@ import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } f
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
+import { TOKEN } from "./parties";
 
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
- *  carrying a stand-in for each signature named. Prime `figaro-commerce` first. */
+ *  carrying a stand-in for each signature named; `over` replaces any member
+ *  of the commitment. Prime `figaro-commerce` first. */
 export function signedOrder(
     buyer: Hex,
     seller: Hex,
     signatures: { buyer?: boolean; seller?: boolean },
     runningTotal = 1000n,
+    over: Partial<Commitment> = {},
 ): CommitmentPayload {
     const { agreement } = buildOrderAgreement(buyer, seller, {
         [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
@@ -19,6 +22,7 @@ export function signedOrder(
         payment: 1000n, runningTotal,
         checkoutHash: computeCheckoutHash(agreement),
         salt: 1n, commitDeadline: 9_999_999_999n,
+        ...over,
     };
     return {
         commitment, agreement,
@@ -31,18 +35,20 @@ export function signedOrder(
  * An order the buyer alone has signed, of 25 units of a 6-decimal token,
  * whose agreement carries one text a test can look for on a page that must
  * not show it: `AGREEMENT-TEXT-MARKER`. It is read, never verified: the
- * agreement is no real one and the signature no real signature.
+ * agreement is no real one and the signature no real signature. `over`
+ * replaces any member of the commitment.
  */
-export function markedOrder(parties: { processId: Hex; buyer: string; seller: string }): CommitmentPayload {
+export function markedOrder(parties: { processId: Hex; buyer: string; seller: string }, over: Partial<Commitment> = {}): CommitmentPayload {
     return {
         commitment: {
             ...parties,
-            token: "0x00000000000000000000000000000000000000c1",
+            token: TOKEN,
             payment: 25_000_000n,
             runningTotal: 25_000_000n,
             checkoutHash: `0x${"22".repeat(32)}`,
             salt: 7n,
             commitDeadline: 1_893_456_000n,
+            ...over,
         },
         agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
         buyerSig: "0xabcdef",

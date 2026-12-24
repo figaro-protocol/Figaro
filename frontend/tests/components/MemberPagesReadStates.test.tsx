@@ -18,10 +18,13 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render } from "@testing-library/react";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { WALLET } from "../support/parties";
+import { render } from "@testing-library/react";
+import { ERROR_TEXT, REGISTERED, flush } from "../support/readStates";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
 const m = vi.hoisted(() => ({
     /** Whether a wallet is connected; the read-state cases run connected. */
@@ -40,14 +43,9 @@ const m = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined }) }));
-vi.mock("wagmi", () => ({
-    useAccount: () => (m.connected ? { address: WALLET, isConnected: true } : { address: undefined, isConnected: false }),
-    useChainId: () => 31337,
-    usePublicClient: () => undefined,
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (m.connected ? WALLET : undefined), client: () => undefined }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: () => ({ read: m.registration }),
@@ -61,7 +59,6 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: m.choices }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs ?? m.choices }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
 import { MemberEditAgents } from "@/components/members/MemberEditAgents";
@@ -82,18 +79,14 @@ import AgentsStepPage from "@/app/(app)/members/agents/page";
 import EndpointsStepPage from "@/app/(app)/members/endpoints/page";
 import IdentityStepPage from "@/app/(app)/members/identity/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
+import { assemblyChoice } from "../support/assemblyChoice";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 
 /** The one line a page shows in the place of a failed read. */
 const NOTICE = "The network could not be read for this profile, so nothing is shown here.";
 
-const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 const EDIT_PAGES = [
     ["/members/edit/identity", MemberEditProfile],
@@ -260,11 +253,7 @@ describe("member edit twins: the profile read, the assembly-registry read failed
 });
 
 /** One published assembly, as the registry read answers before its document loads. */
-const CHOICE = {
-    slug: "asm-point-of-sale", registeredBy: WALLET, processDesignHash: `0x${"ab".repeat(32)}`, contentURI: "ipfs://a",
-    blockNumber: 1n, networkTargets: [], state: "loading", name: "Point of sale", summary: null, image: null,
-    agreementCount: null, clauses: null, hydratedAssembly: null, stakeWithdrawn: false,
-};
+const CHOICE = assemblyChoice({ slug: "asm-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
 
 /** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
 describe("member wizard steps: no wallet, the assembly-registry read present", () => {

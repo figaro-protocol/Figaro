@@ -6,6 +6,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import { CLIENT } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -24,10 +26,8 @@ const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ME, client: () => CLIENT }, {
-    useWalletClient: () => ({ data: undefined }),
     useWatchContractEvent: () => undefined,
 }));
-const CLIENT = { chain: { id: 31337 } };
 const SERVICES = {
     evidenceTransport: { resolveFetchUrl: (uri: string) => uri },
     handoffMessaging: {
@@ -53,7 +53,6 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
     useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),

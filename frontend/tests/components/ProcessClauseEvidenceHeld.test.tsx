@@ -8,10 +8,10 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { ORDER, PROCESS } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
 const HELD_REF = `0x${"e1".repeat(32)}`;
 const NOT_HELD_REF = `0x${"e2".repeat(32)}`;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" }] };
@@ -20,7 +20,6 @@ const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agre
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/lib/core/witnessContent", () => ({
@@ -39,6 +38,7 @@ import { buildOrderAgreement, publicForm } from "@figaro-protocol/sdk";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const spec = pinSpec({
     clauseId: "figaro-test-held-stage",
@@ -49,7 +49,7 @@ const spec = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
     block: {
@@ -68,7 +68,7 @@ const privateSpec = pinSpec({
     description: "A made-up clause with a private committed value.",
     fields: [
         { name: "grade", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 

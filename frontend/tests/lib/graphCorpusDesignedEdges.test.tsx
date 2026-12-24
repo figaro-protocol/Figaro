@@ -25,10 +25,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT } from "../support/graphCorpusNet";
+import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
 
 const { CHOICES, params } = vi.hoisted(() => ({
     CHOICES: { current: null as unknown },

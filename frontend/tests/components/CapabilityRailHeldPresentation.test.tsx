@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE, SELLER } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { computeOrderHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { PRESENTATION_FORMAT, encodePresentation, type FieldSpec } from "@figaro-protocol/sdk/clauses";
@@ -24,10 +25,7 @@ import { keepOwnPresentations } from "@/lib/core/witnessContent";
 import { heldPresentationPresets } from "@/lib/checkout/presentationCheck";
 import type { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
 
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const SELLER = "0x1111111111111111111111111111111111111111";
-const CHAIN = 31337;
-const HOLDER = { address: SELLER, chainId: CHAIN };
+const HOLDER = { address: SELLER, chainId: CHAIN_ID };
 const CLAUSE = `0x${"c1".repeat(32)}` as Hex;
 const FIELD = "shown";
 const commitment: Commitment = {
@@ -41,7 +39,7 @@ const commitment: Commitment = {
     salt: 1n,
     commitDeadline: 4_000_000_000n,
 };
-const orderHash = computeOrderHash(commitment, CHAIN, CORE);
+const orderHash = computeOrderHash(commitment, CHAIN_ID, CORE);
 const held = encodePresentation({ standard: "a-standard", presentation: { challenge: "c", audience: "a" } });
 const field = { name: FIELD, type: "string", format: PRESENTATION_FORMAT, required: true, disposition: "private" } as FieldSpec;
 
@@ -73,7 +71,7 @@ beforeEach(() => { localStorage.clear(); });
 
 describe("CapabilityRail — the presentation the party sent with its order", () => {
     it("offers the kept presentation with one act, files nothing before the party executes, and files exactly the kept value", async () => {
-        expect(keepOwnPresentations(HOLDER, { commitment, chainId: CHAIN, contract: CORE, attachments: [{ clause: CLAUSE, stage: 1, content: { [FIELD]: held } }] })).toBe("kept");
+        expect(keepOwnPresentations(HOLDER, { commitment, chainId: CHAIN_ID, contract: CORE, attachments: [{ clause: CLAUSE, stage: 1, content: { [FIELD]: held } }] })).toBe("kept");
         const executed: Array<CapabilityExecutionInput | undefined> = [];
         renderRail(executed);
         const offer = screen.getByTestId(`${inputId}-preset`);

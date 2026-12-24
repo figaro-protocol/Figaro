@@ -9,6 +9,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { CORE } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { checkEndpointLogAgreement } from "@figaro-protocol/sdk";
 import type { ReadScope } from "@figaro-protocol/sdk/derive";
@@ -19,7 +20,6 @@ vi.mock("@/lib/data/useSecondEndpointCheck", () => ({ useSecondEndpointCheck: ()
 
 import { EndpointCrossCheckLine } from "@/components/data/EndpointCrossCheckLine";
 
-const CORE = "0x1111111111111111111111111111111111111111" as const;
 const SCOPE: ReadScope = { chainId: 31337, endpoint: "page.example", fromBlock: 5n, toBlock: 40n, contracts: [CORE] };
 
 /** The SDK's report over two endpoints' logs: the page's three, and the

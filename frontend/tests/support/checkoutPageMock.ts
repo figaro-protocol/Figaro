@@ -11,8 +11,9 @@
  * `./checkoutPageQuiet` above the import of `CheckoutView`.
  */
 import { vi } from "vitest";
+import type { DispatchRaceStep, useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { BUYER, SELLER } from "./parties";
 
-export const SELLER = "0x00000000000000000000000000000000000000aa";
 export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
 export const DENOM = "0x00000000000000000000000000000000000000d2";
 export const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
@@ -113,8 +114,26 @@ export function unboundSubOrderSdkMock<M extends object>(actual: M) {
     };
 }
 
+/**
+ * `@figaro-protocol/sdk` for a design whose sub-order is the courier's: the
+ * real module, the design pinned to the denomination, composing `clauses()`,
+ * its one sub-order bound to `CO_SELLER` and the item `itemId()` names.
+ */
+export function courierSubOrderSdkMock<M extends object>(
+    actual: M,
+    itemId: () => string | undefined = () => undefined,
+    clauses: () => Record<string, unknown> = () => ({}),
+) {
+    return {
+        ...actual,
+        readUtilityTokenPin: () => DENOM,
+        agreementClauses: () => clauses(),
+        planSubOrderSellers: () => subOrderPlan(CO_SELLER, itemId()),
+    };
+}
+
 /** What a won race for `agreement-1` answers. */
-const WON_RACE = {
+export const WON_RACE = {
     nodeId: "agreement-1",
     blinding: {},
     selection: { seller: CO_SELLER, price: "2", item: { id: "ride", name: "Ride" } },
@@ -122,6 +141,15 @@ const WON_RACE = {
     deadline: 9_999_999_999n,
     race: {},
 };
+/** The race as `DispatchRacePanel` reads it, at one step; `over` replaces any member. */
+export function raceAt(step: DispatchRaceStep, over: Record<string, unknown> = {}) {
+    return {
+        step, error: null, candidates: [], repliedCount: 0, result: null, quoting: false,
+        start: vi.fn(), reset: vi.fn(), pick: vi.fn(), selectNow: vi.fn(),
+        ...over,
+    } as unknown as ReturnType<typeof useDispatchRace>;
+}
+
 export const wonRaceMock = () => ({
     useDispatchRace: () => ({ result: WON_RACE, start: async () => undefined, reset: () => undefined }),
     postToAgentEndpoint: vi.fn(),
@@ -161,7 +189,7 @@ export function recordedSigning(H: SwapRecord) {
 /** `@/lib/checkout` for a connected buyer whose signing steps are recorded in `H`; `flow` adds to the order flow. */
 export function recordedCheckoutMock(H: SwapRecord, flow: () => Record<string, unknown>) {
     const signing = recordedSigning(H);
-    return checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ ...flow(), ...signing }));
+    return checkoutMock(() => BUYER, () => ({ ...flow(), ...signing }));
 }
 
 /**

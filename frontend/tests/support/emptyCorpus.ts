@@ -5,12 +5,13 @@
  */
 import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
 import type { GraphCorpus } from "@/lib/data/graphCorpus";
+import { CHAIN_ID } from "./parties";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
 
 export function emptyCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
     return {
-        chainId: 31337,
+        chainId: CHAIN_ID,
         process: projectProcessGraph(NO_EVENTS),
         resolution: projectResolutionGraph(NO_EVENTS),
         overlays: [],

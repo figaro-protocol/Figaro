@@ -6,9 +6,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const COURIER = "0x4444444444444444444444444444444444444444" as const;
 const BOUND = `0x${"ab".repeat(32)}` as const;
 const CLAUSE = `0x${"cd".repeat(32)}` as const;
@@ -18,20 +20,18 @@ const mocks = vi.hoisted(() => ({
     catalogs: { read: { status: "pending" } as { status: string; value?: unknown } },
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 const ONBOARDING = {
     state: {
         assemblies: [{
-            bindingId: `binding:${ADDRESS}:${BOUND}`,
-            subjectAddress: ADDRESS,
+            bindingId: `binding:${WALLET}:${BOUND}`,
+            subjectAddress: WALLET,
             processDesignHash: BOUND,
             coSellerBindings: [{ clauseKey: CLAUSE, addresses: [COURIER] }],
         }],
     },
     loaded: true,
-    subject: ADDRESS,
+    subject: WALLET,
     update: mocks.update,
 };
 vi.mock("@/lib/registries/onboardingState", () => ({
@@ -55,7 +55,6 @@ vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => 
 vi.mock("@/components/members/AssemblyChoiceRow", () => ({
     AssemblyChoiceRow: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
 
@@ -93,7 +92,7 @@ describe("OnboardingAssembliesForm — naming a co-seller's item", () => {
         expect(lastBinding()?.addresses).toEqual([COURIER]);
     });
 
-    it("a failed read shows no list, and the binding names no item", async () => {
+    it("a read with nothing to read shows no list, and the binding names no item", async () => {
         mocks.catalogs = { read: { status: "absent" } };
         render(<OnboardingAssembliesForm />);
         await screen.findByTestId(`co-seller-${CLAUSE}-input-0`);

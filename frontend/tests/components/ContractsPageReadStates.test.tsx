@@ -25,9 +25,6 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { CONTRACTS as SCRIPT_CONTRACTS } from "../../../scripts/release-code-lib.mjs";
 
 const m = vi.hoisted(() => ({ check: undefined as unknown }));
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined, isConnected: false, status: "disconnected" as const }),
-}));
 vi.mock("@/app/(app)/contracts/_components/useReleaseCheck", () => ({
     useReleaseCheck: () => m.check,
 }));

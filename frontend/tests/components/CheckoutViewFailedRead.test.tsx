@@ -5,8 +5,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render } from "@testing-library/react";
-import { SELLER } from "../support/checkoutPageMock";
 
 const NOTICE = "The network could not be read for the seller and its process designs, so nothing is shown here.";
 

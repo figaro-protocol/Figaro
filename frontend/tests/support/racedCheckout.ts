@@ -4,10 +4,8 @@
  */
 import { agreementHashOf, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { BUYER, SELLER, TOKEN } from "./parties";
 
-export const BUYER = "0x1111111111111111111111111111111111111111" as const;
-export const LEAD = "0x2222222222222222222222222222222222222222" as const;
-export const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 /** A design of two orders: `agreement-0`, the root, composing `root`, and `agreement-1`, which follows it, composing `sub`. */
 type Clauses = Parameters<typeof agreementHashOf>[0]["clauses"];
@@ -33,7 +31,7 @@ export function rootAndSubDesign(root: Clauses, sub: Clauses): HydratedProcessDe
 export function coffeeCheckout<F>(design: HydratedProcessDesign, clauseFills: F) {
     return {
         buyer: BUYER as Hex,
-        leadSellerAddress: LEAD as Hex,
+        leadSellerAddress: SELLER as Hex,
         currency: TOKEN as Hex,
         payment: 1_000_000n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],

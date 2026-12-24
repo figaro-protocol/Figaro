@@ -6,8 +6,9 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, SELLER, subOrderPlan } from "../support/checkoutPageMock";
+import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {

@@ -8,11 +8,7 @@ const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
     VERIFIER: "0x2222222222222222222222222222222222222222",
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [] }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => undefined, batchVerifier: () => VERIFIER }));
@@ -54,6 +50,8 @@ describe("MemberResolutionHistory", () => {
     it("renders every reconstructed indicator", () => {
         render(<MemberResolutionHistory record={WITH_HISTORY} isLoading={false} />);
         expect(screen.getByTestId("seller-track-record")).toBeInTheDocument();
+        expect(screen.queryByTestId("track-record-empty")).toBeNull();
+        expect(screen.getByTestId("track-stat-completed")).toHaveTextContent("7");
         // The eight stat tiles — distinct values, one per indicator.
         for (const value of ["7", "2", "14", "6", "9", "4", "25"]) {
             expect(screen.getByText(value)).toBeInTheDocument();

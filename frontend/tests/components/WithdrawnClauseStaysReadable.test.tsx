@@ -18,6 +18,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
@@ -28,7 +29,6 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
 vi.mock("@/lib/registries/useClauseRegistry", async () =>
     (await import("../support/designerRegistriesMock")).knownClausesMock((clauseKey) => withdrawn.has(clauseKey.toLowerCase())));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";

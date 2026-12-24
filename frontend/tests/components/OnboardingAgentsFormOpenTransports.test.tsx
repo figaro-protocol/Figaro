@@ -5,20 +5,17 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const update = vi.fn();
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("next/link", () => ({
-    default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 const STATE = { services: { mcp: "https://agent.example.com/mcp", nostr: "wss://relay.example.com" } };
 vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: ADDRESS, update }),
+    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update }),
     onboardingNextHref: () => "/next",
     onboardingPrevHref: () => "/prev",
 }));

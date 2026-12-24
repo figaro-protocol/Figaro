@@ -11,8 +11,8 @@
  * `hooks/useSemanticProcessWorkspace.ts`.
  */
 import React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { BUYER, PROCESS, ROOT_HASH, ROOT_SELLER, agreementsFor, loadModalitySpec, rootOrder, subOrder, summary } from "../lib/twoOrderProcess";
@@ -54,10 +54,11 @@ vi.mock("@/components/runtime/PrivateFilingsPanel", () => ({
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const READING = [
     { name: "reading", type: "string", required: true, disposition: "private" },
-    { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+    BLINDING_FIELD,
 ];
 const specNamed = (clauseId: string) => pinSpec({
     clauseId, version: 1, title: "Private reading", description: "A private witness stage.",
@@ -77,8 +78,6 @@ beforeAll(async () => {
     setClauseSpecFetcher(async () => { throw new Error("gateway unreachable"); });
     await loadClauseSpec(FAILS.clauseKey, "mem://fails").catch(() => undefined);
 });
-afterEach(cleanup);
-
 const mounted = () => screen.queryByTestId(`private-filings-mounted-${ROOT_HASH}`);
 
 describe("/orders/view mounts the private-filings panel only for a filing read as private", () => {

@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/plainModalChrome";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -25,7 +26,7 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", client: () => ({ chain: { id: 31337 } }) }, {
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER, client: () => ({ chain: { id: 31337 } }) }, {
     useWalletClient: () => ({ data: null }),
     useSignTypedData: () => ({
         signTypedDataAsync: async (typedData: { primaryType: string; message: Record<string, unknown> }) => {
@@ -49,9 +50,6 @@ vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commi
 vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { _resetSignPreviewStore_TESTING_ONLY, _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";

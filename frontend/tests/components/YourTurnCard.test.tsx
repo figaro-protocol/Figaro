@@ -14,12 +14,11 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-const SELLER = "0x00000000000000000000000000000000000000a1";
-const BUYER = "0x00000000000000000000000000000000000000b1";
 
 const approval = vi.hoisted(() => ({
     covered: false,
@@ -84,25 +83,15 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
 import { tokenFigure } from "@/lib/shared/utils";
 
 const PAYMENT = 25_000_000n;
 const CUMULATIVE = 40_000_000n; // a sub-order: the seller bond is 2 × cumulative, the buyer bond 2 × payment
 
 const PAYLOAD = {
-    commitment: {
-        processId: `0x${"11".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: PAYMENT,
-        runningTotal: CUMULATIVE,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
+    ...markedOrder({ processId: `0x${"11".repeat(32)}`, buyer: BUYER, seller: SELLER }, { payment: PAYMENT, runningTotal: CUMULATIVE }),
     agreement: { clauses: [] },
-    buyerSig: "0xabcdef",
 } as unknown as CommitmentPayload;
 
 function renderCard(onAccept = vi.fn(), payload: CommitmentPayload = PAYLOAD) {

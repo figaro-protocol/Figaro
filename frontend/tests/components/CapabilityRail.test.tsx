@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { flushReads } from "../support/readStates";
 import { CapabilityRail } from "@/components/runtime/CapabilityRail";
 import type { CapabilityModel } from "@/lib/semantic/models";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -184,7 +185,6 @@ describe("CapabilityRail — the gas cost beside an act that sends a transaction
         args: [`0x${"ab".repeat(32)}`, []], account: "0x1111111111111111111111111111111111111111",
     } as unknown as ContractCall;
     const gasCallFor = (c: CapabilityModel) => (c.id === resolve.id ? CALL : null);
-    const flushReads = () => new Promise((r) => setTimeout(r, 0));
 
     it("shows the figure for the call handed in, beside that capability alone", async () => {
         gas.estimated = [];
@@ -238,7 +238,6 @@ describe("CapabilityRail — the gas cost beside each re-assert in the chooser",
         address: "0x00000000000000000000000000000000000a7701", abi: [], functionName: "attestAsBuyer",
         args: [{}, clauseId, 0, `0x${"cd".repeat(32)}`, [], `0x${"cd".repeat(32)}`], account: "0x1111111111111111111111111111111111111111",
     } as unknown as ContractCall);
-    const flushReads = () => new Promise((r) => setTimeout(r, 0));
 
     it("shows the figure beside the choice whose call was handed in, and nothing beside the card", async () => {
         gas.estimated = [];

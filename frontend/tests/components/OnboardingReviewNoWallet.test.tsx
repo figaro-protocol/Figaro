@@ -12,36 +12,23 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import { FILLED_DRAFT, review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
 
-const m = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-const FILLED = {
-    profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
-    assemblies: [],
-    catalog: { items: [{ id: "i", name: "Item", description: "", price: "1", available: true }] },
-};
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: m.state, clear: vi.fn() }),
-    onboardingStepLabel: (s: string) => s,
-}));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     // With no wallet the registration read has no subject and stays pending.
     useMemberProfile: () => ({ read: { status: "pending" } }),
     useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
-vi.mock("@/lib/registries/usePublishMemberProfile", () => ({
-    usePublishMemberProfile: () => ({ publish: vi.fn(), isPending: false, isConfirming: false, isSuccess: false, error: null }),
-}));
-vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 
 beforeEach(() => {
-    m.state = FILLED;
+    review.state = FILLED_DRAFT;
 });
 
 describe("/members/review — no wallet, the draft and the stake read present", () => {
@@ -65,7 +52,7 @@ describe("/members/review — no wallet, the draft and the stake read present", 
     });
 
     it("an empty anonymous draft is an empty place: no preview, no error; the stake still shows", () => {
-        m.state = {};
+        review.state = {};
         const { container } = render(<OnboardingReview />);
         expect(container.textContent).not.toMatch(/incomplete|required|Preview/i);
         expect(screen.queryByRole("alert")).toBeNull();

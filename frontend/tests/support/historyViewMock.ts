@@ -57,3 +57,11 @@ export function coreLogsCacheMock(core: string, logs: () => Record<string, unkno
 export function contractEventsCacheMock(cachedGetContractEvents: (...args: never[]) => unknown) {
     return { ...historyViewMock(), cachedGetContractEvents };
 }
+
+/** Answers a test's scan stand-in as one contract's logs: a scan of `emitter`
+ *  answers `logs` by event name, and a scan of any other address answers nothing. */
+export function emitsFrom(scan: { mockImplementation: (answer: (...args: never[]) => unknown) => unknown }, emitter: string, logs: Record<string, unknown[]>) {
+    scan.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
+        opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
+    );
+}

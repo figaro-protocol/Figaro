@@ -22,8 +22,6 @@ import { pinSpec } from "./primeClauseSpecs";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
 const UNREAD = `0x${"ab".repeat(32)}` as Hex;
-
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A spec that names its private field in every fill list (the sign gate
  *  refuses it on its own; the editors offer no field for it). */
 const PRIVATE = pinSpec({
@@ -31,7 +29,7 @@ const PRIVATE = pinSpec({
     version: 1,
     title: "Private grade",
     description: "A private field every fill list names.",
-    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
     block: {
         design: { article: "terms", nestsUnder: null, fills: ["grade"], composes: null },
         checkout: { catalogueFills: ["grade"], profileFills: ["grade"] },
@@ -98,6 +96,7 @@ import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfil
 import { useUpdateMemberProfile } from "@/lib/registries/useUpdateMemberProfile";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 beforeAll(async () => {
     const bytes = new Map([[PRIVATE.clauseKey, PRIVATE.bytes], [PUBLIC.clauseKey, PUBLIC.bytes]]);

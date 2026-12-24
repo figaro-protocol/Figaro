@@ -12,14 +12,14 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
     useAssemblyChoices: () => ({ read: { status: "present", value: [] } }),
@@ -31,7 +31,7 @@ const STATE = {
 };
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: ADDRESS, update: vi.fn() }),
+    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update: vi.fn() }),
 }));
 
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";

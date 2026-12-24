@@ -12,6 +12,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/designerCanvasPage";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
 
@@ -23,17 +24,9 @@ const h = vi.hoisted(() => ({
 }));
 h.client = { chain: { id: 31337 }, getBlock: async () => ({ gasLimit: h.gasLimit }) };
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: () => undefined, replace: () => undefined, prefetch: () => undefined }),
-    useSearchParams: () => new URLSearchParams(),
-    usePathname: () => "/processes/designer/new",
-}));
-vi.mock("wagmi", () => ({
-    useChainId: () => 31337,
-    // One client for every render, as wagmi's hook keeps it.
-    usePublicClient: () => h.client,
-    useAccount: () => ({ address: undefined, isConnected: false }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
+// One client for every render, as wagmi's hook keeps it.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => h.client }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1 }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({
     fetchRegisteredAgreement: async () => undefined,
@@ -50,8 +43,6 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement: () => ({ registerDesignedAgreement: vi.fn(), isPending: false }) }));
 
 import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
 
@@ -93,6 +84,12 @@ describe("DesignerCanvas — the order cap is the SDK's, from the block gas limi
         expect(line.textContent).toBe("1 / 1 orders");
         await addOrder();
         expect(canvas().orders).toHaveLength(1);
-        expect(document.body.textContent).toContain("1 orders is the most the SDK plans to fit");
+        // The notice names the cap as the SDK's own estimate, not a chain limit.
+        const notice = screen.getByTestId("designer-merge-notice").textContent;
+        expect(notice).toBe(
+            "1 orders is the most the SDK plans to fit in one atomic resolveProcess on this chain "
+            + "(its own estimate, not a limit the chain enforces). Remove a node to add another, or compose multiple processes.",
+        );
+        expect(notice).not.toMatch(/this chain resolves at most/);
     });
 });

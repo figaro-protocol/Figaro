@@ -22,7 +22,8 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { ERROR_TEXT, REGISTERED, flush } from "../support/readStates";
 import type { Hex } from "@figaro-protocol/sdk";
 import { sealedLinkSearch } from "../support/sealedLink";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -51,18 +52,10 @@ const m = vi.hoisted(() => ({
 // The token's contract panel reads the chain on its own; it is held by
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: m.address }),
-    useChainId: () => 31337,
-    // One client for every render, as wagmi's hook keeps it.
-    usePublicClient: () => m.client,
-    // No wallet client: the order flow's HandoffMessage signer is then null.
-    useWalletClient: () => ({ data: undefined }),
-}));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams(m.search),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-}));
+// One client for every render, as wagmi's hook keeps it. No wallet client:
+// the order flow's HandoffMessage signer is then null.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: m.symbol }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => m.decimals));
@@ -123,11 +116,7 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { signedOrder } from "../support/signedOrder";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 // ── /s/checkout ─────────────────────────────────────────────────────────────
 
@@ -251,7 +240,6 @@ function linkedPayload(processId?: Hex): Promise<string> {
     return sealedLinkSearch(order, SELLER);
 }
 
-const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmProfile", registeredBlock: 1n });
 const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: CURRENCY, symbol: "TKN" }, { address: OTHER_TOKEN, symbol: "AAA" }] };
 /** The seller's catalog, listed in a token other than the order's denomination. */
 const LISTED_ELSEWHERE = { ...CATALOG, defaultTokenAddress: OTHER_TOKEN, acceptedTokens: [{ address: OTHER_TOKEN }] };

@@ -1,0 +1,33 @@
+/**
+ * The one set of made-up parties, contracts and identifiers the unit tests
+ * name: a buyer, two sellers, a token, the Core, its batch verifier and the
+ * attestation coordinator, one process and its root order, and the local
+ * chain. Constants only: importing it registers no stand-in, so any test and
+ * any support module may import it, above or below a `vi.mock`.
+ *
+ * No key signs for these addresses. A test whose signature must recover takes
+ * an Anvil account instead (`MEMBER_ACCOUNTS`, tests/support/signedSealingKey.ts).
+ */
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+
+type Hex = `0x${string}`;
+
+export const BUYER = "0x00000000000000000000000000000000000000b1" as const;
+export const SELLER = "0x00000000000000000000000000000000000000a1" as const;
+export const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
+export const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
+
+/** The connected wallet of a test that names neither side of an order:
+ *  Anvil's account 1, in lower case as a link or a store key carries it. */
+export const WALLET = ANVIL_ACCOUNTS[1].toLowerCase() as Hex;
+
+export const CORE = "0x1111111111111111111111111111111111111111" as const;
+export const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
+export const COORDINATOR = "0x3333333333333333333333333333333333333333" as const;
+
+export const PROCESS = `0x${"ba".repeat(32)}` as Hex;
+export const ORDER = `0x${"0b".repeat(32)}` as Hex;
+
+/** The local chain's id, and the public client of a test that reads nothing through it. */
+export const CHAIN_ID = 31337;
+export const CLIENT = { chain: { id: CHAIN_ID } };

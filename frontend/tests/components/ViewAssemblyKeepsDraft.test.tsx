@@ -9,26 +9,18 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { SLUG, publishedBy } from "../support/designerViewPage";
 import { render, screen, waitFor } from "@testing-library/react";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { designerStorage } from "../support/browserState";
 
 const DESIGNER = ANVIL_ACCOUNTS[1];
-const HASH = `0x${"ab".repeat(32)}` as const;
-const SLUG = deriveProcessDesignSlug(HASH);
 
 const mocks = vi.hoisted(() => ({ readContract: vi.fn() }));
 const CLIENT = { chain: { id: 31337 }, readContract: (...a: unknown[]) => mocks.readContract(...a) };
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(),
-}));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER, client: () => CLIENT }));
 const PUBLISHED = vi.hoisted(() => ({ value: null as unknown }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
-}));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     usePublishedAssemblies: () => PUBLISHED.value,
@@ -37,20 +29,11 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
 vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: vi.fn() }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
-vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({
     TopologyCanvas: ({ orders }: { orders: unknown[] }) => <div data-testid="view-canvas" data-orders={orders.length} />,
 }));
-vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 
-PUBLISHED.value = {
-    read: { status: "present", value: [{ slug: SLUG, processDesignHash: HASH, contentURI: "ipfs://a", registeredBy: DESIGNER, stakeWithdrawn: false }] },
-    refetch: () => undefined,
-};
+PUBLISHED.value = publishedBy(DESIGNER);
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import {
@@ -82,16 +65,6 @@ function draft(slug: string, name: string): DesignSnapshot {
         createdAt: 1,
         updatedAt: 1,
     };
-}
-
-/** Every designer key in localStorage, with its bytes. */
-function designerStorage(): Record<string, string | null> {
-    const out: Record<string, string | null> = {};
-    for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i)!;
-        if (key.startsWith("figaro:designer:")) out[key] = window.localStorage.getItem(key);
-    }
-    return out;
 }
 
 beforeEach(() => {

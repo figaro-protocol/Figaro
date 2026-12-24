@@ -7,17 +7,13 @@
  * (docs/OPEN_WORLD.md § 1 "No fallbacks"; the `/orders` pattern).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PROCESS, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const PROCESS = `0x${"ab".repeat(32)}`;
-const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
 
 const mocks = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => mocks.params,
-    useRouter: () => ({ push: () => {}, replace: () => {} }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => mocks.params));
 vi.mock("@/app/(app)/orders/_components/OrderTimelineView", () => ({
     OrderTimelineView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));

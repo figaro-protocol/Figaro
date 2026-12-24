@@ -11,8 +11,9 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { FUNDING_TOKEN, SELLER, type SwapRecord } from "../support/checkoutPageMock";
+import { FUNDING_TOKEN, type SwapRecord } from "../support/checkoutPageMock";
 
 const H = vi.hoisted(() => ({ attempts: [], quoted: [], marginAsked: [], floor: false }) as SwapRecord);
 

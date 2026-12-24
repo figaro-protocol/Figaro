@@ -41,6 +41,7 @@ import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/share
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** The wallet and chain every keep and read below is made for. */
 const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 31337 };
@@ -57,12 +58,12 @@ const PRIVATE_SPEC = {
     description: "All-private stage fields — publication must withhold.",
     fields: [
         { name: "secret", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
     stages: {
         "1": [
             { name: "secretReading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 };
@@ -331,7 +332,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         description: "A process-log clause whose ladder events are private.",
         fields: [
             { name: "eventType", type: "enum", values: ["placed", "picked", "delivered"], required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
         stages: { "1": [{ name: "note", type: "string", required: true }] },
         block: BLOCK("attestations"),
@@ -346,7 +347,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         stages: {
             "1": [
                 { name: "reading", type: "string", required: true, disposition: "private" },
-                { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+                BLINDING_FIELD,
             ],
         },
         block: BLOCK("test-article"),

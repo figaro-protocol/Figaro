@@ -8,6 +8,7 @@
  *     import { filing } from "../support/attestationFiling";
  */
 import { vi } from "vitest";
+import { BUYER, SELLER } from "./parties";
 
 /** The clause keys the committed agreement composes, each with one committed note. Each test file sets it. */
 export const filing = { clauseKeys: [] as string[] };
@@ -24,8 +25,8 @@ vi.mock("@/lib/core/agreementFetch", () => ({
         status: "present",
         value: {
             version: "a1",
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
+            buyer: BUYER,
+            seller: SELLER,
             clauses: filing.clauseKeys.map((clause) => ({ clause, data: { note: "committed" } })),
         },
     }),

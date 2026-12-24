@@ -25,10 +25,11 @@
  * of this page: the seller is a field of `OrderCommitted`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CORE, VERIFIER } from "../support/parties";
 import { renderHook, waitFor } from "@testing-library/react";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CORE, VERIFIER } from "../support/graphCorpusNet";
+import { cachedGetLogsMock } from "../support/graphCorpusNet";
 
 const { NO_ASSEMBLIES } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },

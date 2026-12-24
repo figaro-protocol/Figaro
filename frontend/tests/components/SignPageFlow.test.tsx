@@ -96,7 +96,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     profileReaderForChain: () => async () => null,
     fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(BUYER, m.buyerKey) }),
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(m.search) }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 // One client for every render, as wagmi's hook keeps it.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
 // The review's reads are the sign action's own (`readSigningInputs`): the
@@ -169,6 +169,8 @@ import { sealedLinkSearch } from "../support/sealedLink";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { signedOrder } from "../support/signedOrder";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -180,18 +182,12 @@ function sealedLink(order: CommitmentPayload, to: string = m.address ?? SELLER):
 /** A buyer-signed order awaiting the seller, its agreement merkling to its
  *  checkoutHash unless `tamper` changes the signed hash. */
 function payload(opts: { tamper?: boolean; salt?: bigint; processId?: Hex; runningTotal?: bigint; payment?: bigint } = {}): CommitmentPayload {
-    const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }],
-        },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: opts.processId ?? (`0x${"00".repeat(32)}` as Hex), buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: opts.payment ?? 1000n, runningTotal: opts.runningTotal ?? opts.payment ?? 1000n,
-        checkoutHash: opts.tamper ? (`0x${"ee".repeat(32)}` as Hex) : computeCheckoutHash(agreement),
-        salt: opts.salt ?? 1n, commitDeadline: 9_999_999_999n,
-    };
-    return { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
+    return signedOrder(BUYER, SELLER, { buyer: true }, opts.runningTotal ?? opts.payment ?? 1000n, {
+        ...(opts.processId ? { processId: opts.processId } : {}),
+        ...(opts.payment !== undefined ? { payment: opts.payment } : {}),
+        ...(opts.salt !== undefined ? { salt: opts.salt } : {}),
+        ...(opts.tamper ? { checkoutHash: `0x${"ee".repeat(32)}` as Hex } : {}),
+    });
 }
 
 /** Waits until the page has settled: a sealed order is opened and its terms
@@ -1013,13 +1009,12 @@ describe("/sign — a link carries a sealed order only", () => {
 });
 
 describe("/sign — a race draft in its public form", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     const PRIVATE = pinSpec({
         clauseId: "test-sign-drop-off",
         version: 1,
         title: "Drop-off place",
         description: "Where the goods are left, known to the counterparty alone.",
-        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
     });
     const SECRET = "Back door of 41 Quay Street";
 

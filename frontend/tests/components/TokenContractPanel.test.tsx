@@ -19,11 +19,11 @@
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { TokenFinding, TokenReport } from "@figaro-protocol/sdk";
 import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
-const TOKEN = `0x${"ab".repeat(20)}` as `0x${string}`;
 const HOLDER = `0x${"cd".repeat(20)}` as `0x${string}`;
 const IMPL = `0x${"1f".repeat(20)}`;
 

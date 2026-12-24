@@ -26,13 +26,8 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const page = vi.hoisted(() => ({ client: { chain: { id: 31337 } }, cart: [] as unknown[] }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => page.client,
-    // No wallet client: the order flow's HandoffMessage signer is then null.
-    useWalletClient: () => ({ data: undefined }),
-}));
+// No wallet client: the order flow's HandoffMessage signer is then null.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => page.client }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
