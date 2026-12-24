@@ -35,10 +35,10 @@ import {
 } from "@/lib/registries/unitConversion";
 import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { FieldControl } from "@/components/runtime/FieldControl";
+import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { getClauseSpec, type KnownClause } from "@/lib/shared/clauseSpecSource";
-import { isFilledValue, withFieldValue } from "@/lib/checkout/checkoutDerivations";
+import type { KnownClause } from "@/lib/shared/clauseSpecSource";
+import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import {
     catalogClausesForBindings,
@@ -663,43 +663,15 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                 registry, never hardcoded. Only each clause's OWN catalog
                 fills appear; its checkout- and profile-filled fields belong
                 to other surfaces. Optional throughout: an item that has no
-                freight class leaves it blank. */}
-            {catalogClauses.length > 0 && (
-                <div className="space-y-4 border-t border-default pt-3" data-testid={`${idPrefix}-clauses`}>
-                    <p className="text-xs text-ink-muted">
-                        Item properties the process designs you bound ask for (all optional)
-                    </p>
-                    {catalogClauses.map(({ clauseKey }) => {
-                        const spec = getClauseSpec(clauseKey);
-                        if (!spec) return null;
-                        const fields = catalogFieldsOfClause(clauseKey);
-                        if (fields.length === 0) return null;
-                        const data = item.clauseValues[clauseKey] ?? {};
-                        const setField = (fieldName: string, next: unknown) => {
-                            const nextData = withFieldValue(data, fieldName, next);
-                            const nextMap = { ...item.clauseValues };
-                            if (Object.keys(nextData).length) nextMap[clauseKey] = nextData;
-                            else delete nextMap[clauseKey];
-                            onChange("clauseValues", nextMap);
-                        };
-                        return (
-                            <div key={clauseKey} className="space-y-2" data-testid={`${idPrefix}-clause-${clauseKey}`}>
-                                <p className="text-xs font-medium text-ink-body">{spec.title}</p>
-                                {fields.map((field) => (
-                                    <FieldControl
-                                        key={field.name}
-                                        field={field}
-                                        value={data[field.name]}
-                                        mode="runtime"
-                                        testId={`${idPrefix}-clause-${clauseKey}-${field.name}`}
-                                        onChange={(next) => setField(field.name, next)}
-                                    />
-                                ))}
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
+                freight class leaves it blank, and no field is marked required. */}
+            <ClauseValuesEditor
+                clauses={catalogClauses}
+                fieldsOf={catalogFieldsOfClause}
+                values={item.clauseValues}
+                onChange={(next) => onChange("clauseValues", next)}
+                testIdPrefix={`${idPrefix}-clause`}
+                lead="Item properties the process designs you bound ask for (all optional)"
+            />
 
             <label className="flex items-center gap-2 text-sm text-ink-body cursor-pointer">
                 {/* Raw: a checkbox, which the Input primitive does not model. */}
