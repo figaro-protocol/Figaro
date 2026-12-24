@@ -25,8 +25,8 @@ import {
     type RegisteredAgreement,
     type Hex,
     type HydratedProcessDesign,
-    type ProcessDesignAgreement,
 } from "@figaro-protocol/sdk";
+import { hydrateInlineWith, type InlineDesign } from "../../../test/fixtures/hydrateInline";
 import { listKnownClauses, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 
 // Vitest runs with cwd = frontend/ (the vitest config root).
@@ -115,6 +115,9 @@ export function referenceAssembly(name: string): HydratedProcessDesign {
     return { assembly, agreements: byKey };
 }
 
+/** The inline clause sets keyed as written: the one copy the SDK's tests share, which refuses an agreement of no clause. */
+const hydrateInline = hydrateInlineWith(agreementHashOf);
+
 /** A hydrated assembly from the INLINE shape a test writes
  *  (`agreements[].clauses` by clause key or name, `agreements[].follows` the
  *  `agreement-<j>` labels of the entries it follows): each entry's
@@ -125,7 +128,7 @@ export function referenceAssembly(name: string): HydratedProcessDesign {
  *  (`composeAuthoredAgreement` over the primed specs, value-free but for
  *  design fills; prime the specs first) and the assembly builds over them
  *  (`composeAuthoredProcessDesign`); `{ compose: false }` keys each inline clause set as
- *  written, values included. */
+ *  written, values included, and refuses an agreement of no clause (`test/fixtures/hydrateInline.ts`). */
 export function hydrateAuthored(authored: object, opts: { compose?: boolean } = {}): HydratedProcessDesign {
     const byKey: Record<Hex, RegisteredAgreement> = {};
     if (opts.compose !== false) {
@@ -142,14 +145,5 @@ export function hydrateAuthored(authored: object, opts: { compose?: boolean } = 
         for (const [key, doc] of Object.entries(agreements)) byKey[key.toLowerCase() as Hex] = doc;
         return { assembly, agreements: byKey };
     }
-    const { agreements: written, ...rest } = authored as {
-        agreements: { id: string; clauses: Record<Hex, Record<string, unknown>>; follows?: string[] }[];
-    } & Omit<ProcessDesign, "agreements">;
-    const entries: ProcessDesignAgreement[] = written.map((entry) => {
-        const clauses = { ...entry.clauses };
-        const agreementHash = agreementHashOf({ clauses });
-        byKey[agreementHash.toLowerCase() as Hex] = { clauses };
-        return { id: entry.id, agreementHash, clauses: {}, follows: [...(entry.follows ?? [])] };
-    });
-    return { assembly: { ...rest, agreements: entries }, agreements: byKey };
+    return hydrateInline(authored as InlineDesign & Omit<ProcessDesign, "agreements">);
 }
