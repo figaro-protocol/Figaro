@@ -173,6 +173,22 @@ impl MempoolInner {
             .find(|p| p.key == *key)
     }
 
+    /// The pending operations, the deferred and the isolated among them:
+    /// what the cap bounds.
+    fn len(&self) -> usize {
+        self.pending.len() + self.deferred_len() + self.isolating_len()
+    }
+
+    /// Give `op`'s key to `op`, which is about to wait again: a copy
+    /// resubmitted while it was drained is dropped from the queue, and the
+    /// key names this operation's id.
+    fn hold_key(&mut self, op: &PendingOp) {
+        if self.index.contains_key(&op.key) {
+            self.pending.retain(|queued| queued.key != op.key);
+        }
+        self.index.insert(op.key, op.id);
+    }
+
     fn deferred_len(&self) -> usize {
         self.deferred.iter().map(Vec::len).sum()
     }
@@ -312,9 +328,7 @@ impl Mempool {
             });
         }
         // A deferred operation is still pending: the cap bounds both.
-        if inner.pending.len() + inner.deferred_len() + inner.isolating_len()
-            >= self.max_pending_ops
-        {
+        if inner.len() >= self.max_pending_ops {
             return Err(SubmitError::Full);
         }
         let id = inner.next_id;
@@ -381,10 +395,7 @@ impl Mempool {
                 // The signature covers the process id and the cumulative
                 // value; the order list rides unsigned and the proof refuses
                 // an incomplete one.
-                for commitment in commitments {
-                    let (order_hash, _) = derive_commitment_ids(&domain, commitment);
-                    buf.extend_from_slice(order_hash.as_slice());
-                }
+                listed_orders_key(&mut buf, &domain, commitments);
             }
             KernelOp::ResolveByWalletCode {
                 process_id,
@@ -399,10 +410,7 @@ impl Mempool {
                 buf.extend_from_slice(process_id.as_slice());
                 buf.extend_from_slice(&running_total.to_be_bytes::<32>());
                 buf.extend_from_slice(keccak256(authorization).as_slice());
-                for commitment in commitments {
-                    let (order_hash, _) = derive_commitment_ids(&domain, commitment);
-                    buf.extend_from_slice(order_hash.as_slice());
-                }
+                listed_orders_key(&mut buf, &domain, commitments);
             }
             KernelOp::AttestAsSeller {
                 target,
@@ -411,16 +419,8 @@ impl Mempool {
                 content_ref,
                 proof,
                 ..
-            } => {
-                let (order_hash, _) = derive_commitment_ids(&domain, target);
-                buf.extend_from_slice(b"attest-seller");
-                buf.extend_from_slice(order_hash.as_slice());
-                buf.extend_from_slice(clause_id.as_slice());
-                buf.push(*stage);
-                buf.extend_from_slice(content_ref.as_slice());
-                witness_key(&mut buf, proof);
             }
-            KernelOp::AttestAsBuyer {
+            | KernelOp::AttestAsBuyer {
                 target,
                 clause_id,
                 stage,
@@ -429,7 +429,11 @@ impl Mempool {
                 ..
             } => {
                 let (order_hash, _) = derive_commitment_ids(&domain, target);
-                buf.extend_from_slice(b"attest-buyer");
+                buf.extend_from_slice(if matches!(op, KernelOp::AttestAsSeller { .. }) {
+                    b"attest-seller".as_slice()
+                } else {
+                    b"attest-buyer".as_slice()
+                });
                 buf.extend_from_slice(order_hash.as_slice());
                 buf.extend_from_slice(clause_id.as_slice());
                 buf.push(*stage);
@@ -569,10 +573,7 @@ impl Mempool {
         let mut inner = self.inner.lock().await;
         for group in groups {
             for op in &group {
-                if inner.index.contains_key(&op.key) {
-                    inner.pending.retain(|queued| queued.key != op.key);
-                }
-                inner.index.insert(op.key, op.id);
+                inner.hold_key(op);
             }
             inner.deferred.push_back(group);
         }
@@ -903,10 +904,7 @@ impl Mempool {
         let mut inner = self.inner.lock().await;
         for mut op in ops.into_iter().rev() {
             op.behind.clear();
-            if inner.index.contains_key(&op.key) {
-                inner.pending.retain(|queued| queued.key != op.key);
-            }
-            inner.index.insert(op.key, op.id);
+            inner.hold_key(&op);
             inner.pending.push_front(op);
         }
     }
@@ -936,10 +934,7 @@ impl Mempool {
                 ));
                 continue;
             }
-            if inner.index.contains_key(&op.key) {
-                inner.pending.retain(|queued| queued.key != op.key);
-            }
-            inner.index.insert(op.key, op.id);
+            inner.hold_key(&op);
             inner.pending.push_front(op);
         }
         dropped.reverse();
@@ -1038,10 +1033,7 @@ impl Mempool {
         let second = ops.split_off(ops.len().div_ceil(2));
         for half in [second, ops] {
             for op in &half {
-                if inner.index.contains_key(&op.key) {
-                    inner.pending.retain(|queued| queued.key != op.key);
-                }
-                inner.index.insert(op.key, op.id);
+                inner.hold_key(op);
             }
             let half = half
                 .into_iter()
@@ -1063,8 +1055,7 @@ impl Mempool {
 
     /// Number of pending operations, the deferred and the isolated among them.
     pub async fn len(&self) -> usize {
-        let inner = self.inner.lock().await;
-        inner.pending.len() + inner.deferred_len() + inner.isolating_len()
+        self.inner.lock().await.len()
     }
 
     /// Refuse an operation whose process or order this relay can verify
@@ -1190,13 +1181,7 @@ impl Mempool {
                 // and again at batch formation
                 // (`submitter::check_wallet_code`). Here: the length
                 // this relay plans for, and the listing.
-                if authorization.len() > crate::gas::MAX_WALLET_AUTHORIZATION_BYTES {
-                    return Err(format!(
-                        "wallet-code authorization of {} bytes is longer than the {} this relay plans a resolve for",
-                        authorization.len(),
-                        crate::gas::MAX_WALLET_AUTHORIZATION_BYTES
-                    ));
-                }
+                refuse_a_long_authorization(authorization, "a resolve")?;
                 refuse_an_order_listed_twice(process_id, commitments)
             }
             KernelOp::AttestAsSeller {
@@ -1245,13 +1230,7 @@ impl Mempool {
                 // formation (`submitter::check_wallet_code`). Here: the
                 // length this relay plans for, and the witness gate the
                 // guest runs, as for the signed form.
-                if authorization.len() > crate::gas::MAX_WALLET_AUTHORIZATION_BYTES {
-                    return Err(format!(
-                        "wallet-code authorization of {} bytes is longer than the {} this relay plans an attestation for",
-                        authorization.len(),
-                        crate::gas::MAX_WALLET_AUTHORIZATION_BYTES
-                    ));
-                }
+                refuse_a_long_authorization(authorization, "an attestation")?;
                 validate_attestation_witness(proof, clause_id, &target.checkout_hash)
                     .map_err(|e| format!("attestation witness gate rejected: {e}"))?;
                 Ok(())
@@ -1336,6 +1315,28 @@ fn commit_key(order_hash: &B256) -> B256 {
 
 /// The part of an attestation's dedup key its witness contributes: the
 /// clauseData hash.
+/// The orders a resolve lists, as its dedup key holds them: each one's hash,
+/// in the list's order.
+fn listed_orders_key(buf: &mut Vec<u8>, domain: &B256, commitments: &[Commitment]) {
+    for commitment in commitments {
+        let (order_hash, _) = derive_commitment_ids(domain, commitment);
+        buf.extend_from_slice(order_hash.as_slice());
+    }
+}
+
+/// Refuse wallet-code bytes longer than this relay plans `operation` (a
+/// resolve, an attestation) for.
+fn refuse_a_long_authorization(authorization: &[u8], operation: &str) -> Result<(), String> {
+    if authorization.len() > crate::gas::MAX_WALLET_AUTHORIZATION_BYTES {
+        return Err(format!(
+            "wallet-code authorization of {} bytes is longer than the {} this relay plans {operation} for",
+            authorization.len(),
+            crate::gas::MAX_WALLET_AUTHORIZATION_BYTES
+        ));
+    }
+    Ok(())
+}
+
 fn witness_key(buf: &mut Vec<u8>, witness: &AttestationWitness) {
     buf.extend_from_slice(witness.clause_data_hash.as_slice());
 }
