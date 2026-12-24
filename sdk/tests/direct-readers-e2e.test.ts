@@ -28,7 +28,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
     createPublicClient, createWalletClient, http, keccak256, parseAbi, stringToHex,
-    type Account, type Address, type Chain, type Transport, type WalletClient,
+    type Account, type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
@@ -43,7 +43,7 @@ import {
 } from "../src/index.js";
 import { commitDirect } from "./commitDirect.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, sendCall, type Wallet } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID } from "./parties.js";
 
@@ -62,7 +62,6 @@ const RT_TWO = PAY_ONE + PAY_TWO;
 const CLAUSE_KEY = keccak256(stringToHex("direct-readers clause"));
 const AGREEMENT_KEY = keccak256(stringToHex("direct-readers agreement"));
 const DESIGN = keccak256(stringToHex("direct-readers process design"));
-type Wallet = WalletClient<Transport, Chain, Account>;
 
 describe("the direct path's events, read by the SDK's readers", () => {
     const transport = http(ANVIL_URL);
@@ -76,19 +75,10 @@ describe("the direct path's events, read by the SDK's readers", () => {
     let keys: Address;
     let members: Address;
 
-    async function send(account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[], value?: bigint) {
-        const hash = await wallet(account).writeContract({
-            address, abi: abi as never, functionName: functionName as never, args: args as never, ...(value === undefined ? {} : { value }),
-        } as never);
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        expect(receipt.status, `${functionName} reverted`).toBe("success");
-        return receipt;
-    }
-
-    async function deploy(path: string, abi: readonly unknown[], args: readonly unknown[] = []): Promise<Address> {
-        const hash = await wallet(deployer).deployContract({ abi: abi as never, bytecode: loadBytecode(path), args: args as never });
-        return (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
-    }
+    const send = (account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[], value?: bigint) =>
+        sendCall(publicClient, wallet(account), address, abi, functionName, args, value);
+    const deploy = (path: string, abi: readonly unknown[], args: readonly unknown[] = []) =>
+        deployContract(publicClient, wallet(deployer), abi, loadBytecode(path), args);
 
     beforeAll(async () => {
         await requireAnvil();

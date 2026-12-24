@@ -48,7 +48,7 @@ import {
     type OfferPolicy,
 } from "../src/agent/index.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, loadBytecode, requireAnvil } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
@@ -102,24 +102,10 @@ describe("SDK Integration (Anvil)", () => {
 
     beforeAll(async () => {
         // Deploy MockERC20
-        const tokenBytecode = loadBytecode("MockERC20.sol/MockERC20.json");
-        const tokenHash = await buyerWallet.deployContract({
-            abi: MOCK_ERC20_ABI,
-            bytecode: tokenBytecode,
-            args: ["TestToken", "TT"],
-        });
-        const tokenReceipt = await publicClient.waitForTransactionReceipt({ hash: tokenHash });
-        tokenAddress = tokenReceipt.contractAddress!;
+        tokenAddress = await deployContract(publicClient, buyerWallet, MOCK_ERC20_ABI, loadBytecode("MockERC20.sol/MockERC20.json"), ["TestToken", "TT"]);
 
         // Deploy FigaroCore
-        const coreBytecode = loadBytecode("FigaroCore.sol/FigaroCore.json");
-        const coreHash = await buyerWallet.deployContract({
-            abi: CORE_ABI,
-            bytecode: coreBytecode,
-            args: [],
-        });
-        const coreReceipt = await publicClient.waitForTransactionReceipt({ hash: coreHash });
-        coreAddress = coreReceipt.contractAddress!;
+        coreAddress = await deployContract(publicClient, buyerWallet, CORE_ABI, loadBytecode("FigaroCore.sol/FigaroCore.json"));
 
         addresses = {
             core: coreAddress,
