@@ -37,7 +37,6 @@ import Link from "@/components/shared/Link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccount, useBlock, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
-import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -47,7 +46,7 @@ import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
-import { counterpartyOf, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
 import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import {
@@ -69,7 +68,7 @@ import {
     sealingKeyReaderFor,
     type SealingKeyReader,
 } from "@/lib/data/handoff/sealedOrders";
-import { copyToClipboard } from "@/lib/shared/clipboard";
+import { useCopied } from "@/lib/shared/clipboard";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { CONTRACTS } from "@/lib/core/contracts";
@@ -186,9 +185,9 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
     // The bond is the acting party's own: a buyer counter-signing a
     // seller-initiated order locks 2 × payment, a seller 2 × cumulative value.
+    // A wallet that is neither party (or none connected) has no bond here.
     const role = partyRoleOf(address, commitment);
-    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
-    const myBond = role === "buyer" ? bonds.buyerBond : bonds.sellerBond;
+    const myBond = ownBond(address, commitment);
     const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
         useCommitActReads(payload, address, myBond);
     const handleAct = () => onAct(beforeBroadcast, relay);
@@ -205,7 +204,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     // signature exists, while it is sent (`sendingCall`).
     const gasCall = !pathReady || ownSellerSignature
         ? null
-        : approvalOwed
+        : approvalOwed && myBond !== null
             ? approveCall(myBond)
             : act === "submit" && orderPath === "direct"
                 ? commitBroadcastCall(payload, address)
@@ -226,18 +225,22 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                 </div>
             </div>
             <div className="rounded border border-default bg-subtle p-3 text-xs text-ink-body space-y-1">
-                <p>
-                    <span className="font-medium text-ink-body">{role === "buyer" ? "Your buyer bond:" : "Your seller bond:"}</span>{" "}
-                    {tokenFigure(myBond, decimals)}
-                    <span className="text-ink-muted ml-1">{words.bondNote}</span>
-                </p>
+                {myBond === null ? (
+                    <p data-testid="orders-no-own-bond">The connected wallet is neither party to this order, so it locks no bond.</p>
+                ) : (
+                    <p>
+                        <span className="font-medium text-ink-body">{role === "buyer" ? "Your buyer bond:" : "Your seller bond:"}</span>{" "}
+                        {tokenFigure(myBond, decimals)}
+                        <span className="text-ink-muted ml-1">{words.bondNote}</span>
+                    </p>
+                )}
             </div>
             {/* What the token's own contract can do to this party's bond,
                 before the act: read-only, it blocks nothing. */}
             <TokenContractPanel
                 token={commitment.token as `0x${string}`}
                 holder={address}
-                amount={myBond}
+                amount={myBond ?? undefined}
                 path={orderPath}
                 testId="orders-token-contract"
             />
@@ -315,7 +318,7 @@ export function SignedUnsentRow({
     // The signed order as the counterparty's /sign page reads it: the way to
     // hand it over when no push channel carries it. It is the sealed message;
     // to a counterparty that publishes no sealing key nothing is copied.
-    const [copied, setCopied] = useState(false);
+    const { copied, copy } = useCopied();
     const handleCopy = useCallback(async () => {
         let text: string;
         try {
@@ -331,10 +334,8 @@ export function SignedUnsentRow({
             return;
         }
         onHold(null);
-        if (!(await copyToClipboard(text))) return;
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    }, [entry.payload, entry.orderId, counterparty, readKey, chainId, onHold]);
+        await copy(text);
+    }, [entry.payload, entry.orderId, counterparty, readKey, chainId, onHold, copy]);
     return (
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
@@ -418,14 +419,11 @@ interface SignedByBothSendState {
 function SignedByBothSend({ payload, address, send }: { payload: CommitmentPayload; address: string | undefined; send: SignedByBothSendState }) {
     const { commitment } = payload;
     const account = address as `0x${string}` | undefined;
-    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     // Only a party bonds: the Core pulls 2 × payment from the buyer and
     // 2 × running total from the seller, and nothing from a sender.
-    const ownBond = hexEqual(address, commitment.buyer)
-        ? bonds.buyerBond
-        : hexEqual(address, commitment.seller) ? bonds.sellerBond : null;
+    const senderBond = ownBond(address, commitment);
     const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
-        useCommitActReads(payload, account, ownBond);
+        useCommitActReads(payload, account, senderBond);
     // The chain's time: the Core refuses a commitment whose deadline is
     // before the block that carries it.
     const latest = useBlock({ watch: true });
@@ -437,8 +435,8 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
     const busy = send.sending || isApproving;
     const gasCall = !offered || !pathReady
         ? null
-        : approvalOwed && ownBond !== null
-            ? approveCall(ownBond)
+        : approvalOwed && senderBond !== null
+            ? approveCall(senderBond)
             : orderPath === "direct" ? commitBroadcastCall(payload, account) : null;
 
     if (expired) {

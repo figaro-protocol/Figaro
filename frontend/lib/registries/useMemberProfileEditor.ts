@@ -41,7 +41,8 @@ import {
     useUpdateMemberProfile,
     type UseUpdateMemberProfileResult,
 } from "@/lib/registries/useUpdateMemberProfile";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
+import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
+import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 
 /** What `MemberEditGate` renders while the editor isn't ready: a wait while
@@ -144,24 +145,16 @@ export function useMemberProfileEditor(
         }
     }, [mounted, saveInFlight, isConnected, address, registration, router]);
 
-    // Fetch the on-chain profile JSON.
-    useEffect(() => {
-        if (!metadataURI) return;
-        let canceled = false;
-        // The ONE cached profile read path (lib/registries/profileFetcher).
-        fetchMemberProfile(metadataURI)
-            .then((parsed) => {
-                if (canceled) return;
-                if (parsed) setExistingProfile(parsed);
-                else setDocumentUnread((was) => was ?? "absent");
-            })
-            .catch(() => {
-                if (!canceled) setDocumentUnread("failed");
-            });
-        return () => {
-            canceled = true;
-        };
-    }, [metadataURI]);
+    // The on-chain profile JSON, through the one profile document read. Its
+    // answer is copied into this form's own state on the render it arrives
+    // in, and kept: a save changes `metadataURI`, and the form must not go
+    // back to waiting while that save finishes.
+    const profileDocument = useMemberProfileDocument(metadataURI);
+    if (useDepsChanged([profileDocument])) {
+        if (profileDocument.status === "present") setExistingProfile(profileDocument.value);
+        else if (profileDocument.status === "absent") setDocumentUnread((was) => was ?? "absent");
+        else if (profileDocument.status === "failed") setDocumentUnread("failed");
+    }
 
     // Seed the wizard state once everything the caller's form reads is
     // fetched. The `seeded` flag makes the seed run exactly once even

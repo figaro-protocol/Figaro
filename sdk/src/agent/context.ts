@@ -24,6 +24,7 @@ import type {
     AgreementBinding,
 } from "../types.js";
 import { Topology } from "../state.js";
+import { walletRecord } from "../derive/queries.js";
 import { fetchCoreEvents } from "../events.js";
 import { DiscoveryGraph, fetchDiscoveryEvents } from "../discovery.js";
 
@@ -161,16 +162,13 @@ export class FigaroContext {
         return this.topology.getActiveProcesses();
     }
 
-    /** All processes where `address` participates (buyer or seller). */
+    /** All processes where `address` is a party to an order, as its buyer or
+     *  its seller: the processes of the wallet's record (`walletRecord`, the
+     *  one definition of a wallet's orders). */
     getMyProcesses(address: Address): Process[] {
-        const lc = address.toLowerCase();
-        return [...this.topology.processes.values()].filter((p) => {
-            if (p.rootBuyer.toLowerCase() === lc) return true;
-            for (const o of p.orders.values()) {
-                if (o.seller.toLowerCase() === lc) return true;
-            }
-            return false;
-        });
+        const record = walletRecord({ boundary: "protocol-enforced", processes: this.topology.processes, topology: this.topology }, address);
+        const mine = new Set([...record.ordersAsBuyer, ...record.ordersAsSeller].map((o) => o.processId));
+        return [...this.topology.processes.values()].filter((p) => mine.has(p.processId));
     }
 
     // ── Discovery (the cold-start catalog) ─────────────────────────────────

@@ -22,7 +22,6 @@
 import { recoverTypedDataAddress, type PublicClient } from "viem";
 import {
     buildSwapWitnessTypedData,
-    ERC20_ABI,
     generateSalt,
     listedPriceInSmallestUnit,
     readSwapCoordinatorContracts,
@@ -35,6 +34,7 @@ import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { checkContractCode, type ContractCheckRefusal } from "@/lib/composability/contractSetting";
 import { hexEqual, isEmptyHex } from "@/lib/shared/evm";
+import { readTokenDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { capWithSlippage, detectSwapVenue, type SwapVenue } from "@/lib/composability/swapVenue";
 
 /** The swap composition of the page: its coordinator, the one this browser
@@ -150,7 +150,7 @@ export async function translateListedPrice(
 ): Promise<ListedPriceTranslation | null> {
     const venue = await detectSwapVenue(publicClient, router);
     if (!venue) return null;
-    const listedDecimals = Number(await publicClient.readContract({ address: args.listedToken, abi: ERC20_ABI, functionName: "decimals" }));
+    const listedDecimals = await readTokenDecimals(publicClient, args.listedToken);
     // The listed amount exactly, at the listed token's decimals: a price that
     // token cannot carry has no translation, never a zero or rounded one.
     const listedAmount = listedPriceInSmallestUnit(args.listedPrice, listedDecimals);

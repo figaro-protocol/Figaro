@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
@@ -10,7 +10,8 @@ import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { composesForumUrl } from "@/lib/shared/clauseSpecSource";
 import { isRecourseClause } from "@/lib/semantic/processRecourse";
-import { PENDING, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import type { NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { matchDesignSlug, readRegisteredDesign, type RegisteredDesign } from "@/lib/checkout/registeredDesign";
 import {
     projectDesignTerms,
@@ -299,12 +300,7 @@ function DesignTermsBody({ design }: { design: RegisteredDesign & { hydrated: No
 
 /** The process design under one key, read once as the page opens. */
 function useRegisteredDesign(processDesignHash: `0x${string}`): NetworkRead<RegisteredDesign> {
-    const [read, setRead] = useState<{ key: string; read: NetworkRead<RegisteredDesign> } | null>(null);
-    useEffect(
-        () => applyUntilCleanup(readRegisteredDesign(processDesignHash), (r) => setRead({ key: processDesignHash, read: r })),
-        [processDesignHash],
-    );
-    return read && read.key === processDesignHash ? read.read : PENDING;
+    return useNetworkRead([processDesignHash], () => readRegisteredDesign(processDesignHash));
 }
 
 function DesignByKey({ processDesignHash }: { processDesignHash: `0x${string}` }) {

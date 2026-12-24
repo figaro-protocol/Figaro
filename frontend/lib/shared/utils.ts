@@ -33,3 +33,10 @@ export function formatToken(amount: bigint, decimals: number): string {
 export function tokenFigure(amount: bigint, decimals: number | undefined): string {
     return decimals === undefined ? "" : formatUnits(amount, decimals);
 }
+
+/** A token figure followed by the token's symbol, when it has one. Until the token's `decimals()`
+ *  has been read there is no figure, and then nothing at all: a symbol alone is not an amount. */
+export function tokenFigureWithSymbol(amount: bigint, decimals: number | undefined, symbol: string | null | undefined): string {
+    const shown = tokenFigure(amount, decimals);
+    return shown && symbol ? `${shown} ${symbol}` : shown;
+}

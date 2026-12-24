@@ -341,6 +341,22 @@ resolve_sp1_verifier() {
 # passes its rehearsal copy. Sets EXPECTED_FILE and RELAY_KEY.
 same_hex() { [ "$(printf '%s' "$1" | tr 'A-F' 'a-f')" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ]; }
 
+# relay_vkey <relay binary> — print the verification key the binary holds: the
+# value of the last SP1_PROGRAM_VKEY= line `<binary> --vkey` prints. The one
+# read of it for every script and workflow (scripts/test-deploy-chains.mjs holds
+# it). It prints the key and returns 0 only when the binary ran, ended with
+# status 0 and the value is 0x and 64 hex digits; otherwise it prints nothing
+# and returns 1, and the caller says what it refuses. Compare the key with
+# same_hex: the digits' case is not part of it.
+relay_vkey() {
+  local out key
+  [ -x "${1:-}" ] || return 1
+  out=$("$1" --vkey) || return 1
+  key=$(printf '%s\n' "$out" | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
+  [[ "$key" =~ ^0x[0-9a-fA-F]{64}$ ]] || return 1
+  printf '%s\n' "$key"
+}
+
 # ── The swap coordinator's outside contracts are the ones the file states ────
 # The record names no outside contract, so the expectations file states the
 # router and the Permit2 a swap coordinator holds (witnessSwapAndCommitCoordinator
@@ -382,8 +398,7 @@ guard_program_vkey() {
   EXPECTED_FILE="${EXPECTED_FILE:-$REPO_ROOT/deployments/${ACTUAL_CHAIN_ID}.expected.json}"
   RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
   [ -x "$RELAY_BIN" ] || { echo "❌ Refusing to deploy — no release relay at $RELAY_BIN to read the verification key from"; exit 1; }
-  RELAY_KEY=$("$RELAY_BIN" --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -1)
-  [[ "$RELAY_KEY" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "❌ Refusing to deploy — $RELAY_BIN --vkey printed no key"; exit 1; }
+  RELAY_KEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ Refusing to deploy — $RELAY_BIN --vkey printed no key"; exit 1; }
   if ! same_hex "$SP1_PROGRAM_VKEY" "$RELAY_KEY"; then
     echo "❌ Refusing to deploy — SP1_PROGRAM_VKEY=$SP1_PROGRAM_VKEY is not the key this checkout's relay holds,"
     echo "   $RELAY_KEY: a verifier that pins it could be proven on by no relay built here."
@@ -415,7 +430,7 @@ ensure_treasury_safe() {
     exit 1
   }
   [[ "$safe_addr" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "❌ Refusing to deploy — the Safe step printed no address: $safe_addr"; exit 1; }
-  if [ -n "${DAO_WALLET:-}" ] && [ "$(printf '%s' "$DAO_WALLET" | tr 'A-F' 'a-f')" != "$(printf '%s' "$safe_addr" | tr 'A-F' 'a-f')" ]; then
+  if [ -n "${DAO_WALLET:-}" ] && ! same_hex "$DAO_WALLET" "$safe_addr"; then
     echo "❌ Refusing to deploy — DAO_WALLET=$DAO_WALLET is not the treasury's Safe $safe_addr;"
     echo "   unset it, or state the Safe you mean under treasurySafe in the expectations file."
     exit 1
@@ -526,9 +541,8 @@ parse_stack_addresses() {
 # this one guard: the full stack through read_back_stack_wiring, the batch
 # verifier redeployed alone through read_back_verifier_wiring, the swap coordinator alone
 # through read_back_swap_wiring.
-lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 expect_eq() { # label, got, want
-  if [ "$(lower "$2")" != "$(lower "$3")" ]; then
+  if ! same_hex "$2" "$3"; then
     echo "❌ wiring: $1 reads $2, expected $3"
     WIRING_FAIL=1
   else

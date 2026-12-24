@@ -295,7 +295,7 @@ definition) constant is a **root** export.
 | `anchorClauseSpecAtUri` | root | The fetched spec bytes as `Anchored<unknown>` when they hash to the CID their registered `contentURI` names (`checkContentAddress`) and the parsed spec hashes to the clause key; null otherwise. The CID holds the `block` the sign gate reads (the designer's fills, the field that pins the token) to the bytes the registrant pinned. |
 | `batchOrderCost` | root | What an order costs its party on the batch path under a relay's quote: the order fee, the most its share of the batch's gas comes to, and the allowance that covers both at the quote's highest base fee. |
 | `batchPayment` | `/agent` | What `submitCommit` sends beside a commit: the agreement's provenance leaf opened, and the delegation the wallet granted. |
-| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with `parseProjectionHints` of its `block`; null when a check fails or the document is not a spec. |
+| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with the hints of its `block` (`readProjectionHints`); null when a check fails, the document is not a spec, or its `block` is malformed. |
 | `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
@@ -440,7 +440,7 @@ definition) constant is a **root** export.
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
-| `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle. The transfers leave no event, so this is how a report reads the fee back. |
+| `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle; `{ unread }`, with the reason, for a bundle with a transfer allowed to fail, since the calldata does not say whether that transfer was paid. The transfers leave no event, so this is how a report reads the fee back. |
 | `batchOrderFeesPaidIn` | root | The order fee each commit of a batch paid, read from the calldata of the transaction that landed the batch (`BATCH_LANDING_ABI`, `EXECUTIONS_PARAMETERS`): each order's transfers and their sum, and as payer the account whose delegation was redeemed. Each order is read by its place among the batch's commits: three transfers, one of zero wei left out, and as payer the operator where it is the order's buyer or seller, otherwise the delegator of the next redemption (`DELEGATIONS_PARAMETERS`). A transaction laid out otherwise is returned as unread with the reason. Null for the `settleBatch` call itself. |
 | `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding. With no designer the designer's share is paid to the DAO, and so is any share named to it: each stays its own share (`role`), at its own value, with the DAO as `to`, beside the DAO's own. The shares always add up to the fee; one of zero wei is left out. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit with the order fee (`commitWithOrderFee`). |
@@ -452,13 +452,18 @@ definition) constant is a **root** export.
 | `parseMemberCatalogDocument` | root | Strict parse of a pinned catalog document; throws on malformed input. |
 | `parseMemberProfileDocument` | root | Strict parse of a pinned profile document; throws on malformed input. |
 | `isKnownCombine` | root | Whether a catalog measure's `combine` is one this version knows; an entry with another is left out. |
-| `parseProjectionHints` | root | Read a spec's `block` projection hints — design fills, checkout fills, article. |
+| `readBlockHints` | root | The one reading of the design and checkout hints of a spec's `block`: `{ ok: true, hints }`, or `{ ok: false, errors }` by path when an attribute is present and malformed. No hints are returned for a `block` that cannot be read whole. |
+| `readProjectionHints` | root | `readBlockHints` over a raw spec document; a document with no `block` has no hints. |
+| `parseProjectionHints` | root | The hints of a raw spec document's `block` (design fills, checkout fills, article); throws, naming each error by its path, when the `block` is malformed. |
+| `parseFieldNameMark` | root | A `block` mark that names content fields by role, each a non-empty string; null when it is not such an object. |
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
 | `planSubOrderSellers` | root | Topologically order a process design's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
+| `parseKeyRegistryLogs` | root | Decode the list of keys' logs of one kind into registrations and stake withdrawals, by `key`; the three family parsers rename the key. |
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
+| `signedFollows` | `/derive` | One order's signed edges, read from the agreement held for it: undefined unless the document hashes to the order's `checkoutHash` and carries its topology leaf. `processEdges` reads each order through it. |
 | `profileValuesFor` | root | The profile-filled clause values of one seller, found by its address in the `PricingCatalog` entries the caller assembled (`profileClauseValues`). |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
 | `projectProcessGraph` | `/derive` | The process graph, labeled protocol-enforced — `reconstruct()`'s topology as a first-class object. |
@@ -665,7 +670,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:92`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:93`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS

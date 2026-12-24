@@ -93,8 +93,10 @@ export type {
 export {
     OrderState,
     addressesFromDeploymentRecord,
+    hexEqual,
     isBytes32Hex,
     isAddressHex,
+    bigintAsDecimal,
     isDecimalIntegerString,
     isDecimalAmountString,
     isPlainRecord,
@@ -151,6 +153,7 @@ export type { CoreEvents } from "./state.js";
 export {
     clauseKeyPreimage,
     computeClauseKey,
+    parseKeyRegistryLogs,
     parseClauseRegistryLogs,
     parseMembersRegistryLogs,
     parseProcessRegistryLogs,
@@ -232,6 +235,9 @@ export {
     coreCommittingCall,
     planOrderFee,
     orderFeePaidIn,
+    type OrderFeeUnread,
+    orderFeeBundleIn,
+    isEthTransfer,
     readBaseFee,
     readProcessDesigner,
     commitWithOrderFee,
@@ -251,7 +257,11 @@ export {
     signOrderAllowance,
 } from "./orderPayment.js";
 export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
-export type { OrderFeeRole, OrderFeePaid, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
+export type { OrderFeeRole, OrderFeePaid, OrderFeeBundleCalls, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
+
+// A failed read: the contract's refusal, by kind, or the read's own failure.
+export { contractRefusal } from "./contractRefusal.js";
+export type { ContractRefusal } from "./contractRefusal.js";
 
 // Held values — which values of an enum field a chain holds, read from the
 // contracts a spec's `block.checkout.heldValues` hint names, by the reader
@@ -307,7 +317,7 @@ export type { SdJwtVcVerifierOptions } from "./sdJwtVc.js";
 export {
     BLOCKLIST_SIGNATURES,
     UPGRADE_STORAGE_KEYS,
-    codePushesSelector,
+    codePushes,
     readTokenReport,
 } from "./tokenReport.js";
 export type {
@@ -389,6 +399,8 @@ export {
     composeOrderAgreement,
     buildOrderAgreement,
     parseProjectionHints,
+    readBlockHints,
+    readProjectionHints,
     isKnownCombine,
     publicForm,
     serializeProcessDesign,
@@ -412,10 +424,7 @@ export {
     readDataSources,
     specCheckoutDerivations,
     specDenominationPinField,
-    parsePricedLinesMark,
-    parseCheckoutDerivations,
-    parseTimeWindowMark,
-    parseEndpointsMark,
+    parseFieldNameMark,
     warnProcessLogFillsTrap,
     validateCommitmentAgreement,
     validatePublicFormAgreement,
@@ -436,6 +445,7 @@ export type {
     CheckoutDerivation,
     FollowedOrderRead,
     ProjectionHints,
+    BlockHintsReading,
     ProjectionSpecView,
     SpecSource,
     ProcessOrderNode,

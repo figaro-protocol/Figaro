@@ -54,21 +54,14 @@
 
 import fs from "node:fs";
 import {
-    createPublicClient, createWalletClient, decodeEventLog, getAddress, http, isAddress, parseAbiItem, toEventSelector, toFunctionSelector,
+    createPublicClient, createWalletClient, decodeEventLog, getAbiItem, getAddress, http, isAddress, parseAbiItem, toEventSelector, toFunctionSelector,
 } from "viem";
+import { codePushes, fetchLogsChunked, KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "../sdk/dist/index.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
-
-/** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
- *  the PUSHn opcode of its length without leading zero bytes, then its bytes. */
-export function codePushes(code, hex) {
-    let value = hex.toLowerCase().replace(/^0x/, "");
-    while (value.startsWith("00") && value.length > 2) value = value.slice(2);
-    const opcode = (0x5f + value.length / 2).toString(16);
-    return code.toLowerCase().includes(`${opcode}${value}`);
-}
+import { takeFlag } from "./cli-args.mjs";
 
 // A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
 // most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
@@ -85,15 +78,20 @@ const rpcTransport = (url) => http(url, {
 
 const fn = (sig) => parseAbiItem(`function ${sig}`);
 const ev = (sig) => parseAbiItem(`event ${sig}`);
+/** A member of one of the SDK's ABIs (sdk/src/abis.ts), for the two registries a current release deploys. */
+const keys = (name) => getAbiItem({ abi: KEY_REGISTRY_ABI, name });
+const members = (name) => getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name });
 
-/** The registry shapes, each by the members of its code that identify it. */
+/** The registry shapes, each by the members of its code that identify it. The
+ *  two current ones are read from the SDK's ABIs; the earlier ones stand only
+ *  here, since no current code holds them. */
 export const SHAPES = [
     {
         name: "the list of keys",
         kind: "keys",
-        read: fn("bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)"),
-        withdraw: fn("withdrawDeposit(bytes32 kind, bytes32 key)"),
-        event: ev("Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)"),
+        read: keys("bindings"),
+        withdraw: keys("withdrawDeposit"),
+        event: keys("Registered"),
     },
     ...["Process", "Assembly", "Agreement"].map((family) => ({
         name: `a registry of one family (${family}Registered)`,
@@ -112,13 +110,9 @@ export const SHAPES = [
     {
         name: "the members registry",
         kind: "members",
-        reads: [
-            fn("registered(address member) view returns (bool)"),
-            fn("pendingDeposit(address member) view returns (uint256)"),
-            fn("releaseAt(address member) view returns (uint256)"),
-        ],
-        request: fn("requestWithdrawal()"),
-        withdraw: fn("withdraw()"),
+        reads: [members("registered"), members("pendingDeposit"), members("releaseAt")],
+        request: members("requestWithdrawal"),
+        withdraw: members("withdraw"),
     },
 ];
 
@@ -239,9 +233,8 @@ async function actorFromEnv({ chain, rpcUrl, publicClient }) {
 async function main() {
     const args = process.argv.slice(2);
     const send = args.includes("--send");
-    const walletAt = args.indexOf("--wallet");
-    const walletArg = walletAt >= 0 ? args[walletAt + 1] : undefined;
-    const recordPath = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--wallet");
+    const walletArg = takeFlag(args, "wallet");
+    const recordPath = args.find((a) => !a.startsWith("--"));
     if (!recordPath) {
         console.error("usage: reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]");
         process.exit(2);
@@ -261,7 +254,6 @@ async function main() {
     if (!wallet || !isAddress(wallet)) throw new Error("no wallet: set RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT, or pass --wallet <address> for the plan alone");
     if (send && !actor) throw new Error("--send needs a signer: RECLAIM_LEDGER_HD_PATH, RECLAIM_PRIVATE_KEY or RECLAIM_VAULT");
 
-    const { fetchLogsChunked } = await import("../sdk/dist/index.js");
     const fromBlock = BigInt(record.deploymentBlock ?? 0);
     const latest = await publicClient.getBlock({ blockTag: "latest" });
     const plan = await planReclaim({

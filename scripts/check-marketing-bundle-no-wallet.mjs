@@ -47,6 +47,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isProgram } from "./run-as-program.mjs";
+import { filesUnder } from "./files-under.mjs";
 
 export const MARKERS = [
     ["wagmi", "WagmiProviderNotFoundError"],
@@ -59,18 +60,8 @@ export const MARKERS = [
     ["QR wallet connector", "figaro.walletconnect-project-id"],
 ];
 
-function walk(dir, keep) {
-    const out = [];
-    const go = (d) => {
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-            const full = path.join(d, e.name);
-            if (e.isDirectory()) go(full);
-            else if (keep(e.name)) out.push(full);
-        }
-    };
-    if (fs.existsSync(dir)) go(dir);
-    return out;
-}
+/** The files under `dir` whose name `keep` takes; none when there is no `dir`. */
+const walk = (dir, keep) => (fs.existsSync(dir) ? filesUnder(dir).filter((f) => keep(path.basename(f))) : []);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

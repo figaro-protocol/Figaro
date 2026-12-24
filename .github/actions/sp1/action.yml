@@ -1,6 +1,7 @@
 name: Pinned SP1 release
 description: >-
-    Reads the SP1 release from the sp1-sdk entry of prover/Cargo.lock, leaves it in the
+    Reads the SP1 release from the sp1-sdk entry of prover/Cargo.lock
+    (scripts/prover-box/sp1-version.sh, the one read of it), leaves it in the
     job's environment as SP1_VERSION, installs that release's toolchain through sp1up and
     puts it on the path.
 runs:
@@ -9,11 +10,7 @@ runs:
         - name: Read the pinned SP1 release
           shell: bash
           run: |
-              SP1_VERSION=v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' prover/Cargo.lock)
-              if [ "$SP1_VERSION" = "v" ]; then
-                  echo "could not read the sp1-sdk version from prover/Cargo.lock"
-                  exit 1
-              fi
+              SP1_VERSION=$(bash scripts/prover-box/sp1-version.sh prover/Cargo.lock)
               echo "SP1_VERSION=$SP1_VERSION" >> "$GITHUB_ENV"
               echo "pinned SP1 release (from the lock): $SP1_VERSION"
         - name: Install the SP1 toolchain

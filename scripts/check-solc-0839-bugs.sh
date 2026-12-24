@@ -14,7 +14,7 @@
 #               reassigned variable or a variable declared inside a loop.
 #
 # For SOL-2026-10 the script compiles the contracts under the deploy settings
-# (via-IR, optimizer on, 200 runs, cancun) twice: with the default optimizer
+# (via-IR, optimizer on, with foundry.toml's runs and EVM version) twice: with the default optimizer
 # sequence, and with the same sequence less its step S. It counts, per
 # contract, the stores (sstore, tstore, mstore, mstore8, mcopy) that S removes,
 # and compares each count with the one stated in EXPECTED below. A count is
@@ -58,17 +58,26 @@ fi
 ALLOW=.; for d in lib/*/; do ALLOW="$ALLOW,$(cd -P "$d" && pwd -P)"; done
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 cd "$ROOT"
-python3 -I - "$ROOT" "$STEPS" "$O" <<'PY'
+# The deploy settings are foundry.toml's and the remappings remappings.txt's,
+# read as scripts/mythril-docker.sh reads them. via-IR is not read: the
+# default profile turns it off for fast local builds, and the deployed code is
+# built with it on.
+# shellcheck source=foundry-settings.sh
+source "$ROOT/scripts/foundry-settings.sh"
+RUNS=$(foundry_setting optimizer_runs)
+EVM=$(foundry_setting evm_version)
+[ -n "$RUNS" ] && [ -n "$EVM" ] || { echo "foundry.toml names no optimizer_runs or evm_version" >&2; exit 2; }
+echo "deploy settings: via-IR, optimizer $RUNS runs, $EVM"
+foundry_remappings > "$O/remappings.txt"
+python3 -I - "$ROOT" "$STEPS" "$O" "$RUNS" "$EVM" <<'PY'
 import json, sys, glob, os
-root, steps, out = sys.argv[1:4]
+root, steps, out, runs, evm = sys.argv[1:6]
 files = sorted(f for f in glob.glob(root + "/src/**/*.sol", recursive=True)
                if "/mocks/" not in f and "/echidna/" not in f)
 d = {"language": "Solidity",
      "sources": {os.path.relpath(f, root): {"urls": [os.path.relpath(f, root)]} for f in files},
-     "settings": {"viaIR": True, "optimizer": {"enabled": True, "runs": 200}, "evmVersion": "cancun",
-                  "remappings": ["@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-                                 "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
-                                 "solady/=lib/solady/src/", "forge-std/=lib/forge-std/src/"],
+     "settings": {"viaIR": True, "optimizer": {"enabled": True, "runs": int(runs)}, "evmVersion": evm,
+                  "remappings": open(out + "/remappings.txt").read().split(),
                   "outputSelection": {"*": {"*": ["irOptimized"]}}}}
 json.dump(d, open(out + "/a.json", "w"))
 d["settings"]["optimizer"]["details"] = {"yul": True, "yulDetails": {"optimizerSteps": steps + ":fDnTOcmuO"}}

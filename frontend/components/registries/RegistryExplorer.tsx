@@ -104,7 +104,7 @@ export function RegistryExplorer() {
             // share a name are two rows with two anchors.
             const spec = getClauseSpec(e.clauseKey);
             if (!spec) continue;
-            const article = spec.block?.design?.article ?? "";
+            const article = spec.hints?.article ?? "";
             const name = `${spec.title} · ${spec.clauseId} v${spec.version}`;
             const description = spec.description ?? "";
             out.push({

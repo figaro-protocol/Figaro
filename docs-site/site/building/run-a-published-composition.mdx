@@ -44,7 +44,7 @@ import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import {
-    addressesFromDeploymentRecord, anchorProcessDesign, hydrateProcessDesign, parseProjectionHints,
+    addressesFromDeploymentRecord, anchorProcessDesign, hydrateProcessDesign, readProjectionHints,
     parseMemberProfileDocument, ERC20_ABI,
 } from "@figaro-protocol/sdk";
 import { FigaroContext } from "@figaro-protocol/sdk/agent";
@@ -90,7 +90,8 @@ const views = [];
 for (const c of ctx.getClauses()) {
     const raw = await readIpfs(c.contentURI);
     const parsed = raw && parseClauseSpec(raw);
-    if (parsed?.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw), ladder: raw?.block?.runtime?.ladder });
+    const block = readProjectionHints(raw);   // a spec whose block is malformed is left out
+    if (parsed?.ok && block.ok) views.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: block.hints, ladder: raw?.block?.runtime?.ladder });
 }
 export const specs = {
     get: (key) => views.find((v) => v.clauseKey.toLowerCase() === key.toLowerCase()),

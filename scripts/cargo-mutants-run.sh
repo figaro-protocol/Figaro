@@ -19,23 +19,19 @@
 set -euo pipefail
 crate="${1:?crate (figaro-kernel or figaro-sequencer)}"; shift
 log="${1:-/tmp/cargo-mutants-$crate.console}"; [[ $# -gt 0 ]] && shift
-root="$(cd "$(dirname "$0")/.." && pwd)"; lock="$root/.mewt.lock"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=bench-common.sh
+source "$root/scripts/bench-common.sh"
 for a in "$@"; do
     case "$a" in -j|-j*|--jobs|--jobs=*) echo "cargo-mutants-run: --in-place refuses $a; run without a jobs flag"; exit 1 ;; esac
 done
 for need in prover/Cargo.toml clauses test/fixtures abi sdk/tests/fixtures/relay-wire; do
     [[ -e "$root/$need" ]] || { echo "cargo-mutants-run: $root is not a full checkout ($need missing); the crates' tests read it from the workspace root"; exit 1; }
 done
-# Which layers this change re-runs (handover § "The baseline commit"), said before the run.
-# FIGARO_GATE_LAYERS, when set, names a file that defines gate_layers, read from the checkout root.
-( cd "$root" && [ -n "${FIGARO_GATE_LAYERS:-}" ] && [ -f "$FIGARO_GATE_LAYERS" ] && source "$FIGARO_GATE_LAYERS" && gate_layers ) || true
+say_gate_layers "$root"
 cmd=(cargo mutants --in-place -p "$crate" "$@")
 if [[ -n "${MUTANTS_DRY_RUN:-}" ]]; then
     echo "cargo-mutants-run: would run in $root/prover: ${cmd[*]} > $log"
     exit 0
 fi
-[[ -e "$lock" ]] && { echo "a mutation run already holds $lock ($(cat "$lock")); wait for it or remove the lock"; exit 1; }
-echo "cargo-mutants $crate (prover/, in place) since $(date -u +%FT%TZ)" > "$lock"
-( cd "$root/prover" && "${cmd[@]}" > "$log" 2>&1; rm -f "$lock" ) &
-disown
-echo "cargo-mutants run on $crate detached → $log; lock: $lock (removed when the run ends)"
+run_locked "$root" "cargo-mutants $crate (prover/, in place)" "$root/prover" "$log" "${cmd[@]}"

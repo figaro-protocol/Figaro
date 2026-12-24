@@ -1078,12 +1078,10 @@ mod funding_door_tests {
 
     /// The canonical batch's commit, well formed and signed by both parties.
     fn signed_commit() -> (KernelOp, Commitment) {
-        let op = build_canonical_batch_input().operations[0].clone();
-        let KernelOp::Commit { commitment, .. } = &op else {
-            panic!("the canonical batch opens on its commit");
-        };
-        let commitment = commitment.clone();
-        (op, commitment)
+        (
+            build_canonical_batch_input().operations[0].clone(),
+            figaro_prove_test::canonical_commitment(),
+        )
     }
 
     fn selector(signature: &str) -> [u8; 4] {
@@ -1135,7 +1133,7 @@ mod funding_door_tests {
             }),
             payments: Some(PaymentGate {
                 operator: signed_commit().1.buyer,
-                ..crate::payment::test_gate(rpc_url)
+                ..crate::test_support::test_gate(rpc_url)
             }),
             identity: RelayIdentity {
                 chain_id: CHAIN_ID,

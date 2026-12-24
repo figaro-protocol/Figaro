@@ -333,17 +333,15 @@ export async function getLogsAdaptive(
     while (from <= toBlock) {
         const to = from + window - 1n < toBlock ? from + window - 1n : toBlock;
         try {
-            let chunk: Awaited<ReturnType<typeof fetchLogsChunked>> = [];
-            for (let ask = 0; ask < EMPTY_RANGE_ASKS && chunk.length === 0; ask++) {
-                chunk = await fetchLogsChunked(client as unknown as PublicClient, {
-                    address: params.address,
-                    fromBlock: from,
-                    toBlock: to,
-                    chunkSize: to - from + 1n,
-                    ...(params.event ? { events: [params.event] } : {}),
-                    ...(options.retryDelayMs ? { retryDelayMs: options.retryDelayMs } : {}),
-                });
-            }
+            const chunk = await fetchLogsChunked(client as unknown as PublicClient, {
+                address: params.address,
+                fromBlock: from,
+                toBlock: to,
+                chunkSize: to - from + 1n,
+                asks: { count: EMPTY_RANGE_ASKS, keep: "first-non-empty" },
+                ...(params.event ? { events: [params.event] } : {}),
+                ...(options.retryDelayMs ? { retryDelayMs: options.retryDelayMs } : {}),
+            });
             logs.push(...(chunk as unknown as CachedLog[]));
             from = to + 1n;
         } catch (err) {

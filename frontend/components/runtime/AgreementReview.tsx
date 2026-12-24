@@ -21,8 +21,7 @@
 
 import { formatToken } from "@/lib/shared/utils";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import { calculateBonds, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
-import { ZERO_BYTES32 } from "@figaro-protocol/sdk";
+import { calculateBonds, isNewProcessId, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { describeClause, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { resolveContentUri } from "@/lib/shared/ipfsService";
@@ -99,7 +98,7 @@ export function withheldLeafNotice(clauseEntry: AgreementClause): string | null 
  *  gets the same notice. */
 function consentClauses(agreement: Agreement | null): AgreementClause[] {
     if (!agreement) return [];
-    return agreement.clauses.filter((s) => getClauseSpec(s.clause)?.block?.design.article === "consent");
+    return agreement.clauses.filter((s) => getClauseSpec(s.clause)?.hints?.article === "consent");
 }
 
 /** A described value token, linkified when it is a fetchable locator so the
@@ -119,7 +118,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
     // A figure is shown only once the token's decimals are READ: until then
     // the raw integer stands alone, never a magnitude formatted on a default.
     const figure = (amount: bigint) => decimals !== undefined ? formatPayment(amount, decimals) : "(token decimals loading)";
-    const isRoot = commitment.processId === ZERO_BYTES32;
+    const isRoot = isNewProcessId(commitment.processId);
     const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     const { lines: lineItems, sum: linesSum } = pricedLineItems(agreement);
     const dumpedClauses = fullDumpClauses(agreement);

@@ -1,5 +1,6 @@
 //! The Rust tests' one home for the parity keys, the Foundry deployment they
-//! sign for, the signing helpers, and the canonical form of a clause spec.
+//! sign for, the signing helpers, the fixture reader, and the canonical form
+//! of a clause spec.
 //!
 //! The rules crate's integration tests (`prover/lib/tests/`, through
 //! `figaro-kernel`'s dev-dependency on this crate), the prove-test harness
@@ -14,7 +15,7 @@ use k256::ecdsa::SigningKey;
 use figaro_kernel::eip712::{
     commitment_struct_hash, domain_separator, resolve_digest, typed_data_hash,
 };
-use figaro_kernel::types::{Commitment, KernelStateSnapshot, Signature};
+use figaro_kernel::types::{Commitment, KernelOp, KernelStateSnapshot, Signature};
 
 // ── The parity keys and the Foundry deployment they sign for ─────────
 
@@ -45,6 +46,20 @@ pub fn repo_root() -> std::path::PathBuf {
     p
 }
 
+// ── Fixtures ────────────────────────────────────────────────────────
+
+/// The JSON file at `path`.
+pub fn read_json(path: &std::path::Path) -> serde_json::Value {
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()))
+}
+
+/// A JSON fixture under `test/fixtures/`, by its file name.
+pub fn fixture(name: &str) -> serde_json::Value {
+    read_json(&repo_root().join("test/fixtures").join(name))
+}
+
 // ── Clause specs ────────────────────────────────────────────────────
 
 pub mod canonical;
@@ -56,11 +71,11 @@ pub use canonical::canonicalize;
 /// `clauseKeyPreimage`). `prover/script/tests/clause_keys.rs` holds every
 /// spec's result to the SDK's key.
 pub fn load_spec_json(clause_id_str: &str) -> String {
-    let p = repo_root()
-        .join("clauses")
-        .join(format!("{clause_id_str}.json"));
-    let raw = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
-    let mut value: serde_json::Value = serde_json::from_str(&raw).expect("spec JSON");
+    let mut value = read_json(
+        &repo_root()
+            .join("clauses")
+            .join(format!("{clause_id_str}.json")),
+    );
     if let Some(spec) = value.as_object_mut() {
         spec.remove("block");
     }
@@ -111,6 +126,17 @@ pub fn sign_commitment(c: &Commitment, domain: &B256, key: &SigningKey) -> Signa
     sign_digest(key, &typed_data_hash(domain, &commitment_struct_hash(c)))
 }
 
+/// `c` as a commit signed by the keys of `buyer_secret` and `seller_secret`
+/// under the parity deployment's domain.
+pub fn signed_commit(c: &Commitment, buyer_secret: u64, seller_secret: u64) -> KernelOp {
+    let digest = typed_data_hash(&domain(), &commitment_struct_hash(c));
+    KernelOp::Commit {
+        commitment: c.clone(),
+        buyer_sig: sign(buyer_secret, &digest),
+        seller_sig: sign(seller_secret, &digest),
+    }
+}
+
 /// A resolve of `process_id` at `running_total`, signed by `key` under
 /// `domain` (the `ResolveProcess` digest the Core recovers the buyer from).
 pub fn sign_resolve(
@@ -120,6 +146,24 @@ pub fn sign_resolve(
     key: &SigningKey,
 ) -> Signature {
     sign_digest(key, &resolve_digest(domain, process_id, running_total))
+}
+
+// ── The agreement's provenance leaf ─────────────────────────────────
+
+/// The reserved key of the agreement's provenance leaf: a constant of the
+/// agreement format (`PROVENANCE_LEAF_KEY`, `sdk/src/agreement.ts`), never a
+/// clause key.
+pub fn provenance_leaf_key() -> B256 {
+    keccak256(b"figaro-agreement-provenance")
+}
+
+/// The provenance leaf's canonical JSON over both keys, as the tests write
+/// it: `prover/lib/tests/merkle_parity.rs` holds it to the SDK's bytes.
+pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
+    format!(
+        "{{\"agreementHash\":\"{agreement_hash:#x}\",\"processDesignHash\":\"{process_design_hash:#x}\"}}"
+    )
+    .into_bytes()
 }
 
 /// The state before any batch: no process and no order.

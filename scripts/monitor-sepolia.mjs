@@ -84,20 +84,11 @@ const client = createPublicClient({ chain, transport: http(RPC_URL, { onFetchReq
 
 // Each chunk is read through the SDK's reader (`fetchLogsChunked`), which
 // asks again on pruned history or a rate limit and refuses a log from any
-// contract but the one asked about; asked ASKS times, the fullest answer kept.
+// contract but the one asked about; it asks each chunk ASKS times and keeps
+// the fullest answer (`asks`).
 async function eventsChunked({ address, abi, eventName, fromBlock, toBlock }) {
     const event = getAbiItem({ abi, name: eventName });
-    const out = [];
-    for (let from = fromBlock; from <= toBlock; from += CHUNK) {
-        const to = from + CHUNK - 1n < toBlock ? from + CHUNK - 1n : toBlock;
-        let fullest = [];
-        for (let ask = 0; ask < ASKS; ask++) {
-            const got = await fetchLogsChunked(client, { address, fromBlock: from, toBlock: to, chunkSize: CHUNK, events: [event] });
-            if (got.length > fullest.length) fullest = got;
-        }
-        out.push(...fullest);
-    }
-    return out;
+    return fetchLogsChunked(client, { address, fromBlock, toBlock, chunkSize: CHUNK, events: [event], asks: { count: ASKS, keep: "fullest" } });
 }
 
 const alerts = [];

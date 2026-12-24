@@ -15,6 +15,7 @@
  */
 import {
     computeDeadline,
+    readChainTimestamp,
     type Agreement,
     type Commitment,
     type Hex,
@@ -51,9 +52,8 @@ export interface OrderPreview {
  * fail loudly here rather than sign a deadline FigaroCore may judge by a
  * different clock.
  */
-export async function chainDeadline(ttlSeconds = 3600n): Promise<bigint> {
-    const block = await publicClient.getBlock({ blockTag: "latest" });
-    return block.timestamp + ttlSeconds;
+export async function chainDeadline(ttlSeconds?: bigint): Promise<bigint> {
+    return computeDeadline(await readChainTimestamp(publicClient), ttlSeconds);
 }
 
 // ── Confirm gate (shared: sign AND commit, both parties) ────────────────────

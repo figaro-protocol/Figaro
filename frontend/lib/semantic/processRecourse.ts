@@ -29,7 +29,7 @@ const RECOURSE_ARTICLE = "dispute-resolution";
 /** The clause declares the dispute-resolution article in the spec its key
  *  names; false while that spec is not loaded. */
 export function isRecourseClause(clauseKey: string): boolean {
-    return getClauseSpec(clauseKey)?.block?.design.article === RECOURSE_ARTICLE;
+    return getClauseSpec(clauseKey)?.hints?.article === RECOURSE_ARTICLE;
 }
 
 /** A dispute-resolution clause a process carries — the clause key the

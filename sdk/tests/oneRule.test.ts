@@ -23,6 +23,11 @@ describe("one rule, one answer", () => {
         expect(isNewProcessId(ZERO_PROCESS_ID)).toBe(true);
         expect(isNewProcessId("0x0")).toBe(false);
         expect(isNewProcessId(word(1))).toBe(false);
+        // An id written with `0X` is the zero id still, as the process id's own derivation reads it.
+        expect(isNewProcessId(`0X${"0".repeat(64)}`)).toBe(true);
+        // A missing id opens nothing.
+        expect(isNewProcessId(undefined)).toBe(false);
+        expect(isNewProcessId(null)).toBe(false);
     });
 
     it("finds and withdraws a process design whatever the letter case of its key", () => {

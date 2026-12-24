@@ -29,6 +29,8 @@
 //     clause fails, and says whether its clause is not registered or declares
 //     no such value for this chain.
 
+import { same } from "./same-hex.mjs";
+
 /**
  * `clauses`: `[{ key, uri, withdrawn }]`, one per registered clause key.
  * `fetchSpec(uri)`: the spec document, or null when it cannot be fetched.
@@ -60,7 +62,7 @@ export async function checkHeldValues({ clauses, fetchSpec, clauseKeyOf, specHel
             bad(label, `not read — the content at ${uri} is no clause spec (${e instanceof Error ? e.message : String(e)})`);
             continue;
         }
-        if (String(derived).toLowerCase() !== String(key).toLowerCase()) {
+        if (!same(derived, key)) {
             bad(label, `not read — the content at ${uri} has key ${derived}, not the registered key`);
             continue;
         }

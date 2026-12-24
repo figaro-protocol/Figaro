@@ -32,7 +32,7 @@
 
 import { keccak256, toHex, concat, numberToHex, hexToBytes, type Hex } from "viem";
 import { ZERO_BYTES32 } from "./commitments.js";
-import { isPlainRecord, isBytes32Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isBytes32Hex } from "./types.js";
 import { hasLoneSurrogate, type ClauseSpec } from "./clauses/spec.js";
 import { validateContent } from "./clauses/validate.js";
 
@@ -181,7 +181,7 @@ export function decodeProvenanceContent(content: Hex): AgreementProvenance | nul
     if (!match) return null;
     const agreementHash = match[1] as Hex;
     const processDesignHash = match[2] as Hex;
-    return provenanceLeafBytes(agreementHash, processDesignHash).toLowerCase() === content.toLowerCase()
+    return hexEqual(provenanceLeafBytes(agreementHash, processDesignHash), content)
         ? { agreementHash, processDesignHash }
         : null;
 }
@@ -529,7 +529,7 @@ export interface ClauseFieldDisclosure {
  *  when the field is the set's blinding field, whose value would open every
  *  other field, or when the data carries no such field. */
 export function discloseClauseField(agreement: Agreement, clauseKey: Hex, field: string): ClauseFieldDisclosure {
-    const clauseEntry = agreement.clauses.find((s) => s.clause.toLowerCase() === clauseKey.toLowerCase());
+    const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseKey));
     if (!clauseEntry) throw new Error(`Clause not found: ${clauseKey}`);
     if (clauseEntry.data === undefined) throw new Error(`Clause ${clauseKey} is content-withheld — its fields cannot be disclosed`);
     if (clauseEntry.dataHashFormat !== 2 || typeof clauseEntry.blindingField !== "string") {
@@ -615,7 +615,7 @@ function disclosureFitsSpec(disclosure: ClauseFieldDisclosure, spec: ClauseSpec)
 export function verifyClauseFieldDisclosure(disclosure: ClauseFieldDisclosure, dataHash: Hex, spec?: ClauseSpec): boolean {
     try {
         const opened = disclosedDataHash(disclosure);
-        if (opened === null || opened.toLowerCase() !== dataHash.toLowerCase()) return false;
+        if (opened === null || !hexEqual(opened, dataHash)) return false;
         return spec === undefined || disclosureFitsSpec(disclosure, spec);
     } catch {
         return false;
@@ -756,7 +756,7 @@ export function buildSignedClauseInclusionProof(
     agreement: Agreement,
     clauseKey: Hex,
 ): { leaf: Hex; proof: Hex[] } {
-    const clauseEntry = agreement.clauses.find((s) => s.clause.toLowerCase() === clauseKey.toLowerCase());
+    const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseKey));
     if (!clauseEntry) {
         throw new Error(`Clause not found: ${clauseKey}`);
     }
@@ -802,7 +802,7 @@ export function provenanceLeafAttestation(agreement: Agreement): {
 /** The sorted-pair inclusion proof of `targetLeaf` among leaves already in
  *  `sortLeaves` order — the one proof builder, beside `buildMerkleRoot`. */
 export function buildLeafInclusionProof(sortedLeaves: readonly Hex[], targetLeaf: Hex): { leaf: Hex; proof: Hex[] } {
-    let idx = sortedLeaves.findIndex((l) => l.toLowerCase() === targetLeaf.toLowerCase());
+    let idx = sortedLeaves.findIndex((l) => hexEqual(l, targetLeaf));
     if (idx < 0) throw new Error("Internal error: leaf not in sorted tree");
     const proof: Hex[] = [];
     let layer: Hex[] = [...sortedLeaves];
@@ -831,5 +831,5 @@ export function verifyInclusionProof(
     for (const sibling of proof) {
         computed = hashPair(computed, sibling);
     }
-    return computed.toLowerCase() === root.toLowerCase();
+    return hexEqual(computed, root);
 }

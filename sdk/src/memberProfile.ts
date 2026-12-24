@@ -38,7 +38,7 @@ import {
     asString,
     type UnknownRecord,
 } from "./documentParse.js";
-import { isPlainRecord, isSignature65Hex, isBytes32Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isSignature65Hex, isBytes32Hex } from "./types.js";
 import { isGeohash } from "./derive/geo.js";
 import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
@@ -527,7 +527,7 @@ export function parseMemberProfileDocument(
     if (acceptedTokens && acceptedTokens.length > 0 && !defaultTokenAddress) {
         throw new Error(`${sourceLabel}.defaultTokenAddress is required when acceptedTokens is set: the catalog is denominated in one of them.`);
     }
-    if (defaultTokenAddress && !(acceptedTokens ?? []).some((t) => t.address.toLowerCase() === defaultTokenAddress.toLowerCase())) {
+    if (defaultTokenAddress && !(acceptedTokens ?? []).some((t) => hexEqual(t.address, defaultTokenAddress))) {
         throw new Error(`${sourceLabel}.defaultTokenAddress must be one of acceptedTokens.`);
     }
     return {
@@ -624,7 +624,7 @@ export function acceptedPaths(
     processDesignHash: `0x${string}`,
 ): ResolutionUniverse[] {
     const binding = (profile.processBindings ?? [])
-        .find((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+        .find((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!binding) return [];
     return binding.paths ?? ["direct"];
 }
@@ -713,7 +713,7 @@ export async function checkSellerBindsProcess(
         return { ok: false, reason: `the seller ${seller} publishes no member profile, so it has bound no process design, ${named} included` };
     }
     const bound = (profile.processBindings ?? [])
-        .some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+        .some((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!bound) {
         return { ok: false, reason: `the seller ${seller} has not bound ${named} in its member profile` };
     }

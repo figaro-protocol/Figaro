@@ -37,13 +37,13 @@
  * Mounted by FieldControl via the fieldFormatInputs registry — this
  * component knows no clause and no field name.
  */
-import { useState } from "react";
 import { canonicalContentHash } from "@figaro-protocol/sdk";
 import { witnessContentCid } from "@figaro-protocol/sdk/derive";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
 import { PublishError } from "@/components/shared/PublishError";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import {
@@ -62,8 +62,7 @@ import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 export function EvidenceCaptureInput(props: FieldFormatInputProps) {
     const { value, onChange, testId } = props;
     const withheld = fieldValueIsWithheld(props);
-    const [capturing, setCapturing] = useState<DeviceEvidenceKind | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const { busyKey: capturing, error, setError, run } = useKeyedBusyAction<DeviceEvidenceKind>();
     const holder = useWitnessHolder();
     const kinds = availableCaptures();
     const retained = value ? findRetainedRawCapture(holder, value) : null;
@@ -73,9 +72,7 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
             setError("Connect your wallet to capture: the raw capture is kept for the wallet that made it.");
             return;
         }
-        setCapturing(kind);
-        setError(null);
-        try {
+        await run(kind, "Evidence capture failed.", async () => {
             const raw = await captureEvidence(kind);
             const artifact = toPublicEvidence(raw);
             if (withheld) {
@@ -95,11 +92,7 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
             const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
             retainRawCapture(holder, { uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw });
             onChange(uri);
-        } catch (err) {
-            setError(extractErrorMessage(err, "Evidence capture failed."));
-        } finally {
-            setCapturing(null);
-        }
+        });
     }
 
     async function purge() {

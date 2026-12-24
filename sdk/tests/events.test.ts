@@ -12,7 +12,7 @@ import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
 import { logClient, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, SELLER, VERIFIER } from "./parties.js";
+import { BUYER, CORE, SELLER, TOKEN, VERIFIER } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
@@ -190,6 +190,68 @@ describe("FigaroContext — a batched order is read as the direct one is", () =>
     });
 });
 
+describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
+    /** A client whose successive answers to one range are `answers`, the last repeated. */
+    function answering(answers: Log[][]) {
+        let n = 0;
+        const getLogs = vi.fn(async () => answers[Math.min(n++, answers.length - 1)]!);
+        return { getLogs, getBlockNumber: vi.fn(async () => 0n) } as unknown as PublicClient;
+    }
+    const range = { address: CORE, fromBlock: 0n, toBlock: 5n };
+
+    it("asks once by default, whatever the answer", async () => {
+        const client = answering([[], [fakeLog(1n)]]);
+        expect(await fetchLogsChunked(client, range)).toEqual([]);
+        expect(client.getLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it("first-non-empty: an empty answer is asked again, and the first answer that holds a log is kept", async () => {
+        const client = answering([[], [fakeLog(1n)], [fakeLog(1n), fakeLog(2n)]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 3, keep: "first-non-empty" } })).toHaveLength(1);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
+    });
+
+    it("first-non-empty: a short answer that is not empty is kept, in one ask", async () => {
+        const client = answering([[fakeLog(1n)], [fakeLog(1n), fakeLog(2n)]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "first-non-empty" } })).toHaveLength(1);
+        expect(client.getLogs).toHaveBeenCalledTimes(1);
+    });
+
+    it("first-non-empty: a range empty on every ask is empty, after exactly `count` asks", async () => {
+        const client = answering([[]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "first-non-empty" } })).toEqual([]);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
+    });
+
+    it("fullest: every ask is made, and a short answer that is not empty is replaced by a fuller one", async () => {
+        const full = [fakeLog(1n), fakeLog(2n)];
+        for (const answers of [[[fakeLog(1n)], full, []], [full, [fakeLog(1n)], []], [[], [], full]]) {
+            const client = answering(answers);
+            expect(await fetchLogsChunked(client, { ...range, asks: { count: 3, keep: "fullest" } })).toEqual(full);
+            expect(client.getLogs).toHaveBeenCalledTimes(3);
+        }
+    });
+
+    it("asks each sub-range on its own", async () => {
+        const client = logClient({ logs: [fakeLog(12n)] });
+        await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 19n, chunkSize: 10n, asks: { count: 2, keep: "first-non-empty" } });
+        // The empty first sub-range twice, the second once.
+        expect((client.getLogs as ReturnType<typeof vi.fn>).mock.calls.map(([q]) => (q as { fromBlock: bigint }).fromBlock)).toEqual([0n, 0n, 10n]);
+    });
+
+    it("refuses a foreign log in any of the answers, a later one included", async () => {
+        const client = answering([[], [fakeLog(1n, "0x000000000000000000000000000000000000beef")]]);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "fullest" } })).rejects.toThrow(/with a log from/);
+    });
+
+    it("refuses a count below one, a fraction, and an unknown rule", async () => {
+        const client = answering([[]]);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 0, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 1.5, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
+        await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "longest" as never } })).rejects.toThrow(/asks\.keep/);
+        expect(client.getLogs).not.toHaveBeenCalled();
+    });
+});
 /** A client whose node answers `failures` errors first, then the logs in range. */
 const failingThenServing = (logs: Log[], failures: number, error: () => unknown) =>
     logClient({ logs, failFirst: { times: failures, error } });
@@ -518,6 +580,27 @@ describe("FigaroContext — the edges of each check", () => {
         expect(ctx.getAgreements()).toBe(held.agreements);
         expect(ctx.getAgreementBinding(word(7))).toBe(held.binding);
         expect(binding).toHaveBeenCalledWith(word(7));
+    });
+
+    it("counts a wallet as a party by each order's own buyer and seller, as walletRecord does", async () => {
+        const OTHER = "0x00000000000000000000000000000000000000ee" as Address;
+        // A later order of process 1 that names OTHER as its buyer. FigaroCore
+        // refuses such a commit (`NotProcessBuyer`), so no chain holds one;
+        // over events that did, the per-order reading is the one kept.
+        const later = {
+            address: CORE, blockNumber: 4n, logIndex: 0, transactionHash: word(0xf2),
+            data: encodeAbiParameters(
+                parseAbiParameters("address, address, uint256, uint256, bytes32, uint256, uint256"),
+                [SELLER, TOKEN, 5n, 15n, word(0xc0), 1n, 2n],
+            ),
+            topics: encodeEventTopics({ abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash: word(2), processId: word(1), buyer: OTHER } }),
+        } as unknown as Log;
+        const ctx = new FigaroContext(logClient({ logs: [committed(CORE, 1, 3n, 0), later] }), { core: CORE });
+        await ctx.sync();
+        expect(ctx.getProcess(word(1))!.rootBuyer.toLowerCase()).toBe(BUYER.toLowerCase());
+        expect(ctx.getMyProcesses(OTHER).map((p) => p.processId)).toEqual([word(1)]);
+        expect(ctx.getProcessesAsBuyer(OTHER)).toEqual([]);
+        expect(ctx.getMyProcesses(BUYER).map((p) => p.processId)).toEqual([word(1)]);
     });
 
     it("finds no process for a wallet whose address sorts after the buyer's and the seller's", async () => {

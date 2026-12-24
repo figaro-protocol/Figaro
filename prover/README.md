@@ -29,7 +29,7 @@ tests.
 
    ```bash
    curl -L https://sp1up.succinct.xyz | bash
-   sp1up --version "v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)"
+   sp1up --version "$(bash ../scripts/prover-box/sp1-version.sh)"
    ```
 
    The release is the `sp1-sdk` version `prover/Cargo.lock` resolves — the

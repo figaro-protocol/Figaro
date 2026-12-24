@@ -25,7 +25,7 @@ import type { Order } from "@/lib/core/store";
 import { OrderState } from "@/lib/core/store";
 import { clauseDocumentPart, clauseEndpoints, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import { topologyFollows } from "@/lib/semantic/processTopology";
+import { committedFollows } from "@/lib/semantic/processTopology";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 
 // ── Layout DSL (declared data) ───────────────────────────────────────────────
@@ -141,7 +141,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     if ("followedSellers" in ref) {
         // The parent orders the committed topology names, found among the
         // process's orders; an edge to an order not read resolves to nothing.
-        const parents = topologyFollows(agreementOf(order, unit.agreements)) ?? [];
+        const parents = committedFollows(order, agreementOf(order, unit.agreements)) ?? [];
         const sellers = parents
             .map((parent) => unit.processOrders.find((o) => hexEqual(o.orderHash, parent))?.seller)
             .filter((s): s is string => !!s);
@@ -168,14 +168,14 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     return "";
 }
 
-function appliesTo(pred: Predicate, agreement: Agreement | undefined): boolean {
+function appliesTo(pred: Predicate, order: Order, agreement: Agreement | undefined): boolean {
     if (!agreement) return false;
     if ("always" in pred) return true;
     if ("hasPart" in pred) return agreement.clauses.some((s) => clauseDocumentPart(s.clause) === pred.hasPart);
     if ("hasRoute" in pred) return agreement.clauses.some((s) => clauseEndpoints(s.clause) !== undefined);
     if ("hasPricedLines" in pred) return readPricedLines(agreement.clauses, specSource()).length > 0;
-    if ("followsAnOrder" in pred) return (topologyFollows(agreement) ?? []).length > 0;
-    return pred.all.every((p) => appliesTo(p, agreement));
+    if ("followsAnOrder" in pred) return (committedFollows(order, agreement) ?? []).length > 0;
+    return pred.all.every((p) => appliesTo(p, order, agreement));
 }
 
 function render(layout: DocumentLayout, unit: Unit): RenderedDocument {
@@ -224,7 +224,7 @@ export function projectDocuments(
         if (layout.scope === "order") {
             for (const order of orders) {
                 const agreement = agreementOf(order, agreements);
-                if (appliesTo(layout.appliesWhen, agreement)) {
+                if (appliesTo(layout.appliesWhen, order, agreement)) {
                     out.push(render(layout, { primary: order, agreement, orders: [order], processOrders: orders, agreements, taxNumberOf }));
                 }
             }
@@ -237,7 +237,7 @@ export function projectDocuments(
             for (const group of bySeller.values()) {
                 const primary = group[0];
                 const agreement = agreementOf(primary, agreements);
-                if (appliesTo(layout.appliesWhen, agreement)) {
+                if (appliesTo(layout.appliesWhen, primary, agreement)) {
                     out.push(render(layout, { primary, agreement, orders: group, processOrders: orders, agreements, taxNumberOf }));
                 }
             }

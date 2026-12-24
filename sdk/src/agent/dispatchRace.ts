@@ -39,7 +39,7 @@
 import type { WalletClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, readChainTimestamp, ZERO_PROCESS_ID } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
-import type { Hex, Address, Commitment } from "../types.js";
+import { hexEqual, type Hex, type Address, type Commitment } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, PricedField, QuoteRequestTerms } from "./coordination.js";
 import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, instantiateRootAgreement, readOfferDesign, requireSpecs, withAgreementBlinding, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
 
@@ -316,7 +316,7 @@ export function substitutePricedValue(
 ): Agreement {
     let clauseEntries = agreement.clauses;
     for (const field of pricedFields) {
-        const index = clauseEntries.findIndex((s) => s.clause.toLowerCase() === field.clause.toLowerCase());
+        const index = clauseEntries.findIndex((s) => hexEqual(s.clause, field.clause));
         if (index === -1) throw new Error(`substitutePricedValue: agreement has no "${field.clause}" clauseEntry`);
         // A clause's data root is an object by type, so the immutable set
         // returns an object here — the array branch only occurs mid-path.
@@ -393,7 +393,7 @@ function unpricedLineFields(
     specs: SpecSource,
 ): PricedField[] {
     return derivePricedFields(agreement.clauses, specs).filter((line) =>
-        !pricedFields.some((f) => f.clause.toLowerCase() === line.clause.toLowerCase() && f.path === line.path));
+        !pricedFields.some((f) => hexEqual(f.clause, line.clause) && f.path === line.path));
 }
 
 /**
@@ -525,7 +525,7 @@ export async function verifyQuoteReply(
     if (hashCommitmentStruct(reply.commitment) !== hashCommitmentStruct(expected.commitment)) {
         return { ok: false, reason: "quote does not match the reconstruction — something beyond the price moved" };
     }
-    if (computeCheckoutHash(reply.agreement).toLowerCase() !== expected.commitment.checkoutHash.toLowerCase()) {
+    if (!hexEqual(computeCheckoutHash(reply.agreement), expected.commitment.checkoutHash)) {
         return { ok: false, reason: "quote's inline agreement does not hash to its committed checkoutHash" };
     }
     // Recover against the buyer's OWN reconstruction of the quoted struct.
@@ -595,7 +595,7 @@ export interface RaceContext {
 /** The verified entries ranked for confirmation: the buyer's pick alone when
  *  it names one, else every entry cheapest first, ties in arrival order. */
 function rankForConfirmation(entries: readonly RaceReply[], pick: Address | undefined): RaceReply[] {
-    if (pick) return entries.filter((e) => e.draft.commitment.seller.toLowerCase() === pick.toLowerCase()).slice(0, 1);
+    if (pick) return entries.filter((e) => hexEqual(e.draft.commitment.seller, pick)).slice(0, 1);
     return entries
         .map((entry, arrival) => ({ entry, arrival }))
         .sort((a, b) => {

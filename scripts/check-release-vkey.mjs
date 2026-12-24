@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { isProgram } from "./run-as-program.mjs";
+import { takeFlag } from "./cli-args.mjs";
 
 export function classify(vkey, dir) {
     const key = String(vkey).toLowerCase();
@@ -91,10 +92,9 @@ function selfTest() {
 if (isProgram(import.meta.url)) {
     const args = process.argv.slice(2);
     if (args.includes("--self-test")) process.exit(selfTest());
-    const at = (flag, dflt) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : dflt);
-    const vkey = at("--vkey", null);
+    const vkey = takeFlag(args, "vkey");
     if (!vkey) { console.error("usage: check-release-vkey.mjs --vkey 0x… [--records deployments] | --self-test"); process.exit(2); }
-    const result = classify(vkey, at("--records", "deployments"));
+    const result = classify(vkey, takeFlag(args, "records") ?? "deployments");
     if (result.records === 0) { console.error("no deployment record under the records directory — refusing to publish"); process.exit(1); }
     report(result);
     if (result.served.length === 0) { console.error(`no deployment record pins ${vkey} — refusing to publish`); process.exit(1); }

@@ -7,8 +7,9 @@
  * never React — so the sign page renders it and a test drives it directly.
  */
 import { withholdsContent, type CommitmentPayload, type QuoteRequestTerms } from "@figaro-protocol/sdk/agent";
-import { calculateBonds } from "@figaro-protocol/sdk";
-import { hexEqual, ZERO_PROCESS_ID } from "@/lib/shared/evm";
+import { isNewProcessId } from "@figaro-protocol/sdk";
+import { hexEqual } from "@/lib/shared/evm";
+import { ownBond } from "@/lib/core/walletProcessQueries";
 
 export interface SignState {
     isRoot: boolean;
@@ -36,8 +37,9 @@ export interface SignState {
     isSeller: boolean;
     needsMySignature: boolean;
     myBondLabel: string;
-    /** The 2× bond THIS seat locks — zero for a spectator. */
-    myBondAmount: bigint;
+    /** The 2× bond THIS seat locks: null for a wallet that is neither party,
+     *  which locks none (`ownBond`). */
+    myBondAmount: bigint | null;
     /** This wallet is both the buyer and the seller and only the buyer has
      *  signed: this frontend cannot add the seller's signature
      *  (`awaitsOwnSellerSignature`). */
@@ -69,7 +71,7 @@ export function deriveSignState(
     address: string | undefined,
 ): SignState {
     const commitment = parsed?.commitment;
-    const isRoot = commitment?.processId === ZERO_PROCESS_ID;
+    const isRoot = isNewProcessId(commitment?.processId);
     const hasBuyerSig = !!parsed?.buyerSig;
     const hasSellerSig = !!parsed?.sellerSig;
     const isAnswer = parsed?.available === true;
@@ -83,13 +85,8 @@ export function deriveSignState(
     const needsMySignature = !isAnswer && ((isBuyer && !hasBuyerSig) || (isSeller && !hasSellerSig));
     const myBondLabel = isBuyer ? "Your Buyer Bond (2x)" : isSeller ? "Your Seller Bond (2x)" : "Your Bond (2x)";
 
-    const myBondAmount = (() => {
-        if (!commitment) return 0n;
-        // The buyer first, as the label beside this figure.
-        if (isBuyer) return calculateBonds(commitment.runningTotal, commitment.payment).buyerBond;
-        if (isSeller) return calculateBonds(commitment.runningTotal, commitment.payment).sellerBond;
-        return 0n;
-    })();
+    // The buyer first, as the label beside this figure.
+    const myBondAmount = commitment ? ownBond(address, commitment) : null;
 
     return {
         isRoot, hasBuyerSig, hasSellerSig, isDraft, quoteTerms, isQuoteRequest, isPublicForm, isAnswer,

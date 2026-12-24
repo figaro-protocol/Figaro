@@ -35,7 +35,7 @@ import {
     type RegisteredAgreement,
     type HydratedProcessDesign,
 } from "./process.js";
-import { isPlainRecord, isBytes32Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isBytes32Hex } from "./types.js";
 
 declare const ANCHORED: unique symbol;
 
@@ -53,8 +53,6 @@ declare const ANCHORED: unique symbol;
  *  commitment's own `buyer` and `seller` before relying on them. */
 export type Anchored<T> = T & { readonly [ANCHORED]: true };
 
-const sameHex = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-
 /** A clause spec, verified against its clause key: the fetched bytes are
  *  parsed (prototype-pollution keys stripped), and `computeClauseKey` of the
  *  parsed document — `keccak256` of the canonical bytes of the spec without
@@ -70,7 +68,7 @@ export function anchorClauseSpec(fetched: Uint8Array | string, clauseKey: Hex | 
     } catch {
         return null;
     }
-    return sameHex(computeClauseKey(doc), clauseKey) ? (doc as Anchored<unknown>) : null;
+    return hexEqual(computeClauseKey(doc), clauseKey) ? (doc as Anchored<unknown>) : null;
 }
 
 /** A registered agreement's pinned document, verified against its
@@ -110,7 +108,7 @@ export function anchorRegisteredAgreement(
     } catch {
         return null;
     }
-    return sameHex(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
+    return hexEqual(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
 }
 
 /**
@@ -157,7 +155,7 @@ export function anchorProcessDesign(raw: unknown, processDesignHash: Hex | strin
     } catch {
         return null;
     }
-    return sameHex(recomputed, processDesignHash) ? (raw as Anchored<ProcessDesign>) : null;
+    return hexEqual(recomputed, processDesignHash) ? (raw as Anchored<ProcessDesign>) : null;
 }
 
 /** An agreement, verified against the commitment's `checkoutHash`: the
@@ -184,13 +182,13 @@ export function anchorAgreement(raw: unknown, checkoutHash: Hex | string): Ancho
     } catch {
         return null;
     }
-    return sameHex(recomputed, checkoutHash) ? (raw as Anchored<Agreement>) : null;
+    return hexEqual(recomputed, checkoutHash) ? (raw as Anchored<Agreement>) : null;
 }
 
 /** Attestation content, verified against the `contentRef` its event carries:
  *  the bytes hash to it under keccak256. */
 export function anchorAttestationContent(content: Hex, contentRef: Hex | string): Anchored<Hex> | null {
-    return sameHex(keccak256(content), contentRef) ? (content as Anchored<Hex>) : null;
+    return hexEqual(keccak256(content), contentRef) ? (content as Anchored<Hex>) : null;
 }
 
 /** What is read out of an anchored document is anchored too: `derive` runs

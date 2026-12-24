@@ -58,14 +58,18 @@ fi
 # passes its startup check (a relay refuses a verifier that pins a key its
 # guest does not carry — the audit-relay e2e runs one here). With no binary
 # built, Deploy.s.sol pins a dev constant; an explicit SP1_PROGRAM_VKEY wins.
+# The binary's key is read by relay_vkey, which takes only a well-formed key
+# from a run that ended well; scripts/check-deployment.mjs reads it the same way.
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 SEQUENCER_BIN="$REPO_ROOT/prover/target/release/sequencer"
 if [ -z "${SP1_PROGRAM_VKEY:-}" ] && [ -x "$SEQUENCER_BIN" ]; then
     echo "🔑 Reading the built sequencer's guest fingerprint (minutes on a first run)..."
-    SP1_PROGRAM_VKEY=$("$SEQUENCER_BIN" --vkey 2>/dev/null | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
-    if [ -n "$SP1_PROGRAM_VKEY" ]; then
+    if SP1_PROGRAM_VKEY=$(relay_vkey "$SEQUENCER_BIN" 2>/dev/null); then
         export SP1_PROGRAM_VKEY
         echo "   the verifier pins $SP1_PROGRAM_VKEY"
     else
+        unset SP1_PROGRAM_VKEY
         echo "   the binary printed no fingerprint — the verifier pins the dev constant"
     fi
 fi
@@ -102,29 +106,20 @@ if [ -z "$CORE_ADDR" ]; then
 fi
 
 # ── Gas top-up for anvil[10..19] — belt-and-suspenders, local Anvil only ──
-# Anvil MUST be started with `--accounts 47` (devup does) so indices 10-46 are
+# Anvil MUST be started with every account of test/fixtures/anvilAccounts.ts
+# (start_devnet_anvil, which devup and CI call) so the indices past 9 are
 # unlocked SIGNERS — a default `anvil` only unlocks (and funds) 0-9, and sellers
 # beyond anvil[9] (see tests/e2e/seller-roster.ts) cannot sign otherwise.
-# `--accounts 47` also funds all 47 with ETH, so this setBalance loop is just a
-# safety net for the 10-19 range (22-46 get their ETH from the launch funding —
-# a self-seeding spec's dedicated wallets). `anvil_setBalance` only funds gas — it
-# does NOT unlock a signer, which is why the launch flag is required. Skipped on
-# non-Anvil RPCs (anvil_setBalance is Anvil-only).
-# shellcheck source=deploy-common.sh
-source "$SCRIPT_DIR/deploy-common.sh"
+# That start also funds every account with ETH, so this setBalance loop is just
+# a safety net for the 10-19 range (the later ones get their ETH from the launch
+# funding — a self-seeding spec's dedicated wallets). `anvil_setBalance` only
+# funds gas — it does NOT unlock a signer, which is why the launch count is
+# required. Skipped on non-Anvil RPCs (anvil_setBalance is Anvil-only).
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 if rpc_is_loopback; then
   GAS_ETH=0x21e19e0c9bab2400000  # 10000 ETH, matching anvil's default funding
-  for addr in \
-    0xBcd4042DE499D14e55001CcbB24a551F3b954096 \
-    0x71bE63f3384f5fb98995898A86B02Fb2426c5788 \
-    0xFABB0ac9d68B0B445fB7357272Ff202C5651694a \
-    0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec \
-    0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097 \
-    0xcd3B766CCDd6AE721141F452C550Ca635964ce71 \
-    0x2546BcD3c84621e976D8185a91A922aE77ECEc30 \
-    0xbDA5747bFD65F08deb54cb465eB87D40e51B197E \
-    0xdD2FD4581271e230360230F9337D5c0430Bf44C0 \
-    0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199; do
+  for addr in $(anvil_accounts 10 20); do
     cast rpc anvil_setBalance "$addr" "$GAS_ETH" --rpc-url "$RPC_URL" >/dev/null 2>&1 || true
   done
   echo "⛽ Funded anvil[10..19] with ETH for gas (launch-independent)."

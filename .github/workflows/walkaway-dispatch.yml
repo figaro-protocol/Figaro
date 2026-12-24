@@ -275,7 +275,8 @@ jobs:
                   RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
               run: |
                   set -euo pipefail
-                  built=$(prover/target/release/sequencer --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
+                  source scripts/deploy-common.sh
+                  built=$(relay_vkey prover/target/release/sequencer) || built=""
                   guest=$(sed -n 's/^SP1_PROGRAM_VKEY=//p' "$RUNNER_TEMP/build-guest.log" | tail -n 1)
                   pinned=$(cast call "$VERIFIER" 'programVKey()(bytes32)' --rpc-url "$RPC_URL")
                   recorded=$(jq -r .programVKey "$RECORD")
@@ -292,7 +293,7 @@ jobs:
                       echo "| Key, the verifier's programVKey() | \`$pinned\` |"
                       echo "| Key, the record | \`$recorded\` |"
                   } >> "$GITHUB_STEP_SUMMARY"
-                  [[ "$built" =~ ^0x[0-9a-f]{64}$ ]] || { echo "::error::no key from sequencer --vkey"; exit 1; }
+                  [ -n "$built" ] || { echo "::error::no key from sequencer --vkey"; exit 1; }
                   [ "${built,,}" = "${guest,,}" ] || { echo "::error::the guest build and the sequencer print different keys"; exit 1; }
                   [ "${built,,}" = "${pinned,,}" ] || { echo "::error::the verifier at $VERIFIER pins $pinned, not $built, the key built from $COMMIT: every proof of this build would be refused"; exit 1; }
                   [ "${built,,}" = "${recorded,,}" ] || { echo "::error::the record holds $recorded, not $built"; exit 1; }

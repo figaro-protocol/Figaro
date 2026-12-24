@@ -203,7 +203,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         //    one's ETH balance rose by exactly its share in that transaction (CHAIN FACT,
         //    out of band). ──
         const feePaid = orderFeePaidIn(await publicClient.getTransaction({ hash: event.transactionHash }));
-        if (!feePaid) throw new Error(`the commit transaction ${event.transactionHash} is not an order fee's Multicall3 bundle`);
+        if (!feePaid || 'unread' in feePaid) throw new Error(`the commit transaction ${event.transactionHash} is not an order fee's Multicall3 bundle, or allows a transfer to fail`);
         expect(feePaid.payer.toLowerCase(), 'the seller, who sent the commit, paid the order fee').toBe(SELLER.toLowerCase());
         const plannedBaseFee = feePaid.fee / orderFee(true, 1n);
         expect(plannedBaseFee > 0n && feePaid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee, of an order that opens its process, at one base fee').toBe(true);

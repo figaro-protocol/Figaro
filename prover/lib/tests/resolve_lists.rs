@@ -20,27 +20,14 @@ use figaro_kernel::kernel::order_hash_in;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{batch, run_both};
+use common::{batch, ether, run_both};
 use figaro_test_support::{
-    domain, key_address, make_signing_key, sign, sign_resolve, BUYER, BUYER_KEY, SELLER1_KEY,
-    SELLER2_KEY, SELLER3_KEY, TOKEN,
+    domain, key_address, make_signing_key, sign_resolve, signed_commit, BUYER, BUYER_KEY,
+    SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
 };
 
 fn address_of(secret: u64) -> Address {
     key_address(&make_signing_key(secret))
-}
-
-fn ether(n: u64) -> U256 {
-    U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
-}
-
-fn commit_op(c: &Commitment, buyer_key: u64, seller_key: u64) -> KernelOp {
-    let digest = typed_data_hash(&domain(), &commitment_struct_hash(c));
-    KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign(buyer_key, &digest),
-        seller_sig: sign(seller_key, &digest),
-    }
 }
 
 fn resolve_op(process_id: B256, value: U256, list: Vec<Commitment>, signer: u64) -> KernelOp {
@@ -106,7 +93,7 @@ fn process_of(buyer_key: u64, n: usize, salt: u64) -> Process {
     let commits = orders
         .iter()
         .enumerate()
-        .map(|(i, c)| commit_op(c, buyer_key, sellers[i]))
+        .map(|(i, c)| signed_commit(c, buyer_key, sellers[i]))
         .collect();
     Process {
         id,

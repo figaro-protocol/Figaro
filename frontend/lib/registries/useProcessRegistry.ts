@@ -14,12 +14,12 @@
  */
 
 import { isValidAddress } from "@/lib/shared/evm";
-import { anchorProcessDesign, parseProcessRegistryLogs, type Anchored, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { anchorProcessDesign, type Anchored, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 import { hydrateAnchoredAssembly, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
 import {
@@ -105,28 +105,15 @@ const useProcessRegistryScan = createRegistryEventScan<PublishedAssembly>({
     registeredEventName: "Registered",
     withdrawnEventName: "DepositWithdrawn",
     label: "usePublishedAssemblies",
-    toRows: (registeredLogs, withdrawnLogs, registeredBy) => {
-        // Decoding is the SDK's — one parse per family.
-        const withdrawn = new Set(
-            parseProcessRegistryLogs(withdrawnLogs).withdrawn
-                .map((w) => w.processDesignHash.toLowerCase()),
-        );
-        const items: PublishedAssembly[] = parseProcessRegistryLogs(registeredLogs).registered.map((row) => ({
-            slug: deriveProcessDesignSlug(row.processDesignHash),
-            registeredBy: row.registeredBy,
-            processDesignHash: row.processDesignHash,
-            contentURI: row.contentURI,
-            blockNumber: BigInt(row.blockNumber),
-            transactionHash: (row.transactionHash ?? "0x") as `0x${string}`,
-            stakeWithdrawn: withdrawn.has(row.processDesignHash.toLowerCase()),
-        }));
-        items.sort((a, b) => Number(b.blockNumber - a.blockNumber));
-        // All rows, flagged — the de-surface policy is applied in
-        // `usePublishedAssemblies`, where a consumer that must SHOW
-        // withdrawn stakes (the registry explorer's withdrawn view) can
-        // opt out of it.
-        return items;
-    },
+    // All rows, flagged — the de-surface policy is applied in
+    // `usePublishedAssemblies`, where a consumer that must SHOW withdrawn
+    // stakes (the registry explorer's withdrawn view) can opt out of it.
+    toRows: (registeredLogs, withdrawnLogs) =>
+        keyRegistryRows(registeredLogs, withdrawnLogs, PROCESS_DESIGN_KIND).map(({ key, ...row }): PublishedAssembly => ({
+            slug: deriveProcessDesignSlug(key),
+            processDesignHash: key,
+            ...row,
+        })),
 });
 
 /** `opts.ownAct`: the caller acts on the list (checkout's choice of a process

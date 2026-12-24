@@ -13,6 +13,9 @@
 //!   normal Rust test suite. Catches guest-program drift without
 //!   requiring the full real-proof CPU budget.
 //!
+//! `execute_guest` is the one mock run of the guest those two and the cycle
+//! measurement (`examples/guest_cycles.rs`) share.
+//!
 //! The guest reads no clause: an attestation carries the clause key, the
 //! committed clauseData's hash and the inclusion proof, as the coordinator
 //! takes them. The builder loads the canonical spec from `clauses/` on the
@@ -25,7 +28,7 @@ use figaro_kernel::kernel::format_leaf;
 use figaro_kernel::types::*;
 use figaro_test_support::{
     domain, empty_snapshot, load_spec_json, make_signing_key, sign_commitment, sign_digest,
-    sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    sign_resolve, signed_commit, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
 
 /// The committed agreement clause this batch attests against — the
@@ -158,16 +161,50 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     }
 }
 
+/// The canonical batch's order: the commitment its first operation commits.
+/// A test that needs an order of its own changes a field of this one and
+/// signs it with [`signed_commit_of`].
+pub fn canonical_commitment() -> Commitment {
+    match build_canonical_batch_input().operations.swap_remove(0) {
+        KernelOp::Commit { commitment, .. } => commitment,
+        other => panic!("the canonical batch opens with a commit, got {other:?}"),
+    }
+}
+
 /// `c` as a commit signed by both parties of the canonical batch (the buyer's
 /// and the first seller's keys) under the canonical domain: the relay's tests'
 /// one builder of a signed commit of their own.
 pub fn signed_commit_of(c: &Commitment) -> KernelOp {
-    let domain = domain();
-    KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign_commitment(c, &domain, &make_signing_key(BUYER_KEY)),
-        seller_sig: sign_commitment(c, &domain, &make_signing_key(SELLER1_KEY)),
-    }
+    signed_commit(c, BUYER_KEY, SELLER1_KEY)
+}
+
+// ── The guest, run on the host ───────────────────────────────────────
+
+/// The guest program's ELF, as this crate's build script built it.
+pub fn guest_elf() -> sp1_sdk::Elf {
+    sp1_sdk::include_elf!("figaro-prover")
+}
+
+/// `guest` as the guest reads it from SP1's stdin.
+pub fn guest_stdin(guest: &GuestInput) -> sp1_sdk::SP1Stdin {
+    let mut stdin = sp1_sdk::SP1Stdin::new();
+    stdin.write(guest);
+    stdin
+}
+
+/// Run the guest on `guest` in SP1's mock executor, with no proof: the public
+/// values it committed (none when the guest aborted) and the run's report.
+pub async fn execute_guest(
+    guest: &GuestInput,
+) -> (sp1_sdk::SP1PublicValues, sp1_sdk::ExecutionReport) {
+    use sp1_sdk::Prover;
+    sp1_sdk::ProverClient::builder()
+        .mock()
+        .build()
+        .await
+        .execute(guest_elf(), guest_stdin(guest))
+        .await
+        .expect("guest execution failed")
 }
 
 /// The canonical seller attestation (`build_canonical_batch_input`'s second

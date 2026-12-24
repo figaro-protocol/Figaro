@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { projectDocuments, type DocumentLayout } from "@/lib/data/audit/documentProjection";
+import { projectDocuments as projectHeld, type DocumentLayout } from "@/lib/data/audit/documentProjection";
 import { DOCUMENT_LAYOUTS } from "@/lib/data/audit/documentLayouts";
 import { OrderState, type Order } from "@/lib/core/store";
-import type { Agreement } from "@figaro-protocol/sdk";
+import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
@@ -20,6 +20,24 @@ const mkOrder = (o: Partial<Order> & Pick<Order, "orderHash" | "seller">): Order
     runningTotal: 0n, payment: 0n, state: OrderState.Active,
     sellerBond: 0n, buyerBond: 0n, salt: 0n, commitDeadline: 0n, ...o,
 });
+
+/** A followed order's hash, for a topology leaf. */
+const PARENT = `0x${"0a".repeat(32)}`;
+
+/** `projectDocuments` over orders committed as the chain commits them: each
+ *  order's `checkoutHash` is the merkle root of the agreement held for it
+ *  (the test names the pair by any key), so each agreement is its order's. */
+const projectDocuments: typeof projectHeld = (layouts, orders, agreements, taxNumberOf) => {
+    const held = new Map<string, Agreement>();
+    const committed = orders.map((order) => {
+        const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        if (!agreement) return order;
+        const checkoutHash = computeCheckoutHash(agreement);
+        held.set(checkoutHash, agreement);
+        return { ...order, checkoutHash };
+    });
+    return projectHeld(layouts, committed, held, taxNumberOf);
+};
 
 /** An agreement over the named clauses; `follows`, when given, is its
  *  topology leaf — the orders it follows. */
@@ -91,7 +109,7 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
             { clause: "figaro-freight-class", data: { nmfcClass: "100" } },
             { clause: "figaro-handoff", data: { handoff: "face-to-face" } },
             commerce([{ name: "Delivery", quantity: 1 }]),
-        ], ["0xPARENT"]);
+        ], [PARENT]);
         const docs = projectDocuments(
             DOCUMENT_LAYOUTS,
             [mkOrder({ orderHash: "0xC", seller: "0xCOURIER", payment: 40n, checkoutHash: "0xh" })],
@@ -115,7 +133,6 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
 
     it("bill-of-lading parties come from the topology: shipper = the followed order's seller, consignee = the buyer", async () => {
         await primeClauseSpecs(ALL);
-        const PARENT = `0x${"0a".repeat(32)}`;
         const leg = agreement([
             { clause: "figaro-courier-process", data: {} },
             { clause: "figaro-geolocation", data: { origin: "9q8yy", destination: "9q8yyk8yu" } },
@@ -141,7 +158,7 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
 
     it("emits NO bill-of-lading for a sub-order whose clauses do not make it a shipment", async () => {
         await primeClauseSpecs([...ALL, "figaro-merchant-process", "figaro-content-handoff"]);
-        const subOrder = (clauses: { clause: string; data: Record<string, unknown> }[]) => agreement(clauses, ["0xPARENT"]);
+        const subOrder = (clauses: { clause: string; data: Record<string, unknown> }[]) => agreement(clauses, [PARENT]);
         for (const shape of [
             // a merchant's process log (an inspection, a customs filing): no route, no hand-off of goods
             [{ clause: "figaro-merchant-process", data: {} }],
@@ -223,7 +240,7 @@ describe("document layouts read the marks a clause's spec declares", () => {
             { clause: route, data: { pickupCell: "u4pru", dropoffCell: "u4prv" } },
             { clause: carriage, data: { tenderedHow: "dock" } },
             { clause: cargo, data: { loadKg: 12 } },
-        ], ["0xPARENT"]));
+        ], [PARENT]));
         expect(bols).toHaveLength(1);
         const value = (label: string) => bols[0].header.find((h) => h.label === label)!.value;
         expect(value("Origin")).toBe("u4pru");
@@ -260,7 +277,7 @@ describe("document layouts read the marks a clause's spec declares", () => {
                 { clause: "figaro-freight-class", data: { nmfcClass: "100" } },
                 { clause: "figaro-incoterms", data: { incotermsRule: "FOB" } },
                 { clause: "figaro-handoff", data: { handoff: "face-to-face" } },
-            ], ["0xPARENT"])]]),
+            ], [PARENT])]]),
         ), "bill-of-lading");
         expect(bols).toHaveLength(1);
         expect(bols[0].leafParts!.map((s) => s.label)).toEqual(["Cargo", "Freight class", "Delivery terms", "Mode of carriage"]);
@@ -278,7 +295,7 @@ describe("document layouts read the marks a clause's spec declares", () => {
             { clause: cargo, data: { massGrams: 1 } },
             { clause: terms, data: { incotermsRule: "FOB" } },
         ];
-        expect(bolOf(byKey(clauses, ["0xPARENT"]))).toHaveLength(0);
+        expect(bolOf(byKey(clauses, [PARENT]))).toHaveLength(0);
         const always: DocumentLayout = {
             genre: "probe", title: "Probe", scope: "order", appliesWhen: { always: true },
             header: [{ label: "Origin", ref: { routeEnd: "from" } }],
@@ -299,7 +316,7 @@ describe("document layouts read the marks a clause's spec declares", () => {
         expect(bolOf(byKey([
             { clause: route, data: { pickupCell: "u4pru", dropoffCell: "u4prv" } },
             { clause: carriage, data: { tenderedHow: "dock" } },
-        ], ["0xPARENT"]))).toHaveLength(0);
+        ], [PARENT]))).toHaveLength(0);
     });
 });
 

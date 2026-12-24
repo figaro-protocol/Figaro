@@ -34,7 +34,6 @@ import {
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    calculateBonds,
     checkSellerBindsProcess,
     computeCheckoutHash,
     followedOrderIssues,
@@ -55,15 +54,15 @@ import { historyDisagreementSentence } from "@/lib/shared/historyDisagreementTex
 import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { assertAgreementSignable, isNewProcessId, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
+import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
 import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
-import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
+import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
     requestCommitConfirmation,
@@ -205,10 +204,10 @@ function carriedSwapDetails(payload: CommitmentPayload): SwapConfirmationDetails
 
 /** Quote one party's swap-funded bond leg for `commitment`: the venue quote
  *  and exact route for the party's FigaroCore pull, no signature yet.
- *  calculateBonds(runningTotal, payment) — the buyer bond is 2×payment,
- *  the seller bond 2×runningTotal; on a SUB-ORDER ecv ≠ payment,
- *  so the arg order is load-bearing (a swap here mis-quotes the FigaroCore's
- *  pull and swapAndCommit reverts at simulate). */
+ *  The bond is the party's own (`bondOfRole`): the buyer's is 2×payment,
+ *  the seller's 2×runningTotal, and on a sub-order the two differ, so a
+ *  swap quoted for the other's mis-quotes FigaroCore's pull and
+ *  swapAndCommit reverts at simulate. */
 function quoteBondFundingLeg(
     publicClient: QuoteFundingLegArgs["publicClient"] | undefined,
     chainId: number,
@@ -217,13 +216,12 @@ function quoteBondFundingLeg(
     party: PartyRole,
 ): Promise<FundingQuote> {
     if (!publicClient) throw new Error("No chain connection — cannot quote the funding swap.");
-    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     return quoteFundingLeg({
         publicClient,
         chainId,
         inputToken: funding.inputToken,
         currency: commitment.token as Hex,
-        bondAmount: party === "buyer" ? bonds.buyerBond : bonds.sellerBond,
+        bondAmount: bondOfRole(party, commitment),
         deadline: commitment.commitDeadline,
         slippageBps: funding.slippageBps,
     }).then((quote) => {
@@ -423,7 +421,7 @@ export function useOrderCommitmentFlow() {
         swapFunded: boolean,
         relay: KnownRelay | null | undefined,
     ): Promise<void> => {
-        if (!hexEqual(commitment.processId, ZERO_PROCESS_ID)) {
+        if (!isNewProcessId(commitment.processId)) {
             // A read that fails decides nothing here: the path's contract,
             // or the relay's door, refuses a process it does not hold.
             // The party's own act, which the path's contract refuses when

@@ -6,6 +6,8 @@
  * sandboxed frame) and may be full: a read then yields its fallback, a write
  * returns `false`, and nothing throws into the caller.
  */
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
+
 export type StorageArea = "local" | "session";
 
 function storageArea(area: StorageArea): Storage | null {
@@ -46,6 +48,9 @@ export function removeStorage(key: string, area: StorageArea = "local"): void {
         // Nothing to remove where storage is unavailable.
     }
 }
+
+/** What a settings card says when a write of its setting was refused. */
+export const STORAGE_REFUSED_SETTING = "This browser's storage refused the setting, so nothing was saved.";
 
 /**
  * Keep a setting a visitor typed, under `key`: `text` is parsed, stored and
@@ -96,7 +101,7 @@ export function readJsonStorage<T>(key: string, fallback: T, area: StorageArea =
 export function writeJsonStorage<T>(key: string, value: T, area: StorageArea = "local"): boolean {
     let text: string;
     try {
-        text = JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+        text = JSON.stringify(value, bigintAsDecimal);
     } catch {
         return false;
     }

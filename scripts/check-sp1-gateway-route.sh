@@ -58,25 +58,27 @@ echo "   gateway (env)      = $SP1_VERIFIER_GATEWAY"
 echo "   gateway (Succinct) = ${CANONICAL:-<none for $KEY on chain $CHAIN_ID>} ($KEY)"
 echo "   verifier hash      = $VERIFIER_HASH  selector $SELECTOR"
 
-lower() { printf '%s' "$1" | tr 'A-F' 'a-f'; }
+# same_hex, the one comparison of two hex values whatever their digits' case.
+# shellcheck source=deploy-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/deploy-common.sh"
 # The ROUTE is the truth (the record's names lag: on Sepolia older PLONK
 # verifiers are routed on the record's OLD_ PLONK gateway, not its current one).
 ROUTE=$(cast call "$SP1_VERIFIER_GATEWAY" "routes(bytes4)(address,bool)" "$SELECTOR" --rpc-url "$RPC_URL")
 ROUTE_ADDR=$(printf '%s\n' "$ROUTE" | sed -n 1p)
 ROUTE_FROZEN=$(printf '%s\n' "$ROUTE" | sed -n 2p)
 echo "   route              = $ROUTE_ADDR frozen=$ROUTE_FROZEN"
-if [ "$(lower "$ROUTE_ADDR")" = "0x0000000000000000000000000000000000000000" ]; then
+if same_hex "$ROUTE_ADDR" 0x0000000000000000000000000000000000000000; then
   echo "❌ the gateway routes NO verifier for $FORM $CONTRACTS_TAG (selector $SELECTOR) — every real proof would revert RouteNotFound."
-  printf '%s' "$RECORD" | grep -i "$(lower "${SP1_VERIFIER_GATEWAY:2}")" | sed 's/^/   (the env address is named in Succinct'"'"'s record as: /; s/$/)/' || true
+  printf '%s' "$RECORD" | grep -i "${SP1_VERIFIER_GATEWAY:2}" | sed 's/^/   (the env address is named in Succinct'"'"'s record as: /; s/$/)/' || true
   exit 1
 fi
 if [ "$ROUTE_FROZEN" = "true" ]; then
   echo "❌ the $FORM $CONTRACTS_TAG route is FROZEN on this gateway."
   exit 1
 fi
-if [ -n "$CANONICAL" ] && [ "$(lower "$CANONICAL")" != "$(lower "$SP1_VERIFIER_GATEWAY")" ]; then
+if [ -n "$CANONICAL" ] && ! same_hex "$CANONICAL" "$SP1_VERIFIER_GATEWAY"; then
   echo "⚠️  routed, but SP1_VERIFIER_GATEWAY is not the address Succinct's record names $KEY on chain $CHAIN_ID:"
-  printf '%s' "$RECORD" | grep -i "$(lower "${SP1_VERIFIER_GATEWAY:2}")" | sed 's/^/   the env address is named: /' || echo "   the env address is not in the record at all"
+  printf '%s' "$RECORD" | grep -i "${SP1_VERIFIER_GATEWAY:2}" | sed 's/^/   the env address is named: /' || echo "   the env address is not in the record at all"
 fi
 # The routed verifier is bound for good, so it must be a contract nobody can
 # switch off. Its own code is read: with no storage read or write it holds

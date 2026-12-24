@@ -14,15 +14,14 @@
  * operator, so the buyer can always send its own order. The direct path
  * needs neither.
  */
-import { useEffect, useState } from "react";
 import { useChainId, usePublicClient, useWalletClient } from "wagmi";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { signedPath } from "@/lib/core/relayTransport";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { canPayThroughRelay, type BatchPayer } from "@/lib/fee/batchPayment";
-import { ABSENT, FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { ABSENT, PENDING, present, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 /** The paths every named seller accepts, the direct path first: the
  *  intersection of their declared paths. Empty when they share none. */
@@ -73,24 +72,18 @@ export function useBatchPayable(relay: KnownRelay | null, account: `0x${string}`
     const chainId = useChainId();
     const publicClient = usePublicClient();
     const { data: walletClient } = useWalletClient();
-    const [read, setRead] = useState<NetworkRead<boolean>>(PENDING);
-    const changed = useDepsChanged([relay?.url, account, chainId, !!publicClient, walletClient]);
-    if (changed) setRead(relay && !account ? present(false) : PENDING);
     const client = relay?.client;
-    useEffect(() => {
-        if (!client || !account || !publicClient) return;
-        let canceled = false;
-        void canPayThroughRelay(client, {
+    const read = useNetworkRead(
+        client && account && publicClient ? [relay?.url, client, account, chainId, publicClient, walletClient] : null,
+        () => readNetwork("relay payable", () => canPayThroughRelay(client as NonNullable<typeof client>, {
             client: publicClient as unknown as BatchPayer["client"],
             chainId,
-            account,
+            account: account as `0x${string}`,
             wallet: (walletClient ?? null) as BatchPayer["wallet"],
-        })
-            .then((payable) => { if (!canceled) setRead(present(payable)); })
-            .catch(() => { if (!canceled) setRead(FAILED); });
-        return () => { canceled = true; };
-    }, [client, account, chainId, publicClient, walletClient]);
-    return read;
+        })),
+    );
+    // A relay with no wallet connected is answered without a read.
+    return relay && !account ? present(false) : read;
 }
 
 /** `payloadPath` as a read: pending while the signature is checked, absent
@@ -99,18 +92,13 @@ export function usePayloadPath(
     payload: Pick<CommitmentPayload, "commitment" | "buyerSig" | "sellerSig"> | null,
 ): NetworkRead<ResolutionUniverse> {
     const chainId = useChainId();
-    const [read, setRead] = useState<NetworkRead<ResolutionUniverse>>(PENDING);
-    const payloadChanged = useDepsChanged([payload, chainId]);
-    if (payloadChanged) setRead(PENDING);
-    useEffect(() => {
-        if (!payload) return;
-        let canceled = false;
-        void payloadPath(payload, chainId)
-            .then((path) => { if (!canceled) setRead(path ? present(path) : ABSENT); })
-            .catch(() => { if (!canceled) setRead(FAILED); });
-        return () => { canceled = true; };
-    }, [payload, chainId]);
-    return read;
+    return useNetworkRead(
+        payload ? [payload, chainId] : null,
+        async () => {
+            const path = await payloadPath(payload as NonNullable<typeof payload>, chainId);
+            return path ? present(path) : ABSENT;
+        },
+    );
 }
 
 /** The path a received payload was signed for: the domain the signature

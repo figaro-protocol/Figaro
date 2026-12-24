@@ -34,7 +34,7 @@ import {
     fetchDiscoveryEvents,
     forEachConcurrently,
     isBytes32Hex,
-    parseProjectionHints,
+    readProjectionHints,
     reconstructDiscovery,
     readUtilityTokenPin,
 } from "@figaro-protocol/sdk";
@@ -123,7 +123,9 @@ async function loadSpecSource(discovery, { gateways } = {}) {
         }
         const parsed = parseClauseSpec(raw);
         if (!parsed.ok) { skipped.push({ contentURI: clause.contentURI, reason: "not a clause spec" }); continue; }
-        views.push({ ...parsed.spec, clauseKey: clause.clauseKey, hints: parseProjectionHints(raw) });
+        const block = readProjectionHints(raw);
+        if (!block.ok) { skipped.push({ contentURI: clause.contentURI, reason: "malformed block" }); continue; }
+        views.push({ ...parsed.spec, clauseKey: clause.clauseKey, hints: block.hints });
     }
     const specs = {
         get: (clauseKey) => views.find((v) => v.clauseKey.toLowerCase() === clauseKey.toLowerCase()),

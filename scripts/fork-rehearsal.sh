@@ -76,6 +76,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=anvil-fork.sh
 source "$SCRIPT_DIR/anvil-fork.sh"
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 # ── 0. The release revision, first: the rehearsal runs what the broadcast will ──
 node "$REPO_ROOT/scripts/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || {
   echo "❌ Refusing to rehearse: this checkout is not the release revision (RELEASE_COMMIT)."
@@ -112,7 +114,7 @@ if cast chain-id --rpc-url "$FORK" > /dev/null 2>&1; then
 fi
 start_anvil_fork "$FORK_URL" "$FORK_PORT" "$CHAIN_ID" "$REHEARSAL_DIR/anvil.log"
 trap 'kill "$ANVIL_PID" 2>/dev/null || true' EXIT
-wait_for_rpc "$FORK"
+wait_for_rpc "$FORK" || true # the next line says so when it did not start
 [ "$(cast chain-id --rpc-url "$FORK")" = "$CHAIN_ID" ] || { echo "❌ the fork did not start"; exit 1; }
 echo "   fork at block $(cast block-number --rpc-url "$FORK")"
 
@@ -143,11 +145,10 @@ export SP1_VERIFIER_GATEWAY="${SP1_VERIFIER_GATEWAY:-$(exp '.batchVerifier.gatew
 # states the relay's, and says so; a real deploy refuses until the file does.
 export RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
 [ -x "$RELAY_BIN" ] || { echo "❌ no release relay at $RELAY_BIN: build it by the release recipe (scripts/prover-box/build-guest.sh, then build-sequencer.sh)"; exit 1; }
-RELAY_KEY=$("$RELAY_BIN" --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -1)
-[[ "$RELAY_KEY" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
+RELAY_KEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
 export SP1_PROGRAM_VKEY="${SP1_PROGRAM_VKEY:-$RELAY_KEY}"
 STATED_KEY=$(exp '.batchVerifier.programVKey')
-if [ "$(printf '%s' "$STATED_KEY" | tr 'A-F' 'a-f')" != "$(printf '%s' "$RELAY_KEY" | tr 'A-F' 'a-f')" ]; then
+if ! same_hex "$STATED_KEY" "$RELAY_KEY"; then
   jq --arg k "$RELAY_KEY" '.batchVerifier.programVKey = $k' "$EXPECTED" > "$REHEARSAL_DIR/expected.json"
   echo "   ⚠ $EXPECTED states the key ${STATED_KEY:-(none)}, and this checkout's relay holds $RELAY_KEY."
   echo "     The rehearsal runs against a copy that states the relay's key: $REHEARSAL_DIR/expected.json"

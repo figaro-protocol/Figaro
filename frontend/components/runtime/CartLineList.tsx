@@ -1,5 +1,5 @@
 import { listedPriceInSmallestUnit } from "@figaro-protocol/sdk";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 
 /**
  * CartLineList — the read-only cart-line rendering shared by the browse
@@ -26,9 +26,7 @@ function cartLineAmount(item: CartLineItemLike, decimals: number | undefined): b
 
 /** A figure with its token symbol, or nothing for an unknown amount. */
 function figure(amount: bigint | null, decimals: number | undefined, tokenSymbol: string | undefined): string {
-    if (amount === null) return "";
-    const shown = tokenFigure(amount, decimals);
-    return shown && tokenSymbol ? `${shown} ${tokenSymbol}` : shown;
+    return amount === null ? "" : tokenFigureWithSymbol(amount, decimals, tokenSymbol);
 }
 
 interface CartLineListProps {

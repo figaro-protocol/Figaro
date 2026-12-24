@@ -86,7 +86,7 @@ describe("the order consumers read through getCoreEvents", () => {
 
     it("useWalletProcessIds", async () => {
         const { result } = renderHook(() => useWalletProcessIds(BUYER));
-        await waitFor(() => expect(result.current.map((s) => s.processId)).toEqual([PROCESS]));
+        await waitFor(() => expect(mapRead(result.current, (summaries) => summaries.map((s) => s.processId))).toEqual(present([PROCESS])));
         expect(getCoreEventsMock).toHaveBeenCalled();
     });
 

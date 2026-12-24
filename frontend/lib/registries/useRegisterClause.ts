@@ -10,6 +10,7 @@
 
 import { type Abi } from "viem";
 import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
+import { KEY_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
@@ -82,11 +83,7 @@ export function useRegisterClause() {
         // The registry stores no classification of a clause. The only one
         // a clause carries is `block.design.article`, a reader grouping that
         // stays off-chain entirely.
-        const deposit = await reader.readContract({
-            address: registry,
-            abi: KEY_REGISTRY_ABI,
-            functionName: "registrationDeposit",
-        });
+        const deposit = await readRegistrationDeposit(reader, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
 
         const txHash = await simulateWriteVerify({
             client: reader,

@@ -60,6 +60,8 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { same } from "./same-hex.mjs";
+import { mined } from "./mined.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
  *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
@@ -223,9 +225,8 @@ export async function treasurySafe({ command, expected, client, wallet, log = ()
                 functionName: "createProxyWithNonce",
                 args: [SAFE_1_4_1.singleton, initializer, spec.saltNonce],
             });
-            const receipt = await client.waitForTransactionReceipt({ hash });
-            if (receipt.status === "success") created = true;
-            else failure = `the creation ${hash} reverted`;
+            await mined(client, hash, "the creation");
+            created = true;
         } catch (error) {
             failure = `the creation was not sent or failed: ${error.shortMessage ?? error.message}`;
         }
@@ -266,7 +267,7 @@ async function main() {
         const { ledgerWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
         wallet = ledgerWalletClient({ hdPath: signer.hdPath, rpcUrl, log: (line) => console.error(line) });
         const want = process.env.DEPLOYER_ADDRESS;
-        if (want && wallet.account.address.toLowerCase() !== want.toLowerCase()) {
+        if (want && !same(wallet.account.address, want)) {
             console.error(`❌ the Ledger's account at ${signer.hdPath} is ${wallet.account.address}, not DEPLOYER_ADDRESS=${want}`);
             process.exit(1);
         }

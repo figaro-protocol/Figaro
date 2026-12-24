@@ -180,7 +180,7 @@ function clauseTerms(clauseKey: string, data: Record<string, unknown> | undefine
 function byArticle(clauses: ClauseTerms[]): ArticleTerms[] {
     const groups = new Map<string, ClauseTerms[]>();
     for (const clause of clauses) {
-        const article = getClauseSpec(clause.clauseKey)?.block?.design.article ?? "";
+        const article = getClauseSpec(clause.clauseKey)?.hints?.article ?? "";
         groups.set(article, [...(groups.get(article) ?? []), clause]);
     }
     return Array.from(groups, ([article, list]) => ({ article, clauses: list }));

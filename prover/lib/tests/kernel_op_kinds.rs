@@ -11,9 +11,11 @@
 //! new variant stops this file from compiling until it is given its entry,
 //! and the test then asserts that the encoder writes that entry and only it.
 
-use alloy_primitives::{Bytes, B256, U256};
 use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
 use figaro_kernel::types::*;
+
+mod common;
+use common::one_of_each_operation;
 
 /// The stream entry the format documents for each operation; `None` for a
 /// signed attestation, which moves no state and is published through the
@@ -28,90 +30,13 @@ fn documented_tag(op: &KernelOp) -> Option<u8> {
     }
 }
 
-fn commitment() -> Commitment {
-    Commitment {
-        process_id: B256::repeat_byte(1),
-        buyer: alloy_primitives::Address::repeat_byte(2),
-        seller: alloy_primitives::Address::repeat_byte(3),
-        token: alloy_primitives::Address::repeat_byte(4),
-        payment: U256::from(5u64),
-        running_total: U256::from(5u64),
-        checkout_hash: B256::repeat_byte(6),
-        salt: U256::from(7u64),
-        commit_deadline: U256::from(8u64),
-    }
-}
-
-fn sig() -> Signature {
-    Signature {
-        v: 27,
-        r: B256::repeat_byte(9),
-        s: B256::repeat_byte(10),
-    }
-}
-
-fn witness() -> AttestationWitness {
-    AttestationWitness {
-        clause_data_hash: B256::repeat_byte(11),
-        inclusion_proof: vec![],
-    }
-}
-
-/// One operation of each variant.
-fn one_of_each() -> Vec<KernelOp> {
-    vec![
-        KernelOp::Commit {
-            commitment: commitment(),
-            buyer_sig: sig(),
-            seller_sig: sig(),
-        },
-        KernelOp::Resolve {
-            process_id: B256::repeat_byte(1),
-            running_total: U256::from(5u64),
-            commitments: vec![commitment()],
-            buyer_sig: sig(),
-        },
-        KernelOp::ResolveByWalletCode {
-            process_id: B256::repeat_byte(1),
-            running_total: U256::from(5u64),
-            commitments: vec![commitment()],
-            authorization: Bytes::from(vec![0xab]),
-        },
-        KernelOp::AttestAsSeller {
-            target: commitment(),
-            clause_id: B256::repeat_byte(12),
-            stage: 0,
-            content_ref: B256::repeat_byte(13),
-            seller_sig: sig(),
-            proof: witness(),
-        },
-        KernelOp::AttestAsBuyer {
-            target: commitment(),
-            clause_id: B256::repeat_byte(12),
-            stage: 0,
-            content_ref: B256::repeat_byte(13),
-            buyer_sig: sig(),
-            proof: witness(),
-        },
-        KernelOp::AttestByWalletCode {
-            role: AttesterRole::Seller,
-            target: commitment(),
-            clause_id: B256::repeat_byte(12),
-            stage: 0,
-            content_ref: B256::repeat_byte(13),
-            authorization: Bytes::from(vec![0xcd]),
-            proof: witness(),
-        },
-    ]
-}
-
 /// Each operation, encoded alone, is the entry the format documents for it
 /// (or none), and decodes back to one entry. The tags a batch
 /// can publish are exactly the four documented ones.
 #[test]
 fn every_operation_publishes_its_documented_entry_and_no_other() {
     let mut tags = std::collections::BTreeSet::new();
-    for op in one_of_each() {
+    for op in one_of_each_operation() {
         let stream = encode_operation_stream(std::slice::from_ref(&op));
         match documented_tag(&op) {
             None => assert!(stream.is_empty(), "{op:?} publishes no entry"),
