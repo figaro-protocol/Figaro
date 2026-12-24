@@ -438,6 +438,10 @@ definition) constant is a **root** export.
 | `makeSellerQuoteHandler` | `/agent` | Mountable seller responder for the RFQ quote leg. |
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
 | `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
+| `participation` | `/derive` | Who took part in each process of a graph: its token, the process design the caller attributes it to, and the buyer and seller of each order. One reading, asked by market (`participationByMarket`) or by wallet (`participationOfWallet`). |
+| `participationByMarket` | `/derive` | The participation reading asked by market, drawn by process design, by token or by both (`MARKET_GROUPINGS`): each process's market key, and each market's buyers, sellers and process designs. The key map is the attribution `marketShape` takes. |
+| `participationOfWallet` | `/derive` | The participation reading asked by wallet: the process designs and the tokens of the processes it took part in, as buyer or as seller, with the processes and orders counted on each side; a process with no known design is counted under its token and under no design. |
+| `MARKET_GROUPINGS` | `/derive` | What a market is drawn by: `design`, `token`, `design-token`. |
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget and its gas cap for one transaction. |
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |

@@ -23,8 +23,21 @@
  * parses/serializes the URL query so every view is a permalink.
  */
 
-import type { TruthBoundary, MarketShape, ChainShape, OverlayGraph, ProcessGraph, ValueFlowGraph, ValueFlowEdge, WalletRecord } from "@figaro-protocol/sdk/derive";
-import { TRUTH_BOUNDARY_GLOSS, marketShape } from "@figaro-protocol/sdk/derive";
+import type {
+    TruthBoundary,
+    MarketGrouping,
+    MarketKeyParts,
+    MarketParticipation,
+    MarketShape,
+    ChainShape,
+    OverlayGraph,
+    ParticipationByMarket,
+    ProcessGraph,
+    ValueFlowGraph,
+    ValueFlowEdge,
+    WalletRecord,
+} from "@figaro-protocol/sdk/derive";
+import { MARKET_GROUPINGS, TRUTH_BOUNDARY_GLOSS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
 import { OrderState, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
@@ -44,10 +57,10 @@ export { filterRows };
 const GRAPH_VIEWS = ["market", "overlays", "value-flow", "wallet", "trade"] as const;
 export type GraphView = (typeof GRAPH_VIEWS)[number];
 
-/** What a market is drawn by: a process design, a token, or the two
- *  together (`docs/LEXICON.md`, "market"). The first is the default. */
-export const MARKET_GROUPINGS = ["design", "token", "design-token"] as const;
-export type MarketGrouping = (typeof MARKET_GROUPINGS)[number];
+/** What a market is drawn by (the SDK's `MARKET_GROUPINGS`): a process
+ *  design, a token, or the two together. The first is the default. */
+export { MARKET_GROUPINGS };
+export type { MarketGrouping };
 
 /** The orders the reader can put the market rows in. `first` is the neutral
  *  default (`byFirstBlock`); every other is the reader's own choice of a
@@ -165,59 +178,21 @@ export const BOUNDARY_GLOSS: Record<TruthBoundary, string> = TRUTH_BOUNDARY_GLOS
 
 // ── Market shape ────────────────────────────────────────────────────────────
 
-/** What one market's key is made of: the process design its processes are
- *  attributed to, the token they are in, or both. */
-export interface MarketKeyParts {
-    /** The processDesignHash (lowercased), or null where the market is drawn by token alone. */
-    design: string | null;
-    /** The token address (lowercased), or null where the market is drawn by process design alone. */
-    token: string | null;
-}
-
-/** Who took part in one market, read from its orders: the wallets that
- *  stood as buyer or as seller of one, and the process designs its processes
- *  are attributed to. Each list is lowercased, distinct and in address or
- *  hash order: a census of participation, never a ranking, a credential or a
- *  membership. */
-export interface MarketParticipation {
-    buyers: string[];
-    sellers: string[];
-    /** Every wallet on either side, each once. */
-    wallets: string[];
-    designs: string[];
-}
-
-/** The markets of a process graph, drawn one way. */
-export interface MarketDrawing {
-    grouping: MarketGrouping;
-    /** processId (lowercased) → the key of the market it stands in. A
-     *  process absent from this map stands in none: it is unattributed, and
-     *  the grouping needs its process design. */
-    keyByProcess: Map<string, string>;
-    /** Market key → what the key is made of. */
-    parts: Map<string, MarketKeyParts>;
-    /** Market key → who took part in it, as the order events name them. */
-    participation: Map<string, MarketParticipation>;
+/** The markets of a process graph, drawn one way: the SDK's participation
+ *  reading asked by market, and its aggregates over the same keys. */
+export interface MarketDrawing extends ParticipationByMarket {
     /** The SDK's aggregates (`marketShape`), one group per market key. */
     shape: MarketShape;
 }
 
-/** The key of the market a process stands in under one grouping; undefined
- *  where the grouping needs a process design and the process has none. */
-function marketKeyOf(grouping: MarketGrouping, design: string | undefined, token: string): { key: string; parts: MarketKeyParts } | undefined {
-    if (grouping === "token") return { key: token, parts: { design: null, token } };
-    if (design === undefined) return undefined;
-    return grouping === "design"
-        ? { key: design, parts: { design, token: null } }
-        : { key: `${design}:${token}`, parts: { design, token } };
-}
-
 /**
  * Draw the markets of a process graph by process design, by token, or by the
- * two together. The grouping changes the key each process is given and
- * nothing else: the aggregation is the SDK's `marketShape` for all three,
- * and the same key map narrows a market's processes (`processRowsForMarket`)
- * and overlays (`overlaysForMarket`).
+ * two together. Who took part in which market is the SDK's one participation
+ * reading asked by market (`participation`, `participationByMarket`), which a
+ * member's page asks by wallet (`participationOfWallet`); the aggregation is
+ * the SDK's `marketShape` for all three groupings, and the same key map
+ * narrows a market's processes (`processRowsForMarket`) and overlays
+ * (`overlaysForMarket`).
  *
  * `attributionByProcess` maps a lowercased processId to its process design
  * (`GraphCorpus.attributionByProcess`). The token is the one the process's
@@ -229,35 +204,12 @@ export function drawMarkets(
     attributionByProcess: ReadonlyMap<string, string>,
     grouping: MarketGrouping,
 ): MarketDrawing {
-    const keyByProcess = new Map<string, string>();
-    const parts = new Map<string, MarketKeyParts>();
-    const taking = new Map<string, { buyers: Set<string>; sellers: Set<string>; designs: Set<string> }>();
-    for (const process of graph.processes.values()) {
-        const id = process.processId.toLowerCase();
-        const design = attributionByProcess.get(id)?.toLowerCase();
-        const drawn = marketKeyOf(grouping, design, process.token.toLowerCase());
-        if (!drawn) continue;
-        keyByProcess.set(id, drawn.key);
-        parts.set(drawn.key, drawn.parts);
-        const part = taking.get(drawn.key) ?? { buyers: new Set(), sellers: new Set(), designs: new Set() };
-        taking.set(drawn.key, part);
-        if (design !== undefined) part.designs.add(design);
-        for (const order of process.orders.values()) {
-            part.buyers.add(order.buyer.toLowerCase());
-            part.sellers.add(order.seller.toLowerCase());
-        }
-    }
-    const participation = new Map<string, MarketParticipation>();
-    for (const [key, part] of taking) {
-        participation.set(key, {
-            buyers: [...part.buyers].sort(),
-            sellers: [...part.sellers].sort(),
-            wallets: [...new Set([...part.buyers, ...part.sellers])].sort(),
-            designs: [...part.designs].sort(),
-        });
-    }
-    const shape = marketShape(graph, (processId) => keyByProcess.get(processId.toLowerCase()), () => undefined);
-    return { grouping, keyByProcess, parts, participation, shape };
+    const taking = participationByMarket(
+        participation(graph, (processId) => attributionByProcess.get(processId.toLowerCase())),
+        grouping,
+    );
+    const shape = marketShape(graph, (processId) => taking.keyByProcess.get(processId.toLowerCase()), () => undefined);
+    return { ...taking, shape };
 }
 
 /** One token's totals inside a market row. Amounts in DIFFERENT tokens never

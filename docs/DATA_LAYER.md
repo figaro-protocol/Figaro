@@ -115,10 +115,10 @@ table against the compiled events and each pointer on the line of its symbol.
 |---|---|---|---|---|---|---|
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 0 | `orderHash` | `bytes32 indexed` | Any reader of the public data joins an order's later events to it: resolution (`applyOrderResolved` `sdk/src/state.ts:197`), attestations (`filterByOrder` `sdk/src/derive/attestation.ts:37`) | A fingerprint: the hash of the `processId` and the commitment's struct hash |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 1 | `processId` | `bytes32 indexed` | Every co-seller and any reader groups a process's orders by it (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | A fingerprint: the root order's digest |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 2 | `buyer` | `address indexed` | Any reader of the public data: the resolution graph (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) and the buyer-to-seller pairs (`marketShape` `sdk/src/derive/queries.ts:123`) | The wallet's address |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 3 | `seller` | `address` | The same readers (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`, `marketShape` `sdk/src/derive/queries.ts:123`); a co-seller sees the other sellers of its process | The wallet's address |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 2 | `buyer` | `address indexed` | Any reader of the public data: the resolution graph (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) and the buyer-to-seller pairs (`marketShape` `sdk/src/derive/queries.ts:127`) | The wallet's address |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 3 | `seller` | `address` | The same readers (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`, `marketShape` `sdk/src/derive/queries.ts:127`); a co-seller sees the other sellers of its process | The wallet's address |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 4 | `token` | `address` | A forum's evidence file names the token the chain moved (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`); the resolution graph's denomination (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The token's address |
-| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`marketShape` `sdk/src/derive/queries.ts:123`) and the bonds locked (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The exact amount, in the token's smallest unit |
+| `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 5 | `payment` | `uint256` | Any reader: the volume per denomination (`marketShape` `sdk/src/derive/queries.ts:127`) and the bonds locked (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`) | The exact amount, in the token's smallest unit |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 6 | `runningTotal` | `uint256` | Any reader derives each seller's bond from it (`projectResolutionGraph` `sdk/src/derive/graphs.ts:115`); a software agent of a party reads it to know a seller's bond (`sellerBond` `sdk/src/agent/proposer.ts:144`) | The exact amount |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 7 | `checkoutHash` | `bytes32` | A forum checks the agreement body against it (`buildHashAppendix` `frontend/lib/data/audit/hashAppendix.ts:121`) and looks the agreement up by it (`cleartextAgreement` `frontend/lib/data/audit/auditBundlePdf.ts:151`) | A fingerprint: the agreement's merkle root |
 | `FigaroCore`, `FigaroBatchVerifier` | `OrderCommitted` | 8 | `salt` | `uint256` | Whoever rebuilds the signed commitment from events alone: the buyer's resolution (`orderToCommitment` `sdk/src/commitments.ts:307`, called by `orderToCommitment` `sdk/src/agent/proposer.ts:166`) and a forum's evidence file (`extractContract` `frontend/lib/data/audit/contractExtract.ts:113`) | A random 256-bit number (`generateSalt` `sdk/src/commitments.ts:345`), no party's data |
@@ -135,7 +135,7 @@ table against the compiled events and each pointer on the line of its symbol.
 | `FigaroCore`, `FigaroBatchVerifier` | `EIP712DomainChanged` | — | — | — | no reader found: OpenZeppelin's `EIP712` declares the event and nothing in `src/` emits it. It answers the question ERC-5267 asks: did the signing domain change? The domain is fixed at construction, so the answer is never (`constructor` `src/core/kernel/FigaroCore.sol:72`) | No field |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 0 | `orderHash` | `bytes32 indexed` | Any reader groups attestations by order (`filterByOrder` `sdk/src/derive/attestation.ts:37`) | A fingerprint |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 1 | `processId` | `bytes32 indexed` | Any reader: attestations by process (`filterByProcess` `sdk/src/derive/attestation.ts:27`); the data explorer attributes a process to its process design by the attestation of its provenance leaf (`attributeProcessDesigns`, `sdk/src/derive/attribution.ts`) | A fingerprint |
-| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:583`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | The wallet's address |
+| `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 2 | `attester` | `address indexed` | The data explorer counts distinct attesters per clause (`attesters` `frontend/lib/data/explorer.ts:535`); a forum's evidence file names the attester (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | The wallet's address |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 3 | `clauseId` | `bytes32` | Any reader groups attestations by clause (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | A fingerprint: the clause key |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 4 | `stage` | `uint8` | Any reader decodes the content by the stage's shape (`extractOverlays` `sdk/src/derive/overlay.ts:104`); a forum's evidence file (`extractProcessLogs` `frontend/lib/data/audit/processLogsExtract.ts:88`) | A small number |
 | `AttestationCoordinator`, `FigaroBatchVerifier` | `Attestation` | 5 | `contentRef` | `bytes32` | Any reader fetches the content by it (`fetchWitnessContent` `frontend/lib/data/graphCorpus.ts:286`) and checks the bytes against it (`anchorAttestationContent` `sdk/src/anchored.ts:199`) | A fingerprint: `keccak256` of the content; a private set's content carries its blinding value, a public set's carries none |
@@ -398,6 +398,22 @@ blending them, so nobody mistakes a declaration for a guarantee. `/data/explore`
 is the built example: one layer at a time, each with its boundary named, and the
 layers themselves a census of what the corpus contains, never a menu the frontend
 knows in advance.
+
+Who took part in what is one reading of the order events, asked from either side
+(`participation`, `sdk/src/derive/queries.ts`). Asked by market
+(`participationByMarket`), it gives the wallets of each market, which the explorer's
+market layer lists. Asked by wallet (`participationOfWallet`), it gives the process
+designs and the tokens of the processes a wallet took part in, as buyer or as seller,
+which a member's page (`/s/view`) draws as the wallet's belonging rosette: a heavy
+ring for each token, a light ring for each process design, every ring through the
+one wallet, and a process design a token gates drawn inside that token's ring. The
+page keeps three sources apart and says of each whether it was read: the tokens and
+process designs the member's profile names, the processes the wallet took part in
+among the orders the page read, and the balance of each token those two name. It
+asks no balance of any other token, so it does not show everything a wallet holds.
+The rosette is stored nowhere and is no credential: another reader may draw it
+otherwise, and what the page did not read is unknown, not absent
+(`frontend/lib/data/memberBelonging.ts`).
 
 The link from an order to the process design it ran is a provenance
 attestation by the order's buyer or seller, or, for an order a batch carried,

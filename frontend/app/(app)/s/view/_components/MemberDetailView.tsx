@@ -12,6 +12,8 @@
  * Data sources:
  *  - `useRegisteredCatalogs` — IPFS catalog discovery.
  *  - `useMemberResolutionHistory` — on-chain resolution/coordination history.
+ *  - `useMemberBelonging` — the belonging rosette: the tokens and process
+ *    designs the wallet holds, names and took part in.
  *  - `useCartStore` — global cart state (selection only; commit is checkout's).
  */
 
@@ -40,6 +42,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { MemberBelonging } from "@/components/members/MemberBelonging";
 
 interface Props {
     sellerAddress: string;
@@ -216,6 +219,9 @@ export function MemberDetailView({ sellerAddress }: Props) {
                             <MemberAgentIdentity sellerAddress={sellerAddressTyped} />
                         </div>
                     </div>
+                    {/* Belonging — the tokens and process designs this wallet
+                        stands in, read here and stored nowhere. */}
+                    {sellerAddressTyped && <MemberBelonging wallet={sellerAddressTyped} profile={memberCatalog} />}
                 </header>
 
 

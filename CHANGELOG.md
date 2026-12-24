@@ -124,6 +124,30 @@ Tests only; no page changed.
   and count at zero.
 - **The floors.** The `frontend` floors in `coverage-floors.json` are the figures over all the source:
   lines 87.9, statements 85.4, functions 85.3, branches 79.2.
+### A member's page draws the wallet's belonging rosette
+
+- **One reading, two questions.** Who took part in which process is read once in the SDK
+  (`participation`, `sdk/src/derive/queries.ts`) and asked by market (`participationByMarket`: the
+  wallets and process designs of each market, drawn by process design, by token or by both) or by
+  wallet (`participationOfWallet`: the process designs and tokens of the processes a wallet took part
+  in, as buyer or as seller, with the processes and orders counted on each side). The data explorer's
+  market layer uses the first (`drawMarkets`), where it held its own copy; a process with no known
+  process design is counted under its token and under no design.
+- **The rosette** (`frontend/components/members/MemberBelonging.tsx`, on `/s/view`). A heavy ring for
+  each token and a light ring for each process design, every ring through the one wallet. A process
+  design a token gates is drawn inside that token's ring; one whose gate was not read is dashed. The
+  list beside the figure says the same in words, each token linked to its market in the explorer by
+  token and each process design to its market by design. Twelve tokens and twelve process designs at
+  most are drawn, and the page says so when it cuts the set.
+- **Three sources, kept apart** (`frontend/lib/data/memberBelonging.ts`): the tokens and process
+  designs the member's profile names; the processes the wallet took part in, from the corpus the
+  explorer reads; and the balance of each token those two name, one `balanceOf` call for each. The
+  page asks no balance of any other token and says that this is not everything the wallet holds. A
+  source that failed or is still being read says so, and its facts are then missing, never "none".
+  Nothing is stored, and no line grants or refuses anything.
+- Tests: `sdk/tests/graphProjections.test.ts`, `frontend/tests/lib/memberBelonging.test.ts`,
+  `frontend/tests/components/MemberBelonging.test.tsx`.
+
 ### The data explorer draws a market by process design, by token, or by both
 
 - **The word.** `docs/LEXICON.md` and the manual's nouns page gain **market**: the value that flows

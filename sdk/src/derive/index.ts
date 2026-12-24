@@ -145,12 +145,32 @@ export type { AttributionInput, ProcessDesignAttribution, ProcessDesignAttributi
 
 // ── Canonical graph queries ─────────────────────────────────────────────────
 
-export { followsOfEdges, marketShape, processEdges, signedFollows, walletRecord } from "./queries.js";
+export {
+    MARKET_GROUPINGS,
+    followsOfEdges,
+    marketShape,
+    participation,
+    participationByMarket,
+    participationOfWallet,
+    processEdges,
+    signedFollows,
+    walletRecord,
+} from "./queries.js";
 export type {
     ChainShape,
     DenominationVolume,
     ProcessEdges,
+    MarketGrouping,
+    MarketKeyParts,
+    MarketParticipation,
     MarketShapeGroup,
     MarketShape,
+    Participation,
+    ParticipationByMarket,
+    ParticipationCounts,
+    ProcessParticipation,
+    WalletDesignParticipation,
+    WalletParticipation,
     WalletRecord,
+    WalletTokenParticipation,
 } from "./queries.js";
