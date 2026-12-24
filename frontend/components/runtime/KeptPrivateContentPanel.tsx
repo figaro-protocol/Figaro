@@ -31,6 +31,7 @@ import {
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { holdingsKeyFromWallet, isHoldingsFile, openHoldings, sealHoldings } from "@/lib/data/holdingsFile";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
 import { StorageStandingLine } from "@/components/runtime/StorageStandingLine";
 import { plural } from "@/lib/shared/utils";
@@ -154,17 +155,12 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
                 <Button type="button" size="compact" variant="outline" onClick={() => fileInput.current?.click()} data-testid="kept-private-content-import" className="py-1.5 rounded">
                     Import a file
                 </Button>
-                <input
+                <FilePick
                     ref={fileInput}
-                    type="file"
                     accept="application/json,.json"
                     className="hidden"
-                    data-testid="kept-private-content-file"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) void handleImport(file);
-                    }}
+                    testId="kept-private-content-file"
+                    onPick={(file) => void handleImport(file)}
                 />
                 {confirmRemove ? (
                     <Button type="button" size="compact" variant="destructive" onClick={handleRemove} data-testid="kept-private-content-remove-confirm" className="py-1.5 rounded">

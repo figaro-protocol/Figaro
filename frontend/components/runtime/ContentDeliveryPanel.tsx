@@ -27,7 +27,7 @@
  * clause; `clauseKey` identifies the declaring clause for the attestation
  * and the title, never a dispatch.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
     CONTENT_DELIVERY_MAX_BYTES,
     completionEvidenceAnchor,
@@ -46,11 +46,11 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { saveBlob } from "@/lib/shared/download";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import { CeremonyBatchPathLine, CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
 export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path }: InteractionSurfaceProps) {
-    const fileInputRef = useRef<HTMLInputElement | null>(null);
     const ceremonyId = contentCeremonyId(orderHash);
     const [sent, setSent] = useState<`0x${string}` | null>(null);
 
@@ -189,16 +189,10 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
                         It is encrypted to this order&apos;s counterparty; only a fingerprint
                         of its keccak256 goes on-chain.
                     </p>
-                    {/* Raw: a file picker, which the Input primitive does not model. */}
-                    <input
-                        ref={fileInputRef}
-                        type="file"
+                    <FilePick
+                        onPick={(file) => void handleSend(file)}
                         disabled={busy}
-                        onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) void handleSend(file);
-                        }}
-                        data-testid="interaction-content-file"
+                        testId="interaction-content-file"
                         className="block w-full text-xs text-ink-body file:mr-2 file:rounded file:border file:border-default file:bg-surface file:px-3 file:py-1.5 file:text-xs file:text-ink-body hover:file:border-default-strong"
                     />
                     {busy && <p className="text-xs text-ink-muted">Encrypting + anchoring…</p>}

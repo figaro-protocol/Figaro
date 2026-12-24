@@ -78,6 +78,21 @@ describe("ContentAnchorFieldInput", () => {
         expect(onCompanion).not.toHaveBeenCalled();
     });
 
+    it("after a pin failure the picker is empty, so the same file can be chosen again", async () => {
+        uploadFile.mockRejectedValueOnce(new Error("node unreachable"));
+        uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
+        const onChange = vi.fn();
+        render(<ContentAnchorFieldInput value="" onChange={onChange} testId="f-anchor" />);
+        const picker = screen.getByTestId("f-anchor-affix") as HTMLInputElement;
+        const file = new File([DOC_TEXT], "tos.txt", { type: "text/plain" });
+        await userEvent.upload(picker, file);
+        await waitFor(() => expect(screen.getByTestId("f-anchor-affix-error").textContent).toMatch(/node unreachable/));
+        // A picker that kept the file would fire no change for it in a browser.
+        expect(picker.files).toHaveLength(0);
+        await userEvent.upload(picker, file);
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+    });
+
     it("through the repeater, one affix COMPOSES anchor + locator into the same item (stale-closure regression)", async () => {
         uploadFile.mockResolvedValue({ cid: "bafydoc", uri: "ipfs://bafydoc", path: "/ipfs/bafydoc", gatewayUrl: "http://g/bafydoc" });
         const docsField = {
