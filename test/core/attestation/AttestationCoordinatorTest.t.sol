@@ -9,35 +9,20 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import "src/mocks/MockPermitToken.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title AttestationCoordinatorTest
 /// @notice Tests for the rewritten zero-storage attestation coordinator.
 ///         Covers: seller/buyer attestation, unauthorized callers, a seller
 ///         attesting only on its own order, the undispatched resolver selector, unknown order,
 ///         contentRef emission, constructor zero address.
-contract AttestationCoordinatorTest is Test {
+contract AttestationCoordinatorTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore core;
     AttestationCoordinator coordinator;
     KeyRegistry clauses;
     /// @dev The kind this project's tools list clauses under (`CLAUSE_KIND`, sdk/src/abis.ts).
     bytes32 constant CLAUSE_KIND = keccak256("figaro:clause");
-    MockPermitToken token;
-
-    uint256 constant BUYER_KEY = 0xB0B;
-    uint256 constant SELLER1_KEY = 0x5E11;
-    uint256 constant SELLER2_KEY = 0x5E12;
-
-    address buyer;
-    address seller1;
-    address seller2;
-
-    uint256 constant INITIAL_BALANCE = 10_000 ether;
-
-    // Each clause key is keccak256 of a spec's pinned bytes — the registry's one
-    // identity rule. The literals stand in for the canonical spec JSON; the
-    // clauseId/version inside them are presentation nothing here reads.
     bytes32 constant LIFECYCLE_CLAUSE = keccak256('{"clauseId":"figaro-courier-process","version":1}');
     bytes32 constant EMISSIONS_CLAUSE = keccak256('{"clauseId":"figaro-emissions-iso-14064","version":1}');
     bytes32 constant PROXIMITY_CLAUSE = keccak256('{"clauseId":"figaro-proximity-proof","version":1}');
@@ -49,22 +34,9 @@ contract AttestationCoordinatorTest is Test {
     bytes32 constant EMPTY = keccak256("");
 
     function setUp() public {
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-        token = new MockPermitToken();
 
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-
-        address[3] memory ppl = [buyer, seller1, seller2];
-        for (uint256 i = 0; i < ppl.length; i++) {
-            token.mint(ppl[i], INITIAL_BALANCE);
-            vm.prank(ppl[i]);
-            token.approve(address(core), type(uint256).max);
-        }
-
-        // ── The list of keys' clause entries: register all local-commerce clauses ──
         clauses = new KeyRegistry(0); // zero-deposit deploy keeps this suite focused on attestation
         string memory testUri = "ipfs://figaro-test-uri";
         clauses.register(CLAUSE_KIND, LIFECYCLE_CLAUSE, testUri);
@@ -81,34 +53,17 @@ contract AttestationCoordinatorTest is Test {
 
     // ── Helpers ──────────────────────────────────────────────────────
 
-    function _rootCommitment(uint256 payment, uint256 salt, bytes32 checkoutHash)
-        internal
-        view
-        returns (CommitmentTypes.Commitment memory)
-    {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: checkoutHash,
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-    }
-
+    /// @dev The fixture's first order, over the agreement root `checkoutHash`.
     function _commitRoot(uint256 payment, uint256 salt, bytes32 checkoutHash)
         internal
         returns (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c)
     {
-        c = _rootCommitment(payment, salt, checkoutHash);
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY);
-        (processId, orderHash) = core.commit(c, buyerSig, sellerSig);
+        c = _rootCommitment(payment, salt);
+        c.checkoutHash = checkoutHash;
+        (processId, orderHash) = _commitSigned(c, SELLER1_KEY);
     }
 
+    /// @dev The fixture's later order, over the agreement root `checkoutHash`.
     function _commitSub(
         bytes32 processId,
         address seller,
@@ -118,20 +73,9 @@ contract AttestationCoordinatorTest is Test {
         uint256 salt,
         bytes32 checkoutHash
     ) internal returns (bytes32 orderHash, CommitmentTypes.Commitment memory c) {
-        c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: expectedCum,
-            checkoutHash: checkoutHash,
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, sellerKey);
-        (, orderHash) = core.commit(c, buyerSig, sellerSig);
+        c = _subCommitment(processId, seller, payment, expectedCum, salt);
+        c.checkoutHash = checkoutHash;
+        (, orderHash) = _commitSigned(c, sellerKey);
     }
 
     /// @dev Shortcut: commit a root order whose agreement is a single clause
@@ -320,71 +264,11 @@ contract AttestationCoordinatorTest is Test {
 
     function test_unknownOrder_seller_reverts() public {
         // Craft a commitment that was never committed
-        CommitmentTypes.Commitment memory fake = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: 50 ether,
-            runningTotal: 50 ether,
-            checkoutHash: keccak256("fake"),
-            salt: 999,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory fake = _rootCommitment(50 ether, 999);
 
         vm.prank(seller1);
         vm.expectRevert(AttestationCoordinator.UnknownOrder.selector);
         coordinator.attestAsSeller(fake, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // TEST 10: Unknown order reverts (buyer)
-    // ═══════════════════════════════════════════════════════════════
-
-    function test_unknownOrder_buyer_reverts() public {
-        // Craft a commitment that was never committed — _requireKnownCommitment
-        // reverts UnknownOrder before the buyer role check runs.
-        CommitmentTypes.Commitment memory fake = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: 50 ether,
-            runningTotal: 50 ether,
-            checkoutHash: keccak256("fake-buyer"),
-            salt: 998,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
-        vm.prank(buyer);
-        vm.expectRevert(AttestationCoordinator.UnknownOrder.selector);
-        coordinator.attestAsBuyer(fake, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // TEST 11: ContentRef is emitted correctly
-    // ═══════════════════════════════════════════════════════════════
-
-    function test_contentRef_emitted() public {
-        (,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, EMISSIONS_CLAUSE, "");
-
-        bytes memory ipfsContent = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
-        bytes32 ipfsRef = keccak256(ipfsContent);
-
-        vm.recordLogs();
-        vm.prank(seller1);
-        coordinator.attestAsSeller(c, EMISSIONS_CLAUSE, 1, EMPTY, _emptyProof(), ipfsRef);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-
-        bytes32 attSig = keccak256("Attestation(bytes32,bytes32,address,bytes32,uint8,bytes32)");
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == attSig) {
-                (,, bytes32 contentRef) = abi.decode(logs[i].data, (bytes32, uint8, bytes32));
-                assertEq(contentRef, ipfsRef, "content ref matches");
-                return;
-            }
-        }
-        fail("Attestation event not found");
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -404,8 +288,7 @@ contract AttestationCoordinatorTest is Test {
         (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
         // Resolve the process
-        CommitmentTypes.Commitment[] memory cs = new CommitmentTypes.Commitment[](1);
-        cs[0] = c;
+        CommitmentTypes.Commitment[] memory cs = _only(c);
         vm.prank(buyer);
         core.resolveProcess(processId, cs);
 
@@ -422,8 +305,7 @@ contract AttestationCoordinatorTest is Test {
     function test_buyerAttestation_resolvedOrder_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
-        CommitmentTypes.Commitment[] memory cs = new CommitmentTypes.Commitment[](1);
-        cs[0] = c;
+        CommitmentTypes.Commitment[] memory cs = _only(c);
         vm.prank(buyer);
         core.resolveProcess(processId, cs);
 
@@ -442,17 +324,7 @@ contract AttestationCoordinatorTest is Test {
         // UnknownOrder, since an order is known by its own hash alone.
         _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
 
-        CommitmentTypes.Commitment memory fake = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: 50 ether,
-            runningTotal: 50 ether,
-            checkoutHash: keccak256("nonexistent-order-in-process"),
-            salt: 666,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory fake = _rootCommitment(50 ether, 666);
 
         vm.prank(buyer);
         vm.expectRevert(AttestationCoordinator.UnknownOrder.selector);

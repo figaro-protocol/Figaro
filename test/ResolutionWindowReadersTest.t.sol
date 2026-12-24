@@ -6,7 +6,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
 import "src/mocks/MockReentrantToken.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title ResolutionWindowAgent — the buyer's wallet code, called back by the bond token
 /// @notice Etched at the buyer's address, as code an EIP-7702 delegation
@@ -96,16 +96,14 @@ contract ResolutionWindowAgent {
 ///            without it.
 ///         2. When the resolution reverts, the attestations made inside it
 ///            revert with it.
-contract ResolutionWindowReadersTest is Test {
+contract ResolutionWindowReadersTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    MockReentrantToken internal token;
+    /// @dev The bond token, which calls back on every transfer, in place of the fixture's.
+    MockReentrantToken internal reentrant;
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256[3] internal sellerKeys = [uint256(0x5E11), 0x5E12, 0x5E13];
-    address internal buyer;
+    uint256[3] internal sellerKeys = [SELLER1_KEY, SELLER2_KEY, SELLER3_KEY];
     address[3] internal sellers;
 
     /// @dev Every order's agreement is one leaf, of one clause. The buyer
@@ -116,24 +114,19 @@ contract ResolutionWindowReadersTest is Test {
     bytes4 internal constant OK = bytes4(0);
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        token = new MockReentrantToken();
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
+        reentrant = new MockReentrantToken();
         coordinator = new AttestationCoordinator(address(core));
+        sellers = [seller1, seller2, seller3];
 
-        token.mint(buyer, 100_000 ether);
-        vm.prank(buyer);
-        token.approve(address(core), type(uint256).max);
+        _fund(address(reentrant), buyer);
         for (uint256 i = 0; i < sellers.length; i++) {
-            sellers[i] = vm.addr(sellerKeys[i]);
-            token.mint(sellers[i], 100_000 ether);
-            vm.prank(sellers[i]);
-            token.approve(address(core), type(uint256).max);
+            _fund(address(reentrant), sellers[i]);
         }
 
         // The buyer's wallet carries code; its key still signs.
         vm.etch(buyer, address(new ResolutionWindowAgent()).code);
-        _agent().configure(token, core, coordinator, CLAUSE, CLAUSE_DATA_HASH, 0);
+        _agent().configure(reentrant, core, coordinator, CLAUSE, CLAUSE_DATA_HASH, 0);
     }
 
     function _agent() internal view returns (ResolutionWindowAgent) {
@@ -155,30 +148,19 @@ contract ResolutionWindowReadersTest is Test {
         for (uint256 i = 0; i < n; i++) {
             uint256 payment = (i + 1) * 10 ether;
             runningTotal += payment;
-            o[i] = CommitmentTypes.Commitment({
-                processId: pid,
-                buyer: buyer,
-                seller: sellers[i],
-                token: address(token),
-                payment: payment,
-                runningTotal: runningTotal,
-                checkoutHash: CommitmentTypes.clauseLeaf(CLAUSE, CLAUSE_DATA_HASH),
-                salt: i + 1,
-                commitDeadline: block.timestamp + 1 hours
-            });
-            bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), o[i].hashStruct());
+            o[i] = _subCommitment(pid, sellers[i], payment, runningTotal, i + 1);
+            o[i].token = address(reentrant);
+            o[i].checkoutHash = CommitmentTypes.clauseLeaf(CLAUSE, CLAUSE_DATA_HASH);
             bytes32 processId;
-            (processId, h[i]) = core.commit(
-                o[i], SigningTestHelper.sign(BUYER_KEY, digest), SigningTestHelper.sign(sellerKeys[i], digest)
-            );
+            (processId, h[i]) = _commitSigned(o[i], sellerKeys[i]);
             if (i == 0) pid = processId;
             _agent().addOrder(o[i], h[i]);
         }
     }
 
     function _arm(uint256 maxCallbacks) internal {
-        _agent().configure(token, core, coordinator, CLAUSE, CLAUSE_DATA_HASH, maxCallbacks);
-        token.arm(buyer, abi.encodeCall(ResolutionWindowAgent.act, ()));
+        _agent().configure(reentrant, core, coordinator, CLAUSE, CLAUSE_DATA_HASH, maxCallbacks);
+        reentrant.arm(buyer, abi.encodeCall(ResolutionWindowAgent.act, ()));
     }
 
     function _seen(uint256 k, uint256 i) internal view returns (uint8 status, bytes4 attest) {
@@ -200,10 +182,10 @@ contract ResolutionWindowReadersTest is Test {
         (bytes32 pid, CommitmentTypes.Commitment[] memory o, bytes32[] memory h) = _openProcess(2);
 
         uint256[4] memory before = [
-            token.balanceOf(buyer),
-            token.balanceOf(sellers[0]),
-            token.balanceOf(sellers[1]),
-            token.balanceOf(address(core))
+            reentrant.balanceOf(buyer),
+            reentrant.balanceOf(sellers[0]),
+            reentrant.balanceOf(sellers[1]),
+            reentrant.balanceOf(address(core))
         ];
 
         _arm(4);
@@ -243,10 +225,10 @@ contract ResolutionWindowReadersTest is Test {
 
     /// The resolution's outcome is the one with no callback.
     function _expectOutcome(bytes32 pid, bytes32[] memory h, uint256[4] memory before) internal view {
-        assertEq(token.balanceOf(sellers[0]) - before[1], 30 ether, "seller 0: 2 x 10 + 10, once");
-        assertEq(token.balanceOf(sellers[1]) - before[2], 80 ether, "seller 1: 2 x 30 + 20, once");
-        assertEq(token.balanceOf(buyer) - before[0], 30 ether, "buyer: 10 + 20, once");
-        assertEq(before[3] - token.balanceOf(address(core)), before[3], "FigaroCore holds nothing after");
+        assertEq(reentrant.balanceOf(sellers[0]) - before[1], 30 ether, "seller 0: 2 x 10 + 10, once");
+        assertEq(reentrant.balanceOf(sellers[1]) - before[2], 80 ether, "seller 1: 2 x 30 + 20, once");
+        assertEq(reentrant.balanceOf(buyer) - before[0], 30 ether, "buyer: 10 + 20, once");
+        assertEq(before[3] - reentrant.balanceOf(address(core)), before[3], "FigaroCore holds nothing after");
         assertEq(core.orderStatus(h[0]), 2, "order 0 resolved");
         assertEq(core.orderStatus(h[1]), 2, "order 1 resolved");
         (,,, uint256 open) = core.processes(pid);
@@ -302,11 +284,11 @@ contract ResolutionWindowReadersTest is Test {
         (list[0], list[1], list[2]) = (o[0], o[1], o[0]);
 
         uint256[5] memory before = [
-            token.balanceOf(buyer),
-            token.balanceOf(sellers[0]),
-            token.balanceOf(sellers[1]),
-            token.balanceOf(sellers[2]),
-            token.balanceOf(address(core))
+            reentrant.balanceOf(buyer),
+            reentrant.balanceOf(sellers[0]),
+            reentrant.balanceOf(sellers[1]),
+            reentrant.balanceOf(sellers[2]),
+            reentrant.balanceOf(address(core))
         ];
 
         _arm(4);
@@ -334,11 +316,11 @@ contract ResolutionWindowReadersTest is Test {
         for (uint256 i = 0; i < 3; i++) {
             assertEq(core.orderStatus(h[i]), 1, "every order still committed");
         }
-        assertEq(token.balanceOf(buyer), before[0], "buyer unchanged");
-        assertEq(token.balanceOf(sellers[0]), before[1], "seller 0 unchanged");
-        assertEq(token.balanceOf(sellers[1]), before[2], "seller 1 unchanged");
-        assertEq(token.balanceOf(sellers[2]), before[3], "seller 2 unchanged");
-        assertEq(token.balanceOf(address(core)), before[4], "FigaroCore unchanged");
+        assertEq(reentrant.balanceOf(buyer), before[0], "buyer unchanged");
+        assertEq(reentrant.balanceOf(sellers[0]), before[1], "seller 0 unchanged");
+        assertEq(reentrant.balanceOf(sellers[1]), before[2], "seller 1 unchanged");
+        assertEq(reentrant.balanceOf(sellers[2]), before[3], "seller 2 unchanged");
+        assertEq(reentrant.balanceOf(address(core)), before[4], "FigaroCore unchanged");
 
         // The process is as it was: the true list resolves, the token still
         // armed (its arming was undone with the call).

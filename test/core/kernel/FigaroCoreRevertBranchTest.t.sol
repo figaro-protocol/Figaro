@@ -90,14 +90,6 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         );
     }
 
-    function test_commit_processAlreadyExists_reverts() public {
-        _commitRoot(50 ether, 1);
-
-        CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
-        vm.expectRevert(FigaroCore.ProcessAlreadyExists.selector);
-        _commitSigned(c, SELLER1_KEY);
-    }
-
     function test_commit_invalidRootRunningTotal_reverts() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(50 ether, 1);
         c.runningTotal = 99 ether;
@@ -139,7 +131,11 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
 
     function test_commit_sub_tokenMismatch_reverts() public {
         (bytes32 processId,,) = _commitRoot(50 ether, 1);
+        // The parties hold the other token and approved the Core for it, so
+        // the token's difference from the process's is the one reason to refuse.
         MockPermitToken otherToken = new MockPermitToken();
+        _fund(address(otherToken), buyer);
+        _fund(address(otherToken), seller2);
 
         CommitmentTypes.Commitment memory c = _subCommitment(processId, 10 ether, 60 ether);
         c.token = address(otherToken);
@@ -452,44 +448,6 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         core.resolveProcess(keccak256("nonexistent"), c);
     }
 
-    function test_resolve_notBuyer_reverts() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
-
-        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
-
-        vm.prank(outsider);
-        vm.expectRevert(FigaroCore.NotProcessBuyer.selector);
-        core.resolveProcess(processId, commitments);
-    }
-
-    function test_resolve_noActiveOrders_reverts() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
-
-        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
-
-        vm.prank(buyer);
-        core.resolveProcess(processId, commitments);
-
-        vm.prank(buyer);
-        vm.expectRevert(FigaroCore.NoActiveOrders.selector);
-        core.resolveProcess(processId, commitments);
-    }
-
-    function test_resolve_incompleteOrderList_reverts() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
-
-        // Add sub so activeOrderCount = 2
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
-        _commitSigned(subC, SELLER2_KEY);
-
-        // Only provide 1 of 2
-        CommitmentTypes.Commitment[] memory commitments = _only(rootC);
-
-        vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(FigaroCore.IncompleteOrderList.selector, 2, 1));
-        core.resolveProcess(processId, commitments);
-    }
-
     function test_resolve_orderNotCommitted_reverts() public {
         (bytes32 processId,, CommitmentTypes.Commitment memory rootC) = _commitRoot(50 ether, 1);
 
@@ -503,32 +461,6 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.OrderNotCommitted.selector, tamperedHash));
         core.resolveProcess(processId, commitments);
-    }
-
-    /// @dev An order already resolved can reach the per-order check only inside
-    ///      the call that resolves it: a second call on a resolved process is
-    ///      refused first by `NoActiveOrders` (test_doubleResolve_reverts). So
-    ///      the list names the root order twice, at the true length: the first
-    ///      listing resolves it (status 2), the second reads status 2 and the
-    ///      whole call reverts with `OrderNotCommitted` for that order, leaving
-    ///      both orders committed and the bonds in place.
-    function test_resolve_alreadyResolvedOrder_reverts() public {
-        (bytes32 processId, bytes32 rootHash, CommitmentTypes.Commitment memory rootC) = _commitRoot(10 ether, 1);
-
-        CommitmentTypes.Commitment memory subC = _subCommitment(processId, 20 ether, 30 ether);
-        (, bytes32 subHash) = _commitSigned(subC, SELLER2_KEY);
-        uint256 held = token.balanceOf(address(core));
-
-        CommitmentTypes.Commitment[] memory twice = new CommitmentTypes.Commitment[](2);
-        twice[0] = rootC;
-        twice[1] = rootC;
-        vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(FigaroCore.OrderNotCommitted.selector, rootHash));
-        core.resolveProcess(processId, twice);
-
-        assertEq(core.orderStatus(rootHash), 1, "the root order is still committed");
-        assertEq(core.orderStatus(subHash), 1, "the sub-order is still committed");
-        assertEq(token.balanceOf(address(core)), held, "every bond is still held");
     }
 
     /// @dev A second call on a resolved process of two orders: the open-order

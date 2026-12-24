@@ -7,7 +7,7 @@ import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
 import "src/mocks/MockPermitToken.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title An attestation changes nothing in FigaroCore
 /// @notice Commits a process of three orders over two sellers, each under the
@@ -26,20 +26,10 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         The batch path is not exercised here: `FigaroBatchVerifier`'s
 ///         constructor takes no `FigaroCore` address and the two paths share no
 ///         state, so a batched attestation has no call into the Core to make.
-contract AttestationLeavesCoreUnchangedTest is Test {
+contract AttestationLeavesCoreUnchangedTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore core;
     AttestationCoordinator coordinator;
-    MockPermitToken token;
-
-    uint256 constant BUYER_KEY = 0xB0B;
-    uint256 constant SELLER1_KEY = 0x5E11;
-    uint256 constant SELLER2_KEY = 0x5E12;
-
-    address buyer;
-    address seller1;
-    address seller2;
 
     uint256 constant ORDERS = 3;
     uint256 constant CLAUSES = 3;
@@ -67,19 +57,8 @@ contract AttestationLeavesCoreUnchangedTest is Test {
     }
 
     function setUp() public {
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-        token = new MockPermitToken();
-
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        address[3] memory parties = [buyer, seller1, seller2];
-        for (uint256 i = 0; i < parties.length; i++) {
-            token.mint(parties[i], 10_000 ether);
-            vm.prank(parties[i]);
-            token.approve(address(core), type(uint256).max);
-        }
 
         for (uint256 i = 0; i < CLAUSES; i++) {
             clauseIds[i] = keccak256(abi.encodePacked("attestation-leaves-core-unchanged", i));
@@ -102,20 +81,9 @@ contract AttestationLeavesCoreUnchangedTest is Test {
         uint256 runningTotal,
         uint256 salt
     ) internal {
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: pid,
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: payment,
-            runningTotal: runningTotal,
-            checkoutHash: agreementRoot,
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), c.hashStruct());
-        (bytes32 newProcessId, bytes32 orderHash) =
-            core.commit(c, SigningTestHelper.sign(BUYER_KEY, digest), SigningTestHelper.sign(sellerKey, digest));
+        CommitmentTypes.Commitment memory c = _subCommitment(pid, seller, payment, runningTotal, salt);
+        c.checkoutHash = agreementRoot;
+        (bytes32 newProcessId, bytes32 orderHash) = _commitSigned(c, sellerKey);
         if (pid == bytes32(0)) processId = newProcessId;
         orderHashes[orders.length] = orderHash;
         orders.push(c);

@@ -9,7 +9,7 @@ import {MockERC20NoReturn} from "src/mocks/MockERC20NoReturn.sol";
 import {MockERC20Blocklist} from "src/mocks/MockERC20Blocklist.sol";
 import {MockERC20Rebasing} from "src/mocks/MockERC20Rebasing.sol";
 import {MockERC20SixDecimals} from "src/mocks/MockERC20SixDecimals.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title WeirdTokenTest — FigaroCore against the ERC-20 shapes beyond the
 ///        fee-on-transfer rejection
@@ -20,65 +20,39 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         party's leg holds the whole atomic resolution until the issuer
 ///         relents), and a rebase (upward: the surplus is stranded in the
 ///         FigaroCore; downward: resolution waits until the balance recovers).
-contract WeirdTokenTest is Test {
+contract WeirdTokenTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore internal core;
-
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    address internal buyer;
-    address internal seller1;
-    address internal seller2;
-
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
     }
 
-    // ── No return value ──────────────────────────────────────────
+    // ── No return value, and six decimals ────────────────────────
+
+    /// @dev One order of 100 `unit` in `bondToken`, committed and resolved:
+    ///      both bonds are pulled in the token's own unit, the seller ends its
+    ///      bond back plus the price, the buyer its bond back minus the price,
+    ///      and the Core holds nothing.
+    function _assertSettlesExactly(address bondToken, uint256 unit) internal {
+        _fund(bondToken, buyer, 1_000 * unit);
+        _fund(bondToken, seller1, 1_000 * unit);
+
+        (bytes32 processId, CommitmentTypes.Commitment memory c) =
+            _commitRoot(bondToken, seller1, SELLER1_KEY, 100 * unit, 1);
+        assertEq(IERC20(bondToken).balanceOf(address(core)), 400 * unit, "both bonds pulled, in the token's own unit");
+
+        _resolve(processId, c);
+        assertEq(IERC20(bondToken).balanceOf(address(core)), 0, "FigaroCore empty");
+        assertEq(IERC20(bondToken).balanceOf(seller1), 1_100 * unit, "seller: bond back plus the price");
+        assertEq(IERC20(bondToken).balanceOf(buyer), 900 * unit, "buyer: bond back minus the price");
+    }
 
     function test_noReturnToken_commitsAndResolves() public {
-        MockERC20NoReturn nrt = new MockERC20NoReturn();
-        nrt.mint(buyer, 1_000 ether);
-        nrt.mint(seller1, 1_000 ether);
-        vm.prank(buyer);
-        nrt.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        nrt.approve(address(core), type(uint256).max);
-
-        (bytes32 processId, CommitmentTypes.Commitment memory c) =
-            _commitRoot(address(nrt), seller1, SELLER1_KEY, 100 ether, 1);
-        assertEq(nrt.balanceOf(address(core)), 400 ether, "both bonds pulled");
-
-        _resolve(processId, c);
-        assertEq(nrt.balanceOf(address(core)), 0, "FigaroCore empty");
-        assertEq(nrt.balanceOf(seller1), 1_100 ether, "seller: bond back plus the price");
-        assertEq(nrt.balanceOf(buyer), 900 ether, "buyer: bond back minus the price");
+        _assertSettlesExactly(address(new MockERC20NoReturn()), 1 ether);
     }
 
-    // ── Six decimals ─────────────────────────────────────────────
-
     function test_sixDecimalToken_commitsAndResolvesExactly() public {
-        MockERC20SixDecimals usd = new MockERC20SixDecimals("Six", "SIX");
-        usd.mint(buyer, 1_000e6);
-        usd.mint(seller1, 1_000e6);
-        vm.prank(buyer);
-        usd.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        usd.approve(address(core), type(uint256).max);
-
-        (bytes32 processId, CommitmentTypes.Commitment memory c) =
-            _commitRoot(address(usd), seller1, SELLER1_KEY, 100e6, 1);
-        assertEq(usd.balanceOf(address(core)), 400e6, "bonds in the token's own unit");
-
-        _resolve(processId, c);
-        assertEq(usd.balanceOf(seller1), 1_100e6, "seller paid in the token's unit");
-        assertEq(usd.balanceOf(buyer), 900e6, "buyer refunded in the token's unit");
-        assertEq(usd.balanceOf(address(core)), 0, "FigaroCore empty");
+        _assertSettlesExactly(address(new MockERC20SixDecimals("Six", "SIX")), 1e6);
     }
 
     // ── Issuer blocklist ─────────────────────────────────────────
@@ -117,8 +91,7 @@ contract WeirdTokenTest is Test {
             _commitRoot(address(blk), seller1, SELLER1_KEY, 100 ether, 1);
 
         blk.setBlocked(buyer, true);
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](1);
-        list[0] = c;
+        CommitmentTypes.Commitment[] memory list = _only(c);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(MockERC20Blocklist.Blocked.selector, buyer));
         core.resolveProcess(processId, list);
@@ -154,21 +127,11 @@ contract WeirdTokenTest is Test {
     function test_rebasingToken_aCommitAtARebasedRateIsRefused() public {
         MockERC20Rebasing rbs = _rebasingToken();
         rbs.rebase(1.1e18);
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(rbs),
-            payment: 100 ether + 1,
-            runningTotal: 100 ether + 1,
-            checkoutHash: keccak256("root-agreement"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        bytes memory buyerSig = SigningTestHelper.signCommitment(address(core), c, BUYER_KEY);
-        bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY);
+        CommitmentTypes.Commitment memory c = _rootCommitment(100 ether + 1, 1);
+        c.token = address(rbs);
+
         vm.expectRevert(ExactPull.FeeOnTransferDetected.selector);
-        core.commit(c, buyerSig, sellerSig);
+        _commitSigned(c, SELLER1_KEY);
     }
 
     /// A downward rebase leaves FigaroCore short; resolution reverts on the
@@ -180,8 +143,7 @@ contract WeirdTokenTest is Test {
 
         rbs.rebase(0.5e18);
         assertEq(rbs.balanceOf(address(core)), 200 ether, "FigaroCore is short");
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](1);
-        list[0] = c;
+        CommitmentTypes.Commitment[] memory list = _only(c);
         vm.prank(buyer);
         vm.expectRevert(bytes("RBS: balance"));
         core.resolveProcess(processId, list);
@@ -236,46 +198,29 @@ contract WeirdTokenTest is Test {
 
     function _blocklistToken() internal returns (MockERC20Blocklist blk) {
         blk = new MockERC20Blocklist("Blocklist", "BLK");
-        address[3] memory parties = [buyer, seller1, seller2];
-        for (uint256 i = 0; i < parties.length; i++) {
-            blk.mint(parties[i], 1_000 ether);
-            vm.prank(parties[i]);
-            blk.approve(address(core), type(uint256).max);
-        }
+        _fund(address(blk), buyer, 1_000 ether);
+        _fund(address(blk), seller1, 1_000 ether);
+        _fund(address(blk), seller2, 1_000 ether);
     }
 
     function _rebasingToken() internal returns (MockERC20Rebasing rbs) {
         rbs = new MockERC20Rebasing();
-        rbs.mint(buyer, 1_000 ether);
-        rbs.mint(seller1, 1_000 ether);
-        vm.prank(buyer);
-        rbs.approve(address(core), type(uint256).max);
-        vm.prank(seller1);
-        rbs.approve(address(core), type(uint256).max);
+        _fund(address(rbs), buyer, 1_000 ether);
+        _fund(address(rbs), seller1, 1_000 ether);
     }
 
+    /// @dev The fixture's first order, in `bondToken` and with `seller`.
     function _commitRoot(address bondToken, address seller, uint256 sellerKey, uint256 payment, uint256 salt)
         internal
         returns (bytes32 processId, CommitmentTypes.Commitment memory c)
     {
-        c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: bondToken,
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("root-agreement"),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        (processId,) = core.commit(
-            c,
-            SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), c, sellerKey)
-        );
+        c = _rootCommitment(payment, salt);
+        c.seller = seller;
+        c.token = bondToken;
+        (processId,) = _commitSigned(c, sellerKey);
     }
 
+    /// @dev The fixture's later order, in `bondToken`.
     function _commitSub(
         address bondToken,
         bytes32 processId,
@@ -285,27 +230,13 @@ contract WeirdTokenTest is Test {
         uint256 expectedCum,
         uint256 salt
     ) internal returns (CommitmentTypes.Commitment memory c) {
-        c = CommitmentTypes.Commitment({
-            processId: processId,
-            buyer: buyer,
-            seller: seller,
-            token: bondToken,
-            payment: payment,
-            runningTotal: expectedCum,
-            checkoutHash: keccak256("sub-agreement"),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), c, sellerKey)
-        );
+        c = _subCommitment(processId, seller, payment, expectedCum, salt);
+        c.token = bondToken;
+        _commitSigned(c, sellerKey);
     }
 
     function _resolve(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
-        CommitmentTypes.Commitment[] memory list = new CommitmentTypes.Commitment[](1);
-        list[0] = c;
+        CommitmentTypes.Commitment[] memory list = _only(c);
         vm.prank(buyer);
         core.resolveProcess(processId, list);
     }

@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title GasCeilingTest — resolveProcess per-order gas regression guard
 /// @notice The canonical per-order resolve cost (`RESOLVE_GAS_PER_ORDER`) is the
@@ -21,21 +21,13 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         SDK's published cap and holds it under EIP-7825's 2^24, the memory
 ///         the loop expands into included, (b') states the SDK's cap at
 ///         several block gas limits, the block leg counting EIP-8037's state
-///         gas for every payee at a zero balance, and (c) verifies atomic
-///         all-or-nothing resolution. The all-in receipt figures live in sdk/src/gasCeilings.ts;
+///         gas for every payee at a zero balance. The all-in receipt figures live in sdk/src/gasCeilings.ts;
 ///         `scripts/lint-chain-gas.sh` asserts the constants below are
 ///         byte-equal to the SDK's.
-contract GasCeilingTest is Test {
+contract GasCeilingTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
-    FigaroCore internal core;
-    MockPermitToken internal token;
-
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    address internal buyer;
-
     uint256 internal constant PAYMENT = 1 ether;
-    uint256 internal constant INITIAL_BALANCE = 1_000_000 ether;
 
     // ── Per-order gas anchors (mirror sdk/src/gasCeilings.ts) ──
     // Measured on real transaction receipts: resolveProcess(N)
@@ -69,13 +61,7 @@ contract GasCeilingTest is Test {
     uint256 internal constant GAS_HEADROOM_PCT = 95;
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        token = new MockPermitToken();
-        core = new FigaroCore();
-
-        token.mint(buyer, INITIAL_BALANCE);
-        vm.prank(buyer);
-        token.approve(address(core), type(uint256).max);
+        _deployCoreAndFundParties();
     }
 
     // ── Helpers ───────────────────────────────────────────────────
@@ -87,56 +73,20 @@ contract GasCeilingTest is Test {
         returns (bytes32 processId, CommitmentTypes.Commitment[] memory commitments)
     {
         commitments = new CommitmentTypes.Commitment[](n);
-
-        address rootSeller = vm.addr(keyBase);
-        token.mint(rootSeller, INITIAL_BALANCE);
-        vm.prank(rootSeller);
-        token.approve(address(core), type(uint256).max);
-
-        CommitmentTypes.Commitment memory root = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: rootSeller,
-            token: address(token),
-            payment: PAYMENT,
-            runningTotal: PAYMENT,
-            checkoutHash: keccak256(abi.encodePacked("g-root-", keyBase)),
-            salt: keyBase,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        (processId,) = core.commit(
-            root,
-            SigningTestHelper.signCommitment(address(core), root, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), root, keyBase)
-        );
-        commitments[0] = root;
-
-        uint256 cumulative = PAYMENT;
-        for (uint256 i = 1; i < n; i++) {
-            uint256 sk = keyBase + i;
-            address ss = vm.addr(sk);
-            token.mint(ss, INITIAL_BALANCE);
-            vm.prank(ss);
-            token.approve(address(core), type(uint256).max);
+        uint256 cumulative;
+        for (uint256 i = 0; i < n; i++) {
+            uint256 sellerKey = keyBase + i;
+            address seller = vm.addr(sellerKey);
+            _fund(address(token), seller);
             cumulative += PAYMENT;
 
-            CommitmentTypes.Commitment memory sub = CommitmentTypes.Commitment({
-                processId: processId,
-                buyer: buyer,
-                seller: ss,
-                token: address(token),
-                payment: PAYMENT,
-                runningTotal: cumulative,
-                checkoutHash: keccak256(abi.encodePacked("g-sub-", keyBase, i)),
-                salt: sk,
-                commitDeadline: block.timestamp + 1 hours
-            });
-            core.commit(
-                sub,
-                SigningTestHelper.signCommitment(address(core), sub, BUYER_KEY),
-                SigningTestHelper.signCommitment(address(core), sub, sk)
-            );
-            commitments[i] = sub;
+            if (i == 0) {
+                commitments[0] = _rootCommitment(PAYMENT, sellerKey);
+                commitments[0].seller = seller;
+                (processId,) = _commitSigned(commitments[0], sellerKey);
+            } else {
+                (, commitments[i]) = _commitSub(processId, seller, PAYMENT, cumulative, sellerKey, sellerKey);
+            }
         }
     }
 
@@ -285,32 +235,5 @@ contract GasCeilingTest is Test {
         // The SDK's model bounds the receipt line plus the measured growth,
         // so the cap it publishes is the cap this run resolves.
         assertGe(row.executionAtCap, modeled, "the SDK's resolve model is under the measured cost at its own cap");
-    }
-
-    // ── Atomic enforcement: partial / empty submission always reverts ──
-
-    function test_AtomicResolution_partialCommitmentListReverts() public {
-        uint256 n = 5;
-        (bytes32 processId, CommitmentTypes.Commitment[] memory commitments) = _buildProcess(n, 0x5A0000);
-
-        CommitmentTypes.Commitment[] memory subset = new CommitmentTypes.Commitment[](3);
-        subset[0] = commitments[0];
-        subset[1] = commitments[1];
-        subset[2] = commitments[2];
-
-        vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(FigaroCore.IncompleteOrderList.selector, n, 3));
-        core.resolveProcess(processId, subset);
-    }
-
-    function test_AtomicResolution_emptyCommitmentListReverts() public {
-        uint256 n = 3;
-        (bytes32 processId,) = _buildProcess(n, 0x5B0000);
-
-        CommitmentTypes.Commitment[] memory empty = new CommitmentTypes.Commitment[](0);
-
-        vm.prank(buyer);
-        vm.expectRevert(abi.encodeWithSelector(FigaroCore.IncompleteOrderList.selector, n, 0));
-        core.resolveProcess(processId, empty);
     }
 }

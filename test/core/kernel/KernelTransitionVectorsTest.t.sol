@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title KernelTransitionVectorsTest — the state-transition lock between the
 ///        FigaroCore and its Rust mirror
@@ -30,25 +30,14 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         parity vectors pin (the domain separator binds the FigaroCore address),
 ///         and the keys are the parity keys, so the fixture's ids are
 ///         comparable across the two languages without translation.
-contract KernelTransitionVectorsTest is Test {
+contract KernelTransitionVectorsTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     string internal constant FIXTURE = "test/fixtures/kernel-transition-vectors.json";
     address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
     address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    uint256 internal constant SELLER3_KEY = 0x5E13;
     uint256 internal constant DEADLINE = 2000;
-
-    FigaroCore internal core;
-    MockPermitToken internal token;
-    address internal buyer;
-    address internal seller1;
-    address internal seller2;
-    address internal seller3;
 
     /// One order of a scenario: its seller (and key), its payment, and the
     /// index of the order that roots its process (itself for a root).
@@ -60,22 +49,9 @@ contract KernelTransitionVectorsTest is Test {
     }
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        seller3 = vm.addr(SELLER3_KEY);
-
-        token = new MockPermitToken();
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
         assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
         assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
-
-        address[4] memory parties = [buyer, seller1, seller2, seller3];
-        for (uint256 i = 0; i < parties.length; i++) {
-            token.mint(parties[i], 100_000 ether);
-            vm.prank(parties[i]);
-            token.approve(address(core), type(uint256).max);
-        }
     }
 
     // ── The scenarios ────────────────────────────────────────────
@@ -208,11 +184,7 @@ contract KernelTransitionVectorsTest is Test {
                 salt: i + 1,
                 commitDeadline: DEADLINE
             });
-            (r.processIds[i], r.orderHashes[i]) = core.commit(
-                r.cs[i],
-                SigningTestHelper.signCommitment(address(core), r.cs[i], BUYER_KEY),
-                SigningTestHelper.signCommitment(address(core), r.cs[i], ord.sellerKey)
-            );
+            (r.processIds[i], r.orderHashes[i]) = _commitSigned(r.cs[i], ord.sellerKey);
         }
     }
 

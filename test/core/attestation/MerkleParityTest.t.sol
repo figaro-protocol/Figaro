@@ -5,8 +5,7 @@ import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
-import {MockERC20} from "src/mocks/MockERC20.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title MerkleParityTest — the Solidity leg of the three-way agreement-tree lock
 /// @notice The SDK builds the agreement's merkle root and every clause's
@@ -33,35 +32,20 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         `MERKLE_VECTORS` names another file in the same format: the
 ///         differential fuzz (`scripts/test-cross-impl-fuzz.sh`) points it at
 ///         the agreements the SDK generated from a seed.
-contract MerkleParityTest is Test {
+contract MerkleParityTest is FigaroCoreFixture {
     string internal constant FIXTURE = "test/fixtures/merkle-vectors.json";
     string internal constant PROCESS_DESIGN_FIXTURE = "test/fixtures/process-design-vectors.json";
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER_KEY = 0x5E11;
 
     string internal path;
 
-    FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    MockERC20 internal token;
-    address internal buyer;
-    address internal seller;
     uint256 internal nextSalt = 1;
 
     function setUp() public {
         path = vm.envOr("MERKLE_VECTORS", FIXTURE);
 
-        buyer = vm.addr(BUYER_KEY);
-        seller = vm.addr(SELLER_KEY);
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-        token = new MockERC20("Test", "TST");
-        address[2] memory parties = [buyer, seller];
-        for (uint256 i = 0; i < 2; i++) {
-            token.mint(parties[i], type(uint128).max);
-            vm.prank(parties[i]);
-            token.approve(address(core), type(uint256).max);
-        }
     }
 
     // ── Orders over a vector's root, through the real Core ──────────
@@ -75,23 +59,9 @@ contract MerkleParityTest is Test {
 
     /// @dev Commits a one-order process whose agreement root is `checkoutHash`.
     function _commitOver(bytes32 checkoutHash) internal returns (Placed memory p) {
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: 1 ether,
-            runningTotal: 1 ether,
-            checkoutHash: checkoutHash,
-            salt: nextSalt++,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        p.c = c;
-        (p.processId, p.orderHash) = core.commit(
-            c,
-            SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), c, SELLER_KEY)
-        );
+        p.c = _rootCommitment(1 ether, nextSalt++);
+        p.c.checkoutHash = checkoutHash;
+        (p.processId, p.orderHash) = _commitSigned(p.c, SELLER1_KEY);
     }
 
     /// @dev The coordinator opens `proof` for (`key`, `dataHash`) under the
@@ -99,15 +69,15 @@ contract MerkleParityTest is Test {
     ///      refused by name.
     function _coordinatorOpens(Placed memory p, bytes32 key, bytes32 dataHash, bytes32[] memory proof) internal {
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(p.orderHash, p.processId, seller, key, 0, dataHash);
-        vm.prank(seller);
+        emit AttestationCoordinator.Attestation(p.orderHash, p.processId, seller1, key, 0, dataHash);
+        vm.prank(seller1);
         coordinator.attestAsSeller(p.c, key, 0, dataHash, proof, dataHash);
 
         bytes32 tampered = dataHash ^ bytes32(uint256(1));
         vm.expectRevert(
             abi.encodeWithSelector(AttestationCoordinator.InvalidInclusionProof.selector, p.c.checkoutHash, key)
         );
-        vm.prank(seller);
+        vm.prank(seller1);
         coordinator.attestAsSeller(p.c, key, 0, tampered, proof, tampered);
     }
 
