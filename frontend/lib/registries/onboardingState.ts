@@ -25,6 +25,7 @@ import type {
     BuyerProcessSubscription,
     MemberAgentServices,
     MemberAssetReferences,
+    MemberProfileMetadata,
 } from "@/lib/registries/memberProfileMetadata";
 import type {
     CatalogItemMetadata,
@@ -54,6 +55,23 @@ export interface OnboardingProfileDraft {
      *  checkout folds them onto composed profile-sourced leaves. Absent when
      *  the member fills none. */
     profileClauseValues?: Record<string, Record<string, unknown>>;
+}
+
+/** The profile draft an edit form starts from: the fields of a published
+ *  profile the draft carries. The one mapping every edit surface seeds with. */
+export function profileDraftOf(profile: MemberProfileMetadata): OnboardingProfileDraft {
+    return {
+        name: profile.name,
+        description: profile.description,
+        specialty: profile.specialty,
+        taxNumber: profile.taxNumber,
+        location: profile.location,
+        branding: profile.branding,
+        assets: profile.assets,
+        acceptedTokens: profile.acceptedTokens,
+        defaultTokenAddress: profile.defaultTokenAddress,
+        profileClauseValues: profile.profileClauseValues,
+    };
 }
 
 interface OnboardingCatalogDraft {
