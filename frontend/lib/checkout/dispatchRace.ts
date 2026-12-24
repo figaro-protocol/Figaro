@@ -102,7 +102,7 @@ import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { formatToken } from "@/lib/shared/utils";
+import { tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
 import { getE2EModeSession } from "@/lib/shared/e2e";
 import { bindsAssembly } from "@/lib/registries/memberListing";
@@ -226,7 +226,7 @@ export async function draftRaceCandidates(args: {
     const drafts: RaceCandidateState[] = [];
     for (const { address: candidate, endpoint, pricing } of args.candidates) {
         const item = { id: pricing.item!.id, name: pricing.item!.name };
-        const price = formatToken(args.quote?.ceiling ?? pricing.payment, checkout.tokenDecimals);
+        const price = tokenFigure(args.quote?.ceiling ?? pricing.payment, checkout.tokenDecimals);
         const redrawn = redrawNodeBlinding(hydrated, checkout.clauseFills ?? {}, racedNodeId, specs);
         const orders = await planProcessOrders({
             ...checkout,
@@ -555,7 +555,7 @@ export function useDispatchRace() {
             nodeId: ctx.nodeId,
             selection: {
                 seller: state.address,
-                price: formatToken(winner.reply.commitment.payment, ctx.decimals),
+                price: tokenFigure(winner.reply.commitment.payment, ctx.decimals),
                 item: state.item,
             },
             race: { structHash: hashCommitmentStruct(winner.reply.commitment) as Hex, sellerSig: winner.reply.sellerSig as Hex },
