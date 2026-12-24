@@ -32,23 +32,27 @@ const w = vi.hoisted(() => {
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
-    address: () => w.address,
-    client: () => ({
-        readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
-        simulateContract: (call: unknown) => w.simulate(call),
-        waitForTransactionReceipt: async () => ({ status: "success" }),
-        estimateContractGas: (call: unknown) => w.estimate(call),
-        getGasPrice: async () => 2_000_000_000n,
-    }),
-}, {
-    // The page's own read of the stake, answered by the same chain.
-    useReadContract: ({ functionName }: { functionName: string }) => ({
-        data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
-    }),
-    useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    return (await import("../support/wagmiMock")).wagmiMock({
+        address: () => w.address,
+        client: () => gasPricedClient({
+            chain: undefined,
+            gas: (call: unknown) => w.estimate(call),
+            gasPrice: 2_000_000_000n,
+            readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
+            simulateContract: (call: unknown) => w.simulate(call),
+            waitForTransactionReceipt: async () => ({ status: "success" }),
+        }),
+    }, {
+        // The page's own read of the stake, answered by the same chain.
+        useReadContract: ({ functionName }: { functionName: string }) => ({
+            data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
+        }),
+        useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
+        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
+    });
+});
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),

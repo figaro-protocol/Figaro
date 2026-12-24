@@ -36,8 +36,9 @@ import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBun
 import { AuditBundlePdf } from "@/lib/data/audit/pdfBundle";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import { OrderState, type Order } from "@/lib/core/store";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD, privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = "0x00000000000000000000000000000000000000b1";
@@ -68,8 +69,7 @@ let witnessValues: Record<string, unknown>;
 let attestations: AttestationRecord[];
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://evidence-private");
+    await loadPinned(PRIVATE, "mem://evidence-private");
     const built = buildOrderAgreement(BUYER, SELLER, { [PRIVATE.clauseKey]: { grade: "b", blinding: BLINDING } }, specSource());
     agreement = built.agreement;
     order = {
@@ -196,10 +196,7 @@ let marked: Agreement;
 let markedOrder: Order;
 
 beforeAll(async () => {
-    const bytes = new Map([[MARKED.clauseKey, MARKED.bytes], [PUBLIC.clauseKey, PUBLIC.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri as Hex)!);
-    await loadClauseSpec(MARKED.clauseKey, MARKED.clauseKey);
-    await loadClauseSpec(PUBLIC.clauseKey, PUBLIC.clauseKey);
+    await loadPinnedSpecs(MARKED, PUBLIC);
     marked = buildOrderAgreement(BUYER, SELLER, {
         [MARKED.clauseKey]: withClauseBlinding(specSource(), MARKED.clauseKey, { grade: "b" }),
         [PUBLIC.clauseKey]: { note: "open" },

@@ -35,8 +35,9 @@ vi.mock("@/lib/shared/contractWrite", () => ({
 import { filing } from "../support/attestationFiling";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { KEPT_WITNESS_STORAGE_KEY, readKeptWitnessContent, readKeptWitnessValues } from "@/lib/core/witnessContent";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 /** The content delivery's declaring shape, with its stage-1 evidence private. */
 const PRIVATE_DELIVERY = pinSpec({
@@ -64,9 +65,7 @@ const PUBLIC_DELIVERY = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async (uri) => (uri === "mem://private" ? PRIVATE_DELIVERY.bytes : PUBLIC_DELIVERY.bytes));
-    await loadClauseSpec(PRIVATE_DELIVERY.clauseKey, "mem://private");
-    await loadClauseSpec(PUBLIC_DELIVERY.clauseKey, "mem://public");
+    await loadPinnedSpecs(PRIVATE_DELIVERY, PUBLIC_DELIVERY);
     filing.clauseKeys = [PRIVATE_DELIVERY.clauseKey, PUBLIC_DELIVERY.clauseKey];
 });
 

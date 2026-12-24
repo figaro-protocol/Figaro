@@ -31,8 +31,9 @@ vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ addre
 
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const COURIER = "0x3333333333333333333333333333333333333333";
@@ -95,11 +96,7 @@ const SHARED = sharedPin.clauseKey;
 const PER_ORDER = perOrderPin.clauseKey;
 
 beforeAll(async () => {
-    const bytes = new Map([["mem://shared", sharedPin.bytes], ["mem://per-order", perOrderPin.bytes], ["mem://private", privatePin.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri) ?? "");
-    await loadClauseSpec(SHARED, "mem://shared");
-    await loadClauseSpec(PRIVATE_READING, "mem://private");
-    await loadClauseSpec(PER_ORDER, "mem://per-order");
+    await loadPinnedSpecs(sharedPin, privatePin, perOrderPin);
 });
 
 let block = 10;

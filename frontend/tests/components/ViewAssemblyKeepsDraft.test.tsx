@@ -41,30 +41,18 @@ import {
     saveNamedDraft,
     type DesignSnapshot,
 } from "@/lib/designer/syntheticDesignStore";
-import {
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
-    startSyntheticSession,
-} from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 /** A draft as the canvas writes it: orders from the canvas's own builders. */
 function draft(slug: string, name: string): DesignSnapshot {
-    const session = startSyntheticSession();
-    const root = createSyntheticRootOrder(session);
-    const sub = createSyntheticSubOrder(session, root.order);
-    return {
+    const drawn = drawCanvas();
+    return snapshotOf(drawn, {
         slug,
         name,
-        processId: session.processId,
-        nextOrderIndex: session.nextOrderIndex,
-        nextSellerIndex: session.nextSellerIndex,
-        orders: [root.order, sub.order],
-        clausesByOrderId: { [sub.order.orderHash]: { [`0x${"a1".repeat(32)}`]: { note: "unsaved" } } },
+        clausesByOrderId: { [drawn.orders[1].orderHash]: { [`0x${"a1".repeat(32)}`]: { note: "unsaved" } } },
         processClauses: { [`0x${"c3".repeat(32)}`]: { forum: "kleros" } },
-        createdAt: 1,
-        updatedAt: 1,
-    };
+    });
 }
 
 beforeEach(() => {

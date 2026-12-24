@@ -41,23 +41,25 @@ const W = vi.hoisted(() => ({
 // The client also answers the two reads a gas cost takes: 46,000 gas at
 // 3 gwei for any call, each call it was asked to estimate recorded.
 const CLIENT = vi.hoisted(() => ({
-    chain: { id: 31337 },
-    simulateContract: async () => ({}),
     estimated: [] as Array<{ address: string; functionName: string; args: readonly unknown[] }>,
-    async estimateContractGas(config: { address: string; functionName: string; args: readonly unknown[] }) {
-        CLIENT.estimated.push(config);
-        return 46_000n;
-    },
-    getGasPrice: async () => 3_000_000_000n,
 }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }, {
-    useReadContract: (config: { args?: readonly string[]; query?: { enabled?: boolean } }) => ({
-        data: config.query?.enabled === false || !config.args ? undefined : W.allowanceFor(config.args[1]),
-        isFetched: config.query?.enabled !== false, isRefetching: false, refetch: () => undefined,
-    }),
-    useWriteContract: () => ({ writeContract: W.writeContract, data: undefined, isPending: false, isError: false }),
-    useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
-}));
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    const client = gasPricedClient({
+        gas: 46_000n,
+        gasPrice: 3_000_000_000n,
+        estimated: (config: { address: string; functionName: string; args: readonly unknown[] }) => { CLIENT.estimated.push(config); },
+        simulateContract: async () => ({}),
+    });
+    return (await import("../support/wagmiMock")).wagmiMock({ client: () => client }, {
+        useReadContract: (config: { args?: readonly string[]; query?: { enabled?: boolean } }) => ({
+            data: config.query?.enabled === false || !config.args ? undefined : W.allowanceFor(config.args[1]),
+            isFetched: config.query?.enabled !== false, isRefetching: false, refetch: () => undefined,
+        }),
+        useWriteContract: () => ({ writeContract: W.writeContract, data: undefined, isPending: false, isError: false }),
+        useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
+    });
+});
 vi.mock("@/lib/composability/useSwapComposition", () => ({
     useSwapComposition: () => ({
         status: "present",

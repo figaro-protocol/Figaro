@@ -6,12 +6,13 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { agreementHashOf, validateCommitmentAgreement, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills, type KeptSeeds } from "@/lib/checkout/checkoutBlinding";
 import { mergeAssemblyTermFills } from "@/lib/checkout/checkoutDerivations";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -28,8 +29,7 @@ let commerceKey: Hex;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://private-grade" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://private-grade");
+    await loadPinnedBesideFiles({ "mem://private-grade": PRIVATE });
     commerceKey = keyOf("figaro-commerce");
     const clauses = { [commerceKey]: {}, [PRIVATE.clauseKey]: {} };
     const agreementHash = agreementHashOf({ clauses });

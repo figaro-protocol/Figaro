@@ -19,9 +19,10 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE } from "../support/parties";
+import { signCommitment } from "../support/signedOrder";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
-import { COMMITMENT_TYPES, buildDomain, type Commitment } from "@figaro-protocol/sdk";
+import type { Commitment } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { contractRevertMessage } from "@/lib/shared/errors";
 
@@ -88,10 +89,10 @@ const { agreement: AGREEMENT, commitment: COMMITMENT } = notedOrder(BUYER.addres
 
 let payload: CommitmentPayload;
 beforeAll(async () => {
-    const sign = (account: typeof BUYER) => account.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
-    payload = { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig: await sign(BUYER), sellerSig: await sign(SELLER) };
+    payload = {
+        commitment: COMMITMENT, agreement: AGREEMENT,
+        buyerSig: await signCommitment(BUYER, COMMITMENT, CORE), sellerSig: await signCommitment(SELLER, COMMITMENT, CORE),
+    };
 });
 
 beforeEach(() => {

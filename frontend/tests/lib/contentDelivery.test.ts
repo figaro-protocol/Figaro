@@ -11,8 +11,6 @@
  * blinding value; a private set's blinding value travels sealed inside the
  * envelope, so the receiver recomputes the filed anchor.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { keccak256, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -34,6 +32,7 @@ import {
 import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
 import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { channelSigner, recordingChannel } from "../support/recordingChannel";
+import { authoredSpec } from "./primeClauseSpecs";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -157,7 +156,7 @@ type RawSpec = {
 };
 
 function readContentHandoffJson(): RawSpec {
-    return JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-content-handoff.json"), "utf8"));
+    return authoredSpec("figaro-content-handoff");
 }
 
 /** A spec as the spec cache holds it: the content half and its parsed `block`. */

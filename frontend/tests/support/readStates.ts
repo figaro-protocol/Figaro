@@ -1,8 +1,8 @@
 /**
  * What the read-state tests of the pages share: the words a page uses only
- * for a read that failed, a registered member's registration, and the wait
- * for the reads a render started. Constants and helpers only: importing it
- * registers no stand-in.
+ * for a read that failed, a registered member's registration, the wait
+ * for the reads a render started, and what a hook's call threw. Constants
+ * and helpers only: importing it registers no stand-in.
  */
 import { act } from "@testing-library/react";
 import { present } from "@/lib/shared/networkRead";
@@ -24,4 +24,11 @@ export const flushMicrotasks = () => act(async () => { await Promise.resolve(); 
 /** One turn of the timer queue, outside `act`: the reads already started settle. */
 export async function flushReads() {
     await new Promise((r) => setTimeout(r, 0));
+}
+
+/** Runs a hook's call inside `act` and answers what it threw, or `undefined` when it threw nothing. */
+export async function caught(run: () => Promise<unknown>): Promise<Error | undefined> {
+    let out: Error | undefined;
+    await act(async () => { try { await run(); } catch (e) { out = e as Error; } });
+    return out;
 }

@@ -1,9 +1,12 @@
 /**
- * What pays for an order on the batch path, stood in for: the terms a relay
- * serves at `/quote`, and a wallet that answers the two ERC-7715 methods this
- * site calls (https://eips.ethereum.org/EIPS/eip-7715).
+ * The batch path's relay and what pays for an order on it, stood in for: the
+ * report a relay serves at `/status`, the terms it serves at `/quote`, a
+ * `fetch` that answers as a relay does, and a wallet that answers the two
+ * ERC-7715 methods this site calls (https://eips.ethereum.org/EIPS/eip-7715).
  */
+import { vi } from "vitest";
 import type { WalletRpc } from "@figaro-protocol/sdk";
+import { CHAIN_ID } from "./parties";
 
 export const OPERATOR = "0x00000000000000000000000000000000000000e1";
 export const DELEGATION_MANAGER = "0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3";
@@ -12,6 +15,37 @@ export const QUOTE_DAO = "0x00000000000000000000000000000000000da001";
 export const QUOTE_FOUNDER = "0x00000000000000000000000000000000000f0de5";
 /** The delegation the wallet grants. */
 export const GRANTED = "0xabcd";
+
+/** A relay's `/status` body: the local chain, this page's origin let to
+ *  submit, nothing pending and nothing settled. `identity` names the verifier
+ *  the relay lands its batches at and the key it proves under, and states
+ *  any other field a test changes. */
+export const statusBody = (identity: { batch_verifier: string; program_vkey: string } & Record<string, unknown>) => ({
+    wire_format_version: 1,
+    chain_id: CHAIN_ID,
+    browser_submit_origins: [window.location.origin],
+    state_root: `0x${"00".repeat(32)}`,
+    pending_ops: 0,
+    batches_settled: 0,
+    ...identity,
+});
+
+/** Stand `fetch` in for a relay. A request for `/status` is answered with
+ *  what `status` returns at that moment; every other request by `other`,
+ *  or 404 when `other` is not given. `sent` is told each request before it
+ *  is answered. */
+export function stubRelayFetch(relay: {
+    status: () => Record<string, unknown>;
+    other?: (url: string, init?: RequestInit) => Response;
+    sent?: (url: string, init?: RequestInit) => void;
+}) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        relay.sent?.(url, init);
+        if (url.endsWith("/status")) return new Response(JSON.stringify(relay.status()), { status: 200 });
+        return relay.other ? relay.other(url, init) : new Response("not found", { status: 404 });
+    }));
+}
 
 /** A `/quote` body at 1 gwei, good up to 2 gwei. */
 export const quoteBody = (over: Record<string, unknown> = {}) => ({

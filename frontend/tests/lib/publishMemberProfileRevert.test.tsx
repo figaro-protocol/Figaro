@@ -6,9 +6,10 @@
  * reads as not registered.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
+import { caught } from "../support/readStates";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -41,21 +42,13 @@ import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfil
 /** A MembersRegistry revert, from the registry's own ABI. */
 const revert = (errorName: string) => revertOf(MEMBERS_REGISTRY_ABI, errorName, [], "register");
 
-async function publishCaught(): Promise<unknown> {
+function publishCaught(): Promise<Error | undefined> {
     const { result } = renderHook(() => usePublishMemberProfile());
-    let caught: unknown;
-    await act(async () => {
-        try {
-            await result.current.publish({
-                profileMetadata: { name: "Seller" } as never,
-                items: [{ name: "item" } as never],
-                wallet: w.wallet,
-            });
-        } catch (e) {
-            caught = e;
-        }
-    });
-    return caught;
+    return caught(() => result.current.publish({
+        profileMetadata: { name: "Seller" } as never,
+        items: [{ name: "item" } as never],
+        wallet: w.wallet,
+    }));
 }
 
 beforeEach(() => {

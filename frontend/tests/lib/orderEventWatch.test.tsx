@@ -23,6 +23,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { createPublicClient, type Chain, type Transport } from "viem";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { matchingLogs, rpcHex, walletTransport, type LogFilter } from "../support/scanEndpoint";
 
@@ -102,17 +103,10 @@ function fakeWalletTransport(): Transport {
 const PROCESS = word(0x51);
 /** A buyer's signed root commitment, not yet on the chain. */
 const PAYLOAD = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000d1",
-        payment: 10n,
-        runningTotal: 10n,
-        checkoutHash: `0x${"c4".repeat(32)}`,
-        salt: 1n,
-        commitDeadline: 2_000_000_000n,
-    },
+    commitment: madeUpCommitment({
+        buyer: BUYER, seller: SELLER, token: "0x00000000000000000000000000000000000000d1",
+        payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
+    }),
     agreement: { clauses: [] },
     buyerSig: "0xdeadbeef",
 } as unknown as CommitmentPayload;

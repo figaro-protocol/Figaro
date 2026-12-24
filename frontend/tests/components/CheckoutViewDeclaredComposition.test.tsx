@@ -13,9 +13,8 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { BUYER, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import type { Hex } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
 
 
@@ -72,9 +71,7 @@ const NO_FIELDS = pinSpec({
 const LINE = 'Bridge escrow declares the zq-bridge-escrow interface, which this frontend does not perform; the order is placed without it.';
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async (uri) => (uri === "mem://no-fields" ? NO_FIELDS.bytes : STRANGER.bytes));
-    await loadClauseSpec(STRANGER.clauseKey as Hex, "mem://stranger");
-    await loadClauseSpec(NO_FIELDS.clauseKey as Hex, "mem://no-fields");
+    await loadPinnedSpecs(STRANGER, NO_FIELDS);
 });
 
 async function renderWith(node: "agreement-0" | "agreement-1" | "agreement-2", clauseKey: string = STRANGER.clauseKey) {

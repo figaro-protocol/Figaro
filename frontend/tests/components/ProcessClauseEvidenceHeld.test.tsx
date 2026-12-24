@@ -33,9 +33,10 @@ vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerify
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { buildOrderAgreement, publicForm } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const spec = pinSpec({
@@ -81,9 +82,7 @@ const emptySpec = pinSpec({
 });
 
 beforeAll(async () => {
-    const bytes = new Map([[spec.clauseKey, spec.bytes], [privateSpec.clauseKey, privateSpec.bytes], [emptySpec.clauseKey, emptySpec.bytes]]);
-    setClauseSpecFetcher(async (uri: string) => bytes.get(uri.replace("mem://", "") as `0x${string}`)!);
-    for (const key of bytes.keys()) await loadClauseSpec(key, `mem://${key}`);
+    await loadPinnedSpecs(spec, privateSpec, emptySpec);
 });
 
 const row = (ref: string) => ({

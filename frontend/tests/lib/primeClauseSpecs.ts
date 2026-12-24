@@ -38,6 +38,12 @@ export function pinSpec(spec: unknown): { clauseKey: Hex; bytes: string } {
     return { clauseKey: computeClauseKey(spec), bytes: canonicalize(spec) };
 }
 
+/** The authored JSON of `clauses/<name>.json` as parsed: the spec a test pins
+ *  a variant of. */
+export function authoredSpec(name: string) {
+    return JSON.parse(readFileSync(path.join(EXAMPLES_DIR, `${name}.json`), "utf8"));
+}
+
 /** A fetcher that serves the canonical bytes of the JSON file a URI names —
  *  what a gateway returns for a spec the seeding pinned. */
 export async function canonicalFileBytes(uri: string): Promise<string> {

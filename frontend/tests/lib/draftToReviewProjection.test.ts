@@ -14,12 +14,11 @@
  * Orders are composed the way the canvas composes them (synthetic session →
  * root → sub-order, then the drawer's clause map), never hand-written.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { serializeProcessDesign } from "@figaro-protocol/sdk";
 import { _primeRegisteredAgreement_TESTING_ONLY } from "@/lib/registries/useAgreementRegistry";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import {
     projectSnapshotForReview,
     snapshotAssemblyIdentity,
@@ -29,15 +28,9 @@ import {
     unfilledAssemblyTerms,
     assemblyClauseDefaults,
 } from "@/lib/designer/draftToAssembly";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import {
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
-    startSyntheticSession,
-} from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf, type DrawnCanvas } from "../support/designSnapshot";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import type { Order } from "@/lib/core/store";
 
 /** The clauses the beta tester composed, by scope — the files the cache is
  *  primed from; every read below locates a clause by `keyOf(name)`. */
@@ -50,44 +43,29 @@ const ASSEMBLY_CLAUSES = [
 const COMMERCE = ["figaro-commerce"] as const;
 const keys = (names: readonly string[]) => names.map((n) => keyOf(n));
 
-/** A canvas session: root + one sub-order, exactly as the designer draws them. */
-function drawCanvas(): { orders: Order[]; processId: string; session: ReturnType<typeof startSyntheticSession> } {
-    const session = startSyntheticSession();
-    const root = createSyntheticRootOrder(session);
-    const sub = createSyntheticSubOrder(session, root.order);
-    return { orders: [root.order, sub.order], processId: session.processId, session };
-}
-
-
-/** Wrap drawn orders + a clause composition into the snapshot the canvas
- *  autosaves. */
-function snapshotOf(
-    drawn: ReturnType<typeof drawCanvas>,
+/** The snapshot the canvas autosaves of a drawn root and sub-order
+ *  (`drawCanvas()`) and a clause composition, under this file's words. */
+function reviewDraft(
+    drawn: DrawnCanvas,
     composition: Partial<Pick<DesignSnapshot, "clausesByOrderId" | "processClauses" | "registeredByOrderId">> = {},
 ): DesignSnapshot {
-    return {
+    return snapshotOf(drawn, {
         slug: "asm-draft-review",
         name: "Equipment hire",
         summary: "Hirer and owner, condition attested on return.",
         description: "A two-order composition drawn on the canvas.",
-        processId: drawn.processId,
-        nextOrderIndex: drawn.session.nextOrderIndex,
-        nextSellerIndex: drawn.session.nextSellerIndex,
-        orders: drawn.orders,
-        createdAt: 1,
-        updatedAt: 1,
         ...composition,
-    };
+    });
 }
 
 describe("projectSnapshotForReview — the review reads the bytes publish sends", () => {
-    let drawn: ReturnType<typeof drawCanvas>;
+    let drawn: DrawnCanvas;
     let composed: DesignSnapshot;
 
     beforeAll(async () => {
         await primeClauseSpecs([...ORDER_CLAUSES, ...ASSEMBLY_CLAUSES, ...COMMERCE]);
         drawn = drawCanvas();
-        composed = snapshotOf(drawn, {
+        composed = reviewDraft(drawn, {
             // What ticking a checkbox in the order drawer leaves behind: the
             // clause key is the selection; `{}` is a clause with no design fills.
             clausesByOrderId: {
@@ -189,7 +167,7 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
 });
 
 describe("projectSnapshotForReview — malformed and empty compositions", () => {
-    let drawn: ReturnType<typeof drawCanvas>;
+    let drawn: DrawnCanvas;
 
     beforeAll(async () => {
         await primeClauseSpecs([...ORDER_CLAUSES, ...ASSEMBLY_CLAUSES, ...COMMERCE]);
@@ -197,7 +175,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
     });
 
     it("refuses, without throwing, when an assembly-scoped clause sits on an order", () => {
-        const review = projectSnapshotForReview(snapshotOf(drawn, {
+        const review = projectSnapshotForReview(reviewDraft(drawn, {
             clausesByOrderId: { [drawn.orders[0].orderHash]: { [keyOf("figaro-applicable-law")]: {} } },
         }));
         expect(review.ok).toBe(false);
@@ -206,7 +184,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
     });
 
     it("refuses, without throwing, when an agreement-scoped clause sits at assembly level", () => {
-        const review = projectSnapshotForReview(snapshotOf(drawn, {
+        const review = projectSnapshotForReview(reviewDraft(drawn, {
             processClauses: { [keyOf("figaro-schedule")]: {} },
         }));
         expect(review.ok).toBe(false);
@@ -215,7 +193,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
     });
 
     it("refuses, without throwing, a draft whose orders compose no clause", () => {
-        const review = projectSnapshotForReview(snapshotOf(drawn));
+        const review = projectSnapshotForReview(reviewDraft(drawn));
         expect(review.ok).toBe(false);
         if (review.ok) return;
         expect(review.error).toMatch(/composes no clause/);
@@ -228,7 +206,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
 // (docs-site/site/protocol/clauses.mdx, the paragraph on `block.design.article`), so it
 // names no order as lacking line items.
 describe("projectSnapshotForReview — an order's line items are any clause's", () => {
-    let drawn: ReturnType<typeof drawCanvas>;
+    let drawn: DrawnCanvas;
     let itemized: `0x${string}`;
 
     beforeAll(async () => {
@@ -262,15 +240,13 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
                 runtime: { interaction: null },
             },
         };
-        const { clauseKey, bytes } = pinSpec(stranger);
-        const uri = "mem://a-strangers-itemized-bill";
-        setClauseSpecFetcher(async (u) => (u === uri ? bytes : canonicalFileBytes(u)));
-        await loadClauseSpec(clauseKey, uri);
-        itemized = clauseKey;
+        const pinned = pinSpec(stranger);
+        await loadPinnedBesideFiles({ "mem://a-strangers-itemized-bill": pinned });
+        itemized = pinned.clauseKey;
     });
 
     it("names no order of a draft whose orders compose a stranger's itemized clause under another field name", () => {
-        const review = projectSnapshotForReview(snapshotOf(drawn, {
+        const review = projectSnapshotForReview(reviewDraft(drawn, {
             clausesByOrderId: Object.fromEntries(drawn.orders.map((o) => [o.orderHash, { [itemized]: {} }])),
         }));
         if (!review.ok) throw new Error(review.error);
@@ -283,7 +259,7 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
     });
 
     it("names no order of a draft whose orders compose figaro-commerce, or no itemized clause at all", () => {
-        const review = projectSnapshotForReview(snapshotOf(drawn, {
+        const review = projectSnapshotForReview(reviewDraft(drawn, {
             clausesByOrderId: {
                 [drawn.orders[0].orderHash]: { [keyOf("figaro-commerce")]: {} },
                 [drawn.orders[1].orderHash]: { [keyOf("figaro-schedule")]: {} },
@@ -331,8 +307,7 @@ describe("assemblyClauseDefaults", () => {
         // fill (the forum clauses are the buyer's), so the exemplar is a
         // registered spec of its own: the kleros spec with the subcourt as a
         // defaulted design fill, under another id.
-        const CLAUSES_DIR = path.resolve(process.cwd(), "../clauses");
-        const kleros = JSON.parse(readFileSync(path.join(CLAUSES_DIR, "figaro-arbitration-kleros.json"), "utf8")) as {
+        const kleros = authoredSpec("figaro-arbitration-kleros") as {
             fields: Record<string, unknown>[]; block: { design: Record<string, unknown> };
         };
         const defaulted = {
@@ -342,10 +317,9 @@ describe("assemblyClauseDefaults", () => {
             fields: kleros.fields.map((f) => (f.name === "klerosCourt" ? { ...f, default: "general" } : f)),
             block: { ...kleros.block, design: { ...kleros.block.design, fills: ["klerosCourt"] } },
         };
-        const { clauseKey, bytes } = pinSpec(defaulted);
-        const uri = "mem://arbitration-defaulted";
-        setClauseSpecFetcher(async (u) => (u === uri ? bytes : canonicalFileBytes(u)));
-        await loadClauseSpec(clauseKey, uri);
+        const pinned = pinSpec(defaulted);
+        const { clauseKey } = pinned;
+        await loadPinnedBesideFiles({ "mem://arbitration-defaulted": pinned });
         const seeded = assemblyClauseDefaults(clauseKey);
         expect(seeded.klerosCourt).toBe("general");
         expect(unfilledAssemblyTerms({ [clauseKey]: seeded })).toEqual([]);

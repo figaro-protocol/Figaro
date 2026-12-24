@@ -20,8 +20,8 @@ import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Agreement, Hex } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 
 const chain = vi.hoisted(() => ({ attestations: [] as unknown[], agreements: new Map<string, unknown>() }));
 
@@ -55,10 +55,9 @@ const RECEIVED_READING = "received-reading-9-degrees";
 let clauseKey: Hex;
 
 beforeAll(async () => {
-    const { clauseKey: key, bytes } = pinSpec(SPEC);
-    clauseKey = key;
-    setClauseSpecFetcher(async () => bytes);
-    await loadClauseSpec(clauseKey, "mem://private-reading");
+    const pinned = pinSpec(SPEC);
+    clauseKey = pinned.clauseKey;
+    await loadPinned(pinned, "mem://private-reading");
 
     const kept = witness(KEPT_READING, KEPT_BLINDING);
     const received = witness(RECEIVED_READING, RECEIVED_BLINDING);

@@ -8,8 +8,6 @@
  * dispatch key is the spec's own declaration.
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { render, screen, waitFor, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -21,6 +19,7 @@ import {
     type FieldSpec,
 } from "@figaro-protocol/sdk/clauses";
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { authoredSpec } from "../lib/primeClauseSpecs";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
 
 const geohashField: FieldSpec = {
@@ -190,9 +189,7 @@ describe("FieldControl value-driven format + disposition grain cap", () => {
 // (`@figaro-protocol/sdk/clauses`): the form truncates to it, and the SDK's
 // content validation refuses a value past it. The spec's `maxLength` is wider.
 describe("the geolocation spec's public codes, as this checkout writes them", () => {
-    const spec = JSON.parse(
-        readFileSync(path.resolve(process.cwd(), "../clauses/figaro-geolocation.json"), "utf8"),
-    ) as { fields: FieldSpec[] };
+    const spec = authoredSpec("figaro-geolocation") as { fields: FieldSpec[] };
 
     it.each(["origin", "destination"])(
         "a door-grade geohash typed into the public %s is committed at six characters",

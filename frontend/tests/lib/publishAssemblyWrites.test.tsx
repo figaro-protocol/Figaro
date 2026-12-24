@@ -22,6 +22,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, agreementHashOf, maxOrdersResolvableForGasLimit, processDesignHashOf, type ProcessDesign, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
+import { caught } from "../support/readStates";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
 const KEY_REGISTRY = "0x00000000000000000000000000000000000a5501";
@@ -65,7 +66,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 
 import { useRegisterDesignedAgreement, usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { activeChain } from "@/lib/shared/chains";
-import { createSyntheticRootOrder, createSyntheticSubOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
@@ -104,29 +105,16 @@ beforeEach(() => {
 /** A root and one sub-order, each composing a clause of its own, so the
  *  build composes two new agreements beside the assembly. */
 function snapshot(): DesignSnapshot {
-    const session = startSyntheticSession();
-    const root = createSyntheticRootOrder(session);
-    const sub = createSyntheticSubOrder(session, root.order);
-    return {
+    const drawn = drawCanvas();
+    const [root, sub] = drawn.orders;
+    return snapshotOf(drawn, {
         slug: "publish-writes",
         name: "Publish writes",
-        processId: session.processId,
-        nextOrderIndex: session.nextOrderIndex,
-        nextSellerIndex: session.nextSellerIndex,
-        orders: [root.order, sub.order],
-        createdAt: 1,
-        updatedAt: 1,
         clausesByOrderId: {
-            [root.order.orderHash]: { [keyOf("figaro-schedule")]: {} },
-            [sub.order.orderHash]: { [keyOf("figaro-acceptance-criteria")]: {} },
+            [root.orderHash]: { [keyOf("figaro-schedule")]: {} },
+            [sub.orderHash]: { [keyOf("figaro-acceptance-criteria")]: {} },
         },
-    };
-}
-
-async function caught(run: () => Promise<unknown>): Promise<unknown> {
-    let out: unknown;
-    await act(async () => { try { await run(); } catch (e) { out = e; } });
-    return out;
+    });
 }
 
 describe("useRegisterDesignedAgreement — one order's agreement registered on its own", () => {

@@ -28,13 +28,8 @@ import {
     uniqueDraftSlug,
     type DesignSnapshot,
 } from "@/lib/designer/syntheticDesignStore";
-import {
-    buildSyntheticOrder,
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
-    startSyntheticSession,
-    syntheticAddress,
-} from "@/lib/designer/syntheticProcess";
+import { buildSyntheticOrder, syntheticAddress } from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import {
     snapshotAssemblyIdentity,
     snapshotToAssembly,
@@ -49,21 +44,10 @@ describe("syntheticDesignStore round-trip", () => {
     });
 
     it("a draft built by the real canvas builders survives save -> load", () => {
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        const sub = createSyntheticSubOrder(session, root.order);
+        const drawn = drawCanvas();
+        const [root, sub] = drawn.orders;
 
-        const snapshot: DesignSnapshot = {
-            slug: "asm-draft-roundtrip",
-            name: "round-trip",
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order, sub.order],
-            clausesByOrderId: {},
-            createdAt: 1,
-            updatedAt: 1,
-        };
+        const snapshot = snapshotOf(drawn, { slug: "asm-draft-roundtrip", name: "round-trip", clausesByOrderId: {} });
 
         saveNamedDraft(snapshot);
         const loaded = loadNamedDraft("asm-draft-roundtrip");
@@ -72,8 +56,8 @@ describe("syntheticDesignStore round-trip", () => {
         // "Assembly not found" review-page symptom.
         expect(loaded).not.toBeNull();
         expect(loaded!.orders).toHaveLength(2);
-        expect(loaded!.orders[1].payment).toBe(sub.order.payment);
-        expect(loaded!.orders[1].follows).toEqual([root.order.orderHash]);
+        expect(loaded!.orders[1].payment).toBe(sub.payment);
+        expect(loaded!.orders[1].follows).toEqual([root.orderHash]);
         // Drafts are value-free: the value fields hydrate as zeros, whatever
         // an older stored draft carried.
         expect(loaded!.orders[0].runningTotal).toBe(0n);
@@ -106,21 +90,14 @@ describe("design fills are the composition's identity — the disclosure regime"
 
     /** A one-order draft composing the clause with the given field values. */
     function draft(values: Record<string, unknown>, prose = "Regime draft"): DesignSnapshot {
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        return {
+        const drawn = drawCanvas(1);
+        return snapshotOf(drawn, {
             slug: "asm-draft-regime",
             name: prose,
             summary: prose,
             description: prose,
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order],
-            clausesByOrderId: { [root.order.orderHash]: { [CLAUSE]: values } },
-            createdAt: 1,
-            updatedAt: 1,
-        };
+            clausesByOrderId: { [drawn.orders[0].orderHash]: { [CLAUSE]: values } },
+        });
     }
 
     /** The regime tokens the SPEC admits — the enum the canvas control renders. */
@@ -214,21 +191,16 @@ describe("design fills are the composition's identity — the disclosure regime"
         const fillless = getClauseSpec(dimweight);
         expect(fillless, "the fixture clause is loaded").toBeTruthy();
         expect(clauseDesignFills(dimweight)).toHaveLength(0);
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        const base: DesignSnapshot = {
+        const drawn = drawCanvas(1);
+        const [root] = drawn.orders;
+        const base = snapshotOf(drawn, {
             slug: "asm-draft-fillless",
             name: "n", summary: "s", description: "d",
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order],
-            clausesByOrderId: { [root.order.orderHash]: { [dimweight]: {} } },
-            createdAt: 1, updatedAt: 1,
-        };
+            clausesByOrderId: { [root.orderHash]: { [dimweight]: {} } },
+        });
         const withStrayValues: DesignSnapshot = {
             ...base,
-            clausesByOrderId: { [root.order.orderHash]: { [dimweight]: { unit: "cm-kg" } } },
+            clausesByOrderId: { [root.orderHash]: { [dimweight]: { unit: "cm-kg" } } },
         };
         expect(snapshotAssemblyIdentity(withStrayValues).processDesignHash)
             .toBe(snapshotAssemblyIdentity(base).processDesignHash);
@@ -266,19 +238,7 @@ describe("syntheticDesignStore — publishing a draft removes its autosaves", ()
 
     /** A draft as the canvas writes it, from the canvas's own builders. */
     function design(slug: string, name: string, updatedAt: number): DesignSnapshot {
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        return {
-            slug,
-            name,
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order],
-            clausesByOrderId: {},
-            createdAt: updatedAt,
-            updatedAt,
-        };
+        return snapshotOf(drawCanvas(1), { slug, name, clausesByOrderId: {}, createdAt: updatedAt, updatedAt });
     }
 
     function designerKeys(): string[] {
@@ -334,19 +294,15 @@ describe("syntheticDesignStore — a stored draft the store cannot read", () => 
         window.localStorage.setItem("figaro:designer:autosave:new", JSON.stringify(earlierDraft("new")));
         window.localStorage.setItem("figaro:designer:autosave:drafts:earlier", JSON.stringify(earlierDraft("earlier")));
         window.localStorage.setItem("figaro:designer:drafts", JSON.stringify([{ slug: "earlier", name: "Earlier", updatedAt: 1, orderCount: 1 }]));
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        saveNamedDraft({
-            slug: "current", name: "Current", processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex, nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order], createdAt: 2, updatedAt: 2,
-        });
+        const drawn = drawCanvas(1);
+        const [root] = drawn.orders;
+        saveNamedDraft(snapshotOf(drawn, { slug: "current", name: "Current", createdAt: 2, updatedAt: 2 }));
 
         expect(() => loadNamedDraft("earlier")).not.toThrow();
         expect(loadNamedDraft("earlier")).toBeNull();
         expect(loadAutosave(null)).toBeNull();
         expect(resumeNamedDraft("earlier")).toBeNull();
-        expect(loadNamedDraft("current")?.orders[0].orderHash).toBe(root.order.orderHash);
+        expect(loadNamedDraft("current")?.orders[0].orderHash).toBe(root.orderHash);
         expect(listNamedDrafts().map((d) => d.slug)).toEqual(["current"]);
         // The unreadable draft's slug stays taken: a new draft never writes over it.
         expect(uniqueDraftSlug("earlier")).toBe("earlier-2");

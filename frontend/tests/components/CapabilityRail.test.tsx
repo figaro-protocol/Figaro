@@ -9,23 +9,22 @@ import type { ContractCall } from "@/lib/shared/contractWrite";
 // 90,000 gas at 1 gwei, and records each call it was asked to estimate. An
 // estimate of a call whose function is named in `refused` fails, as the
 // chain's does for a call that would revert.
-const gas = vi.hoisted(() => {
-    const g = {
-        estimated: [] as unknown[],
-        refused: new Set<string>(),
-        client: {
-            chain: { id: 31337 },
-            estimateContractGas: async (call: { functionName: string }) => {
-                g.estimated.push(call);
-                if (g.refused.has(call.functionName)) throw new Error("execution reverted");
-                return 90_000n;
-            },
-            getGasPrice: async () => 1_000_000_000n,
+const gas = vi.hoisted(() => ({
+    estimated: [] as unknown[],
+    refused: new Set<string>(),
+}));
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    const client = gasPricedClient({
+        gas: (call: { functionName: string }) => {
+            if (gas.refused.has(call.functionName)) throw new Error("execution reverted");
+            return 90_000n;
         },
-    };
-    return g;
+        gasPrice: 1_000_000_000n,
+        estimated: (call: { functionName: string }) => { gas.estimated.push(call); },
+    });
+    return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
 });
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => gas.client }));
 
 // The rail renders only id/label/actionKind/eventCode/inputFields; cast a
 // minimal object (preconditions and the nested action/source aren't read for

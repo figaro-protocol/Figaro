@@ -19,8 +19,9 @@ import { ContractFunctionRevertedError, encodeErrorResult, keccak256, type Abi }
 import { revertOf } from "../support/contractRevert";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 import { testCaseTitles } from "../support/testTitles";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { treeSourceFiles } from "./__fixtures__/sourceTree";
 import {
     KEY_REGISTRY_ABI,
     CLAUSE_KIND,
@@ -435,22 +436,14 @@ const CENSUS: Census = {
  *  above, so the scan has no token in them; each is still a site. */
 const INDIRECT = ["lib/composability/useSwapFunding.ts"];
 
-function sourceFiles(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-        const full = path.join(dir, name);
-        if (statSync(full).isDirectory()) return sourceFiles(full);
-        return /\.(ts|tsx)$/.test(name) && !/\.d\.ts$/.test(name) ? [full] : [];
-    });
-}
-
 function scanWriteTokens(): Record<string, Partial<Record<(typeof WRITE_TOKENS)[number], number>>> {
     const found: Record<string, Partial<Record<(typeof WRITE_TOKENS)[number], number>>> = {};
-    for (const file of ["app", "components", "hooks", "lib"].flatMap(sourceFiles)) {
+    for (const file of treeSourceFiles(process.cwd(), ["app", "components", "hooks", "lib"])) {
         const text = readFileSync(file, "utf8");
         for (const token of WRITE_TOKENS) {
             const count = (text.match(new RegExp(`\\b${token}\\s*\\(`, "g")) ?? []).length;
             if (count === 0) continue;
-            (found[file.split(path.sep).join("/")] ??= {})[token] = count;
+            (found[path.relative(process.cwd(), file).split(path.sep).join("/")] ??= {})[token] = count;
         }
     }
     return found;

@@ -47,13 +47,13 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n } }) }));
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { executeAssemblyCheckout, planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const LEAD = "0x2222222222222222222222222222222222222222" as const;
@@ -74,8 +74,7 @@ let params: AssemblyCheckoutParams & { salt: (nodeId: string) => bigint; deadlin
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://swap-legs-service" ? SERVICE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(SERVICE.clauseKey, "mem://swap-legs-service");
+    await loadPinnedBesideFiles({ "mem://swap-legs-service": SERVICE });
     const root = { [keyOf("figaro-commerce")]: {} };
     const sub = { [SERVICE.clauseKey]: {} };
     const rootHash = agreementHashOf({ clauses: root });

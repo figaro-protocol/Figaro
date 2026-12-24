@@ -37,10 +37,11 @@ import {
 } from "@/lib/core/witnessContent";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** The wallet and chain every keep and read below is made for. */
@@ -72,8 +73,7 @@ const PRIVATE = pinSpec(PRIVATE_SPEC);
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-proximity-policy"]);
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://test-private-witness");
+    await loadPinned(PRIVATE, "mem://test-private-witness");
 });
 
 function proximityContent(): Hex {
@@ -364,11 +364,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
     });
 
     beforeAll(async () => {
-        const bytes: Record<string, string> = { "mem://ladder": LADDER.bytes, "mem://mirror": MIRROR.bytes, "mem://public": PUBLIC.bytes };
-        setClauseSpecFetcher(async (uri) => bytes[uri] ?? PRIVATE.bytes);
-        await loadClauseSpec(LADDER.clauseKey, "mem://ladder");
-        await loadClauseSpec(MIRROR.clauseKey, "mem://mirror");
-        await loadClauseSpec(PUBLIC.clauseKey, "mem://public");
+        await loadPinnedSpecs(LADDER, MIRROR, PUBLIC);
     });
 
     const ladderEvent = () => encodeContentFromSpec(getClauseSpec(LADDER.clauseKey)!, { eventType: "delivered", blinding: `0x${"5e".repeat(32)}` });

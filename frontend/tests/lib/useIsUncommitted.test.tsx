@@ -34,19 +34,14 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => 
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
 import { flushMicrotasks } from "../support/readStates";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const PAYLOAD = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: "0x00000000000000000000000000000000000000b1",
-        seller: "0x00000000000000000000000000000000000000a1",
+    commitment: madeUpCommitment({
+        buyer: "0x00000000000000000000000000000000000000b1", seller: "0x00000000000000000000000000000000000000a1",
         token: "0x00000000000000000000000000000000000000d1",
-        payment: 10n,
-        runningTotal: 10n,
-        checkoutHash: `0x${"c4".repeat(32)}`,
-        salt: 1n,
-        commitDeadline: 2_000_000_000n,
-    },
+        payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
+    }),
     agreement: { clauses: [] },
     buyerSig: "0xdeadbeef",
 } as unknown as CommitmentPayload;

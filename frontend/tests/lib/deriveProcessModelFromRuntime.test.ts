@@ -2,7 +2,7 @@ import { beforeAll, describe, it, expect } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { PROVENANCE_LEAF_KEY, hashClauseData, provenanceContentRef } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
@@ -274,8 +274,7 @@ describe("witness-stage cards — several orders in one process", () => {
     ]);
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => pinned.bytes);
-        await loadClauseSpec(pinned.clauseKey, "mem://test-witness-reading");
+        await loadPinned(pinned, "mem://test-witness-reading");
     });
 
     const witnessCards = (address: string): CapabilityModel[] =>
@@ -340,8 +339,7 @@ describe("process-log ladders — every party advances its own log", () => {
     ]);
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => pinned.bytes);
-        await loadClauseSpec(pinned.clauseKey, "mem://test-ladder-log");
+        await loadPinned(pinned, "mem://test-ladder-log");
     });
 
     const ladderCards = (address: string, attestations: RuntimeAttestation[] = []) =>
@@ -398,8 +396,7 @@ describe("a process-log clause that marks no ladder offers no ladder step", () =
     ]);
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => pinned.bytes);
-        await loadClauseSpec(pinned.clauseKey, "mem://test-unmarked-log");
+        await loadPinned(pinned, "mem://test-unmarked-log");
     });
 
     it("neither party is offered a step of the enum", () => {
@@ -450,9 +447,7 @@ describe("cards offer no input for a blinding field", () => {
     ]);
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async (uri) => (uri === "mem://ladder" ? ladderPin.bytes : witnessPin.bytes));
-        await loadClauseSpec(ladderPin.clauseKey, "mem://ladder");
-        await loadClauseSpec(witnessPin.clauseKey, "mem://witness");
+        await loadPinnedSpecs(ladderPin, witnessPin);
     });
 
     const cards = (clauseKey: string) => deriveProcessModelFromRuntime(summary, [order], agreements, BUYER, undefined, [])
@@ -501,8 +496,7 @@ describe("a process-log ladder at an ordinal that declares a stage set", () => {
     ]);
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => pinned.bytes);
-        await loadClauseSpec(pinned.clauseKey, "mem://test-hybrid-ladder-log");
+        await loadPinned(pinned, "mem://test-hybrid-ladder-log");
     });
 
     const cards = (attestations: RuntimeAttestation[] = []) =>

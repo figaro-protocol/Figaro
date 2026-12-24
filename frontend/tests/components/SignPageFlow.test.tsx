@@ -27,8 +27,9 @@ import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, 
 import { registeredLog } from "../support/registeredLog";
 import { tokenFigure } from "@/lib/shared/utils";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { _resetClauseSpecCache_TESTING_ONLY, specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -191,6 +192,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 import { signedOrder } from "../support/signedOrder";
+import { gasPricedClient } from "../support/gasClient";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -514,8 +516,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     /** A payload naming an unread design whose clauses the cache does not
      *  hold: built while the specs are loaded, then the cache is emptied. */
     async function unreadPayloadWithColdCache(): Promise<{ payload: CommitmentPayload; commerce: Hex }> {
-        setClauseSpecFetcher(async (uri) => (uri === "mem://extra" ? EXTRA.bytes : canonicalFileBytes(uri)));
-        await loadClauseSpec(EXTRA.clauseKey, "mem://extra");
+        await loadPinnedBesideFiles({ "mem://extra": EXTRA });
         const commerce = keyOf("figaro-commerce");
         const p = payload();
         const clauses = [...p.agreement.clauses, ...buildOrderAgreement(BUYER, SELLER, { [EXTRA.clauseKey]: { note: "x" } }, specSource()).agreement.clauses];
@@ -797,14 +798,12 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
 
     async function openSigned() {
         estimated = [];
-        m.client = {
+        m.client = gasPricedClient({
             ...plainClient,
-            estimateContractGas: async (config: Estimated) => {
-                estimated.push(config);
-                return 90_000n;
-            },
-            getGasPrice: async () => 2_000_000_000n,
-        } as typeof m.client;
+            gas: 90_000n,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: Estimated) => { estimated.push(config); },
+        }) as typeof m.client;
         m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
         render(<SignPage />);
         await flush();
@@ -910,11 +909,12 @@ describe("/sign — the gas cost of the counter-sign's commit, while the wallet 
 
     async function sending(estimate: () => Promise<bigint>, broadcastCall: unknown) {
         estimated = [];
-        m.client = {
+        m.client = gasPricedClient({
             ...plainClient,
-            estimateContractGas: async (config: unknown) => { estimated.push(config); return estimate(); },
-            getGasPrice: async () => 2_000_000_000n,
-        } as typeof m.client;
+            gas: estimate,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: unknown) => { estimated.push(config); },
+        }) as typeof m.client;
         m.flow = { ...m.flow, step: "committing", broadcastCall };
         m.search = await sealedLink(payload());
         render(<SignPage />);
@@ -1111,8 +1111,7 @@ describe("/sign — a race draft in its public form", () => {
     const SECRET = "Back door of 41 Quay Street";
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async (uri) => (uri === "mem://sign-drop-off" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-        await loadClauseSpec(PRIVATE.clauseKey, "mem://sign-drop-off");
+        await loadPinnedBesideFiles({ "mem://sign-drop-off": PRIVATE });
     });
     beforeEach(() => {
         m.buyerProfile = "with-key";

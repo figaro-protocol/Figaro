@@ -21,8 +21,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
 import { CORE_ABI, type Agreement, type Hex } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 import { attestationLog, orderCommittedLog, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
 const m = vi.hoisted(() => ({
@@ -84,8 +84,7 @@ const row = (log: FixtureLog) => ({ ...log, args: log.args ?? decodeEventLog({ a
 beforeAll(async () => {
     const pinned = pinSpec(SPEC);
     clauseKey = pinned.clauseKey;
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(clauseKey, "mem://private-timeline");
+    await loadPinned(pinned, "mem://private-timeline");
 
     const kept = witness(KEPT_READING, KEPT_BLINDING);
     const received = witness(RECEIVED_READING, RECEIVED_BLINDING);

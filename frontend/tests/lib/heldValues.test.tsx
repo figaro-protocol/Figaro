@@ -14,9 +14,10 @@ import path from "node:path";
 import { BaseError, ContractFunctionRevertedError, type Abi } from "viem";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 import type { Hex } from "@figaro-protocol/sdk";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { HeldValuesHint } from "@figaro-protocol/sdk";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 const chain = vi.hoisted(() => ({ id: 11155111, readContract: undefined as unknown }));
 vi.mock("wagmi", () => ({
@@ -64,11 +65,10 @@ let courtField: FieldSpec & { type: "enum" };
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-arbitration-kleros"]);
     kleros = keyOf("figaro-arbitration-kleros");
-    const raw = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-arbitration-kleros.json"), "utf8")) as Record<string, unknown>;
-    const { clauseKey, bytes } = pinSpec({ ...raw, clauseId: "figaro-arbitration-lookalike", title: "Another court clause" });
-    lookalike = clauseKey;
-    setClauseSpecFetcher(async (uri) => (uri === "mem://lookalike" ? bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(lookalike, "mem://lookalike");
+    const raw = authoredSpec("figaro-arbitration-kleros") as Record<string, unknown>;
+    const pinned = pinSpec({ ...raw, clauseId: "figaro-arbitration-lookalike", title: "Another court clause" });
+    lookalike = pinned.clauseKey;
+    await loadPinnedBesideFiles({ "mem://lookalike": pinned });
     const spec = getClauseSpec(kleros)!;
     hint = spec.block!.checkout.heldValues.klerosCourt!;
     courtField = spec.fields.find((f) => f.name === "klerosCourt") as FieldSpec & { type: "enum" };

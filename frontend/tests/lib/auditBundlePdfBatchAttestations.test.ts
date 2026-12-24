@@ -13,8 +13,6 @@
  * entry with `universe: "batch"`, beside the coordinator's with `"direct"`,
  * and the timeline names it as the batch path's.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
@@ -39,13 +37,14 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegister
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { OrderState, type Order } from "@/lib/core/store";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
-import { pinSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 // A process-log clause (article `attestations`), so its attestations are
 // placed in the clause's timeline.
-const base = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-consent.json"), "utf8"));
+const base = authoredSpec("figaro-consent");
 const LOG = pinSpec({ ...base, version: 77, block: { ...base.block, design: { ...base.block.design, article: "attestations" } } });
 
 const ORDER = word(0x0d);
@@ -73,8 +72,7 @@ const CLIENT = {
 describe("buildAuditBundleData reads both paths", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        setClauseSpecFetcher(async (uri) => (uri === `mem://${LOG.clauseKey}` ? LOG.bytes : ""));
-        await loadClauseSpec(LOG.clauseKey, `mem://${LOG.clauseKey}`);
+        await loadPinnedSpecs(LOG);
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             rows[opts.address.toLowerCase()]?.[opts.eventName] ?? []);
     });

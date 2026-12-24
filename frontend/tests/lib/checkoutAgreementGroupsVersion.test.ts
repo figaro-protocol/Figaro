@@ -6,20 +6,17 @@
  * are ordinary clauses: each is listed, since the buyer signs it, and each is
  * fillable exactly when its own spec leaves the buyer a field.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buyerAuthoredFields, deriveAgreementGroups, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
     getClauseSpec,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const LEAD = "0x1111111111111111111111111111111111111111" as const;
-const v1 = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-consent.json"), "utf8"));
+const v1 = authoredSpec("figaro-consent");
 const v99 = { ...v1, version: 99, block: { ...v1.block, design: { ...v1.block.design, article: "mandatory", fills: [] } } };
 const SPEC_V1 = pinSpec(v1);
 const V99 = pinSpec(v99);
@@ -37,16 +34,11 @@ const reviewed = (groups: ReturnType<typeof groupsFor>, key: string) =>
 const rowOf = (groups: ReturnType<typeof groupsFor>, key: string, clauseKey: string) =>
     groups.find((g) => g.key === key)?.clauses.find((c) => c.clauseKey === clauseKey);
 
-/** Serve the pinned bytes of each spec at its own URI. */
-async function load(...pins: { clauseKey: `0x${string}`; bytes: string }[]): Promise<void> {
-    _resetClauseSpecCache_TESTING_ONLY();
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
-}
-
 describe("deriveAgreementGroups — spec reads by key", () => {
-    beforeAll(async () => { await load(SPEC_V1, V99); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(SPEC_V1, V99);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("two specs of one name are loaded as two keys", () => {
@@ -104,7 +96,10 @@ describe("buyerAuthoredFields — the offered fields are the composed key's", ()
         block: { ...v1.block, design: { ...v1.block.design, fills: [] } },
     };
     const SPEC_V50 = pinSpec(v50);
-    beforeAll(async () => { await load(SPEC_V1, SPEC_V50); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(SPEC_V1, SPEC_V50);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("both specs are loaded; the reads by key stay apart", () => {

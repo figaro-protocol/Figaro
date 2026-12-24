@@ -15,6 +15,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUYER, SELLER } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -350,13 +351,12 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
     beforeEach(() => {
         wallet.address = SELLER;
         wallet.estimated = [];
-        wallet.client = {
-            estimateContractGas: (config: { functionName: string; address: string; args: unknown[] }) => {
-                wallet.estimated.push(config);
-                return Promise.resolve(50_000n);
-            },
-            getGasPrice: () => Promise.resolve(2_000_000_000n),
-        };
+        wallet.client = gasPricedClient({
+            chain: undefined,
+            gas: 50_000n,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: { functionName: string; address: string; args: unknown[] }) => { wallet.estimated.push(config); },
+        });
     });
     afterEach(() => {
         wallet.client = undefined;
@@ -403,7 +403,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
 
     it("while the accept sends its commit, shows nothing when the estimate fails", async () => {
         approval.covered = true;
-        wallet.client = { estimateContractGas: () => Promise.reject(new Error("execution reverted")), getGasPrice: () => Promise.resolve(2_000_000_000n) };
+        wallet.client = gasPricedClient({ chain: undefined, gas: () => Promise.reject(new Error("execution reverted")), gasPrice: 2_000_000_000n });
         accepting(SENDING);
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => setTimeout(r, 0));

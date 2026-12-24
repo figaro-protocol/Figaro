@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TOKEN } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 /**
@@ -44,11 +45,11 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 // The page's public client, one object as wagmi's is: it prices the first
 // transaction at 60,000 gas at 1 gwei.
 const estimated: Array<{ functionName: string; args: unknown[] }> = [];
-const client = {
-    chain: { id: 31337 },
-    estimateContractGas: async (config: { functionName: string; args: unknown[] }) => { estimated.push(config); return 60_000n; },
-    getGasPrice: async () => 1_000_000_000n,
-};
+const client = gasPricedClient({
+    gas: 60_000n,
+    gasPrice: 1_000_000_000n,
+    estimated: (config: { functionName: string; args: unknown[] }) => { estimated.push(config); },
+});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";

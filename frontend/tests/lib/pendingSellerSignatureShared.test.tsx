@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { callbacks, makeServices, useAccountMock, useWalletClientMock, wrapper } from "../support/orderInbox";
+import { callbacks, makeServices, useAccountMock, useWalletClientMock } from "../support/orderInbox";
+import { wrapper } from "../support/servicesWrapper";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
     usePendingSellerSignature,

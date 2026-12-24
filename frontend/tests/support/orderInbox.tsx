@@ -1,13 +1,11 @@
 /**
  * The inbox of relayed orders a test delivers into: the messaging service that
- * keeps each subscription's callback, and the provider that hands it to the
- * hooks under test. Around it, the wallet the hooks see, which a test sets,
- * and a chain that holds no order yet and on which no new event arrives.
+ * keeps each subscription's callback (`support/servicesWrapper` hands it to
+ * the hooks under test). Around it, the wallet the hooks see, which a test
+ * sets, and a chain that holds no order yet and on which no new event arrives.
  * Import it above the hooks under test.
  */
-import type { ReactNode } from "react";
 import { vi } from "vitest";
-import { RuntimeServicesProvider } from "@/lib/data/runtimeServicesContext";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
 
 type Deliver = (payload: string, orderId: string) => Promise<void> | void;
@@ -28,12 +26,6 @@ export function makeServices(): RuntimeServices {
             },
         } as unknown as RuntimeServices["handoffMessaging"],
         handoffPersistence: {} as RuntimeServices["handoffPersistence"],
-    };
-}
-
-export function wrapper(services: RuntimeServices) {
-    return function Wrapper({ children }: { children: ReactNode }) {
-        return <RuntimeServicesProvider services={services}>{children}</RuntimeServicesProvider>;
     };
 }
 

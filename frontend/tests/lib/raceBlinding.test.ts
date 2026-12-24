@@ -7,12 +7,13 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
-import { canonicalFileBytes, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
+import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -27,17 +28,9 @@ let hydrated: HydratedProcessDesign;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://race-private" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://race-private");
+    await loadPinnedBesideFiles({ "mem://race-private": PRIVATE });
     hydrated = rootAndSubDesign({ [keyOf("figaro-commerce")]: {} }, { [PRIVATE.clauseKey]: {} });
 });
-
-const pricing = (price: bigint) => ({
-    item: { id: "svc", name: "Service", description: "", price: price.toString(), available: true },
-    payment: price,
-    unitPrice: price,
-    billedQuantity: 1,
-}) as never;
 
 describe("the dispatch race draws a blinding value per candidate's draft", () => {
     it("two candidates' drafts carry different values; the signed order carries the winner's", async () => {

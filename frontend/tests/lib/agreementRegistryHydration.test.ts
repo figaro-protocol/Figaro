@@ -52,7 +52,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 
 import { fetchRegisteredAgreement, getRegisteredAgreement, getRegisteredAgreementLoadError, hydrateAnchoredAssembly } from "@/lib/registries/useAgreementRegistry";
 import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
-import { createSyntheticRootOrder, createSyntheticSubOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { narrow } from "../../../test/fixtures/narrow";
@@ -158,20 +158,12 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
 
 describe("the designer binds a registered agreement to one agreement and composes another", () => {
     function snapshot(composition: Pick<DesignSnapshot, "clausesByOrderId" | "registeredByOrderId">): DesignSnapshot & { rootId: string; subId: string } {
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        const sub = createSyntheticSubOrder(session, root.order);
+        const drawn = drawCanvas();
+        const [root, sub] = drawn.orders;
         return {
-            slug: "bind-and-compose",
-            name: "Bind and compose",
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order, sub.order],
-            createdAt: 1,
-            updatedAt: 1,
-            rootId: root.order.orderHash,
-            subId: sub.order.orderHash,
+            ...snapshotOf(drawn, { slug: "bind-and-compose", name: "Bind and compose" }),
+            rootId: root.orderHash,
+            subId: sub.orderHash,
             ...composition,
         };
     }

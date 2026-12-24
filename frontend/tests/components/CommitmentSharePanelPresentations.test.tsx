@@ -55,7 +55,6 @@ import {
     computeCheckoutHash,
     computeOrderHash,
     presentationChallenge,
-    registerPresentationVerifier,
     type Agreement,
     type Commitment,
     type Hex,
@@ -65,13 +64,10 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
+import { registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 
 const STAND_IN = "frontend-test-stand-in-share";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string };
-    if (p.challenge !== challenge || p.audience !== audience) throw new Error("the presentation was made for another order");
-    return { kind: "shown", issuer: p.issuer, disclosed: {} };
-});
+registerStandInVerifier(STAND_IN);
 
 let clauseKey: Hex;
 
@@ -103,9 +99,9 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
     it("takes the buyer's presentation before the order leaves, and sends it with the order", async () => {
         const payload = orderHeldBy("buyer");
         render(<CommitmentSharePanel payload={payload} step="awaiting-seller" tokenDecimals={6} />);
-        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
+        const { challenge } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
         expect((await screen.findByTestId("share-own-presentations-challenge")).textContent).toBe(challenge);
-        const pasted = JSON.stringify({ standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-b" } });
+        const pasted = JSON.stringify(standInPresentation(STAND_IN, payload.commitment, CHAIN_ID, CORE, { issuer: "issuer-b" }));
         await act(async () => {
             fireEvent.change(screen.getByTestId(`share-own-presentations-input-${clauseKey.toLowerCase()}`), { target: { value: pasted } });
         });

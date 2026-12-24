@@ -34,8 +34,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 import { filing } from "../support/attestationFiling";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const PRIVATE = pinSpec({
@@ -53,8 +54,7 @@ const PRIVATE = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://kept-copy-unsent");
+    await loadPinned(PRIVATE, "mem://kept-copy-unsent");
     filing.clauseKeys = [PRIVATE.clauseKey];
 });
 

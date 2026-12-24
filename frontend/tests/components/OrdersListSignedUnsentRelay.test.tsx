@@ -15,6 +15,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE } from "../support/parties";
+import { signCommitment } from "../support/signedOrder";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
@@ -100,9 +101,7 @@ const sentCopies = () => sentCopiesOf(BUYER.address);
 const { agreement: AGREEMENT, commitment: COMMITMENT } = notedOrder(BUYER.address, SELLER, 41n);
 
 async function signedPayload(): Promise<CommitmentPayload> {
-    const buyerSig = await BUYER.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
+    const buyerSig = await signCommitment(BUYER, COMMITMENT, CORE);
     return { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig };
 }
 

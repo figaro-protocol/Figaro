@@ -5,21 +5,18 @@
  * carries a pin, while one composed under the spec that leaves it plain
  * content carries none.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { corpusInputsLoaded } from "@/lib/data/graphCorpus";
 import { readUtilityTokenPins } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const TOKEN = "0x2222222222222222222222222222222222222222" as const;
-const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
+const canonical = authoredSpec("figaro-utility-token");
 // v1 declares `currency` as plain content (no design fill), so it is never a
 // pin; v2 declares it as the designer fill, so it is one.
 const V1 = pinSpec({ ...canonical, version: 1, block: { ...canonical.block, design: { ...canonical.block.design, fills: [] } } });
@@ -31,10 +28,7 @@ const clauseSets = (clauseKey: string) => [{ [clauseKey]: { currency: TOKEN } }]
 describe("readUtilityTokenPins — the pin read from the composed key's spec", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        const docs: Record<string, string> = { "v1.json": V1.bytes, "v2.json": V2.bytes };
-        setClauseSpecFetcher(async (uri) => docs[uri]);
-        await loadClauseSpec(V1.clauseKey, "v1.json");
-        await loadClauseSpec(V2.clauseKey, "v2.json");
+        await loadPinnedSpecs(V1, V2);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 

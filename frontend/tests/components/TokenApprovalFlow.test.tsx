@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { gasPricedClient } from "../support/gasClient";
 
 const mocks = vi.hoisted(() => ({
     address: "0x1234567890123456789012345678901234567890" as `0x${string}` | undefined,
@@ -191,11 +192,11 @@ describe("TokenApprovalFlow", () => {
         mocks.allowance = 0n;
         mocks.needsApproval.mockReturnValue(true);
         const estimated: unknown[] = [];
-        mocks.client = {
-            chain: { id: 31337 },
-            estimateContractGas: async (config: unknown) => (estimated.push(config), 46_000n),
-            getGasPrice: async () => 3_000_000_000n,
-        };
+        mocks.client = gasPricedClient({
+            gas: 46_000n,
+            gasPrice: 3_000_000_000n,
+            estimated: (config: unknown) => { estimated.push(config); },
+        });
 
         renderFlow();
 

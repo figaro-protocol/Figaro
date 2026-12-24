@@ -16,9 +16,11 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
+import { caught } from "../support/readStates";
 import { agreementHashOf, type Hex, type ProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
 const UNREAD = `0x${"ab".repeat(32)}` as Hex;
@@ -89,7 +91,6 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     };
 });
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { registerAgreement, usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
@@ -99,10 +100,7 @@ import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetada
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 beforeAll(async () => {
-    const bytes = new Map([[PRIVATE.clauseKey, PRIVATE.bytes], [PUBLIC.clauseKey, PUBLIC.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri as Hex)!);
-    await loadClauseSpec(PRIVATE.clauseKey, PRIVATE.clauseKey);
-    await loadClauseSpec(PUBLIC.clauseKey, PUBLIC.clauseKey);
+    await loadPinnedSpecs(PRIVATE, PUBLIC);
 });
 
 beforeEach(() => {
@@ -120,12 +118,6 @@ beforeEach(() => {
     s.write = vi.fn(async () => `0x${"77".repeat(32)}`);
     s.updateProfile = vi.fn(async () => undefined);
 });
-
-async function caught(run: () => Promise<unknown>): Promise<Error | undefined> {
-    let out: Error | undefined;
-    await act(async () => { try { await run(); } catch (e) { out = e as Error; } });
-    return out;
-}
 
 const values = (key: Hex) => ({ [key]: { grade: "a" } });
 

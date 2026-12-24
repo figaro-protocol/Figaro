@@ -16,10 +16,9 @@ import {
     describeClause,
     describeWitness,
     getClauseSpec,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const SEAL = { name: "seal", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 const PRIVATE_SPEC = {
@@ -43,10 +42,7 @@ const value = (byte: string) => `0x${byte.repeat(32)}`;
 
 beforeAll(async () => {
     _resetClauseSpecCache_TESTING_ONLY();
-    const byUri = new Map([[`mem://private`, PRIVATE.bytes], [`mem://public`, PUBLIC.bytes]]);
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://private");
-    await loadClauseSpec(PUBLIC.clauseKey, "mem://public");
+    await loadPinnedSpecs(PRIVATE, PUBLIC);
 });
 
 describe("compareStageContent reads past a blinding field", () => {

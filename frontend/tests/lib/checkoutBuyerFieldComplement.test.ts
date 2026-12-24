@@ -13,42 +13,31 @@
  * The specs here are lookalikes pinned from the real ones with one buyer field
  * added, served by key: no clause is named as a rule.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buyerAuthoredFields, deriveAgreementGroups, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const LEAD = "0x1111111111111111111111111111111111111111" as const;
 const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 
-const raw = (name: string) => JSON.parse(readFileSync(path.resolve(process.cwd(), `../clauses/${name}.json`), "utf8"));
 const withField = (spec: Record<string, unknown>, field: Record<string, unknown>) =>
     ({ ...spec, title: `${spec.title} (lookalike)`, fields: [...(spec.fields as unknown[]), field] });
 
 /** A catalog-sourced clause (every real field in `catalogueFills`) plus one
  *  buyer field the catalog never fills. */
-const CATALOG_PLUS = pinSpec(withField(raw("figaro-hazmat"), { name: "handlingNote", type: "string", required: true, description: "The buyer's handling note." }));
+const CATALOG_PLUS = pinSpec(withField(authoredSpec("figaro-hazmat"), { name: "handlingNote", type: "string", required: true, description: "The buyer's handling note." }));
 /** The same clause as written: every field catalog-sourced. */
-const CATALOG_ONLY = pinSpec(raw("figaro-hazmat"));
+const CATALOG_ONLY = pinSpec(authoredSpec("figaro-hazmat"));
 /** A clause with a PROFILE-sourced field (`divisor`) and a MECHANICAL one
  *  (`billedMassGrams`, the walk's), plus one buyer field. */
-const PROFILE_MECHANICAL_PLUS = pinSpec(withField(raw("figaro-dimweight"), { name: "packagingNote", type: "string", required: false, description: "The buyer's packaging note." }));
+const PROFILE_MECHANICAL_PLUS = pinSpec(withField(authoredSpec("figaro-dimweight"), { name: "packagingNote", type: "string", required: false, description: "The buyer's packaging note." }));
 /** An ASSEMBLY-SCOPED clause whose one real field the designer fills, plus one
  *  buyer field. */
-const DESIGN_PLUS = pinSpec(withField(raw("figaro-utility-token"), { name: "memo", type: "string", required: true, description: "The buyer's memo." }));
-
-async function load(...pins: { clauseKey: `0x${string}`; bytes: string }[]): Promise<void> {
-    _resetClauseSpecCache_TESTING_ONLY();
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
-}
+const DESIGN_PLUS = pinSpec(withField(authoredSpec("figaro-utility-token"), { name: "memo", type: "string", required: true, description: "The buyer's memo." }));
 
 const groupsFor = (authored: Record<string, unknown>) =>
     deriveAgreementGroups({
@@ -61,7 +50,10 @@ const rowOf = (groups: ReturnType<typeof groupsFor>, key: string, clauseKey: str
 const names = (fields: readonly { name: string }[]) => fields.map((f) => f.name);
 
 describe("buyerAuthoredFields — the complement of every fills list", () => {
-    beforeAll(async () => { await load(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("subtracts the catalog's fields and offers the buyer's", () => {
@@ -83,7 +75,10 @@ describe("buyerAuthoredFields — the complement of every fills list", () => {
 });
 
 describe("deriveAgreementGroups — a row's fields, its fillable flag and the gate, from the one complement", () => {
-    beforeAll(async () => { await load(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     const authored = {

@@ -15,9 +15,7 @@ import { act, renderHook } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeFunctionData } from "viem";
 import {
-    COMMITMENT_TYPES,
     ZERO_PROCESS_ID,
-    buildDomain,
     buildOrderAgreement,
     computeCheckoutHash,
     type Commitment,
@@ -28,6 +26,7 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
 import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const CHAIN_ID = 31337;
@@ -93,9 +92,7 @@ async function incoming(): Promise<CommitmentPayload> {
         payment: 100n, runningTotal: 100n,
         checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
     };
-    const buyerSig = await buyerAccount.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-    });
+    const buyerSig = await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID);
     return { commitment, agreement, buyerSig };
 }
 

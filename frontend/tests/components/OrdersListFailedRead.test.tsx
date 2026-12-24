@@ -114,10 +114,16 @@ import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { markedOrder } from "../support/signedOrder";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
 /** What `getCoreEvents` answers: the events, their raw rows, and the same history split by path. */
 const history = (events: unknown) => ({ events, committedLogs: [], byPath: [{ path: "direct", events }] });
+/** The order of 7 base units this wallet signed and has not sent, to Anvil's account 2. */
+const unsentOrder = () => markedOrder(
+    { processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: ANVIL_ACCOUNTS[2] },
+    { payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n },
+);
 
 describe("OrdersList — a failed order read says so and shows no order", () => {
     it("the order scan fails: the one line, no row, and no 'You haven't placed or received any orders yet'", async () => {
@@ -197,18 +203,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
 describe("/orders — Send of a signed order the channel refuses", () => {
     it("keeps the tab's copy and shows the refusal, never as sent", async () => {
         const orderId = `0x${"0e".repeat(32)}`;
-        unsent.entries = [{
-            orderId,
-            payload: {
-                commitment: {
-                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: ANVIL_ACCOUNTS[2],
-                    token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-                    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-                },
-                agreement: { clauses: [] },
-                buyerSig: "0xabcdef",
-            },
-        }];
+        unsent.entries = [{ orderId, payload: { ...unsentOrder(), agreement: { clauses: [] } } }];
         unsent.kept.mockClear();
         unsent.profile = "with-key";
         unsent.sealingKey = generateOrderKeypair().publicKeyHex;
@@ -255,13 +250,7 @@ describe("/orders — no wallet and no ?wallet=", () => {
 
 describe("/orders — Send of a signed order to a seller that publishes no sealing key", () => {
     it("sends nothing, keeps the tab's copy, says the seller must publish its key first, and offers no other way to send", async () => {
-        const SELLER = ANVIL_ACCOUNTS[2];
-        const commitment = {
-            processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
-            token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-        };
-        unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { commitment, agreement: { clauses: [] }, buyerSig: "0xabcdef" } }];
+        unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { ...unsentOrder(), agreement: { clauses: [] } } }];
         unsent.kept.mockClear();
         unsent.sealed = [];
         unsent.profile = "absent";
@@ -281,18 +270,7 @@ describe("/orders — Send of a signed order to a seller that publishes no seali
 
 describe("/orders — Send of a signed order to a seller that publishes a sealing key", () => {
     const SELLER = ANVIL_ACCOUNTS[2];
-    const entry = () => ({
-        orderId: `0x${"0e".repeat(32)}`,
-        payload: {
-            commitment: {
-                processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
-                token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-                checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-            },
-            agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-            buyerSig: "0xabcdef",
-        },
-    });
+    const entry = () => ({ orderId: `0x${"0e".repeat(32)}`, payload: unsentOrder() });
 
     it("hands the channel the order sealed to that key, holding none of the agreement's text", async () => {
         unsent.entries = [entry()];

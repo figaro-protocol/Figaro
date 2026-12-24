@@ -40,6 +40,7 @@ import {
 } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 import { channelSigner, recordingChannel } from "../support/recordingChannel";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
@@ -77,8 +78,7 @@ const PRIVATE = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://test-private-filings");
+    await loadPinned(PRIVATE, "mem://test-private-filings");
 });
 
 function contentAt(stage: number, reading: string): Hex {
@@ -131,8 +131,7 @@ describe("what the receiver's page counts as a private filing", () => {
     const at = (clauseId: Hex) => [{ orderHash: ORDER, clauseId, stage: 1, contentRef: keccak256("0x01"), attester: SELLER }];
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => PUBLIC.bytes);
-        await loadClauseSpec(PUBLIC.clauseKey, "mem://test-public-filings");
+        await loadPinned(PUBLIC, "mem://test-public-filings");
         setClauseSpecFetcher(async () => { throw new Error("gateway unreachable"); });
         await loadClauseSpec(FAILED.clauseKey, "mem://test-failed-read").catch(() => undefined);
         setClauseSpecFetcher(async () => PRIVATE.bytes);

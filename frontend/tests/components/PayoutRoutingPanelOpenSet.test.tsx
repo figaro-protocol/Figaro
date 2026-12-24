@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TOKEN } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 /**
@@ -59,16 +60,16 @@ vi.mock("@/lib/core/useTokenApproval", async (importOriginal) => ({
 // The page's public client, one object as wagmi's is. Each contract holds
 // code; only the struct splitter says it supports the second interface.
 const estimated: Array<{ address: string; functionName: string; args: unknown[] }> = [];
-const client = {
-    chain: { id: 31337 },
+const client = gasPricedClient({
+    gas: 60_000n,
+    gasPrice: 1_000_000_000n,
+    estimated: (config: { address: string; functionName: string; args: unknown[] }) => { estimated.push(config); },
     getCode: async () => "0x6080604052",
     readContract: async ({ address, functionName, args }: { address: string; functionName: string; args?: readonly unknown[] }) => {
         if (functionName !== "supportsInterface") throw new Error("not a view of this contract");
         return address === STRUCT_SPLITTER && args?.[0] === STRUCT_SPLIT_ID;
     },
-    estimateContractGas: async (config: { address: string; functionName: string; args: unknown[] }) => { estimated.push(config); return 60_000n; },
-    getGasPrice: async () => 1_000_000_000n,
-};
+});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => OWNER, client: () => client }, {
     useWriteContract: () => ({ writeContractAsync: vi.fn() }),
 }));

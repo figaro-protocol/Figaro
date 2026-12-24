@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DENOM } from "../support/checkoutPageMock";
-import { QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
+import { QUOTE_DAO, payingWallet, quoteBody, statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 
 const m = vi.hoisted(() => ({
     paths: undefined as ("direct" | "batch")[] | undefined,
@@ -101,17 +101,18 @@ beforeEach(() => {
     process.env.NEXT_PUBLIC_DAO_TREASURY = QUOTE_DAO;
     m.walletClient = { data: payingWallet().wallet };
     m.quote = quoteBody();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input).endsWith("/quote")) {
-            return m.quote ? new Response(JSON.stringify(m.quote), { status: 200 }) : new Response("{}", { status: 503 });
-        }
-        if (String(input).endsWith("/status")) statusReads++;
-        return new Response(JSON.stringify({
-            wire_format_version: 1, chain_id: 31337, batch_verifier: m.relayVerifier, program_vkey: m.VKEY,
-            browser_submit_origins: [window.location.origin],
-            state_root: `0x${"00".repeat(32)}`, pending_ops: 0, batches_settled: 0,
-        }), { status: 200 });
-    }));
+    const status = () => statusBody({ batch_verifier: m.relayVerifier, program_vkey: m.VKEY });
+    stubRelayFetch({
+        status,
+        // The terms at `/quote`; any other request is answered as `/status` is.
+        other: (url) => {
+            if (url.endsWith("/quote")) {
+                return m.quote ? new Response(JSON.stringify(m.quote), { status: 200 }) : new Response("{}", { status: 503 });
+            }
+            return new Response(JSON.stringify(status()), { status: 200 });
+        },
+        sent: (url) => { if (url.endsWith("/status")) statusReads++; },
+    });
 });
 
 afterEach(() => {

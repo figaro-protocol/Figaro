@@ -29,15 +29,11 @@ import {
     type Commitment,
     type Hex,
     type RegisteredAgreement,
-    canonicalize,
-    computeClauseKey,
     withholdClauseContent,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { registeredLog } from "../support/registeredLog";
-import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs, referenceAssembly, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
@@ -264,9 +260,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
 describe("the sign gate refuses what it cannot read — and reads a registered spec the cache had not warmed", () => {
     // A clause whose spec this file never primes: its key is the hash of the
     // canonical spec `clauses/figaro-geolocation.json` holds, without `block`.
-    const raw = readFileSync(path.resolve(process.cwd(), "../clauses/figaro-geolocation.json"), "utf8");
-    const geoBytes = canonicalize(JSON.parse(raw));
-    const geoKey = computeClauseKey(JSON.parse(raw));
+    const { clauseKey: geoKey, bytes: geoBytes } = pinSpec(authoredSpec("figaro-geolocation"));
     // Public geohashes at the neighborhood grain the SDK's validation caps them to.
     const geoData = { geocodeStandard: "geohash", origin: "u4pruy", destination: "u4pruz" };
     beforeAll(async () => {

@@ -59,8 +59,9 @@ vi.mock("@/lib/core/agreementFetch", async (importOriginal) => {
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { saveAgreementUri } from "@/lib/core/agreementFetch";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const clause = (clauseId: string, title: string) => pinSpec({
     clauseId,
@@ -76,10 +77,7 @@ let checkoutA = "";
 let checkoutB = "";
 
 beforeAll(async () => {
-    const byKey = new Map([[ITEM.clauseKey, ITEM.bytes], [DELIVERY.clauseKey, DELIVERY.bytes]]);
-    setClauseSpecFetcher(async (uri: string) => byKey.get(uri.replace("mem://", "") as `0x${string}`) ?? "");
-    await loadClauseSpec(ITEM.clauseKey, `mem://${ITEM.clauseKey}`);
-    await loadClauseSpec(DELIVERY.clauseKey, `mem://${DELIVERY.clauseKey}`);
+    await loadPinnedSpecs(ITEM, DELIVERY);
     const a = buildOrderAgreement(BUYER, MERCHANT, { [ITEM.clauseKey]: { term: "paperback" } }, specSource());
     const b = buildOrderAgreement(BUYER, COURIER, { [DELIVERY.clauseKey]: { term: "same day" } }, specSource());
     checkoutA = a.checkoutHash;

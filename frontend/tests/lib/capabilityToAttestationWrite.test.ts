@@ -15,7 +15,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { pinSpec } from "./primeClauseSpecs";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { loadPinned } from "../support/pinnedSpec";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { executeTransactionCapabilityAction } from "@/lib/semantic/executeTransactionCapability";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
@@ -76,8 +77,7 @@ async function press(card: ReturnType<typeof ladderCard>) {
 
 describe("a derived ladder card reaches the attestation submitter", () => {
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => pinned.bytes);
-        await loadClauseSpec(pinned.clauseKey, "mem://test-ladder-to-write");
+        await loadPinned(pinned, "mem://test-ladder-to-write");
     });
 
     for (const [party, address] of [["seller", SELLER], ["buyer", BUYER]] as const) {

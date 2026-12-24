@@ -1,6 +1,7 @@
 /**
  * What the dispatch race's tests draft from: a design of a root order and one
- * raced sub-order, and the buyer's checkout of one coffee under it.
+ * raced sub-order, the buyer's checkout of one coffee under it, and what a
+ * candidate charges for the raced order.
  */
 import type { agreementHashOf, Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
@@ -34,3 +35,11 @@ export function coffeeCheckout<F>(design: HydratedProcessDesign, clauseFills: F)
         clauseFills,
     };
 }
+
+/** A race candidate's pricing: one unit of its one service at `price`. */
+export const pricing = (price: bigint) => ({
+    item: { id: "svc", name: "Service", description: "", price: price.toString(), available: true },
+    payment: price,
+    unitPrice: price,
+    billedQuantity: 1,
+}) as never;

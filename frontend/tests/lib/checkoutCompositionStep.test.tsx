@@ -15,10 +15,10 @@ import { agreementHashOf, type Hex, type HydratedProcessDesign } from "@figaro-p
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { executeAssemblyCheckout, type AssemblyCheckoutDeps } from "@/lib/checkout/assemblyCheckout";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
@@ -48,12 +48,7 @@ let hydrated: HydratedProcessDesign;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) =>
-        uri === "mem://composing" ? COMPOSING.bytes
-        : uri === "mem://binding" ? BINDING.bytes
-        : canonicalFileBytes(uri));
-    await loadClauseSpec(COMPOSING.clauseKey, "mem://composing");
-    await loadClauseSpec(BINDING.clauseKey, "mem://binding");
+    await loadPinnedBesideFiles({ "mem://composing": COMPOSING, "mem://binding": BINDING });
     const root = { [keyOf("figaro-commerce")]: {}, [COMPOSING.clauseKey]: {} };
     const bound = { [COMPOSING.clauseKey]: {}, [BINDING.clauseKey]: {} };
     const unbound = { [COMPOSING.clauseKey]: {} };

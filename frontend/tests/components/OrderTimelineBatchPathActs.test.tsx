@@ -46,6 +46,7 @@ import "../support/orderPageReads";
 import { COORDINATOR, ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
+import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -150,17 +151,11 @@ const AGREEMENT: Agreement = {
 let relaySent: Array<{ url: string; body: unknown }> = [];
 function relayAnswers(identity: { batch_verifier: string; program_vkey: string; browser_submit_origins?: string[] }) {
     let next = 41;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        if (url.endsWith("/status")) {
-            return new Response(JSON.stringify({
-                wire_format_version: 1, chain_id: 31337, browser_submit_origins: [window.location.origin], ...identity,
-                state_root: word(1), pending_ops: 0, batches_settled: 0,
-            }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ id: next++ }), { status: 200 });
-    }));
+    stubRelayFetch({
+        status: () => statusBody({ ...identity, state_root: word(1) }),
+        other: () => new Response(JSON.stringify({ id: next++ }), { status: 200 }),
+        sent: (url, init) => { relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined }); },
+    });
 }
 
 /** A log as a node's decoded answer carries it: its raw bytes and its args. */

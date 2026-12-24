@@ -5,8 +5,6 @@
  * nothing; a registry read that failed adds nothing, and nothing stands in.
  */
 import React from "react";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/mounted";
@@ -17,7 +15,7 @@ import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
 
 const TOKEN_A = "0x1111111111111111111111111111111111111111";
 const TOKEN_B = "0x2222222222222222222222222222222222222222";
@@ -46,7 +44,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 import { loadPinned } from "../support/pinnedSpec";
 
-const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
+const canonical = authoredSpec("figaro-utility-token");
 // The canonical spec declares `currency` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 

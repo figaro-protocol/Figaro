@@ -24,11 +24,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { privateKeyToAccount } from "viem/accounts";
 import {
-    COMMITMENT_TYPES,
     ZERO_PROCESS_ID,
-    buildDomain,
     buildOrderAgreement,
     computeCheckoutHash,
     type Commitment,
@@ -38,6 +36,7 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -91,17 +90,6 @@ function order(shape: { processId: Hex; payment: bigint; runningTotal: bigint })
     return { agreement, commitment };
 }
 
-/** The EIP-712 Commitment signature `account` makes over `commitment`, on the
- *  FigaroCore domain of the page's chain. */
-function signBy(account: PrivateKeyAccount, commitment: Commitment): Promise<Hex> {
-    return account.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE),
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment",
-        message: commitment,
-    });
-}
-
 async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
     let out: { value?: T; caught?: unknown } = {};
     await act(async () => {
@@ -144,7 +132,7 @@ describe.each(PATHS)("acceptOrder — $name", ({ signer, counterparty, counterSi
     it("with the counterparty's valid signature, asks the wallet to sign and broadcasts both signatures", async () => {
         s.address = signer.address;
         const { commitment } = order(shape);
-        const counterSig = await signBy(counterparty, commitment);
+        const counterSig = await signCommitment(counterparty, commitment, CORE, CHAIN_ID);
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const { caught } = await run(() => result.current.acceptOrder(incoming(counterSig)));
         expect(caught).toBeUndefined();
@@ -156,8 +144,8 @@ describe.each(PATHS)("acceptOrder — $name", ({ signer, counterparty, counterSi
     });
 
     const refused: Array<[string, () => Promise<Hex | undefined>]> = [
-        ["a signature by another key", () => signBy(strangerAccount, order(shape).commitment)],
-        ["the counterparty's signature over another commitment", () => signBy(counterparty, { ...order(shape).commitment, salt: 10n })],
+        ["a signature by another key", () => signCommitment(strangerAccount, order(shape).commitment, CORE, CHAIN_ID)],
+        ["the counterparty's signature over another commitment", () => signCommitment(counterparty, { ...order(shape).commitment, salt: 10n }, CORE, CHAIN_ID)],
         ["an empty signature", async () => "0x" as Hex],
         ["no signature", async () => undefined],
     ];

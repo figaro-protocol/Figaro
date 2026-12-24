@@ -14,8 +14,9 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE, SELLER } from "../support/parties";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { computeOrderHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { computeOrderHash, type Hex } from "@figaro-protocol/sdk";
 import { PRESENTATION_FORMAT, encodePresentation, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}));
@@ -28,17 +29,10 @@ import type { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/m
 const HOLDER = { address: SELLER, chainId: CHAIN_ID };
 const CLAUSE = `0x${"c1".repeat(32)}` as Hex;
 const FIELD = "shown";
-const commitment: Commitment = {
-    processId: `0x${"00".repeat(32)}` as Hex,
-    buyer: "0x2222222222222222222222222222222222222222",
-    seller: SELLER,
-    token: `0x${"44".repeat(20)}` as Hex,
-    payment: 3n,
-    runningTotal: 3n,
-    checkoutHash: `0x${"ab".repeat(32)}` as Hex,
-    salt: 1n,
-    commitDeadline: 4_000_000_000n,
-};
+const commitment = madeUpCommitment({
+    buyer: "0x2222222222222222222222222222222222222222", seller: SELLER, token: `0x${"44".repeat(20)}`,
+    payment: 3n, runningTotal: 3n, commitDeadline: 4_000_000_000n,
+});
 const orderHash = computeOrderHash(commitment, CHAIN_ID, CORE);
 const held = encodePresentation({ standard: "a-standard", presentation: { challenge: "c", audience: "a" } });
 const field = { name: FIELD, type: "string", format: PRESENTATION_FORMAT, required: true, disposition: "private" } as FieldSpec;

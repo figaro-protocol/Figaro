@@ -30,9 +30,7 @@ import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { GRANTED, OPERATOR, QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-    COMMITMENT_TYPES,
     ZERO_PROCESS_ID,
-    buildDomain,
     buildOrderAgreement,
     computeCheckoutHash,
     computeOrderHash,
@@ -46,6 +44,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { encodePresentation } from "@figaro-protocol/sdk/clauses";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -116,9 +115,7 @@ function order(processId: Hex): { agreement: CommitmentPayload["agreement"]; com
     return { agreement, commitment };
 }
 
-const buyerSignsFor = (contract: Hex, commitment: Commitment) => buyerAccount.signTypedData({
-    domain: buildDomain(CHAIN_ID, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-});
+const buyerSignsFor = (contract: Hex, commitment: Commitment) => signCommitment(buyerAccount, commitment, contract);
 
 /** A relay that quotes `quote` and admits every commitment, keeping each it
  *  was sent. */
@@ -289,9 +286,7 @@ describe("commitOrder on the batch path", () => {
     const signedByBoth = async (seller = sellerAccount) => {
         const base = order(ZERO_PROCESS_ID as Hex);
         const commitment = { ...base.commitment, seller: seller.address };
-        const sellerSig = await seller.signTypedData({
-            domain: buildDomain(CHAIN_ID, VERIFIER), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-        });
+        const sellerSig = await signCommitment(seller, commitment, VERIFIER);
         return { ...base, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment), sellerSig } as CommitmentPayload;
     };
 

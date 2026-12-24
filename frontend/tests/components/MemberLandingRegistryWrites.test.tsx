@@ -32,13 +32,15 @@ const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 vi.mock("wagmi", async () => {
     const R = await import("react");
     // One client object, as wagmi's is across renders.
-    const client = {
-        simulateContract: (call: unknown) => w.simulate(call),
+    const client = (await import("../support/gasClient")).gasPricedClient({
+        chain: undefined,
         // The gas cost line's two reads: 40,000 gas at 2 gwei.
-        estimateContractGas: async (call: unknown) => { w.estimated.push(call); return 40_000n; },
-        getGasPrice: async () => 2_000_000_000n,
+        gas: 40_000n,
+        gasPrice: 2_000_000_000n,
+        estimated: (call: unknown) => { w.estimated.push(call); },
+        simulateContract: (call: unknown) => w.simulate(call),
         waitForTransactionReceipt: async () => ({ status: "success" }),
-    };
+    });
     return (await import("../support/wagmiMock")).wagmiMock({
         address: () => w.address,
         client: () => client,

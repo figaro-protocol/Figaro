@@ -1,9 +1,24 @@
-import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import type { PrivateKeyAccount } from "viem/accounts";
+import { COMMITMENT_TYPES, buildDomain, buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
 import { madeUpCommitment } from "./madeUpCommitment";
-import { TOKEN } from "./parties";
+import { CHAIN_ID, TOKEN } from "./parties";
+
+/** The EIP-712 signature `account` makes over `commitment` under the domain
+ *  of `contract` (the Core, or a batch verifier) on `chainId`: a real one,
+ *  which recovers to the account. */
+export function signCommitment(
+    account: Pick<PrivateKeyAccount, "signTypedData">,
+    commitment: Commitment,
+    contract: Hex,
+    chainId: number = CHAIN_ID,
+): Promise<Hex> {
+    return account.signTypedData({
+        domain: buildDomain(chainId, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
+    });
+}
 
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
  *  carrying a stand-in for each signature named; `over` replaces any member

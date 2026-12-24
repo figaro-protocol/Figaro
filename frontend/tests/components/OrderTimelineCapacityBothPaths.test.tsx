@@ -23,6 +23,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PROCESS, SELLER } from "../support/parties";
+import { emitsFrom } from "../support/historyViewMock";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -89,13 +90,6 @@ function twoOrders(emitter: string): FixtureLog[] {
     ];
 }
 
-/** The page's own reads: `emitter` emits the orders, the other emitter nothing. */
-function pageReads(emitter: string, logs: FixtureLog[]) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() && opts.eventName === "OrderCommitted" ? logs : [],
-    );
-}
-
 describe("/orders/view: the line on how many orders of an open process can still resolve", () => {
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
@@ -107,7 +101,8 @@ describe("/orders/view: the line on how many orders of an open process can still
 
     it("counts a batched process's landed orders from the verifier's logs", async () => {
         const logs = twoOrders(VERIFIER);
-        pageReads(VERIFIER, logs);
+        // The page's own reads: the verifier emits the orders, the Core nothing.
+        emitsFrom(cachedGetLogsMock, VERIFIER, { OrderCommitted: logs });
         chainLogs.push(...(logs as unknown as typeof chainLogs));
         render(<OrderTimelineView processId={PROCESS} />);
 
@@ -119,7 +114,8 @@ describe("/orders/view: the line on how many orders of an open process can still
 
     it("counts a direct process's orders from the Core's getter", async () => {
         const logs = twoOrders(CORE);
-        pageReads(CORE, logs);
+        // The page's own reads: the Core emits the orders, the verifier nothing.
+        emitsFrom(cachedGetLogsMock, CORE, { OrderCommitted: logs });
         coreState.set(PROCESS.toLowerCase(), [BUYER, "0x00000000000000000000000000000000000000c1", 10n, 2n]);
         render(<OrderTimelineView processId={PROCESS as Hex} />);
 
