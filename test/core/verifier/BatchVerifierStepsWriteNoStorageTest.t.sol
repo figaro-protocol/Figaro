@@ -2,7 +2,6 @@
 pragma solidity 0.8.39;
 
 import "test/core/verifier/OperationStreamVectorsTest.t.sol";
-import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 
 /// @title The state-root spec's summaries hold: the two steps write no verifier storage
 /// @notice `certora/BatchVerifierStateRoot.spec` summarizes `_walkOperations`
@@ -14,16 +13,8 @@ import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 ///         requires that the verifier's address recorded no storage write. The
 ///         token step's writes land in the token's storage, never the verifier's.
 contract BatchVerifierStepsWriteNoStorageTest is OperationStreamVectorsFixture {
-    VerifierSteps steps;
     address payer = address(0xB0B);
     address payee = address(0xCAFE);
-
-    /// The steps contract replaces the verifier, so the wallet-code digests the
-    /// inherited helpers derive are under its domain.
-    function _deploySteps() internal {
-        steps = new VerifierSteps(address(sp1), VKEY);
-        verifier = FigaroBatchVerifier(address(steps));
-    }
 
     function _assertNoVerifierWrite(string memory what) internal {
         (, bytes32[] memory writes) = vm.accesses(address(steps));

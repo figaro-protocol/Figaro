@@ -10,6 +10,7 @@ import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
+import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 
 /// @title The operation stream's cross-language lock, chain side
 /// @notice `test/fixtures/operation-stream-vectors.json` is written by the
@@ -42,6 +43,17 @@ abstract contract OperationStreamVectorsFixture is Test {
         verifier = new FigaroBatchVerifier(address(sp1), VKEY);
         vm.warp(BLOCK_TIME);
         token = new MockERC20("Mock", "MOCK");
+    }
+
+    /// @dev The verifier with its internal steps callable, deployed by
+    ///      `_deploySteps`.
+    VerifierSteps steps;
+
+    /// @dev The steps contract replaces the verifier, so the wallet-code
+    ///      digests the helpers derive are under its domain.
+    function _deploySteps() internal {
+        steps = new VerifierSteps(address(sp1), VKEY);
+        verifier = FigaroBatchVerifier(address(steps));
     }
 
     // ── The ids FigaroCore derives, under the verifier's domain ──────
@@ -497,6 +509,44 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         _refused(_commitShape(0x03), "tag 0x03");
         for (uint256 tag = 6; tag < 256; tag++) {
             _refused(_commitShape(uint8(tag)), "an unknown tag");
+        }
+    }
+
+    /// A whole wallet-code attestation, its party's code validating it, lands
+    /// under `0x05` and is refused by name under every tag the format does
+    /// not define. A commit-shaped entry under an unknown tag (the test above)
+    /// would be refused as malformed by the attestation branch too, its role
+    /// byte or its length being wrong; this entry is the one that branch
+    /// accepts, so only the walk's last `else` refuses it. The walk is asked
+    /// through `settleBatch` and then at each of its two passes alone: the
+    /// publishing pass passes over a `0x05` entry without a question, so there
+    /// the tag is the only thing between these bytes and a landed batch.
+    function test_aWholeAttestationUnderAnUnknownTagIsRefused_atBothPassesOfTheWalk() public {
+        _deploySteps();
+        // One draw for the seller's role (even) and one for the buyer's (odd).
+        uint256 even = uint256(keccak256("an-attestation-under-an-unknown-tag")) & ~uint256(1);
+        for (uint256 role = 0; role < 2; role++) {
+            bytes memory entry = _attestationEntry(even | role, false, true);
+            assertEq(uint8(entry[1]), uint8(role), "the role byte the draw gives");
+
+            uint256 snapshot = vm.snapshotState();
+            (bool ok,) = _lands(entry);
+            assertTrue(ok, "the attestation lands under its own tag");
+            vm.revertToState(snapshot);
+            steps.walk(entry, false);
+            steps.walk(entry, true);
+
+            for (uint256 tag = 0; tag < 256; tag++) {
+                if (tag == 0x01 || tag == 0x02 || tag == 0x04 || tag == 0x05) continue;
+                entry[0] = bytes1(uint8(tag));
+                if (tag == 0x00 || tag == 0x03 || tag == 0x06 || tag == 0xff) {
+                    _refused(entry, "an attestation under an unknown tag");
+                }
+                vm.expectRevert(FigaroBatchVerifier.MalformedOperationStream.selector);
+                steps.walk(entry, false);
+                vm.expectRevert(FigaroBatchVerifier.MalformedOperationStream.selector);
+                steps.walk(entry, true);
+            }
         }
     }
 
