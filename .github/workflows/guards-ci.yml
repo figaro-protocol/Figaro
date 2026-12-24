@@ -12,6 +12,10 @@ name: Dependency Audit CI
 # the signer policy against the deployment record, the SP1 release's one owner,
 # no debug relay binary). Each proves itself first (`--self-test`), then reads the tree.
 #
+# The `no-new-copies` job refuses a change that adds a copy of code the
+# repository already holds, in any language (scripts/check-no-new-copies.mjs).
+# It has no paths filter: a copy can be added anywhere.
+#
 # The `test-selection` job checks that every Vitest and Playwright test file is
 # selected by a test run some workflow starts (scripts/check-every-test-selected.sh).
 # It has no paths filter: a change to any workflow, config or test file can leave
@@ -162,6 +166,36 @@ jobs:
 
             - name: Self-test of scripts/coverage-floor.mjs
               run: node --test scripts/test-coverage-floor.mjs
+
+    no-new-copies:
+        name: No copy of existing code is added
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        steps:
+            # The whole history: the check reads the tree at the base and compares.
+            - name: Checkout code
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+
+            - name: Self-test of scripts/check-no-new-copies.mjs
+              run: node --test scripts/test-check-no-new-copies.mjs
+
+            # A pull request is compared with the branch it merges into; a push,
+            # with the commit the branch held before it.
+            - name: The change adds no copy
+              env:
+                  BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+              run: |
+                  node scripts/check-no-new-copies.mjs --count
+                  if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD~1; fi
+                  node scripts/check-no-new-copies.mjs --base "$BASE"
 
     protocol-guards:
         name: The guards that hold a protocol property

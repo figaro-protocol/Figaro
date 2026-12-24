@@ -99,6 +99,10 @@ Local chain: `./scripts/devup.sh` starts it, `./scripts/devdown.sh` stops it.
   frontend uses the old code.
 - `frontend/` and `docs-site/` have their own lockfiles. `npm ci` at the root does not install them.
 - No commit hooks are installed. Run the checks for the area you changed before you push.
+- A change that adds a copy of code the repository already holds fails CI, in any language, tests
+  included. Before writing a helper, a mock, a fixture or a setup block, search for the one that
+  exists and use it: `src/mocks/`, `test/helpers/`, `sdk/tests/*Harness.ts`, `frontend/tests/support/`,
+  `frontend/tests/e2e/devnet-*.ts`. Run `node scripts/check-no-new-copies.mjs` before you push.
 - Documents cite code by file and line, and code cites `docs/DESIGN_DECISIONS.md` by section number.
   When you move a cited line, search for the citation. Do not renumber sections.
 - A coverage figure more than 0.5 above its floor in `coverage-floors.json` fails CI until the floor

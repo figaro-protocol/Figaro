@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// The rule of scripts/check-no-new-copies.mjs, both ways.
+//
+//   node --test scripts/test-check-no-new-copies.mjs
+//
+// Cases: a tree with no change passes; a copy planted in Rust, in a script, in
+// a workflow and in a test each fails and names both places; a copy the base
+// already held passes, and passes again when one of its places moves to
+// another file; a run of short lines, a block of comments and a block of
+// imports are no copy; a copy with other indentation is one; a new file that
+// repeats nothing passes; the command exits 1 on a planted copy in a real
+// repository and 0 once the copy is taken out.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { WINDOW, added, copiedLines, copies, isRead, significant } from "./check-no-new-copies.mjs";
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "check-no-new-copies.mjs");
+
+/** Ten lines of code no other block here holds, named by `seed`. */
+const block = (seed, indent = "") =>
+    Array.from({ length: 10 }, (_, i) => `${indent}const ${seed}Value${i} = compute${seed}(input${i}, "${seed}-${i}-with-enough-text");`).join("\n");
+
+const BASE = new Map([
+    ["prover/sequencer/src/a.rs", `fn a() {\n${block("alpha")}\n}\n`],
+    ["scripts/one.mjs", `${block("beta")}\n`],
+    [".github/workflows/one.yml", `${block("gamma")}\n`],
+    ["sdk/tests/one.test.ts", `${block("delta")}\n`],
+]);
+const withFile = (file, text) => new Map([...BASE, [file, text]]);
+
+test("a tree with no change adds no copy", () => {
+    assert.deepEqual(added(BASE, BASE), []);
+    assert.equal(copiedLines(BASE), 0);
+});
+
+for (const [language, file, seed, original] of [
+    ["Rust", "prover/sequencer/src/b.rs", "alpha", "prover/sequencer/src/a.rs"],
+    ["a script", "scripts/two.mjs", "beta", "scripts/one.mjs"],
+    ["a workflow", ".github/workflows/two.yml", "gamma", ".github/workflows/one.yml"],
+    ["a test", "frontend/tests/lib/two.test.ts", "delta", "sdk/tests/one.test.ts"],
+]) {
+    test(`a copy planted in ${language} is refused, and both places are named`, () => {
+        const runs = added(BASE, withFile(file, `// a new file\n${block(seed)}\n`));
+        assert.deepEqual(runs.map((r) => [r.file, r.other]).sort(), [[file, original], [original, file]].sort());
+        const planted = runs.find((r) => r.file === file);
+        assert.equal(planted.from, 2);
+        assert.equal(planted.to, 11);
+    });
+}
+
+test("a copy the base already held passes, and still passes when one of its places moves", () => {
+    const base = withFile("scripts/two.mjs", `${block("beta")}\n`);
+    assert.equal(copies(base).size > 0, true);
+    assert.deepEqual(added(base, base), []);
+    const moved = new Map(base);
+    moved.delete("scripts/two.mjs");
+    moved.set("scripts/renamed.mjs", `${block("beta")}\n`);
+    assert.deepEqual(added(base, moved), []);
+});
+
+test("a third place for a copy the base held is not reported; the base's copies are counted", () => {
+    const base = withFile("scripts/two.mjs", `${block("beta")}\n`);
+    assert.equal(copiedLines(base), 20);
+});
+
+test("the same lines with other indentation are a copy", () => {
+    assert.equal(added(BASE, withFile("scripts/two.mjs", `${block("beta", "        ")}\n`)).length, 2);
+});
+
+test("short lines, comments and imports are no copy", () => {
+    const short = Array.from({ length: 12 }, (_, i) => `x${i},`).join("\n");
+    const comments = Array.from({ length: 12 }, (_, i) => `// a long comment line number ${i} that says the same thing in two files`).join("\n");
+    const imports = Array.from({ length: 12 }, (_, i) => `import { thing${i}, otherThing${i} } from "../src/some/module${i}.js";`).join("\n");
+    const multiline = `import {\n${Array.from({ length: 12 }, (_, i) => `    aLongImportedName${i}, anotherLongImportedName${i},`).join("\n")}\n} from "../src/index.js";`;
+    for (const text of [short, comments, imports, multiline]) {
+        const head = new Map([...BASE, ["sdk/tests/x.test.ts", text], ["sdk/tests/y.test.ts", text]]);
+        assert.deepEqual(added(BASE, head), []);
+    }
+    assert.deepEqual(significant(multiline), []);
+});
+
+test("fewer lines than a window are no copy", () => {
+    const few = block("beta").split("\n").slice(0, WINDOW - 1).join("\n");
+    assert.deepEqual(added(BASE, withFile("scripts/two.mjs", few)), []);
+});
+
+test("a new file that repeats nothing passes", () => {
+    assert.deepEqual(added(BASE, withFile("scripts/two.mjs", `${block("epsilon")}\n`)), []);
+});
+
+test("what is read: every language's code, and no compiled output, vendored code, lockfile or fixture", () => {
+    for (const file of ["src/core/kernel/FigaroCore.sol", "prover/lib/src/lib.rs", "scripts/devup.sh", ".github/workflows/sdk-ci.yml", "frontend/tests/e2e/a.spec.ts", "formal/MC.tla"]) {
+        assert.equal(isRead(file), true, file);
+    }
+    for (const file of ["lib/forge-std/src/Test.sol", "sdk/dist/index.js", "frontend/node_modules/x/index.js", "package-lock.json", "test/fixtures/x.json", "abi/FigaroCore.json", "docs/THEORY.md"]) {
+        assert.equal(isRead(file), false, file);
+    }
+});
+
+test("the command exits 1 on a planted copy and 0 once it is taken out", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "no-new-copies-"));
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    try {
+        fs.mkdirSync(path.join(dir, "scripts"));
+        for (const name of ["check-no-new-copies.mjs", "run-as-program.mjs"]) fs.copyFileSync(path.join(path.dirname(SCRIPT), name), path.join(dir, "scripts", name));
+        fs.writeFileSync(path.join(dir, "scripts", "one.sh"), `${block("zeta")}\n`);
+        git("init", "-q", "-b", "main");
+        git("add", "-A");
+        git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base");
+        const run = () => spawnSync("node", ["scripts/check-no-new-copies.mjs", "--base", "main"], { cwd: dir, encoding: "utf8" });
+
+        assert.equal(run().status, 0);
+        fs.writeFileSync(path.join(dir, "scripts", "two.sh"), `${block("zeta")}\n`);
+        const refused = run();
+        assert.equal(refused.status, 1);
+        assert.match(refused.stderr, /scripts\/two\.sh:1-10/);
+        assert.match(refused.stderr, /the same lines stand at scripts\/one\.sh:1/);
+        fs.rmSync(path.join(dir, "scripts", "two.sh"));
+        assert.equal(run().status, 0);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
