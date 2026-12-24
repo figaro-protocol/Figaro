@@ -321,18 +321,19 @@ describe("/sign — the denomination's decimals and symbol, and the process's ca
         expect(screen.getByTestId("sign-process-capacity").textContent).toMatch(/3 \/ 100 resolvable/);
     });
 
-    it("the decimals read resolves empty: no figure, only the symbol, and no error text", async () => {
+    // A symbol alone is not an amount (`tokenFigureWithSymbol`).
+    it("the decimals read resolves empty: no figure and no symbol standing alone, and no error text", async () => {
         m.decimals = undefined;
         const text = await renderSign();
-        expect(screen.getByTestId("sign-payment").textContent?.trim()).toBe("TKN");
-        expect(screen.getByTestId("sign-my-bond").textContent?.trim()).toBe("TKN");
+        expect(screen.getByTestId("sign-payment").textContent).toBe("");
+        expect(screen.getByTestId("sign-my-bond").textContent).toBe("");
         expect(text).not.toMatch(ERROR_TEXT);
     });
 
     it("the symbol read resolves empty: the figure stands with no symbol beside it, and no error text", async () => {
         m.symbol = undefined;
         const text = await renderSign();
-        expect(screen.getByTestId("sign-payment").textContent?.trim()).toBe("0.001");
+        expect(screen.getByTestId("sign-payment").textContent).toBe("0.001");
         expect(text).not.toMatch(ERROR_TEXT);
     });
 

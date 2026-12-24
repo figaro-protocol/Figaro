@@ -6,12 +6,29 @@ import { useDeviceLocation } from "./useDeviceLocation";
 import { useMounted } from "@/lib/shared/useMounted";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import Link from "@/components/shared/Link";
+import { plural } from "@/lib/shared/utils";
 import {
     listingMatchesGeohash,
     listingProcessDesignSlugs,
 } from "@/lib/registries/memberListing";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+
+/** One pill of the process-design filter: filled while it is the filter in force. */
+function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
+    return (
+        <Button
+            type="button"
+            variant={active ? "default" : "outline"}
+            size="compact"
+            onClick={onClick}
+            className={"px-2.5 py-1 rounded-full " + (active ? "" : "text-ink-body border-default hover:bg-paper hover:border-default-strong")}
+        >
+            {children}
+        </Button>
+    );
+}
 
 export function MemberDiscovery() {
     const { read } = useMemberListings();
@@ -129,36 +146,9 @@ export function MemberDiscovery() {
                 <span className="text-xs font-semibold text-ink-muted mr-1">
                     Process design
                 </span>
-                <Button
-                    type="button"
-                    variant={assemblyFilter === null ? "default" : "outline"}
-                    size="compact"
-                    onClick={() => setAssemblyFilter(null)}
-                    className={
-                        "px-2.5 py-1 rounded-full " +
-                        (assemblyFilter === null
-                            ? ""
-                            : "text-ink-body border-default hover:bg-paper hover:border-default-strong")
-                    }
-                >
-                    All
-                </Button>
+                <FilterPill active={assemblyFilter === null} onClick={() => setAssemblyFilter(null)}>All</FilterPill>
                 {knownAssemblies.map((slug) => (
-                    <Button
-                        key={slug}
-                        type="button"
-                        variant={assemblyFilter === slug ? "default" : "outline"}
-                        size="compact"
-                        onClick={() => setAssemblyFilter(slug === assemblyFilter ? null : slug)}
-                        className={
-                            "px-2.5 py-1 rounded-full " +
-                            (assemblyFilter === slug
-                                ? ""
-                                : "text-ink-body border-default hover:bg-paper hover:border-default-strong")
-                        }
-                    >
-                        {slug}
-                    </Button>
+                    <FilterPill key={slug} active={assemblyFilter === slug} onClick={() => handleAssemblyPillClick(slug)}>{slug}</FilterPill>
                 ))}
             </section>
 
@@ -170,7 +160,7 @@ export function MemberDiscovery() {
                 <p className="text-xs text-ink-muted">
                     {isLoading
                         ? "Loading members…"
-                        : `${filtered.length} ${filtered.length === 1 ? "member" : "members"} shown of ${allListings.length} total.`}
+                        : `${plural(filtered.length, "member", "members")} shown of ${allListings.length} total.`}
                 </p>
             )}
 
@@ -196,13 +186,13 @@ export function MemberDiscovery() {
                             an identity, a catalog, accepted tokens; no application, no
                             approval, no one to say yes. You can be the first.
                         </p>
-                        <a
+                        <Link
                             href="/members"
                             className="inline-block text-sm px-4 py-2 rounded border border-ink-primary bg-ink-primary text-paper hover:bg-ink-body"
                             data-testid="discover-empty-cta"
                         >
                             Register as a member
-                        </a>
+                        </Link>
                     </div>
                 ) : (
                     <p className="text-sm text-ink-muted italic text-center py-8">

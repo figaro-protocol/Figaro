@@ -27,7 +27,8 @@
  * winner under the same order id is read (`receivedOrderKey`).
  */
 
-import { Suspense, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Suspense, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
+import Link from "@/components/shared/Link";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
@@ -68,7 +69,7 @@ import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
@@ -124,6 +125,25 @@ async function readOrderText(
     } catch (e: unknown) {
         return { ok: false, error: extractErrorMessage(e, "Invalid payload") };
     }
+}
+
+/** The page's frame and its one top heading, around the page and around its loading line. */
+function SignPageFrame({ children }: { children: ReactNode }) {
+    return (
+        <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
+            <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+            {children}
+        </div>
+    );
+}
+
+/** The text link under a finished act that clears the page for the next order. */
+function ResetLink({ onClick, children }: { onClick: () => void; children: string }) {
+    return (
+        <Button variant="link" size="sm" onClick={onClick} className="px-0 text-xs text-ink-heading hover:text-ink-body underline">
+            {children}
+        </Button>
+    );
 }
 
 function SignPageContent() {
@@ -599,9 +619,23 @@ function SignPageContent() {
         }))
         : [];
 
+    // The buyer's ceiling on a quote request, as both answers to one state it.
+    const quoteCeiling = commitment && (
+        <span className="font-semibold" data-testid="quote-ceiling">
+            {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
+        </span>
+    );
+    // Where an answer goes, shown before either way of answering.
+    const answerNotice = commitment && (
+        <AnswerDestinationNotice
+            destination={answerDest}
+            buyerName={truncateHex(commitment.buyer)}
+            onRetry={() => setAnswerReadRound((n) => n + 1)}
+        />
+    );
+
     return (
-        <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
-            <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+        <SignPageFrame>
             <p className="text-sm text-ink-body">
                 This page listens for incoming commitment payloads on your wallet&apos;s message channel while your wallet is connected.
                 You can still paste a payload manually or open a share link that preloads it.
@@ -772,7 +806,7 @@ function SignPageContent() {
                             <div className="flex justify-between font-medium">
                                 <span>Payment you sign</span>
                                 <span className="tabular-nums" data-testid="sign-listed-prices-payment">
-                                    {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol ?? ""}
+                                    {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
                                 </span>
                             </div>
                         </div>
@@ -787,7 +821,7 @@ function SignPageContent() {
                         <div className="flex justify-between">
                             <span>Payment</span>
                             <span data-testid="sign-payment">
-                                {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol ?? ""}
+                                {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
                             </span>
                         </div>
                         {/* A wallet that is neither party locks no bond: no row, never a zero. */}
@@ -795,7 +829,7 @@ function SignPageContent() {
                             <div className="flex justify-between">
                                 <span>{myBondLabel}</span>
                                 <span data-testid="sign-my-bond">
-                                    {tokenFigure(myBondAmount, tokenDecimals)} {currencySymbol ?? ""}
+                                    {tokenFigureWithSymbol(myBondAmount, tokenDecimals, currencySymbol)}
                                 </span>
                             </div>
                         )}
@@ -869,7 +903,7 @@ function SignPageContent() {
                         <p className="text-xs text-ink-body" data-testid="sign-others-waiting" data-count={othersWaiting}>
                             {othersWaiting === 1 ? "One more received order waits" : `${othersWaiting} more received orders wait`}{" "}
                             beside this one, the newest. Your{" "}
-                            <a href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</a>{" "}
+                            <Link href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</Link>{" "}
                             page lists each order that awaits your signature.
                         </p>
                     )}
@@ -969,18 +1003,11 @@ function SignPageContent() {
                                 Answer that you are available. Nothing is signed now; if the buyer picks you,
                                 the whole order arrives on this page for your counter-signature.
                             </p>
-                            <AnswerDestinationNotice
-                                destination={answerDest}
-                                buyerName={truncateHex(commitment.buyer)}
-                                onRetry={() => setAnswerReadRound((n) => n + 1)}
-                            />
+                            {answerNotice}
                             {isQuoteRequest && (
                                 <>
                                     <p className="text-xs text-ink-body">
-                                        The buyer asks for your price, at most{" "}
-                                        <span className="font-semibold" data-testid="quote-ceiling">
-                                            {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol}
-                                        </span>.
+                                        The buyer asks for your price, at most {quoteCeiling}.
                                     </p>
                                     {quoteInput}
                                 </>
@@ -1000,20 +1027,11 @@ function SignPageContent() {
                     {/* Counter-sign button — a draft (no signatures) returns to
                         the buyer; a QUOTE REQUEST names a price first; a
                         buyer-signed order counter-signs & submits. */}
-                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest || isDraft) && commitment && (
-                        <AnswerDestinationNotice
-                            destination={answerDest}
-                            buyerName={truncateHex(commitment.buyer)}
-                            onRetry={() => setAnswerReadRound((n) => n + 1)}
-                        />
-                    )}
+                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest || isDraft) && answerNotice}
                     {needsMySignature && approvalDone && pathReady && (isQuoteRequest ? (
                         <div className="space-y-2">
                             <p className="text-xs text-ink-body">
-                                The buyer asks for your price — at most{" "}
-                                <span className="font-semibold" data-testid="quote-ceiling">
-                                    {tokenFigure(commitment!.payment, tokenDecimals)} {currencySymbol}
-                                </span>. Your counter-signature binds you at YOUR figure
+                                The buyer asks for your price — at most {quoteCeiling}. Your counter-signature binds you at YOUR figure
                                 if the buyer commits it before the deadline.
                             </p>
                             {quoteInput}
@@ -1119,14 +1137,7 @@ function SignPageContent() {
                         commit-ready order appears on your Orders page. Until then
                         nothing binds either side, and the offer simply expires.
                     </p>
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Listen for another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Listen for another commitment</ResetLink>
                 </Card>
             )}
 
@@ -1134,14 +1145,7 @@ function SignPageContent() {
             {step === "done" && relayReceipt && (
                 <Card className="p-6 text-center space-y-3">
                     <p className="text-sm text-ink-body" data-testid="sign-relay-receipt">{relayReceiptLine(relayReceipt)}</p>
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Sign another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Sign another commitment</ResetLink>
                 </Card>
             )}
             {step === "done" && !relayReceipt && (
@@ -1151,14 +1155,7 @@ function SignPageContent() {
                         Both parties&apos; bonds are now locked. The order is Active.
                     </p>
                     {commitHash && <TransactionExplorerLink hash={commitHash} testId="sign-commit-explorer-link" />}
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Sign another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Sign another commitment</ResetLink>
                 </Card>
             )}
 
@@ -1168,7 +1165,7 @@ function SignPageContent() {
                     Connect your wallet to counter-sign a commitment.
                 </p>
             )}
-        </div>
+        </SignPageFrame>
     );
 }
 
@@ -1176,10 +1173,9 @@ export default function SignPage() {
     return (
         <Suspense
             fallback={
-                <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
-                    <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+                <SignPageFrame>
                     <p className="text-sm text-ink-body">Loading…</p>
-                </div>
+                </SignPageFrame>
             }
         >
             <SignPageContent />

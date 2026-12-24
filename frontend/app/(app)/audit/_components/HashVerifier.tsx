@@ -45,6 +45,7 @@ import type { Order } from "@/lib/core/store";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, isBytes32Hex } from "@/lib/shared/evm";
+import { plural } from "@/lib/shared/utils";
 import { orderHashSourceLocation, processIdSourceLocation } from "@/lib/data/audit/hashAppendix";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -466,7 +467,7 @@ function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; s
             {hits.length > 0 && (
                 <div className="space-y-2" data-testid="verify-search-results">
                     <p className="text-[11px] font-semibold text-ink-muted">
-                        {hits.length} match{hits.length > 1 ? "es" : ""}
+                        {plural(hits.length, "match", "matches")}
                     </p>
                     {hits.map((hit, i) => (
                         <div
