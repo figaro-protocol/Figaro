@@ -12,6 +12,7 @@ import {
 import { formatRelative } from "@/lib/shared/formatTimestamp";
 import { designerEditHref } from "@/lib/designer/forkAssembly";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
+import { LIST_ROW, TOOL_LINK } from "./toolClasses";
 
 export function DraftsList() {
     const [drafts, setDrafts] = useState<DraftIndexEntry[] | null>(null);
@@ -26,10 +27,7 @@ export function DraftsList() {
 
     const handleDelete = useCallback(
         (slug: string, name: string) => {
-            const ok = typeof window === "undefined"
-                ? true
-                : window.confirm(`Delete draft "${name}"? This cannot be undone.`);
-            if (!ok) return;
+            if (!window.confirm(`Delete draft "${name}"? This cannot be undone.`)) return;
             deleteNamedDraft(slug);
             refresh();
         },
@@ -54,7 +52,7 @@ export function DraftsList() {
             {drafts.map((d) => (
                 <li
                     key={d.slug}
-                    className="rounded-lg border border-default bg-paper px-5 py-3 flex items-center gap-4"
+                    className={`${LIST_ROW} items-center gap-4`}
                     data-testid={`draft-row-${d.slug}`}
                 >
                     <div className="flex-1 min-w-0">
@@ -75,7 +73,7 @@ export function DraftsList() {
                         </Link>
                         <Link
                             href={designerViewHref(d.slug)}
-                            className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
+                            className={`${TOOL_LINK} text-ink-body text-center`}
                             data-testid={`draft-inspect-${d.slug}`}
                         >
                             Inspect

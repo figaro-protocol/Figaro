@@ -55,6 +55,9 @@ export function validate(specText: string): Validation {
     return { state: "valid", raw: raw as Record<string, unknown> };
 }
 
+/** The box of a refusal: a spec that does not parse, a registration that failed. */
+const ERROR_BOX = "rounded-lg border border-error/30 bg-error/10 p-4";
+
 export function RegisterClauseForm() {
     const mounted = useMounted();
     const { register } = useRegisterClause();
@@ -132,7 +135,7 @@ export function RegisterClauseForm() {
             {/* Validation feedback — derived live from the pasted text. */}
             {validation.state === "syntax" && (
                 <div
-                    className="rounded-lg border border-error/30 bg-error/10 p-4"
+                    className={ERROR_BOX}
                     data-testid="clause-validation-errors"
                     role="alert"
                 >
@@ -142,7 +145,7 @@ export function RegisterClauseForm() {
             )}
             {validation.state === "invalid" && (
                 <div
-                    className="rounded-lg border border-error/30 bg-error/10 p-4"
+                    className={ERROR_BOX}
                     data-testid="clause-validation-errors"
                     role="alert"
                 >
@@ -170,7 +173,7 @@ export function RegisterClauseForm() {
             )}
 
             {submitError && (
-                <div className="rounded-lg border border-error/30 bg-error/10 p-4" role="alert">
+                <div className={ERROR_BOX} role="alert">
                     <p className="text-sm text-error-fg" data-testid="clause-register-error">
                         Registration failed: {submitError}
                     </p>

@@ -38,7 +38,7 @@
 import { assemblyClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToAssembly";
 import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TopologyCanvas } from "@/components/runtime/TopologyCanvas";
 import { Button } from "@/components/ui/Button";
@@ -86,6 +86,7 @@ import { formatRelative } from "@/lib/shared/formatTimestamp";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { withFieldValue } from "@/lib/checkout/checkoutDerivations";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { TOOL_LINK } from "./toolClasses";
 
 export type DesignerSeed =
     | { kind: "fresh" }
@@ -124,6 +125,27 @@ function buildBlankInitial(): InitialState {
         registeredByOrderId: {},
         processClauses: {},
     };
+}
+
+/** The class of an editorial field's control. */
+const EDITORIAL_INPUT = "mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading";
+
+/** One editorial field: its label over its control, with the count of
+ *  characters against the limit when the field has one. */
+function CountedField({ label, length, max, children }: { label: string; length?: number; max?: number; children: ReactNode }) {
+    return (
+        <label className="block">
+            {max === undefined ? (
+                <span className="text-xs font-semibold text-ink-heading">{label}</span>
+            ) : (
+                <div className="flex items-baseline justify-between">
+                    <span className="text-xs font-semibold text-ink-heading">{label}</span>
+                    <span className="text-[10px] text-ink-muted tabular-nums">{length}/{max}</span>
+                </div>
+            )}
+            {children}
+        </label>
+    );
 }
 
 function snapshotToInitial(snap: DesignSnapshot): InitialState {
@@ -298,6 +320,21 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         autosaveOwnerRef.current = null;
         savedDraftRef.current = null;
     }, []);
+    /** Load `init` into the canvas: its session, its orders, its editorial
+     *  identity and every composed term. */
+    const applyInitial = useCallback((init: InitialState) => {
+        Object.assign(session, init.session);
+        setOrders(init.orders);
+        setName(init.name);
+        setSummary(init.summary);
+        setDescription(init.description);
+        setImageURI(init.imageURI);
+        setImageAlt(init.imageAlt);
+        setSlug(init.slug);
+        setClausesByOrderId(init.clausesByOrderId);
+        setRegisteredByOrderId(init.registeredByOrderId);
+        setAssemblyClauses(init.processClauses);
+    }, [session]);
     useEffect(() => {
         if (seed.kind === "blank") {
             clearAutosave(null);
@@ -313,37 +350,13 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             }
             autosaveOwnerRef.current = seed.slug;
             savedDraftRef.current = resumed.saved;
-            const restored = snapshotToInitial(resumed.open);
-            Object.assign(session, restored.session);
-            setOrders(restored.orders);
-            setName(restored.name);
-            setSummary(restored.summary);
-            setDescription(restored.description);
-            setImageURI(restored.imageURI);
-            setImageAlt(restored.imageAlt);
-            setSlug(restored.slug);
-            setClausesByOrderId(restored.clausesByOrderId);
-            setRegisteredByOrderId(restored.registeredByOrderId);
-            setAssemblyClauses(restored.processClauses);
+            applyInitial(snapshotToInitial(resumed.open));
             setHydrated(true);
             return;
         }
         // 'fresh': resume the new design's autosave.
         const restored = loadAutosave(null);
-        if (restored && restored.orders.length > 0) {
-            const init = snapshotToInitial(restored);
-            Object.assign(session, init.session);
-            setOrders(init.orders);
-            setName(init.name);
-            setSummary(init.summary);
-            setDescription(init.description);
-            setImageURI(init.imageURI);
-            setImageAlt(init.imageAlt);
-            setSlug(init.slug);
-            setClausesByOrderId(init.clausesByOrderId);
-            setRegisteredByOrderId(init.registeredByOrderId);
-            setAssemblyClauses(init.processClauses);
-        }
+        if (restored && restored.orders.length > 0) applyInitial(snapshotToInitial(restored));
         setHydrated(true);
         // Mount-only; subsequent seed changes are ignored.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -468,11 +481,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 }
                 const toRemove = collectDescendants(orderId, prev);
                 if (toRemove.size > 1) {
-                    const ok = typeof window === "undefined"
-                        ? true
-                        : window.confirm(
-                            `Delete this order and ${toRemove.size - 1} descendant${toRemove.size === 2 ? "" : "s"}?`,
-                        );
+                    const ok = window.confirm(
+                        `Delete this order and ${toRemove.size - 1} descendant${toRemove.size === 2 ? "" : "s"}?`,
+                    );
                     if (!ok) return prev;
                 }
                 if (selectedOrderId && toRemove.has(selectedOrderId)) {
@@ -515,22 +526,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         // it under the new design's key; a named draft the canvas had open
         // keeps its saved state and its own autosave.
         holdNewDesign();
-        const fresh = startSyntheticSession();
-        const root = createSyntheticRootOrder(fresh);
-        Object.assign(session, fresh);
-        setOrders([root.order]);
-        // Empty editorial — same as buildBlankInitial; naming is optional.
-        setName("");
-        setSummary("");
-        setDescription("");
-        setImageURI("");
-        setImageAlt("");
-        setSlug(null);
-        setClausesByOrderId({});
-        setRegisteredByOrderId({});
-        setAssemblyClauses({});
+        applyInitial(buildBlankInitial());
         setSelectedOrderId(null);
-    }, [session, holdNewDesign]);
+    }, [applyInitial, holdNewDesign]);
 
     /** Apply a assembly imported through composition-assist to the live
      *  canvas — the same hydration the draft seed and the fork bridge use.
@@ -547,32 +545,26 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         const nonTrivial = orders.length > 1
             || Object.values(clausesByOrderId).some((c) => Object.keys(c).length > 0);
         if (nonTrivial) {
-            const ok = typeof window === "undefined"
-                ? true
-                : window.confirm("Replace the current canvas with the imported process design? The current state stays autosaved until then.");
-            if (!ok) return false;
+            if (!window.confirm("Replace the current canvas with the imported process design? The current state stays autosaved until then.")) return false;
         }
         // The imported assembly is an unnamed design: its work autosaves as
         // the new design's, and a named draft the canvas had open is left as
         // it was.
         holdNewDesign();
-        const restored = snapshotToInitial(draft);
-        Object.assign(session, restored.session);
-        setOrders(restored.orders);
-        // The agent fills the editorial identity per the assembly shape —
-        // carry it; blanks fall back exactly like a hand-typed draft.
-        setName(assembly.name ?? "");
-        setSummary(assembly.summary ?? "");
-        setDescription(assembly.description ?? "");
-        setImageURI(assembly.imageURI ?? "");
-        setImageAlt(assembly.imageAlt ?? "");
-        setSlug(null);
-        setClausesByOrderId(restored.clausesByOrderId);
-        setRegisteredByOrderId(restored.registeredByOrderId);
-        setAssemblyClauses(restored.processClauses);
+        applyInitial({
+            ...snapshotToInitial(draft),
+            // The agent fills the editorial identity per the assembly shape —
+            // carry it; blanks fall back exactly like a hand-typed draft.
+            name: assembly.name ?? "",
+            summary: assembly.summary ?? "",
+            description: assembly.description ?? "",
+            imageURI: assembly.imageURI ?? "",
+            imageAlt: assembly.imageAlt ?? "",
+            slug: null,
+        });
         setSelectedOrderId(null);
         return true;
-    }, [session, orders, clausesByOrderId, holdNewDesign]);
+    }, [applyInitial, orders, clausesByOrderId, holdNewDesign]);
 
     /** Validation result for `buildSnapshot`. Distinguishes the failure
      *  modes so the caller can surface a specific error before opening
@@ -599,18 +591,33 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         return "Add at least one order before publishing.";
     }
 
-    const handleSaveDraft = useCallback(() => {
+    /** Save the canvas as its named draft, the first half of Save and of
+     *  Review: null, with the reason said, when there is nothing to save. */
+    const saveCanvasAsDraft = useCallback((): { snapshot: DesignSnapshot } | null => {
         const result = buildSnapshot();
         if (!result.ok) {
             window.alert(explainSnapshotReason(result.reason));
-            return;
+            return null;
         }
         // If the slug changed (rename), drop the old localStorage entry so
-        // we don't leave a stale duplicate behind.
+        // no stale duplicate is left behind for a list or the review page.
         if (slug && slug !== result.snapshot.slug) {
             deleteNamedDraft(slug);
         }
         saveNamedDraft(result.snapshot);
+        return result;
+    }, [buildSnapshot, slug]);
+
+    /** `path` with the `?e2e=` mode flag this page carries, so a test run
+     *  stays in devnet or mock mode on the page it lands on. */
+    const keepingE2e = useCallback((path: string): string => {
+        const e2e = searchParams.get("e2e");
+        return e2e ? `${path}${path.includes("?") ? "&" : "?"}e2e=${encodeURIComponent(e2e)}` : path;
+    }, [searchParams]);
+
+    const handleSaveDraft = useCallback(() => {
+        const result = saveCanvasAsDraft();
+        if (!result) return;
         // After a save, the saved draft is the newest copy of this work: neither the
         // autosave the canvas wrote nor the draft's own autosave stays, and
         // the canvas autosaves under the draft from here on.
@@ -620,44 +627,27 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         savedDraftRef.current = result.snapshot;
         setName(result.snapshot.name);
         setSlug(result.snapshot.slug);
-        // Same post-action navigation as Review — land on the assemblies
-        // list where the newly-saved draft appears under "Your drafts".
-        // Preserve a ?e2e= mode flag so a test run stays in devnet/mock mode.
-        const e2e = searchParams.get("e2e");
-        router.push(e2e ? `/processes/designer?e2e=${encodeURIComponent(e2e)}` : "/processes/designer");
-    }, [buildSnapshot, router, searchParams, slug]);
+        // Land on the designer's lists, where the newly-saved draft appears
+        // under "Your drafts".
+        router.push(keepingE2e("/processes/designer"));
+    }, [saveCanvasAsDraft, router, keepingE2e]);
 
     // The designer "Review" button only NAVIGATES to the review page; the
     // actual publish (IPFS pin + the registration stake + the list of keys' register) happens
     // there via `review-confirm-publish`. No publish state lives here.
     const handleReview = useCallback(() => {
-        // Pre-review validation: the review page resolves by slug, so the
-        // snapshot must be a valid named draft. Surface the specific reason
-        // before navigation if not.
-        const result = buildSnapshot();
-        if (!result.ok) {
-            window.alert(explainSnapshotReason(result.reason));
-            return;
-        }
-        // If the slug changed (rename), drop the old localStorage entry so
-        // the review page doesn't resolve a stale snapshot.
-        if (slug && slug !== result.snapshot.slug) {
-            deleteNamedDraft(slug);
-        }
-        // Save the draft so the review page (which loads by slug) sees the
-        // exact bytes that will be published. The wallet does NOT open here
-        // — the review page's "Confirm publish" is the only place it opens.
-        saveNamedDraft(result.snapshot);
+        // The review page resolves by slug, so the canvas is saved as a named
+        // draft first: the page then sees the exact bytes that will be
+        // published. The wallet does NOT open here — the review page's
+        // "Confirm publish" is the only place it opens.
+        const result = saveCanvasAsDraft();
+        if (!result) return;
         // After the review's save, the draft's own autosave is older than what was saved. The new
         // design's autosave stays, so the back button returns to the canvas.
         clearAutosave(result.snapshot.slug);
         if (autosaveOwnerRef.current === result.snapshot.slug) savedDraftRef.current = result.snapshot;
-        // Preserve a ?e2e= mode flag — the review page must stay in
-        // devnet/mock mode across this canvas redirect.
-        const e2e = searchParams.get("e2e");
-        const reviewPath = designerViewHref(result.snapshot.slug, "intent=publish");
-        router.push(e2e ? `${reviewPath}&e2e=${encodeURIComponent(e2e)}` : reviewPath);
-    }, [buildSnapshot, router, searchParams, slug]);
+        router.push(keepingE2e(designerViewHref(result.snapshot.slug, "intent=publish")));
+    }, [saveCanvasAsDraft, router, keepingE2e]);
 
     // A draft saves as soon as there's a node to save. Publishing, though, puts
     // the assembly on the network for others to discover — so it REQUIRES the
@@ -717,7 +707,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     <div className="flex gap-3 justify-center">
                         <Link
                             href="/processes/designer"
-                            className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
+                            className={TOOL_LINK}
                         >
                             ← Back to process designs
                         </Link>
@@ -741,7 +731,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             >
                 <Link
                     href="/processes/designer"
-                    className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong shrink-0"
+                    className={`${TOOL_LINK} shrink-0`}
                 >
                     ← Process designs
                 </Link>
@@ -820,11 +810,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     </p>
                     <PublishTargetNotice className="mb-4" />
                     <div data-testid="designer-editorial" className="space-y-2">
-                    <label className="block">
-                        <div className="flex items-baseline justify-between">
-                            <span className="text-xs font-semibold text-ink-heading">Process design name</span>
-                            <span className="text-[10px] text-ink-muted tabular-nums">{name.length}/{NAME_MAX}</span>
-                        </div>
+                    <CountedField label="Process design name" length={name.length} max={NAME_MAX}>
                         <Input
                             type="text"
                             value={name}
@@ -833,14 +819,10 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             placeholder="A short, memorable name for this process design"
                             aria-label="Process design name"
                             data-testid="designer-name-input"
-                            className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
+                            className={EDITORIAL_INPUT}
                         />
-                    </label>
-                    <label className="block">
-                        <div className="flex items-baseline justify-between">
-                            <span className="text-xs font-semibold text-ink-heading">Short description</span>
-                            <span className="text-[10px] text-ink-muted tabular-nums">{summary.length}/{SUMMARY_MAX}</span>
-                        </div>
+                    </CountedField>
+                    <CountedField label="Short description" length={summary.length} max={SUMMARY_MAX}>
                         <Input
                             type="text"
                             value={summary}
@@ -849,14 +831,10 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             placeholder="One line on what this process design is for"
                             aria-label="Process design summary"
                             data-testid="designer-summary-input"
-                            className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
+                            className={EDITORIAL_INPUT}
                         />
-                    </label>
-                    <label className="block">
-                        <div className="flex items-baseline justify-between">
-                            <span className="text-xs font-semibold text-ink-heading">Full description</span>
-                            <span className="text-[10px] text-ink-muted tabular-nums">{description.length}/{DESCRIPTION_MAX}</span>
-                        </div>
+                    </CountedField>
+                    <CountedField label="Full description" length={description.length} max={DESCRIPTION_MAX}>
                         <Textarea
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
@@ -865,9 +843,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             aria-label="Process design description"
                             rows={3}
                             data-testid="designer-description-input"
-                            className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading resize-y"
+                            className={`${EDITORIAL_INPUT} resize-y`}
                         />
-                    </label>
+                    </CountedField>
                     <div className="block" data-testid="designer-image">
                         <span className="block text-xs font-semibold text-ink-heading">Image</span>
                         <div className="mt-1 flex">
@@ -882,8 +860,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                         </p>
                     </div>
                     {imageURI && (
-                        <label className="block">
-                            <span className="text-xs font-semibold text-ink-heading">Image description</span>
+                        <CountedField label="Image description">
                             <Input
                                 type="text"
                                 value={imageAlt}
@@ -892,9 +869,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                                 placeholder="What the image shows, for a reader who cannot see it"
                                 aria-label="Image description"
                                 data-testid="designer-image-alt-input"
-                                className="mt-1 text-xs px-2 py-1.5 rounded bg-paper text-ink-heading"
+                                className={EDITORIAL_INPUT}
                             />
-                        </label>
+                        </CountedField>
                     )}
                     </div>
 

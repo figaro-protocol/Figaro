@@ -85,6 +85,7 @@ import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
+import { TOOL_LINK } from "../_components/toolClasses";
 
 type ResolvedSource =
     | { kind: "loading" }
@@ -111,6 +112,9 @@ type ResolvedSource =
     /** A read failed: the page says that the network could not be read, and
      *  shows no process design and offers no act. */
     | { kind: "failed" };
+
+/** A notice of the page, in a strip of its own under the toolbar. */
+const PAGE_STRIP = "px-6 py-3 border-b border-default bg-subtle";
 
 export function ViewAssemblyClient({ slug }: { slug: string }) {
     const router = useRouter();
@@ -452,7 +456,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 </p>
                 <Link
                     href="/processes/designer"
-                    className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
+                    className={TOOL_LINK}
                 >
                     ← Back to process designs
                 </Link>
@@ -542,7 +546,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         <div className="ml-auto flex items-center gap-2">
             <Link
                 href={designerEditHref(slug)}
-                className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-heading"
+                className={`${TOOL_LINK} text-ink-heading`}
                 data-testid="review-back-to-editor"
             >
                 ← Back to editor
@@ -740,7 +744,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             >
                 <Link
                     href="/processes/designer"
-                    className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
+                    className={TOOL_LINK}
                 >
                     ← Process designs
                 </Link>
@@ -774,15 +778,15 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     )}
                 </div>
             )}
-            {isPublishReview && <PublishTargetNotice className="px-6 py-3 border-b border-default bg-subtle" />}
+            {isPublishReview && <PublishTargetNotice className={PAGE_STRIP} />}
             {publishError && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
+                <div className={PAGE_STRIP}>
                     <p className="text-sm text-error-fg" role="alert" data-testid="publish-error">
                         Publish failed: {publishError}
                     </p>
                 </div>
             )}
-            <ReclaimStakeNotices reclaim={reclaim} testIdPrefix="withdraw" stripClassName="px-6 py-3 border-b border-default bg-subtle" />
+            <ReclaimStakeNotices reclaim={reclaim} testIdPrefix="withdraw" stripClassName={PAGE_STRIP} />
             <div className="flex-1 overflow-hidden flex flex-row">
                 {/* LEFT — the composition's whole-assembly face: the identity a
                     designer compared on the canvas, and the assembly-scoped

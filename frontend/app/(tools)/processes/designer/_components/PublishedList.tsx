@@ -30,6 +30,7 @@ import { forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
+import { LIST_ROW, TOOL_LINK } from "./toolClasses";
 
 export function PublishedList() {
     return (
@@ -70,7 +71,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
             {data.map((choice) => (
                 <li
                     key={`${choice.processDesignHash}-${choice.blockNumber.toString()}`}
-                    className="rounded-lg border border-default bg-paper px-5 py-3 flex items-start gap-4"
+                    className={`${LIST_ROW} items-start gap-4`}
                     data-testid={`published-row-${choice.slug}`}
                 >
                     <div className="flex-1 min-w-0">
@@ -106,7 +107,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                         </Button>
                         <Link
                             href={designerViewHref(choice.slug)}
-                            className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-body text-center"
+                            className={`${TOOL_LINK} text-ink-body text-center`}
                             data-testid={`published-inspect-${choice.slug}`}
                         >
                             Inspect
