@@ -15,6 +15,24 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Four small defects in the site's code
+
+- **An unused provider.** `MockCommerceProvider` leaves `frontend/lib/checkout/CommerceProvider.tsx`: it
+  was declared, not exported, and used nowhere. A stray semicolon leaves that file and
+  `frontend/lib/checkout/index.ts`.
+- **The process graph's handlers.** `TopologyCanvas` gives its nodes a changed `onAddSubOrder` or
+  `onAddParent` when the handler changes alone. The effect that builds the nodes left both out of its
+  dependency list, so a node kept the old handler until the orders changed. The props' comments describe
+  the + button and the picker the node has, where they described dragging.
+- **A chain of no orders.** `StackedBondChainFigure` draws nothing for an empty `legs` list, where it
+  threw. Every mark of the figure is one order's or a total over the orders.
+- **One top heading on a page whose subject rides in the address.** `/communities/agreements` carries
+  its own title as its `h1`, outside the boundary that reads the address, so the prerendered page has it
+  with or without a design named; it had none either way. `QueryParamPage` takes the page's `title` and
+  shows it as the `h1` above the line that says the address names none; with a subject named, the
+  subject's view carries the heading. `tests/components/MarketingPagesLinks.test.tsx` holds every
+  marketing page to one top heading, with no page left out.
+
 ### The site's coverage figure counts all of the site's source
 
 - **The measure.** The site's coverage counts every `.ts` and `.tsx` file under `frontend/app`,
