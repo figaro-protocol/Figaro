@@ -25,6 +25,28 @@ const OG_IMAGE = {
     alt: "My word is my bond",
 };
 
+/** The Open Graph and Twitter card for a page: the one place the site
+ *  name and the card image are set. A layout whose card carries a shorter
+ *  title or description than its page spreads this beside its own `title`
+ *  and `description`. */
+export function ogCard(ogTitle: string, ogDescription: string): Pick<Metadata, "openGraph" | "twitter"> {
+    return {
+        openGraph: {
+            title: ogTitle,
+            description: ogDescription,
+            siteName: "Figaro",
+            type: "website",
+            images: [OG_IMAGE],
+        },
+        twitter: {
+            card: "summary_large_image",
+            title: ogTitle,
+            description: ogDescription,
+            images: [OG_IMAGE.url],
+        },
+    };
+}
+
 export function withOg({
     title,
     description,
@@ -35,21 +57,5 @@ export function withOg({
     const ogTitle = title.endsWith(SITE_SUFFIX)
         ? title.slice(0, -SITE_SUFFIX.length)
         : title;
-    return {
-        title,
-        description,
-        openGraph: {
-            title: ogTitle,
-            description,
-            siteName: "Figaro",
-            type: "website",
-            images: [OG_IMAGE],
-        },
-        twitter: {
-            card: "summary_large_image",
-            title: ogTitle,
-            description,
-            images: [OG_IMAGE.url],
-        },
-    };
+    return { title, description, ...ogCard(ogTitle, description) };
 }

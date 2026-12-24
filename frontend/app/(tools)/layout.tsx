@@ -3,6 +3,7 @@ import { Providers } from "../providers";
 import { ThemeScript } from "@/components/ui/ThemeScript";
 import { ToolsHeader } from "@/components/shared/ToolsHeader";
 import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
+import { ogCard } from "@/lib/shared/pageMetadata";
 
 // Statically exported (`output: 'export'`) — same as the (app) and
 // (marketing) tiers. The designer reads live network state (the list of keys (clause kind) →
@@ -13,16 +14,9 @@ import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
 export const metadata: Metadata = {
     title: "Build on Figaro — Trade Infrastructure",
     description: "Design a trade workflow from protocol components. The protocol handles enforcement. Three levels of composition — no new contract risk required at Level 1.",
-    openGraph: {
-        title: "Build on Figaro",
-        description: "Design a trade workflow from protocol components. The protocol handles enforcement.",
-        type: "website",
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: "Build on Figaro",
-        description: "Design a trade workflow from protocol components. The protocol handles enforcement.",
-    },
+    // The card keeps its own shorter title and description; `ogCard` adds the
+    // site name and the card image a hand-written block would drop.
+    ...ogCard("Build on Figaro", "Design a trade workflow from protocol components. The protocol handles enforcement."),
 };
 
 /**
