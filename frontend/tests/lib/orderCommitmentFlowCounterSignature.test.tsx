@@ -22,6 +22,7 @@
  * refusal.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import {
@@ -54,15 +55,7 @@ const s = vi.hoisted(() => ({
     walletPrompts: [] as Array<{ primaryType: string; message: { [field: string]: unknown } }>,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => s.address }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { primaryType: string; message: { [field: string]: unknown } }) => {
-            s.walletPrompts.push(typedData);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 // The seller's binding is pinned by its own test (sellerBoundAssembly); here it
@@ -78,10 +71,6 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
 }));
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 

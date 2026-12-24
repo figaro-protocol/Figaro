@@ -15,6 +15,7 @@
  * own), anchored on the registries and pinned.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
 import {
@@ -47,10 +48,7 @@ const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => SELLER, client: () => ({}) }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({}) }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
@@ -99,10 +97,6 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => {
 
 const commitSignedOrder = vi.fn(async () => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 vi.mock("@/lib/data/handoff/relayChannel", () => ({ relayCommitmentPayload: vi.fn() }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");

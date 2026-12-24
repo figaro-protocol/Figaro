@@ -13,15 +13,13 @@
  * one cap over the whole locked total.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { renderHook, waitFor } from "@testing-library/react";
 import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 
 const INPUT_TOKEN = "0x00000000000000000000000000000000000000f1" as const;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 vi.mock("@/lib/composability/contracts", async (importOriginal) => ({
@@ -48,9 +46,6 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n } }) }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { executeAssemblyCheckout, planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";

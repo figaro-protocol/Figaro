@@ -24,6 +24,7 @@
  * one, and a relay that pays another DAO, sign and send nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { GRANTED, OPERATOR, QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
@@ -67,15 +68,7 @@ const s = vi.hoisted(() => ({
     heldPath: null as "direct" | "batch" | null,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, {
-    useWalletClient: () => ({ data: s.wallet }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { domain: { verifyingContract: string }; primaryType: string }) => {
-            s.walletPrompts.push(typedData);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ domain: { verifyingContract: string }; primaryType: string }>({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, (typedData) => { s.walletPrompts.push(typedData); }, { useWalletClient: () => ({ data: s.wallet }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
     return {
@@ -108,10 +101,6 @@ const confirmed: unknown[][] = [];
 const committed: unknown[][] = [];
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 

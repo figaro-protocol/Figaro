@@ -18,6 +18,7 @@
  * served from one map).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
 import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -42,10 +43,7 @@ const PRIVATE = pinSpec({
     ],
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
     CONTRACTS: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
@@ -55,9 +53,6 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: async () => true,
 }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 /** The public network: what a pin service keeps and a gateway serves. */
 const pinned = new Map<string, unknown>();

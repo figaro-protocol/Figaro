@@ -62,16 +62,10 @@ const s = vi.hoisted(() => ({
     signFails: null as unknown,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => s.address, client: () => s.client }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { primaryType: string; domain: unknown; message: Record<string, unknown> }) => {
-            if (s.signFails !== null) throw s.signFails;
-            s.typedData.push(typedData);
-            s.acts.push(`sign:${typedData.primaryType}`);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>({ address: () => s.address, client: () => s.client }, (typedData) => {
+    if (s.signFails !== null) throw s.signFails;
+    s.typedData.push(typedData);
+    s.acts.push(`sign:${typedData.primaryType}`);
 }));
 // The buyer's member profile, read before a seller answers for where the
 // answer goes: no profile (so no sealing key), a profile publishing `key`, or

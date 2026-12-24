@@ -50,6 +50,28 @@ export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, 
     };
 }
 
+/** The one signature the signing wallet below gives to every prompt. */
+export const WALLET_SIGNATURE = `0x${"11".repeat(65)}` as const;
+
+/**
+ * `wagmiMock` for a wallet that signs: every typed-data prompt is answered
+ * with `WALLET_SIGNATURE`, after `onPrompt` has seen it (a test records the
+ * prompt there, or throws as a wallet that refuses does). No wallet client,
+ * unless `extra` stands one in.
+ */
+export function signingWagmiMock<P = unknown>(options: WagmiMockOptions, onPrompt?: (typedData: P) => void, extra: Record<string, unknown> = {}) {
+    return wagmiMock(options, {
+        useWalletClient: () => ({ data: null }),
+        useSignTypedData: () => ({
+            signTypedDataAsync: async (typedData: P) => {
+                onPrompt?.(typedData);
+                return WALLET_SIGNATURE;
+            },
+        }),
+        ...extra,
+    });
+}
+
 /**
  * `wagmiMock` for a connected wallet on a page whose reads go through the
  * event cache: nothing is watched, read or written through wagmi's contract
