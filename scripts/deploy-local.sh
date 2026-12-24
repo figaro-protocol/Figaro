@@ -32,12 +32,16 @@ RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
 # deployment looks like. An explicit PRIVATE_KEY env still wins (the
 # testnet/mainnet path). Deploy.s.sol mints to anvil[0..19] explicitly,
 # so no fixture depends on the deployer identity.
+# anvil[0] is anvil_accounts' (the one copy, test/fixtures/anvilAccounts.ts);
+# the local node holds it unlocked, so it sends with no key written here.
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 if [ -z "${PRIVATE_KEY:-}" ]; then
     PRIVATE_KEY="0x$(openssl rand -hex 32)"
     DEPLOYER_ADDR=$(cast wallet address --private-key "$PRIVATE_KEY")
     echo "🎲 Throwaway deployer $DEPLOYER_ADDR — funding 10 ETH from anvil[0]"
     cast send "$DEPLOYER_ADDR" --value 10ether \
-        --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+        --unlocked --from "$(anvil_accounts 0 1)" \
         --rpc-url "$RPC_URL" >/dev/null
 fi
 export PRIVATE_KEY
@@ -120,8 +124,6 @@ done
 # funding — a self-seeding spec's dedicated wallets). `anvil_setBalance` only
 # funds gas — it does NOT unlock a signer, which is why the launch count is
 # required. Skipped on non-Anvil RPCs (anvil_setBalance is Anvil-only).
-# shellcheck source=devstack-common.sh
-source "$SCRIPT_DIR/devstack-common.sh"
 if rpc_is_loopback; then
   GAS_ETH=0x21e19e0c9bab2400000  # 10000 ETH, matching anvil's default funding
   for addr in $(anvil_accounts 10 20); do
