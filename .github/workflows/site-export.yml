@@ -39,6 +39,7 @@ on:
       - "package-lock.json"
       - ".nvmrc"
       - ".github/actions/node/**"
+      - ".github/actions/sdk-frontend-install/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/site-export.yml"
   pull_request:
@@ -85,15 +86,10 @@ jobs:
       - name: Self-test of the digest script
         run: node scripts/site-export-digest.mjs --self-test
 
-      - name: Install workspace root
-        run: npm ci
-
-      - name: Build SDK
-        run: npm ci --workspace sdk && npm run build --workspace sdk
-
-      - name: Install frontend dependencies
-        working-directory: ./frontend
-        run: npm ci
+      # The SDK workspace installed and built, then the frontend's packages,
+      # as frontend-ci.yml and the devnet jobs install them.
+      - name: Build SDK and install frontend dependencies
+        uses: ./.github/actions/sdk-frontend-install
 
       - name: Install docs-site dependencies
         working-directory: ./docs-site

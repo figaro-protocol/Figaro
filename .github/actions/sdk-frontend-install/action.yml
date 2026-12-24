@@ -1,8 +1,11 @@
 name: Build the SDK and install the frontend
 description: >-
-    Installs and builds the SDK workspace, then installs the frontend's packages. The one
-    owner of these two steps for the jobs that run the devnet stack: a workflow calls it
-    after Node.js is set up.
+    Installs and builds the SDK workspace, then installs the frontend's packages, whose
+    file:../sdk link is the SDK just built. `npm ci --workspace sdk` leaves the root's
+    node_modules holding the SDK workspace's packages only: a job that needs the root's
+    own packages installs the root itself. The one owner of these two steps for every
+    job that needs the frontend installed over a built SDK (Frontend CI, the site export,
+    the devnet stack, the walkaway): a workflow calls it after Node.js is set up.
 runs:
     using: composite
     steps:

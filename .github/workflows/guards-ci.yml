@@ -118,7 +118,9 @@ jobs:
                       frontend/package-lock.json
 
             # The root install brings the `yaml` package the check reads the
-            # workflows with, and the sdk workspace's packages.
+            # workflows with, and the sdk workspace's packages. The
+            # sdk-frontend-install action would not do here: its
+            # `npm ci --workspace sdk` leaves the root's own packages out.
             - name: Install workspace root
               run: npm ci
 

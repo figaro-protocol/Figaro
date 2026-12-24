@@ -26,7 +26,7 @@ on:
       # The scripts of frontend/scripts/ import these.
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
-      - ".github/actions/frontend-install/**"
+      - ".github/actions/sdk-frontend-install/**"
       - ".github/actions/node/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/frontend-ci.yml"
@@ -57,12 +57,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - &install
-        name: Setup Node.js, install the workspace root and the frontend
-        uses: ./.github/actions/frontend-install
+      - &node
+        name: Setup Node.js
+        uses: ./.github/actions/node
+        with:
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Build SDK
-        run: cd .. && npm ci --workspace sdk && npm run build --workspace sdk
+      # The SDK workspace installed and built, then the frontend's packages:
+      # the action the devnet jobs and the site export call.
+      - &install
+        name: Build SDK and install frontend dependencies
+        uses: ./.github/actions/sdk-frontend-install
 
       - name: Run TypeScript type checking
         run: npm run type-check
@@ -176,6 +181,7 @@ jobs:
 
     steps:
       - *checkout
+      - *node
       - *install
 
       - name: Run tests with coverage
