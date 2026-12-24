@@ -300,17 +300,17 @@ jobs:
                   CI: true
 
             # ── The bilateral spine, end to end ──────────────────────────
-            # verify-devnet-deployment (preflight) + populate-test-data (seed,
-            # never a test) then the orders-accept spec only. The Playwright
+            # test:e2e:devnet (frontend/package.json): verify-devnet-deployment
+            # (preflight) + populate-test-data (seed, never a test), then the
+            # `devnet` project with one worker, here the orders-accept spec
+            # only, which npm appends to it. The Playwright
             # `devnet` webServer builds + serves the production static export on
             # :3100; the `devnet-authoring` dependency project sets up the seller.
             - name: Run orders-accept e2e
               if: env.FULL_SUITE != 'true'
               run: |
                   cd frontend
-                  node scripts/verify-devnet-deployment.mjs
-                  node scripts/populate-test-data.mjs
-                  npx playwright test --project=devnet orders-accept.devnet --workers=1
+                  npm run test:e2e:devnet -- orders-accept.devnet
               env:
                   CI: true
 

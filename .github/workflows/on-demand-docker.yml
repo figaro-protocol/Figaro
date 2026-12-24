@@ -489,14 +489,14 @@ jobs:
             - name: Deploy protocol stack (+ clauses, agreements, reference assemblies)
               run: bash scripts/deploy-local.sh
 
-            # The preflight and the seed, then the one spec; the `devnet`
-            # project runs its `devnet-authoring` dependency first.
+            # test:e2e:devnet (frontend/package.json): the preflight and the
+            # seed, then the `devnet` project with one worker, here the one
+            # spec npm appends to it; the project runs its `devnet-authoring`
+            # dependency first.
             - name: Run content-delivery over the local broker
               run: |
                   cd frontend
-                  node scripts/verify-devnet-deployment.mjs
-                  node scripts/populate-test-data.mjs
-                  npx playwright test tests/e2e/content-delivery.devnet.spec.ts --project=devnet --workers=1
+                  npm run test:e2e:devnet -- tests/e2e/content-delivery.devnet.spec.ts
               env:
                   CI: true
                   FIGARO_E2E_CONSOLE: /tmp/e2e-console.log
