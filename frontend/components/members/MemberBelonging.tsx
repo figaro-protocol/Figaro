@@ -107,9 +107,10 @@ function windowNote(shown: number, total: number, noun: string, order: string): 
 /**
  * The rosette and its lists. `heading` is the level of its own heading on the
  * page that draws it, the lists' headings one below; `children` is a line the
- * page adds under the introduction.
+ * page adds under the introduction; `testId` names the section for the page
+ * that draws it, a member's page unless the page says otherwise.
  */
-export function MemberBelongingView({ belonging, heading: Heading = "h2", children }: { belonging: Belonging; heading?: "h2" | "h3"; children?: ReactNode }) {
+export function MemberBelongingView({ belonging, heading: Heading = "h2", testId = "member-belonging", children }: { belonging: Belonging; heading?: "h2" | "h3"; testId?: string; children?: ReactNode }) {
     const ListHeading = Heading === "h2" ? "h3" : "h4";
     const tokens = belonging.tokens.slice(0, BELONGING_RING_CAP);
     const designs = belonging.designs.slice(0, BELONGING_RING_CAP);
@@ -133,7 +134,7 @@ export function MemberBelongingView({ belonging, heading: Heading = "h2", childr
     const boundCount = belonging.designs.filter((d) => d.declared).length;
 
     return (
-        <section className="rounded-lg border border-default bg-paper p-5 space-y-4" data-testid="member-belonging" aria-labelledby="member-belonging-heading">
+        <section className="rounded-lg border border-default bg-paper p-5 space-y-4" data-testid={testId} aria-labelledby="member-belonging-heading">
             <div className="space-y-1">
                 <Heading id="member-belonging-heading" className="text-sm font-semibold text-ink-primary">Belonging</Heading>
                 <p className="text-xs text-ink-muted">
@@ -239,7 +240,7 @@ export function WalletBelonging({ wallet, corpus, children }: { wallet: `0x${str
     );
     const corpusRead = useMemo(() => present(corpus), [corpus]);
     return (
-        <MemberBelongingView heading="h3" belonging={useMemberBelonging(wallet, profile, corpusRead)}>
+        <MemberBelongingView heading="h3" testId="wallet-belonging" belonging={useMemberBelonging(wallet, profile, corpusRead)}>
             {children}
         </MemberBelongingView>
     );

@@ -646,7 +646,7 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
  */
 describe("DataExplorer — the wallet layer draws the wallet's belonging rosette", () => {
     const { SELLER, TOKEN: SOLD_IN } = parties;
-    const rosette = () => screen.getByTestId("member-belonging");
+    const rosette = () => screen.getByTestId("wallet-belonging");
     const rings = (kind: "token" | "design") => [...rosette().querySelectorAll(`circle[data-ring="${kind}"]`)];
     const openWallet = async (wallet: string = SELLER) => {
         searchParams = `view=wallet&wallet=${wallet}`;
@@ -690,6 +690,8 @@ describe("DataExplorer — the wallet layer draws the wallet's belonging rosette
         expect(within(rosette()).getByRole("heading", { level: 3 }).textContent).toBe("Belonging");
         expect(within(rosette()).getAllByRole("heading", { level: 4 })).toHaveLength(2);
         expect(within(rosette()).queryByRole("heading", { level: 2 })).toBeNull();
+        // The explorer's rosette has its own id; a member's page keeps "member-belonging".
+        expect(screen.queryByTestId("member-belonging")).toBeNull();
         expect(within(rosette()).getByTestId("wallet-belonging-backing").textContent).toMatch(/not one of this layer.s rows[\s\S]*provenance attestation/);
     });
 
@@ -752,15 +754,15 @@ describe("DataExplorer — the wallet layer draws the wallet's belonging rosette
 
     it("no rosette without a wallet to read, or without the corpus", async () => {
         const typed = await openWallet("0x12");
-        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
         typed.unmount();
         const none = await openWallet("");
-        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
         none.unmount();
         corpusMock.mockReturnValue(FAILED);
         await openWallet();
         expect(screen.getByTestId("corpus-read-failed")).toBeInTheDocument();
-        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
     });
 });
 
