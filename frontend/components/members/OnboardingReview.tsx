@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "@/components/shared/Link";
 import { useRouter } from "next/navigation";
 import { useAccount } from "wagmi";
-import { activeChain } from "@/lib/shared/chains";
-import { formatToken } from "@/lib/shared/utils";
+import { nativeAmount } from "@/lib/shared/nativeAmount";
+import { presentValue } from "@/lib/shared/networkRead";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
+import { plural } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
@@ -17,7 +19,6 @@ import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboar
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 import { bindingIdOf } from "@/lib/shared/bindingId";
-import { extractErrorMessage } from "@/lib/shared/errors";
 import {
     useMemberProfile,
     useRegistrationDeposit,
@@ -28,6 +29,7 @@ import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useDraftAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
+import { profileLocationOf } from "@/components/members/profileLocation";
 
 /**
  * Final step — review and publish.
@@ -72,12 +74,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
         description: state.profile.description,
         specialty: state.profile.specialty,
         taxNumber: state.profile.taxNumber,
-        location: state.profile.location?.geohash || state.profile.location?.addressText
-            ? {
-                geohash: state.profile.location?.geohash ?? "",
-                addressText: state.profile.location?.addressText,
-            }
-            : undefined,
+        location: profileLocationOf(state.profile.location),
         branding: state.profile.branding,
         assets: state.profile.assets,
         acceptedTokens: state.profile.acceptedTokens,
@@ -135,7 +132,7 @@ export function OnboardingReview() {
     const isRegistered = registration.status === "present" && registration.value.registered;
 
     const depositRead = useRegistrationDeposit();
-    const deposit = depositRead.status === "present" ? depositRead.value : undefined;
+    const deposit = presentValue(depositRead) ?? undefined;
     const { data: cooldownRaw } = useWithdrawalCooldown();
     const cooldown = cooldownPhrase(cooldownRaw as bigint | undefined);
 
@@ -148,8 +145,9 @@ export function OnboardingReview() {
         sendingCall: publishCall,
     } = usePublishMemberProfile();
 
-    const [pinning, setPinning] = useState(false);
-    const [pinError, setPinError] = useState<string | null>(null);
+    // The publish's pins, then its wallet request: one action, its in-flight
+    // flag and its failure line (`useBusyAction`).
+    const { busy: pinning, error: pinError, run: runPublish } = useBusyAction();
     // Receipt held in local state — persists until the member
     // dismisses ("Continue"). Clearing the wizard draft + redirecting
     // to the dashboard happens at Continue, NOT on publishSuccess —
@@ -176,21 +174,13 @@ export function OnboardingReview() {
         if (!address) return;
         const items = state.catalog?.items ?? [];
 
-        setPinning(true);
-        setPinError(null);
-        try {
-            const outcome = await publish({
-                profileMetadata: draft.profileMetadata,
-                items,
-                unitSystem: state.catalog?.unitSystem,
-                wallet: address,
-            });
-            setReceipt(outcome);
-            setPinning(false);
-        } catch (err) {
-            setPinError(extractErrorMessage(err, String(err)));
-            setPinning(false);
-        }
+        const outcome = await runPublish("Publishing the profile failed.", () => publish({
+            profileMetadata: draft.profileMetadata,
+            items,
+            unitSystem: state.catalog?.unitSystem,
+            wallet: address,
+        }));
+        if (outcome) setReceipt(outcome);
     }
 
     function handleContinue() {
@@ -273,16 +263,7 @@ export function OnboardingReview() {
         <div className="space-y-8">
             {showDraft && <>
             {/* Hero: the member page's header analog */}
-            <Card className="p-6 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Preview · pending publish</h2>
-                    <Link
-                        href="/members/identity"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit identity →
-                    </Link>
-                </div>
+            <ReviewSection title="Preview · pending publish" editHref="/members/identity" editLabel="Edit identity" className="p-6 space-y-4">
                 <div className="flex items-start gap-4">
                     {/* No logo, or one that does not load, is the neutral square (`ContentImage`'s fallback). */}
                     <ContentImage
@@ -309,19 +290,10 @@ export function OnboardingReview() {
                         )}
                     </div>
                 </div>
-            </Card>
+            </ReviewSection>
 
             {/* Catalog */}
-            <Card className="p-6 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Catalog ({items.length} item{items.length === 1 ? "" : "s"})</h2>
-                    <Link
-                        href="/members/catalog"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit catalog →
-                    </Link>
-                </div>
+            <ReviewSection title={`Catalog (${plural(items.length, "item", "items")})`} editHref="/members/catalog" editLabel="Edit catalog">
                 {items.length > 0 ? (
                     <ul className="space-y-2 text-sm text-ink-body">
                         {items.map((item) => (
@@ -334,19 +306,10 @@ export function OnboardingReview() {
                 ) : (
                     <p className="text-sm text-ink-muted">No items.</p>
                 )}
-            </Card>
+            </ReviewSection>
 
             {/* Accepted tokens */}
-            <Card className="p-6 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Accepted tokens</h2>
-                    <Link
-                        href="/members/identity#profile-section-accepted-tokens"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit tokens →
-                    </Link>
-                </div>
+            <ReviewSection title="Accepted tokens" editHref="/members/identity#profile-section-accepted-tokens" editLabel="Edit tokens">
                 {acceptedTokens.length > 0 ? (
                     <p className="text-sm text-ink-body" data-testid="review-accepted-tokens">
                         <AcceptedTokenList tokens={acceptedTokens} />
@@ -354,19 +317,10 @@ export function OnboardingReview() {
                 ) : (
                     <p className="text-sm text-ink-muted">No tokens accepted.</p>
                 )}
-            </Card>
+            </ReviewSection>
 
             {/* Assemblies */}
-            <Card className="p-6 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Process designs ({bindings.length})</h2>
-                    <Link
-                        href="/members/processes"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit process designs →
-                    </Link>
-                </div>
+            <ReviewSection title={`Process designs (${bindings.length})`} editHref="/members/processes" editLabel="Edit process designs">
                 {bindings.length > 0 ? (
                     <ul className="space-y-1 text-sm text-ink-body">
                         {bindings.map((b) => (
@@ -376,19 +330,10 @@ export function OnboardingReview() {
                 ) : (
                     <p className="text-sm text-ink-muted">Unbound — the member stays registered but won&apos;t surface to process-design-scoped discovery.</p>
                 )}
-            </Card>
+            </ReviewSection>
 
             {/* Buyer side */}
-            <Card className="p-6 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Buyer ({subscriptions.length} subscription{subscriptions.length === 1 ? "" : "s"})</h2>
-                    <Link
-                        href="/members/buyer"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit buyer side →
-                    </Link>
-                </div>
+            <ReviewSection title={`Buyer (${plural(subscriptions.length, "subscription", "subscriptions")})`} editHref="/members/buyer" editLabel="Edit buyer side">
                 {subscriptions.length > 0 ? (
                     <ul className="space-y-1 text-sm text-ink-body" data-testid="review-buyer-subscriptions">
                         {subscriptions.map((s) => (
@@ -400,23 +345,14 @@ export function OnboardingReview() {
                         No subscriptions — this member sells only.
                     </p>
                 )}
-            </Card>
+            </ReviewSection>
 
             {/* Agents */}
-            <Card className="p-6 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                    <h2 className="text-heading-h2 text-ink-heading">Agent endpoints</h2>
-                    <Link
-                        href="/members/agents"
-                        className="text-xs text-ink-muted hover:text-ink-heading underline"
-                    >
-                        Edit agents →
-                    </Link>
-                </div>
+            <ReviewSection title="Agent endpoints" editHref="/members/agents" editLabel="Edit agents">
                 <p className="text-sm text-ink-body">
                     {hasServices ? "Configured." : "None declared. Nothing can route offers or calls to this wallet directly; nothing else changes."}
                 </p>
-            </Card>
+            </ReviewSection>
             </>}
 
             {/* No wallet: whether publishing would be a first registration or an
@@ -425,10 +361,7 @@ export function OnboardingReview() {
             {!signer && deposit !== undefined && <Card className="p-6 space-y-3" data-testid="review-registration-stake">
                 <h2 className="text-heading-h2 text-ink-heading">Registration stake</h2>
                 <p className="text-sm text-ink-body">
-                    Stake:{" "}
-                    <span className="font-semibold text-ink-heading">
-                        {formatToken(deposit, activeChain.nativeCurrency.decimals)} tokens of the chain&rsquo;s native token
-                    </span>
+                    <StakeFigure deposit={deposit} />
                     {" "}— a first registration places it on the MembersRegistry, and the
                     member gets it back on leaving the registry, {cooldown}. An update of a
                     registered profile places none.
@@ -460,10 +393,7 @@ export function OnboardingReview() {
                 </p>
                 {!isRegistered && deposit !== undefined && (
                     <p className="text-sm text-ink-body">
-                        Stake:{" "}
-                        <span className="font-semibold text-ink-heading">
-                            {formatToken(deposit, activeChain.nativeCurrency.decimals)} tokens of the chain&rsquo;s native token
-                        </span>
+                        <StakeFigure deposit={deposit} />
                         {" "}— you get it back when you leave the registry, {cooldown}.
                         Withdrawing de-lists you from discovery; the stake is what
                         keeps you surfaced.
@@ -522,5 +452,39 @@ export function OnboardingReview() {
                 )}
             </div>
         </div>
+    );
+}
+
+/** One section of the preview: its heading, the link back to the wizard step
+ *  that edits it, and what the draft holds for it. */
+function ReviewSection({ title, editHref, editLabel, className = "p-6 space-y-3", children }: {
+    title: string;
+    editHref: string;
+    editLabel: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <Card className={className}>
+            <div className="flex items-start justify-between gap-4">
+                <h2 className="text-heading-h2 text-ink-heading">{title}</h2>
+                <Link href={editHref} className="text-xs text-ink-muted hover:text-ink-heading underline">
+                    {editLabel} →
+                </Link>
+            </div>
+            {children}
+        </Card>
+    );
+}
+
+/** The registration stake, as both stake lines open: the figure and what it is a figure of. */
+function StakeFigure({ deposit }: { deposit: bigint }) {
+    return (
+        <>
+            Stake:{" "}
+            <span className="font-semibold text-ink-heading">
+                {nativeAmount(deposit)} tokens of the chain&rsquo;s native token
+            </span>
+        </>
     );
 }
