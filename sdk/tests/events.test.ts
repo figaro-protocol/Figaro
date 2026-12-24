@@ -255,6 +255,21 @@ describe("FigaroContext — a batched order is read as the direct one is", () =>
     });
 });
 
+/** A client whose node answers `failures` errors first, then the logs in range. */
+function failingThenServing(allLogs: Log[], failures: number, error: () => unknown): PublicClient {
+    let left = failures;
+    const getLogs = vi.fn(async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+        if (left > 0) {
+            left -= 1;
+            throw error();
+        }
+        return allLogs.filter((l) => (l.blockNumber as bigint) >= fromBlock && (l.blockNumber as bigint) <= toBlock);
+    });
+    return { getLogs, getBlockNumber: vi.fn(async () => 25n) } as unknown as PublicClient;
+}
+/** No pause between two asks of one sub-range. */
+const noDelay = () => 0;
+
 describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepolia, code 4444)", () => {
     /** viem's wrapping of the node's JSON-RPC error: the code on the error and
      *  the node's message in `details`. */
@@ -263,18 +278,8 @@ describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepo
     }
 
     /** Answers `failures` pruned-history errors first, then the logs in range. */
-    function prunedThenServing(allLogs: Log[], failures: number, error: () => unknown = prunedError): PublicClient {
-        let left = failures;
-        const getLogs = vi.fn(async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-            if (left > 0) {
-                left -= 1;
-                throw error();
-            }
-            return allLogs.filter((l) => (l.blockNumber as bigint) >= fromBlock && (l.blockNumber as bigint) <= toBlock);
-        });
-        return { getLogs, getBlockNumber: vi.fn(async () => 25n) } as unknown as PublicClient;
-    }
-    const noDelay = () => 0;
+    const prunedThenServing = (allLogs: Log[], failures: number, error: () => unknown = prunedError): PublicClient =>
+        failingThenServing(allLogs, failures, error);
 
     it("asks the same sub-range again and returns its logs", async () => {
         const logs = [fakeLog(3n), fakeLog(12n)];
@@ -334,18 +339,6 @@ describe("fetchLogsChunked on a rate-limit answer (HTTP 429, the keyless node un
             name: "RpcRequestError", code: -32005, details: "Rate limit exceeded",
         });
     }
-    function failingThenServing(allLogs: Log[], failures: number, error: () => unknown): PublicClient {
-        let left = failures;
-        const getLogs = vi.fn(async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-            if (left > 0) {
-                left -= 1;
-                throw error();
-            }
-            return allLogs.filter((l) => (l.blockNumber as bigint) >= fromBlock && (l.blockNumber as bigint) <= toBlock);
-        });
-        return { getLogs, getBlockNumber: vi.fn(async () => 25n) } as unknown as PublicClient;
-    }
-    const noDelay = () => 0;
 
     it.each([["an HTTP 429", http429], ["a JSON-RPC rate-limit body", rpcRateLimit]])(
         "asks the same sub-range again after %s and returns its logs",

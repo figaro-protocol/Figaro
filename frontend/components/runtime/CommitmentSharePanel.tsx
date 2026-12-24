@@ -45,6 +45,7 @@ import { presentationRequestsHeldBy, withPresentations, type PresentationHolder 
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { ZERO_PROCESS_ID, hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -324,15 +325,7 @@ export function CommitmentSharePanel({
                 </div>
             </div>
 
-            {/* Signature status */}
-            <div className="flex gap-2 text-xs">
-                <span className={`px-2 py-0.5 rounded ${hasBuyerSig ? "bg-success/20 text-success-fg" : "bg-warning/20 text-warning-fg"}`}>
-                    Buyer: {hasBuyerSig ? "Signed" : "Pending"}
-                </span>
-                <span className={`px-2 py-0.5 rounded ${hasSellerSig ? "bg-success/20 text-success-fg" : "bg-warning/20 text-warning-fg"}`}>
-                    Seller: {hasSellerSig ? "Signed" : "Pending"}
-                </span>
-            </div>
+            <SignatureStatusLine hasBuyerSig={hasBuyerSig} hasSellerSig={hasSellerSig} />
 
             {/* This wallet's credential presentations, taken before the order
                 leaves: the signature fixes the challenge. */}

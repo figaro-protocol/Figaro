@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import "src/registries/MembersRegistry.sol";
+import {AdminProbes} from "test/helpers/AdminProbes.sol";
 
 contract MembersRegistryTest is Test {
     MembersRegistry reg;
@@ -473,17 +474,7 @@ contract MembersRegistryTest is Test {
         vm.prank(alice);
         reg.register{value: REG_DEPOSIT}("ipfs://alice-profile");
 
-        bytes[9] memory probes = [
-            abi.encodeWithSignature("owner()"),
-            abi.encodeWithSignature("transferOwnership(address)", alice),
-            abi.encodeWithSignature("renounceOwnership()"),
-            abi.encodeWithSignature("pause()"),
-            abi.encodeWithSignature("unpause()"),
-            abi.encodeWithSignature("paused()"),
-            abi.encodeWithSignature("upgradeTo(address)", address(this)),
-            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", address(this), bytes("")),
-            abi.encodeWithSignature("setDeposit(uint256)", 0)
-        ];
+        bytes[9] memory probes = AdminProbes.ownerPauseUpgrade(alice, address(this));
         for (uint256 i = 0; i < probes.length; i++) {
             vm.prank(alice);
             (bool ok,) = address(reg).call(probes[i]);

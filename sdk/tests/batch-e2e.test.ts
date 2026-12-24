@@ -271,11 +271,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         removeRelayState(STATE_PATH, SECOND_STATE_PATH);
     });
 
-    it("full batch lifecycle: commit + attest land in a batch, then resolve pays out", async () => {
-        // ── 1. Build commitment ─────────────────────────────────
-        // The first order of its process: its agreement carries the clause and
-        // the provenance leaf, so the attestation proves the clause's leaf.
-
+    /** The first order of a process under `salt`: built under the verifier's
+     *  domain and signed by the buyer and the seller. */
+    async function signedOrder(salt: bigint) {
         const domain = buildDomain(31337, batchVerifierAddress);
         const { commitment, typedData } = buildCommitment(
             {
@@ -287,16 +285,24 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                 payment: PAYMENT,
                 runningTotal: PAYMENT,
                 checkoutHash,
-                salt: 42n,
+                salt,
                 commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
             },
             domain,
         );
+        const buyerSig = await buyerWallet.signTypedData(typedData);
+        const sellerSig = await sellerWallet.signTypedData(typedData);
+        return { domain, commitment, typedData, buyerSig, sellerSig };
+    }
+
+    it("full batch lifecycle: commit + attest land in a batch, then resolve pays out", async () => {
+        // ── 1. Build commitment ─────────────────────────────────
+        // The first order of its process: its agreement carries the clause and
+        // the provenance leaf, so the attestation proves the clause's leaf.
 
         // ── 2. Sign + submit Commit ─────────────────────────────
 
-        const buyerSig = await buyerWallet.signTypedData(typedData);
-        const sellerSig = await sellerWallet.signTypedData(typedData);
+        const { domain, commitment, typedData, buyerSig, sellerSig } = await signedOrder(42n);
 
         // What the order costs, from the operator's quote, and the allowance
         // for it, granted by the buyer.
@@ -584,24 +590,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             const inStep = new SequencerClient({ url: `http://127.0.0.1:${SEQUENCER_PORT + 2}` });
             await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
-            const domain = buildDomain(31337, batchVerifierAddress);
-            const { commitment, typedData } = buildCommitment(
-                {
-                    processId:
-                        "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                    buyer: buyerAccount.address,
-                    seller: sellerAccount.address,
-                    token: tokenAddress,
-                    payment: PAYMENT,
-                    runningTotal: PAYMENT,
-                    checkoutHash,
-                    salt: 43n,
-                    commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
-                },
-                domain,
-            );
-            const buyerSig = await buyerWallet.signTypedData(typedData);
-            const sellerSig = await sellerWallet.signTypedData(typedData);
+            const { domain, commitment, typedData, buyerSig, sellerSig } = await signedOrder(43n);
             const quote = await inStep.quote();
             const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance, 1n);
             await inStep.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, allowance));

@@ -83,6 +83,31 @@ library SigningTestHelper {
         );
     }
 
+    /// @dev The Permit2 digest a party signs to fund a bond through the swap
+    ///      coordinator `spender`: a `PermitWitnessTransferFrom` of `maxInput`
+    ///      of `inputToken` carrying the coordinator's `SwapWitness` hash
+    ///      `witness`, under the Permit2 domain `permit2Domain`.
+    function permitWitnessDigest(
+        bytes32 permit2Domain,
+        address spender,
+        bytes32 witness,
+        address inputToken,
+        uint256 maxInput,
+        uint256 nonce,
+        uint256 deadline
+    ) internal pure returns (bytes32) {
+        bytes32 typeHash = keccak256(
+            abi.encodePacked(
+                "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,",
+                "SwapWitness witness)SwapWitness(address router,address inputToken,uint256 maxInput,bytes32 swapDataHash,bytes32 commitmentHash,uint8 role)TokenPermissions(address token,uint256 amount)"
+            )
+        );
+        bytes32 tokenPermissionsHash =
+            keccak256(abi.encode(keccak256("TokenPermissions(address token,uint256 amount)"), inputToken, maxInput));
+        bytes32 structHash = keccak256(abi.encode(typeHash, tokenPermissionsHash, spender, nonce, deadline, witness));
+        return typedDataHash(permit2Domain, structHash);
+    }
+
     /// @dev The operation stream's 252-byte commitment
     ///      (`prover/lib/src/operation_stream.rs`).
     function packCommitment(CommitmentTypes.Commitment memory c) internal pure returns (bytes memory) {

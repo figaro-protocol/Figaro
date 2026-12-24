@@ -57,17 +57,20 @@ import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
-const PRIVATE = viewOf({
-    clauseId: "test-private-term",
-    version: 1,
-    title: "Private term",
-    description: "A private committed set.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "lot", type: "string", required: true, disposition: "private" },
-        BLINDING,
-    ],
-});
+function PRIVATE_RAW() {
+    return {
+        clauseId: "test-private-term",
+        version: 1,
+        title: "Private term",
+        description: "A private committed set.",
+        fields: [
+            { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
+            { name: "lot", type: "string", required: true, disposition: "private" },
+            BLINDING,
+        ] as Record<string, unknown>[],
+    };
+}
+const PRIVATE = viewOf(PRIVATE_RAW());
 /** A private boolean beside an enumeration, for the guess test. */
 const FLAG = viewOf({
     clauseId: "test-private-flag",
@@ -238,20 +241,6 @@ describe("1. one private field is disclosed with its value, its blinding value, 
         expect(discloseClauseField(withIt.agreement, withNote.clauseKey, "grade").names).toContain("note");
     });
 });
-
-function PRIVATE_RAW() {
-    return {
-        clauseId: "test-private-term",
-        version: 1,
-        title: "Private term",
-        description: "A private committed set.",
-        fields: [
-            { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-            { name: "lot", type: "string", required: true, disposition: "private" },
-            BLINDING,
-        ] as Record<string, unknown>[],
-    };
-}
 
 describe("B1. a disclosure proves THE value of a field in the entry, to a reader holding only it and the signed fingerprint", () => {
     /** A disclosure from a tree a party built by hand, in the order given,

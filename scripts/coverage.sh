@@ -24,6 +24,15 @@ cd "$(dirname "$0")"
 # surrounding test files' non-gas assertions.
 # The fork tests need an RPC and fail without one; the Foundry workflow's fork
 # job runs them, and this run does not select them.
+#
+# The figure counts the contracts that are deployed, and nothing else: tests,
+# deploy scripts, mocks and the Echidna harness run in this build and are left
+# out of the count. A floor over them moved whenever test code was added or
+# removed, and three Halmos files at 0% held it near 76% while every deployed
+# contract stood at 100% of its lines. With the count on deployed code alone,
+# the floor in coverage-floors.json only rises, as scripts/coverage-floor.mjs
+# states.
 exec env FOUNDRY_PROFILE=coverage forge coverage \
+  --no-match-coverage "^(test|script)/|^src/(mocks|echidna)/" \
   --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol \
   --no-match-test "test_Gas_resolveExecutionMarginal|test_Gas_settleStreamCommit|test_Gas_settleStreamResolution|test_Gas_settleStreamWord" "$@"
