@@ -155,6 +155,18 @@ export async function pinnedAgreementText(
 // at the top of each spec.
 
 /** The devnet swap venue's one linear rate (`MockSwapVenue`: amountOut = amountIn·num/den). */
+/** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
+export const TEST_TOKEN_ABI = parseAbi([
+    'function balanceOf(address account) view returns (uint256)',
+    'function allowance(address owner, address spender) view returns (uint256)',
+    'function approve(address spender, uint256 amount) returns (bool)',
+    'function transfer(address to, uint256 amount) returns (bool)',
+    'function decimals() view returns (uint8)',
+    'function symbol() view returns (string)',
+    'function mint(address to, uint256 amount)',
+    'event Approval(address indexed owner, address indexed spender, uint256 value)',
+]);
+
 export const VENUE_ABI = parseAbi([
     'function rateNumerator() view returns (uint256)',
     'function rateDenominator() view returns (uint256)',
@@ -1354,10 +1366,6 @@ export async function fillFreelancerChainCheckout(page: Page): Promise<void> {
 export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Promise<void> {
     const publicClient = localPublicClient();
     const token = readLocalDeploymentConfig().tokenAddress as `0x${string}`;
-    const erc20 = parseAbi([
-        'function balanceOf(address) view returns (uint256)',
-        'function mint(address to, uint256 amount) external',
-    ]);
     const funder = createWalletClient({
         account: privateKeyToAccount(ANVIL_KEYS[0] as `0x${string}`), chain: LOCAL_ANVIL, transport: http(RPC_URL),
     });
@@ -1365,9 +1373,9 @@ export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Prom
         if ((await publicClient.getBalance({ address: who })) < parseEther('1')) {
             await publicClient.waitForTransactionReceipt({ hash: await funder.sendTransaction({ to: who, value: parseEther('10') }) });
         }
-        if ((await publicClient.readContract({ address: token, abi: erc20, functionName: 'balanceOf', args: [who] })) < parseEther('100')) {
+        if ((await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] })) < parseEther('100')) {
             await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: erc20, functionName: 'mint', args: [who, parseEther('1000')] }),
+                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseEther('1000')] }),
             });
         }
     }

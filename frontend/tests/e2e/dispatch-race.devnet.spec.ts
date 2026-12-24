@@ -53,7 +53,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
-import { createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
@@ -67,15 +67,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated } from './devnet-steps';
-
-const ERC20_ABI = parseAbi([
-    'function balanceOf(address) view returns (uint256)',
-    'function mint(address to, uint256 amount)',
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-    'event Approval(address indexed owner, address indexed spender, uint256 value)',
-]);
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
 const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware
@@ -232,10 +224,10 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
 
         // The winner's allowance to the Core, and its approvals since a block.
         const allowanceOf = () => publicClient.readContract({
-            address: token, abi: ERC20_ABI, functionName: 'allowance', args: [COURIER_CHEAP, core],
+            address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [COURIER_CHEAP, core],
         }) as Promise<bigint>;
         const courierApprovals = (fromBlock: bigint) => publicClient.getContractEvents({
-            address: token, abi: ERC20_ABI, eventName: 'Approval',
+            address: token, abi: TEST_TOKEN_ABI, eventName: 'Approval',
             args: { owner: COURIER_CHEAP, spender: core }, fromBlock,
         });
         // The last mile, by who sends the order signed by both. Each act
@@ -278,7 +270,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                         account: privateKeyToAccount(COURIER_CHEAP_KEY), chain: LOCAL_ANVIL, transport: http(RPC_URL),
                     });
                     const hash = await courierWallet.writeContract({
-                        address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, 0n],
+                        address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n],
                     });
                     const revoke = await publicClient.waitForTransactionReceipt({ hash });
                     approvalsFrom = revoke.blockNumber + 1n;

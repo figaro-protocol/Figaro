@@ -31,7 +31,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
+import { E2E_CHAIN, committedThrough, LOCAL_ANVIL, TEST_TOKEN_ABI, RPC_URL, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, waitForConnected, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
 import { ITEM_PRICE, smokeKeys, smokeProfileDir } from './live-order-shared';
@@ -44,8 +44,6 @@ test.beforeAll(async () => {
 });
 
 const WETH9_ABI = parseAbi(['function deposit() payable', 'function WETH9() view returns (address)']);
-const MINT_ABI = parseAbi(['function mint(address to, uint256 amount) external']);
-const TRANSFER_ABI = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
 
 test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded through the real UI', () => {
     test.setTimeout(E2E_CHAIN === 'sepolia' ? 1_500_000 : 420_000);
@@ -113,7 +111,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         // moves — on Sepolia the seller simply ends up with more USDC).
         const buyerCurrency = await balanceOf(currency, buyer.address);
         if (buyerCurrency >= buyerBond) {
-            const h = await walletFor(keys.buyer).writeContract({ address: currency, abi: TRANSFER_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
+            const h = await walletFor(keys.buyer).writeContract({ address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
             await publicClient.waitForTransactionReceipt({ hash: h });
         }
         // The buyer must hold the funding token: Sepolia wraps 0.0005 ETH (a
@@ -125,7 +123,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
                 await publicClient.waitForTransactionReceipt({ hash: h });
             } else {
                 const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-                const h = await minter.writeContract({ address: fundingToken, abi: MINT_ABI, functionName: 'mint', args: [buyer.address, fundingFloor] });
+                const h = await minter.writeContract({ address: fundingToken, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [buyer.address, fundingFloor] });
                 await publicClient.waitForTransactionReceipt({ hash: h });
             }
         }
@@ -243,9 +241,10 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const events = await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
             const event = events[events.length - 1];
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-            const tx = await publicClient.getTransaction({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
-            expect(tx.to?.toLowerCase(), 'the commit went THROUGH the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
+            // The site sends every commit with its order fee, in one Multicall3
+            // bundle, on every chain; the call inside it that commits is the coordinator's.
+            expect(await committedThrough(publicClient, event.transactionHash), 'the commit went through the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
             expect(event.args.payment).toBe(price);
             const [buyerFundingAfter, coreCurrencyAfter, coordCurrency, coordFunding] = await Promise.all([
                 balanceOf(fundingToken, buyer.address), balanceOf(currency, core), balanceOf(currency, coordinator), balanceOf(fundingToken, coordinator),

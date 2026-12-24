@@ -33,7 +33,7 @@
 
 import path from 'path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createPublicClient, createWalletClient, formatUnits, http, parseAbi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, createWalletClient, formatUnits, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND,
@@ -53,6 +53,7 @@ import {
     primeRegisteredClauseSpecs,
     witnessedAgreementLocator,
     publishSealingKeys, clearStorageKeepingSealingKeys,
+    TEST_TOKEN_ABI,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { gotoAsWallet } from './devnet-multi-test';
@@ -104,7 +105,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await setBalance(buyer.address, parseUnits('1', 18));
             const minter = createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[0]), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
             for (const [who, amount] of [[seller.address, need.sellerToken * 10n], [buyer.address, need.buyerToken * 10n]] as const) {
-                const h = await minter.writeContract({ address: token, abi: parseAbi(['function mint(address to, uint256 amount) external']), functionName: 'mint', args: [who, amount] });
+                const h = await minter.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, amount] });
                 await publicClient.waitForTransactionReceipt({ hash: h });
             }
         }

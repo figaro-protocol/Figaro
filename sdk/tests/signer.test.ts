@@ -12,7 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { randomBytes, createCipheriv, scryptSync } from "node:crypto";
-import { keccak256, createWalletClient, custom, parseAbi, encodeFunctionData, type Address, type Hex } from "viem";
+import { keccak256, createWalletClient, custom, encodeFunctionData, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import {
@@ -22,7 +22,7 @@ import {
     signerHealth, reviveTypedMessage, APPROVE_SELECTOR,
     type SignerPolicy,
 } from "../src/signer/index.js";
-import { buildCommitment, buildDomain } from "../src/index.js";
+import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -457,16 +457,15 @@ describe("transaction allowlist", () => {
     });
 
     it("counts an approve at its amount and pins the spender to the allowlist", () => {
-        const ERC20 = parseAbi(["function approve(address spender, uint256 amount) returns (bool)"]);
-        const toAllowed = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [CORE, 1_999_999n] });
+        const toAllowed = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 1_999_999n] });
         const allowed = evaluateTransaction(withNative(), tx({ to: TOKEN, data: toAllowed }), NO_SPEND);
         expect(allowed.allow, allowed.reason).toBe(true);
         expect(allowed.risk.token).toBe(1_999_999n);
 
-        const overCeiling = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [CORE, 2_000_001n] });
+        const overCeiling = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 2_000_001n] });
         expect(evaluateTransaction(withNative(), tx({ to: TOKEN, data: overCeiling }), NO_SPEND).allow).toBe(false);
 
-        const strangerSpender = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [OTHER, 1n] });
+        const strangerSpender = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [OTHER, 1n] });
         const refused = evaluateTransaction(withNative(), tx({ to: TOKEN, data: strangerSpender }), NO_SPEND);
         expect(refused.allow).toBe(false);
         expect(refused.reason).toMatch(/spender/);

@@ -3,26 +3,16 @@ pragma solidity ^0.8.24;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
+import {MockKeyBurner} from "src/mocks/MockKeyBurner.sol";
 
 /// @notice Holds what `KeyRegistry`'s own words say of a front-runner that
 ///         registers and withdraws in one transaction: its stake returns at
 ///         once, the entry stays registered and withdrawn, and no one can
 ///         register that (kind, key) again. A key already registered cannot
 ///         be taken this way.
-contract KeyBurner {
-    function burn(KeyRegistry registry, bytes32 kind, bytes32 key) external payable {
-        registry.register{value: msg.value}(kind, key, "ipfs://burnt");
-        registry.withdrawDeposit(kind, key);
-        (bool ok,) = msg.sender.call{value: address(this).balance}("");
-        require(ok, "refund");
-    }
-
-    receive() external payable {}
-}
-
 contract KeyBurnInOneTransactionTest is Test {
     KeyRegistry internal registry;
-    KeyBurner internal burner;
+    MockKeyBurner internal burner;
 
     address internal author = address(0xA11CE);
     address internal attacker = address(0xBAD);
@@ -33,7 +23,7 @@ contract KeyBurnInOneTransactionTest is Test {
 
     function setUp() public {
         registry = new KeyRegistry(DEPOSIT);
-        burner = new KeyBurner();
+        burner = new MockKeyBurner();
         vm.deal(author, 1 ether);
         vm.deal(attacker, 1 ether);
     }

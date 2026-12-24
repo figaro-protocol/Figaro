@@ -8,7 +8,8 @@
 # registered in (KeyRegistry). Source of truth is the forge build artifact; this script only
 # extracts, never edits. Run after `forge build`; the Foundry workflow's
 # "Check the tracked ABI bundle against the build" step fails when the tracked
-# bundle differs from the artifacts.
+# bundle differs from the artifacts, and `sdk/tests/abiParity.test.ts` fails
+# when the tracked bundle and the SDK's hand-written ABIs differ.
 #
 #   ./scripts/emit-abi-bundle.sh            # writes abi/*.json
 #   ./scripts/emit-abi-bundle.sh <outdir>   # writes elsewhere (the drift guard)
