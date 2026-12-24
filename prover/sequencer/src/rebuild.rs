@@ -396,16 +396,11 @@ mod tests {
     #[tokio::test]
     async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
         use figaro_kernel::types::{Commitment, KernelOp};
-        use figaro_prove_test::signed_commit_of;
+        use figaro_prove_test::{canonical_commitment, signed_commit_of};
         use figaro_test_support::{domain, make_signing_key, sign_resolve, BUYER_KEY};
         let canonical = build_canonical_batch_input();
         let root_op = canonical.operations[0].clone();
-        let KernelOp::Commit {
-            commitment: root, ..
-        } = &root_op
-        else {
-            panic!("the canonical batch opens on its commit");
-        };
+        let root = &canonical_commitment();
         let domain = domain();
         let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, root);
         let payment = alloy::primitives::U256::from(7u64);

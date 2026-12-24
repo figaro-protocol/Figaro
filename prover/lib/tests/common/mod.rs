@@ -1,5 +1,5 @@
-//! The rules crate's tests' one support module: the fixture loader and its
-//! field readers, the batch builders, and the one helper that
+//! The rules crate's tests' one support module: the fixture's field readers,
+//! the seeded values, the batch builders, and the one helper that
 //! runs a batch through BOTH entries of the rules — the relay's native run
 //! (`apply_batch_with_state`) and the proof program's (`apply_guest` on the
 //! witness the relay builds, `guest_input`) — and holds them to the same
@@ -13,26 +13,17 @@
 
 use std::str::FromStr;
 
-use alloy_primitives::{keccak256, Address, B256, U256};
+use alloy_primitives::{keccak256, Address, Bytes, B256, U256};
 
 use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, apply_operations, guest_input};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
-use figaro_test_support::{empty_snapshot, repo_root, CHAIN_ID, CORE};
+use figaro_test_support::{empty_snapshot, repo_root, BUYER, CHAIN_ID, CORE, SELLER1, TOKEN};
 
 // ── Fixtures ─────────────────────────────────────────────────────────
 
-/// The JSON file at `path`.
-pub fn read_json(path: &std::path::Path) -> serde_json::Value {
-    let text =
-        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    serde_json::from_str(&text).expect("fixture JSON")
-}
-
-/// A JSON fixture under `test/fixtures/`, by its file name.
-pub fn fixture(name: &str) -> serde_json::Value {
-    read_json(&repo_root().join("test/fixtures").join(name))
-}
+#[allow(unused_imports)]
+pub use figaro_test_support::{fixture, read_json};
 
 /// The environment variable that makes a fixture-writing test write its
 /// fixture before it compares: `FIGARO_WRITE_FIXTURES=1 cargo test -p
@@ -140,6 +131,119 @@ pub fn encode_log(e: &AttestationEventData) -> (Vec<B256>, Vec<u8>) {
         vec![signature, e.order_hash, e.process_id, B256::from(attester)],
         data,
     )
+}
+
+// ── Values ──────────────────────────────────────────────────────────
+
+/// `n` tokens of 18 decimals, in the token's smallest unit.
+pub fn ether(n: u64) -> U256 {
+    U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
+}
+
+/// A signature of bytes that recovers nobody, told apart by `byte`.
+pub fn sig(byte: u8) -> Signature {
+    Signature {
+        v: 27,
+        r: B256::repeat_byte(byte),
+        s: B256::repeat_byte(byte.wrapping_add(1)),
+    }
+}
+
+/// A commitment between the parity buyer and its first seller, every other
+/// field told apart by `seed`.
+pub fn commitment(seed: u8) -> Commitment {
+    Commitment {
+        process_id: B256::repeat_byte(seed),
+        buyer: BUYER,
+        seller: SELLER1,
+        token: TOKEN,
+        payment: U256::from(100u64) + U256::from(seed),
+        running_total: U256::from(200u64) + U256::from(seed),
+        checkout_hash: keccak256([seed]),
+        salt: U256::from(seed) << 200,
+        commit_deadline: U256::from(1000u64),
+    }
+}
+
+/// An attestation's witness with a proof of two siblings, told apart by `seed`.
+pub fn witness(seed: u8) -> AttestationWitness {
+    AttestationWitness {
+        clause_data_hash: B256::repeat_byte(seed),
+        inclusion_proof: vec![B256::repeat_byte(0xcc), B256::repeat_byte(0xdd)],
+    }
+}
+
+/// One operation of each `KernelOp` variant, the wallet-code attestation in
+/// both roles. No wildcard arm: a variant added to the guest's operations
+/// fails to compile here until it is given a value.
+pub fn one_of_each_operation() -> Vec<KernelOp> {
+    let ops = vec![
+        KernelOp::Commit {
+            commitment: commitment(1),
+            buyer_sig: sig(0x10),
+            seller_sig: sig(0x20),
+        },
+        KernelOp::Resolve {
+            process_id: B256::repeat_byte(2),
+            running_total: U256::MAX,
+            commitments: vec![commitment(2), commitment(3)],
+            buyer_sig: sig(0x30),
+        },
+        KernelOp::ResolveByWalletCode {
+            process_id: B256::repeat_byte(4),
+            running_total: U256::from(7u64),
+            commitments: vec![commitment(4)],
+            authorization: Bytes::from(vec![0xab; 70]),
+        },
+        KernelOp::AttestAsSeller {
+            target: commitment(5),
+            clause_id: B256::repeat_byte(0x51),
+            stage: 1,
+            content_ref: B256::repeat_byte(0x52),
+            seller_sig: sig(0x50),
+            proof: witness(0x53),
+        },
+        KernelOp::AttestAsBuyer {
+            target: commitment(6),
+            clause_id: B256::repeat_byte(0x61),
+            stage: 0,
+            content_ref: B256::repeat_byte(0x62),
+            buyer_sig: sig(0x60),
+            proof: witness(0x63),
+        },
+        KernelOp::AttestByWalletCode {
+            role: AttesterRole::Buyer,
+            target: commitment(7),
+            clause_id: B256::repeat_byte(0x71),
+            stage: 2,
+            content_ref: B256::repeat_byte(0x72),
+            authorization: Bytes::new(),
+            proof: witness(0x73),
+        },
+        KernelOp::AttestByWalletCode {
+            role: AttesterRole::Seller,
+            target: commitment(8),
+            clause_id: B256::repeat_byte(0x81),
+            stage: 3,
+            content_ref: B256::repeat_byte(0x82),
+            authorization: Bytes::from(vec![0x01, 0x02, 0x03]),
+            proof: AttestationWitness {
+                clause_data_hash: B256::repeat_byte(0x83),
+                inclusion_proof: vec![],
+            },
+        },
+    ];
+    for op in &ops {
+        match op {
+            KernelOp::Commit { .. }
+            | KernelOp::Resolve { .. }
+            | KernelOp::ResolveByWalletCode { .. }
+            | KernelOp::AttestAsSeller { .. }
+            | KernelOp::AttestAsBuyer { .. }
+            | KernelOp::AttestByWalletCode { .. } => {}
+        }
+    }
+    ops
 }
 
 // ── Batches ─────────────────────────────────────────────────────────

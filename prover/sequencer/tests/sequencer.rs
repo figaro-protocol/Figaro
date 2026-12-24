@@ -17,7 +17,9 @@ use figaro_kernel::kernel::{
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
-use figaro_prove_test::{build_canonical_batch_input, wallet_code_attestation_of};
+use figaro_prove_test::{
+    build_canonical_batch_input, canonical_commitment, signed_commit_of, wallet_code_attestation_of,
+};
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler;
 use figaro_sequencer::gas::{self, SettleItems};
@@ -25,9 +27,17 @@ use figaro_sequencer::mempool::{Mempool, PendingOp, Refiltered, SubmitError};
 use figaro_sequencer::state::{held_state_for, Held, NextState, StateMirror, StateStore};
 use figaro_sequencer::submitter::settle_calldata;
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve, BUYER,
-    BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY,
+    domain, empty_snapshot, make_signing_key, sign_digest, sign_resolve, BUYER, BUYER_KEY,
+    CHAIN_ID, CORE, SELLER1, SELLER1_KEY,
 };
+
+// The relay's unit tests' stand-in node and shared values, one source for
+// both (`support/mod.rs` says why).
+#[allow(dead_code)]
+#[path = "../src/rpc_double.rs"]
+mod rpc_double;
+mod support;
+use support::{pending, test_gate};
 
 fn mempool() -> Mempool {
     Mempool::new(CHAIN_ID, CORE)
@@ -142,33 +152,35 @@ async fn mempool_accepts_valid_commit() {
 }
 
 #[tokio::test]
-async fn mempool_rejects_bad_buyer_sig() {
-    let mut ops = canonical_ops();
-    if let KernelOp::Commit { buyer_sig, .. } = &mut ops[0] {
-        buyer_sig.r = B256::repeat_byte(0x99);
+async fn mempool_rejects_a_bad_buyer_or_seller_sig() {
+    // What is done to the commit's two signatures, the buyer's then the
+    // seller's, and the guest's error for the result.
+    type Damage = fn(&mut Signature, &mut Signature);
+    let cases: [(Damage, &str); 2] = [
+        // A signature that recovers no signer at all: the guest's error for
+        // it (`recover_signer`) names no party.
+        (
+            |buyer, _| buyer.r = B256::repeat_byte(0x99),
+            "InvalidSignature",
+        ),
+        (
+            |_, seller| seller.s = B256::repeat_byte(0x77),
+            "InvalidSellerSignature",
+        ),
+    ];
+    for (damage, refusal) in cases {
+        let mut op = canonical_ops().swap_remove(0);
+        if let KernelOp::Commit {
+            buyer_sig,
+            seller_sig,
+            ..
+        } = &mut op
+        {
+            damage(buyer_sig, seller_sig);
+        }
+        let err = mempool().submit(op).await.unwrap_err().to_string();
+        assert!(err.contains(refusal), "{err}");
     }
-    let err = mempool()
-        .submit(ops[0].clone())
-        .await
-        .unwrap_err()
-        .to_string();
-    // A signature that recovers no signer at all: the guest's error for it
-    // (`recover_signer`) names no party.
-    assert!(err.contains("InvalidSignature"), "{err}");
-}
-
-#[tokio::test]
-async fn mempool_rejects_bad_seller_sig() {
-    let mut ops = canonical_ops();
-    if let KernelOp::Commit { seller_sig, .. } = &mut ops[0] {
-        seller_sig.s = B256::repeat_byte(0x77);
-    }
-    let err = mempool()
-        .submit(ops[0].clone())
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(err.contains("InvalidSellerSignature"), "{err}");
 }
 
 #[tokio::test]
@@ -335,14 +347,7 @@ async fn state_mirror_advance_reaches_the_batch_s_root() {
 fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
     ops.into_iter()
         .enumerate()
-        .map(|(i, op)| PendingOp {
-            id: i as u64 + 1,
-            key: B256::with_last_byte(i as u8 + 1),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        })
+        .map(|(i, op)| pending(i as u64 + 1, op))
         .collect()
 }
 
@@ -415,17 +420,12 @@ fn filter_resolve_closes_the_evidence_window_for_late_attests() {
 /// order's expected cumulative value) — the two-order fixture the
 /// omitted-payout stream needs.
 fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Signature) {
-    let ops = canonical_ops();
-    let root_op = ops[0].clone();
-    let root = match &root_op {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let root_op = canonical_ops().swap_remove(0);
+    let root = canonical_commitment();
     let domain = domain();
     let (_, process_id) = derive_commitment_ids(&domain, &root);
 
     let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
     let payment = alloy_primitives::U256::from(7u64);
     let sub = Commitment {
         process_id,
@@ -438,11 +438,7 @@ fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Sig
         salt: root.salt + alloy_primitives::U256::from(1u64),
         commit_deadline: root.commit_deadline,
     };
-    let sub_op = KernelOp::Commit {
-        commitment: sub.clone(),
-        buyer_sig: sign_commitment(&sub, &domain, &buyer_key),
-        seller_sig: sign_commitment(&sub, &domain, &seller_key),
-    };
+    let sub_op = signed_commit_of(&sub);
     let resolve_sig = sign_resolve(&process_id, &sub.running_total, &domain, &buyer_key);
     (root_op, sub_op, root, sub, process_id, resolve_sig)
 }
@@ -612,22 +608,6 @@ fn test_app_state() -> AppState {
         funding: None,
         payments: None,
         identity: TEST_IDENTITY,
-    }
-}
-
-/// What a test relay is paid by, on the chain at `rpc_url`.
-fn payment_gate(rpc_url: String) -> figaro_sequencer::payment::PaymentGate {
-    use figaro_sequencer::payment;
-    payment::PaymentGate {
-        rpc_url,
-        operator: Address::repeat_byte(0x0f),
-        dao: Address::repeat_byte(0xda),
-        founder: Address::repeat_byte(0xf0),
-        key_registry: Address::repeat_byte(0x6e),
-        delegation_manager: payment::DELEGATION_MANAGER,
-        balance_enforcer: payment::NATIVE_BALANCE_CHANGE_ENFORCER,
-        base_fee_headroom_pct: 100,
-        landing_secs: 3_600,
     }
 }
 
@@ -870,35 +850,6 @@ fn get(uri: &str) -> Request<Body> {
     Request::builder().uri(uri).body(Body::empty()).unwrap()
 }
 
-/// A JSON-RPC node whose latest block's base fee is one gwei.
-async fn base_fee_node() -> String {
-    let zero = B256::ZERO;
-    let block = serde_json::json!({
-        "hash": zero, "parentHash": zero, "sha3Uncles": zero, "miner": Address::ZERO,
-        "stateRoot": zero, "transactionsRoot": zero, "receiptsRoot": zero, "mixHash": zero,
-        "logsBloom": format!("0x{}", "00".repeat(256)), "extraData": "0x",
-        "nonce": "0x0000000000000000", "difficulty": "0x0", "number": "0x1",
-        "gasLimit": "0x1c9c380", "gasUsed": "0x0", "timestamp": "0x1",
-        "baseFeePerGas": "0x3b9aca00", "uncles": [], "transactions": [],
-    });
-    let app = axum::Router::new().route(
-        "/",
-        axum::routing::post(move |axum::Json(req): axum::Json<serde_json::Value>| {
-            let block = block.clone();
-            async move {
-                assert_eq!(req["method"], "eth_getBlockByNumber");
-                axum::Json(
-                    serde_json::json!({ "jsonrpc": "2.0", "id": req["id"], "result": block }),
-                )
-            }
-        }),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    url
-}
-
 /// With a verifier and no payment configured the relay carries no commit and
 /// quotes none, and says so; a payment beside any other operation is refused.
 #[tokio::test]
@@ -960,8 +911,14 @@ async fn relay_wire_fixtures_are_the_relays_own_answers() {
     assert_eq!(status, StatusCode::OK, "{taken}");
     produced.push(("submit-request-paid.json".into(), paid));
 
+    // A node whose latest block's base fee is one gwei.
+    let node = rpc_double::serve(|method, _| match method {
+        "eth_getBlockByNumber" => Ok(rpc_double::block_at(1)),
+        other => rpc_double::unserved(other),
+    })
+    .await;
     let quoting = AppState {
-        payments: Some(payment_gate(base_fee_node().await)),
+        payments: Some(test_gate(node.url)),
         ..test_app_state()
     };
     let (status, quote) = answer(
@@ -1557,10 +1514,8 @@ async fn the_door_admits_a_commit_carrying_only_the_named_fields() {
     let state = test_app_state();
     let app = api::router(state.clone(), ApiConfig::default());
 
-    let op = canonical_ops()[0].clone();
-    let KernelOp::Commit { commitment, .. } = &op else {
-        panic!("ops[0] is the commit");
-    };
+    let op = canonical_ops().swap_remove(0);
+    let commitment = canonical_commitment();
     let mut operation = serde_json::to_value(&op).unwrap();
     operation["Commit"]["commitment"]["payment"] =
         serde_json::json!(commitment.payment.to_string());
@@ -1619,11 +1574,7 @@ async fn the_door_admits_a_commit_carrying_only_the_named_fields() {
 
 /// The canonical fixture's committed order and its process.
 fn canonical_ids() -> (B256, B256) {
-    let ops = canonical_ops();
-    let KernelOp::Commit { commitment, .. } = &ops[0] else {
-        panic!("ops[0] is the commit");
-    };
-    derive_commitment_ids(&domain(), commitment)
+    derive_commitment_ids(&domain(), &canonical_commitment())
 }
 
 // ── Mempool: a dedup slot belongs to the op the proof will accept ─────
@@ -1992,10 +1943,9 @@ fn commit_from(base: &Commitment, salt: u64, payment: u64) -> PendingOp {
         running_total: alloy_primitives::U256::from(payment),
         ..base.clone()
     };
-    PendingOp {
-        id: salt,
-        key: B256::with_last_byte(salt as u8),
-        op: KernelOp::Commit {
+    pending(
+        salt,
+        KernelOp::Commit {
             commitment: c,
             buyer_sig: Signature {
                 r: B256::ZERO,
@@ -2008,20 +1958,14 @@ fn commit_from(base: &Commitment, salt: u64, payment: u64) -> PendingOp {
                 v: 27,
             },
         },
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    }
+    )
 }
 
 #[test]
 fn funding_is_allocated_across_a_wallets_commits_in_order() {
     use figaro_sequencer::submitter::allocate_funding;
     use std::collections::HashMap;
-    let base = match &canonical_ops()[0] {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let base = canonical_commitment();
     // Bonds are 2 × payment on each side. The buyer holds enough for two
     // commits of 10, not three; the seller is rich.
     let rich = (
@@ -2101,10 +2045,7 @@ fn huge_root_commit(
     seller: (Address, u64),
     salt: u64,
 ) -> (Commitment, KernelOp) {
-    let base = match &canonical_ops()[0] {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let base = canonical_commitment();
     // 7 × 2^250: each bond, 2 × payment, is 14 × 2^250, under 2^256.
     let payment = alloy_primitives::U256::from(7u64) << 250;
     let c = Commitment {
@@ -2116,12 +2057,7 @@ fn huge_root_commit(
         salt: alloy_primitives::U256::from(salt),
         ..base
     };
-    let domain = domain();
-    let op = KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign_commitment(&c, &domain, &make_signing_key(buyer.1)),
-        seller_sig: sign_commitment(&c, &domain, &make_signing_key(seller.1)),
-    };
+    let op = figaro_test_support::signed_commit(&c, buyer.1, seller.1);
     (c, op)
 }
 
@@ -2375,10 +2311,7 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
     // The mirror holds a process of two orders; three commits grow it, a
     // resolve closes it, and a commit after the resolve starts it over.
     // The commits are sub-orders, under the root order's derived process.
-    let base = build_canonical_batch_input();
-    let KernelOp::Commit { commitment: c, .. } = &base.operations[0] else {
-        panic!("the first op is a commit")
-    };
+    let c = &canonical_commitment();
     let process = derive_commitment_ids(&domain(), c).1;
     let mut prev = empty_snapshot();
     prev.processes.push((
@@ -2395,10 +2328,9 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
         ..c.clone()
     };
     let commit = |salt: u64| commit_from(&sub, salt, 1);
-    let resolve = PendingOp {
-        id: 99,
-        key: B256::with_last_byte(99),
-        op: KernelOp::Resolve {
+    let resolve = pending(
+        99,
+        KernelOp::Resolve {
             process_id: process,
             running_total: alloy_primitives::U256::ZERO,
             commitments: vec![],
@@ -2408,10 +2340,7 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
                 v: 27,
             },
         },
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    };
+    );
     let ops = vec![commit(1), commit(2), commit(3), resolve, commit(4)];
     let (kept, dropped) =
         assembler::filter_commits_within_resolve_capacity(CHAIN_ID, CORE, &prev, ops, 4);
@@ -2567,28 +2496,8 @@ async fn an_operation_dropped_at_batch_formation_is_recorded_with_its_reason() {
     let failures = FailureLog::default();
     let ops = canonical_ops();
     let dropped = vec![
-        (
-            PendingOp {
-                id: 7,
-                key: B256::with_last_byte(7),
-                op: ops[0].clone(),
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
-            "OrderAlreadyExists".to_string(),
-        ),
-        (
-            PendingOp {
-                id: 8,
-                key: B256::with_last_byte(8),
-                op: ops[1].clone(),
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
-            "UnknownOrder".to_string(),
-        ),
+        (pending(7, ops[0].clone()), "OrderAlreadyExists".to_string()),
+        (pending(8, ops[1].clone()), "UnknownOrder".to_string()),
     ];
     let recorded = record_dropped(&failures, &dropped, "batch formation").await;
     assert_eq!(recorded, 2);
@@ -2880,10 +2789,6 @@ async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_depen
     assert!(refused[0].1.contains("DeadlineExpired"), "{}", refused[0].1);
 }
 
-fn signed_commit(c: &Commitment) -> KernelOp {
-    figaro_prove_test::signed_commit_of(c)
-}
-
 fn landed_after(ops: Vec<KernelOp>) -> KernelStateSnapshot {
     let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, empty_snapshot());
     let (_, _, _, post) = apply_batch_with_state(&batch).unwrap();
@@ -2970,7 +2875,7 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
         salt: sub.salt + alloy_primitives::U256::from(1u64),
         ..sub.clone()
     };
-    let (d, r, _) = split_alone(1001, &root_only, vec![long, signed_commit(&later)]);
+    let (d, r, _) = split_alone(1001, &root_only, vec![long, signed_commit_of(&later)]);
     assert!(r.is_empty(), "{r:?}");
     assert!(
         d[0].contains("IncompleteOrderList(required=1, provided=2)")
@@ -3052,8 +2957,8 @@ fn what_was_built_on_a_permanently_refused_operation_is_dead_lettered_at_once() 
         1500,
         &empty_snapshot(),
         vec![
-            signed_commit(&expired_root),
-            signed_commit(&behind),
+            signed_commit_of(&expired_root),
+            signed_commit_of(&behind),
             waiting,
         ],
     );
@@ -3080,10 +2985,7 @@ fn what_was_built_on_a_permanently_refused_operation_is_dead_lettered_at_once() 
 
 /// A commit on a process of its own, with a pending key and id of `n`.
 fn commit_on_its_own_process(n: u8) -> PendingOp {
-    let root = match &canonical_ops()[0] {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let root = canonical_commitment();
     PendingOp {
         id: 100 + n as u64,
         key: B256::with_last_byte(100 + n),
@@ -3541,10 +3443,9 @@ async fn a_recorded_failure_carries_no_url() {
 /// A resolve of `process_id` listing nothing, signed by no one: it never
 /// applies, and anyone may submit one free.
 fn never_applying_resolve(process_id: B256, n: u8) -> PendingOp {
-    PendingOp {
-        id: 200 + n as u64,
-        key: B256::with_last_byte(200 + n),
-        op: KernelOp::Resolve {
+    pending(
+        200 + n as u64,
+        KernelOp::Resolve {
             process_id,
             running_total: alloy_primitives::U256::ZERO,
             commitments: vec![],
@@ -3554,10 +3455,7 @@ fn never_applying_resolve(process_id: B256, n: u8) -> PendingOp {
                 v: 27,
             },
         },
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    }
+    )
 }
 
 #[tokio::test]
@@ -3624,14 +3522,7 @@ async fn an_operation_that_never_applies_does_not_cut_an_honest_window_short() {
 async fn a_sub_order_filtered_behind_a_deferred_sub_order_is_dead_lettered_with_it() {
     let (root_op, sub_op, root, sub, process_id, _) = two_order_process();
     let landed = landed_after(vec![root_op]);
-    let domain = domain();
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
-    let order = |c: &Commitment| KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign_commitment(c, &domain, &buyer_key),
-        seller_sig: sign_commitment(c, &domain, &seller_key),
-    };
+    let order = signed_commit_of;
     let payment = alloy_primitives::U256::from(5u64);
     // The third order, after the second.
     let third = Commitment {
@@ -3761,12 +3652,8 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
     let root = pend(vec![ops[0].clone()]).remove(0);
     let attests: Vec<PendingOp> = (0..99u8)
         .map(|i| PendingOp {
-            id: 1000 + i as u64,
             key: keccak256([7, i]),
-            op: ops[2].clone(),
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
+            ..pending(1000 + i as u64, ops[2].clone())
         })
         .collect();
     let landed = padded(empty_snapshot(), 500);
@@ -3779,9 +3666,6 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
 #[test]
 fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
     let (root_op, sub_op, _, sub, _, _) = two_order_process();
-    let domain = domain();
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
     let payment = alloy_primitives::U256::from(1u64);
     let mut chain = Vec::new();
     let mut prev = sub.clone();
@@ -3792,11 +3676,7 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
             salt: sub.salt + alloy_primitives::U256::from(10 + i),
             ..sub.clone()
         };
-        chain.push(KernelOp::Commit {
-            commitment: next.clone(),
-            buyer_sig: sign_commitment(&next, &domain, &buyer_key),
-            seller_sig: sign_commitment(&next, &domain, &seller_key),
-        });
+        chain.push(signed_commit_of(&next));
         prev = next;
     }
     let second = pend(vec![sub_op]).remove(0);
@@ -3804,12 +3684,8 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
         .into_iter()
         .enumerate()
         .map(|(i, op)| PendingOp {
-            id: 2000 + i as u64,
             key: keccak256([8, i as u8]),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
+            ..pending(2000 + i as u64, op)
         })
         .collect();
     let landed = padded(landed_after(vec![root_op]), 500);
@@ -4092,18 +3968,14 @@ fn the_relay_asks_the_buyers_code_the_verifiers_question() {
 fn an_unnamed_refusal_dead_letters_the_wallet_code_resolves_alone() {
     use figaro_sequencer::submitter::classify_deterministic_revert;
     let (_, _, root, sub, process_id, _) = two_order_process();
-    let resolve = PendingOp {
-        id: 90,
-        key: B256::with_last_byte(90),
-        op: wallet_code_resolve_from_the_wire(
+    let resolve = pending(
+        90,
+        wallet_code_resolve_from_the_wire(
             process_id,
             sub.running_total,
             &[root.clone(), sub.clone()],
         ),
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    };
+    );
     let other_partys_commit = commit_from(&root, 91, 10);
     // The re-reads name no revoker, and the re-ask (an eth_call) answers yes.
     let verdict = classify_deterministic_revert(
@@ -4185,18 +4057,14 @@ fn what_the_refusal_leaves_to_retry_keeps_the_batch_s_order() {
     );
 
     // With a wallet-code operation in the batch, the rest re-queue in order.
-    let resolve = PendingOp {
-        id: 4,
-        key: B256::with_last_byte(4),
-        op: wallet_code_resolve_from_the_wire(
+    let resolve = pending(
+        4,
+        wallet_code_resolve_from_the_wire(
             process_id,
             sub.running_total,
             &[root.clone(), sub.clone()],
         ),
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    };
+    );
     let order = vec![commit.key, built_on_it.key, resolve.key, other.key];
     let verdict = classify_deterministic_revert(
         &order,
@@ -4393,10 +4261,7 @@ fn the_capacity_filter_counts_two_root_orders_and_their_sub_orders_each_under_it
     // Two root orders and a sub-order of each, in one batch. Each root order
     // opens a process of its own (its id derived from its struct, never the
     // zero the struct carries), and each sub-order is its process's second.
-    let base = match &canonical_ops()[0] {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let base = canonical_commitment();
     let root_a = commit_from(&base, 1, 1);
     let root_b = commit_from(&base, 2, 1);
     let sub_a = sub_order_of(&root_a, 11);
@@ -4488,10 +4353,7 @@ async fn admission_refuses_an_operation_on_a_process_or_order_the_relay_neither_
     let state = test_app_state();
     let app = api::router(state.clone(), ApiConfig::default());
     let ops = canonical_ops();
-    let root = match &ops[0] {
-        KernelOp::Commit { commitment, .. } => commitment.clone(),
-        other => panic!("canonical ops[0] is the commit, got {other:?}"),
-    };
+    let root = canonical_commitment();
     let process = derive_commitment_ids(&domain(), &root).1;
     let sub = Commitment {
         process_id: process,
@@ -4503,7 +4365,7 @@ async fn admission_refuses_an_operation_on_a_process_or_order_the_relay_neither_
         (ops[3].clone(), "resolve"),
         (ops[1].clone(), "seller attestation"),
         (ops[2].clone(), "buyer attestation"),
-        (signed_commit(&sub), "sub-order"),
+        (signed_commit_of(&sub), "sub-order"),
     ] {
         let (status, json) = submit_status(&app, &op).await;
         assert_eq!(
@@ -4526,7 +4388,7 @@ async fn admission_refuses_an_operation_on_a_process_or_order_the_relay_neither_
         let (status, json) = submit_status(&app, op).await;
         assert_eq!(status, StatusCode::OK, "{json}");
     }
-    let (status, json) = submit_status(&app, &signed_commit(&sub)).await;
+    let (status, json) = submit_status(&app, &signed_commit_of(&sub)).await;
     assert_eq!(status, StatusCode::OK, "{json}");
 }
 
@@ -4598,7 +4460,7 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
             verifier: CORE,
             chain_id: CHAIN_ID,
         }),
-        payments: Some(payment_gate("http://127.0.0.1:1/v2/secret-key".to_string())),
+        payments: Some(test_gate("http://127.0.0.1:1/v2/secret-key".to_string())),
         ..test_app_state()
     };
     let app = api::router(state.clone(), ApiConfig::default());
@@ -4764,14 +4626,7 @@ fn an_unnamed_refusal_dead_letters_a_wallet_code_attestation_and_names_its_party
         unreachable!()
     };
     let seller = target.seller;
-    let attestation = PendingOp {
-        id: 80,
-        key: B256::with_last_byte(80),
-        op,
-        deferred_since: None,
-        behind: Vec::new(),
-        payment: None,
-    };
+    let attestation = pending(80, op);
     let (_, _, root, _, _, _) = two_order_process();
     let verdict = classify_deterministic_revert(
         &[],

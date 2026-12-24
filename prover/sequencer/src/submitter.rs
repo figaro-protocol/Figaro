@@ -164,7 +164,7 @@ pub fn read_provider(rpc_url: &str) -> Result<impl Provider + Clone, String> {
 
 /// The latest block's header: the batch's clock and the block's gas limit
 /// are read from it.
-async fn latest_header(rpc_url: &str) -> Result<alloy::rpc::types::Header, String> {
+pub(crate) async fn latest_header(rpc_url: &str) -> Result<alloy::rpc::types::Header, String> {
     let block = read_provider(rpc_url)?
         .get_block_by_number(alloy::eips::BlockNumberOrTag::Latest)
         .await
@@ -1071,6 +1071,7 @@ pub async fn read_program_vkey(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::pending;
     use alloy::primitives::{B256, U256};
     use figaro_kernel::types::Commitment;
 
@@ -1172,10 +1173,9 @@ mod tests {
 
         c.running_total = U256::from(1u8) << 255;
         assert_eq!(bonds_of(&c), None, "the seller's bond passes 2^256");
-        let op = PendingOp {
-            id: 7,
-            key: B256::ZERO,
-            op: KernelOp::Commit {
+        let op = pending(
+            7,
+            KernelOp::Commit {
                 commitment: c.clone(),
                 buyer_sig: figaro_kernel::types::Signature {
                     v: 27,
@@ -1188,10 +1188,7 @@ mod tests {
                     s: B256::ZERO,
                 },
             },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        };
+        );
         let mut funds = HashMap::new();
         funds.insert((c.token, c.buyer), (U256::MAX, U256::MAX));
         funds.insert((c.token, c.seller), (U256::MAX, U256::MAX));
@@ -1208,10 +1205,9 @@ mod tests {
     /// passes everything through, and never touches the (unreachable) rpc.
     #[tokio::test]
     async fn funding_filter_is_a_pass_through_without_a_verifier() {
-        let ops = vec![PendingOp {
-            id: 1,
-            key: B256::repeat_byte(0x01),
-            op: KernelOp::Resolve {
+        let ops = vec![pending(
+            1,
+            KernelOp::Resolve {
                 process_id: B256::ZERO,
                 running_total: alloy::primitives::U256::ZERO,
                 commitments: vec![],
@@ -1221,10 +1217,7 @@ mod tests {
                     s: B256::ZERO,
                 },
             },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        }];
+        )];
         let (valid, dropped) = filter_funded_commits(None, ops).await;
         assert_eq!(valid.len(), 1);
         assert!(dropped.is_empty());
@@ -1256,31 +1249,23 @@ mod tests {
             s: B256::ZERO,
         };
         let ops = vec![
-            PendingOp {
-                id: 1,
-                key: B256::repeat_byte(0x01),
-                op: KernelOp::Commit {
+            pending(
+                1,
+                KernelOp::Commit {
                     commitment: order_of(Address::repeat_byte(0x11), B256::ZERO, 1),
                     buyer_sig: sig.clone(),
                     seller_sig: sig.clone(),
                 },
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
-            PendingOp {
-                id: 2,
-                key: B256::repeat_byte(0x02),
-                op: KernelOp::Resolve {
+            ),
+            pending(
+                2,
+                KernelOp::Resolve {
                     process_id: B256::ZERO,
                     running_total: alloy::primitives::U256::ZERO,
                     commitments: vec![],
                     buyer_sig: sig,
                 },
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
+            ),
         ];
         let (valid, dropped) = filter_funded_commits(Some(&gate), ops).await;
         assert_eq!(valid.len(), 1, "the resolve passes");
@@ -1317,17 +1302,15 @@ mod tests {
             r: B256::ZERO,
             s: B256::ZERO,
         };
-        let op = |id: u64, commitment: Commitment| PendingOp {
-            id,
-            key: B256::repeat_byte(id as u8),
-            op: KernelOp::Commit {
-                commitment,
-                buyer_sig: sig.clone(),
-                seller_sig: sig.clone(),
-            },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
+        let op = |id: u64, commitment: Commitment| {
+            pending(
+                id,
+                KernelOp::Commit {
+                    commitment,
+                    buyer_sig: sig.clone(),
+                    seller_sig: sig.clone(),
+                },
+            )
         };
         let unread = c(Address::repeat_byte(0x21), 1);
         let short = c(Address::repeat_byte(0x22), 2);
@@ -1487,30 +1470,15 @@ mod tests {
 
     /// A wallet-code resolve of the canonical order, its buyer set to `buyer`.
     fn wallet_code_resolve(buyer: Address) -> KernelOp {
-        let KernelOp::Commit {
-            commitment: mut order,
-            ..
-        } = figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit");
+        let order = Commitment {
+            buyer,
+            ..figaro_prove_test::canonical_commitment()
         };
-        order.buyer = buyer;
         KernelOp::ResolveByWalletCode {
             process_id: order.process_id,
             running_total: order.payment,
             commitments: vec![order],
             authorization: Bytes::from_static(b"guardian-approval"),
-        }
-    }
-
-    fn pending(id: u64, op: KernelOp) -> PendingOp {
-        PendingOp {
-            id,
-            key: B256::with_last_byte(id as u8),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
         }
     }
 
@@ -1765,23 +1733,29 @@ mod tests {
         }
     }
 
-    /// The canonical batch, executed, as the prover hands it to the submitter.
-    fn proved_canonical_batch() -> ProveResult {
-        let input = figaro_prove_test::build_canonical_batch_input();
+    /// `batch` executed, as the mirror runs it, as the prover hands it to
+    /// the submitter: with a proof the doubles' verifier takes as it is.
+    fn executed_batch(batch: &figaro_kernel::types::BatchInput) -> Result<ProveResult, String> {
         let (pv, positions, events, post_state) =
-            figaro_kernel::kernel::apply_batch_with_state(&input)
-                .expect("the canonical batch applies");
-        ProveResult {
+            figaro_kernel::kernel::apply_batch_with_state(batch)
+                .map_err(|e| format!("kernel execution failed: {e}"))?;
+        Ok(ProveResult {
             public_values_bytes: pv.abi_encode(),
             public_values: pv,
             positions,
             events,
             proof_bytes: vec![0xAB; 7],
             operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                &input.operations,
+                &batch.operations,
             ),
             post_state,
-        }
+        })
+    }
+
+    /// The canonical batch, executed, as the prover hands it to the submitter.
+    fn proved_canonical_batch() -> ProveResult {
+        executed_batch(&figaro_prove_test::build_canonical_batch_input())
+            .expect("the canonical batch applies")
     }
 
     // The relay's one chain write: a transaction signed by the relay's key,
@@ -1907,14 +1881,9 @@ mod tests {
     /// A root commit of its own process, the canonical order's with `salt`,
     /// signed by both parties: commits of distinct salts apply together.
     fn signed_root_commit(salt: u64) -> KernelOp {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
         figaro_prove_test::signed_commit_of(&Commitment {
             salt: U256::from(salt),
-            ..commitment
+            ..figaro_prove_test::canonical_commitment()
         })
     }
 
@@ -1999,7 +1968,7 @@ mod tests {
     fn paid_gate(rpc_url: String) -> PaymentGate {
         PaymentGate {
             operator: relay_account(),
-            ..payment::test_gate(rpc_url)
+            ..crate::test_support::test_gate(rpc_url)
         }
     }
 
@@ -2087,28 +2056,12 @@ mod tests {
         .await
     }
 
-    /// The prover a test's tick runs: the batch executed, as the mirror runs
-    /// it, with a proof the double's verifier takes as it is.
+    /// The prover a test's tick runs: `executed_batch`.
     fn executed(
         batch: &figaro_kernel::types::BatchInput,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ProveResult, String>> + Send + '_>>
     {
-        Box::pin(async move {
-            let (pv, positions, events, post_state) =
-                figaro_kernel::kernel::apply_batch_with_state(batch)
-                    .map_err(|e| format!("kernel execution failed: {e}"))?;
-            Ok(ProveResult {
-                public_values_bytes: pv.abi_encode(),
-                public_values: pv,
-                positions,
-                events,
-                proof_bytes: vec![0xAB; 7],
-                operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                    &batch.operations,
-                ),
-                post_state,
-            })
-        })
+        Box::pin(async move { executed_batch(batch) })
     }
 
     /// The relay over `mempool`, against the double at `rpc_url`, on the
@@ -2390,11 +2343,7 @@ mod tests {
     #[tokio::test]
     async fn a_commit_whose_deadline_passes_during_the_isolation_is_dropped_alone_and_the_rest_land(
     ) {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
+        let commitment = figaro_prove_test::canonical_commitment();
         // Four root commits, each opening a process of its own. Commit 3's
         // deadline is 1200; the others' is 5000.
         let mempool =
@@ -2821,12 +2770,11 @@ mod abi_drift_tests {
     use alloy::sol_types::{SolCall, SolEvent, SolType};
 
     fn tracked(contract: &str) -> JsonAbi {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../abi")
+        let path = figaro_test_support::repo_root()
+            .join("abi")
             .join(format!("{contract}.json"));
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{contract}'s ABI: {e}"))
+        serde_json::from_value(figaro_test_support::read_json(&path))
+            .unwrap_or_else(|e| panic!("{contract}'s ABI: {e}"))
     }
 
     /// The relay's call `C` is `contract`'s function `name`: the same

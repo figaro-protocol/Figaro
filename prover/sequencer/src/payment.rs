@@ -32,7 +32,6 @@
 //!   there.
 //! - The addresses: `documents/Deployments.md` there, § v1.3.0.
 
-use alloy::eips::BlockNumberOrTag;
 use alloy::providers::Provider;
 use alloy::rpc::types::TransactionRequest;
 use alloy::sol;
@@ -45,7 +44,7 @@ use crate::api::read_failed;
 use crate::fee::{order_fee, order_fee_shares, FeeRecipients, FeeRole, FeeShare, ProvenanceProof};
 use crate::gas::ORDER_GAS_SHARE_MAX;
 use crate::mempool::PendingOp;
-use crate::submitter::read_provider;
+use crate::submitter::{latest_header, read_provider};
 
 sol! {
     struct Caveat { address enforcer; bytes terms; bytes args; }
@@ -415,11 +414,9 @@ pub async fn missing_code(gate: &PaymentGate) -> Result<Vec<(&'static str, Addre
 
 /// The latest block's base fee, which the order fee is defined by.
 pub async fn read_base_fee(rpc_url: &str) -> Result<u64, String> {
-    read_provider(rpc_url)?
-        .get_block_by_number(BlockNumberOrTag::Latest)
-        .await
-        .map_err(|e| read_failed("latest block", &e))?
-        .and_then(|block| block.header.base_fee_per_gas)
+    latest_header(rpc_url)
+        .await?
+        .base_fee_per_gas
         .ok_or_else(|| {
             "the latest block has no base fee: the order fee is defined by it".to_string()
         })
@@ -691,22 +688,6 @@ pub async fn plan_charges(
     Ok((charges, base_fee))
 }
 
-/// A gate for the relay's tests, on the chain at `rpc_url`.
-#[cfg(test)]
-pub(crate) fn test_gate(rpc_url: String) -> PaymentGate {
-    PaymentGate {
-        rpc_url,
-        operator: Address::repeat_byte(0x0f),
-        dao: Address::repeat_byte(0xda),
-        founder: Address::repeat_byte(0xf0),
-        key_registry: Address::repeat_byte(0x6e),
-        delegation_manager: DELEGATION_MANAGER,
-        balance_enforcer: NATIVE_BALANCE_CHANGE_ENFORCER,
-        base_fee_headroom_pct: 100,
-        landing_secs: 3_600,
-    }
-}
-
 /// The calls of a landing bundle, read back from the operator account's
 /// `execute`.
 #[cfg(test)]
@@ -758,6 +739,7 @@ pub(crate) fn test_delegation(delegate: Address, delegator: Address, mark: u8) -
 mod tests {
     use super::*;
     use crate::rpc_double::{block_at, call_of, hex_value, reverted, serve, unserved, RpcDouble};
+    use crate::test_support::test_gate;
     use alloy_primitives::keccak256;
     use figaro_kernel::kernel::format_leaf;
 
@@ -766,26 +748,17 @@ mod tests {
     const DESIGNER: Address = Address::repeat_byte(0xde);
 
     fn commit(salt: u64, checkout_hash: B256) -> KernelOp {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
         figaro_prove_test::signed_commit_of(&Commitment {
             salt: U256::from(salt),
             checkout_hash,
-            ..commitment
+            ..figaro_prove_test::canonical_commitment()
         })
     }
 
     fn pending(id: u64, op: KernelOp, payment: Option<OrderPayment>) -> PendingOp {
         PendingOp {
-            id,
-            key: B256::with_last_byte(id as u8),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
             payment,
+            ..crate::test_support::pending(id, op)
         }
     }
 
@@ -806,8 +779,7 @@ mod tests {
     /// A one-leaf agreement that names `design`: its root is the leaf.
     fn provenance(design: B256) -> (ProvenanceProof, B256) {
         let agreement = B256::repeat_byte(0xa9);
-        let bytes =
-            format!(r#"{{"agreementHash":"{agreement:#x}","processDesignHash":"{design:#x}"}}"#);
+        let bytes = figaro_test_support::provenance_leaf_bytes(&agreement, &design);
         let proof = ProvenanceProof {
             agreement_hash: agreement,
             process_design_hash: design,
@@ -815,10 +787,7 @@ mod tests {
         };
         (
             proof,
-            format_leaf(
-                &crate::fee::PROVENANCE_LEAF_KEY,
-                &keccak256(bytes.as_bytes()),
-            ),
+            format_leaf(&crate::fee::PROVENANCE_LEAF_KEY, &keccak256(&bytes)),
         )
     }
 
@@ -1287,5 +1256,47 @@ mod tests {
         assert_eq!(quote.max_base_fee_per_gas, U256::from(2 * BASE_FEE));
         assert_eq!(quote.max_gas_share, ORDER_GAS_SHARE_MAX);
         assert_eq!(quote.landing_secs, 3_600);
+    }
+
+    /// The base fee is read from the latest block's header, by the one reader
+    /// of that header (`submitter::latest_header`): a node with no latest
+    /// block is reported as that, a block with no base fee as that, and a
+    /// read that fails as a failed read of the latest block.
+    #[tokio::test]
+    async fn the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read() {
+        let blockless = serve(|method, _| match method {
+            "eth_getBlockByNumber" => Ok(serde_json::Value::Null),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            read_base_fee(&blockless.url).await,
+            Err("the node returned no latest block".to_string())
+        );
+
+        let before_london = serve(|method, _| match method {
+            "eth_getBlockByNumber" => {
+                let mut block = block_at(1);
+                block.as_object_mut().unwrap().remove("baseFeePerGas");
+                Ok(block)
+            }
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            read_base_fee(&before_london.url).await,
+            Err("the latest block has no base fee: the order fee is defined by it".to_string())
+        );
+
+        let failing = serve(|method, _| unserved(method)).await;
+        let why = read_base_fee(&failing.url).await.unwrap_err();
+        assert!(why.starts_with("latest block read failed: "), "{why}");
+
+        let served = serve(|method, _| match method {
+            "eth_getBlockByNumber" => Ok(block_at(1)),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(read_base_fee(&served.url).await, Ok(BASE_FEE));
     }
 }
