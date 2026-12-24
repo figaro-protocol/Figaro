@@ -293,11 +293,10 @@ export function FieldControl({
                             <div className="flex justify-end">
                                 <Button
                                     type="button"
-                                    variant="outline"
-                                    size="compact"
+                                    variant="outlineSoft"
+                                    size="mini"
                                     onClick={() => onChange(arr.filter((_item, j) => j !== i))}
                                     data-testid={`${testId}-item-${i}-remove`}
-                                    className="text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
                                 >
                                     Remove
                                 </Button>
@@ -306,11 +305,11 @@ export function FieldControl({
                     ))}
                     <Button
                         type="button"
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         onClick={() => onChange([...arr, {}])}
                         data-testid={`${testId}-add`}
-                        className="self-start text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="self-start"
                     >
                         Add {field.name} entry
                     </Button>

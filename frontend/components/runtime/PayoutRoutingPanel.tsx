@@ -216,11 +216,10 @@ export function PayoutRoutingPanel({ currency }: Props) {
                         <div className="mt-3 flex items-center justify-between gap-3">
                             <Button
                                 type="button"
-                                variant="link"
+                                variant="quietLink"
                                 size="sm"
                                 onClick={() => setLegs((prev) => [...prev, { recipient: "", amount: "" }])}
                                 data-testid="payout-routing-add-leg"
-                                className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
                             >
                                 Add a recipient
                             </Button>

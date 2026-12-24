@@ -96,10 +96,10 @@ export function MemberDiscovery() {
                             <span className="font-mono text-ink-primary">{location.geohash}</span>
                             <Button
                                 type="button"
-                                variant="link"
+                                variant="quietLink"
                                 size="inline"
                                 onClick={location.clear}
-                                className="ml-3 text-xs text-ink-muted underline hover:text-ink-primary"
+                                className="ml-3 text-xs"
                             >
                                 clear
                             </Button>

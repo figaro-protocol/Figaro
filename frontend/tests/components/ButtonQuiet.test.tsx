@@ -30,3 +30,32 @@ describe("Button — quiet and quietLink", () => {
         expect(classes).not.toContain("hover:text-ink-heading");
     });
 });
+
+// The small outline button a form field's own row carries: what eight call
+// sites wrote as a class string over `variant="outline" size="compact"`.
+describe("Button — outlineSoft and mini", () => {
+    const FORMER = "text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong";
+    const classesOf = (name: string) => screen.getByRole("button", { name }).className.split(" ").sort();
+
+    it("outlineSoft at mini is the look the call sites wrote out, less the hover fill that repainted the fill at rest", () => {
+        render(<>
+            <Button variant="outline" size="compact" className={FORMER}>Former</Button>
+            <Button variant="outlineSoft" size="mini">Now</Button>
+        </>);
+        expect(classesOf("Now")).toEqual(classesOf("Former").filter((c) => c !== "hover:bg-paper"));
+        expect(classesOf("Now")).toContain("bg-paper");
+    });
+
+    it("mini keeps compact's 28px height, with the smaller text and padding", () => {
+        render(<Button variant="outlineSoft" size="mini">Clear</Button>);
+        expect(classesOf("Clear")).toEqual(expect.arrayContaining(["min-h-7", "px-2", "py-1", "text-[11px]", "rounded"]));
+        expect(classesOf("Clear")).not.toContain("px-3");
+        expect(classesOf("Clear")).not.toContain("text-xs");
+    });
+
+    it("outlineSoft darkens its border on hover and fills nothing", () => {
+        render(<Button variant="outlineSoft" size="compact">Request</Button>);
+        expect(classesOf("Request")).toEqual(expect.arrayContaining(["border-default", "text-ink-body", "hover:border-default-strong"]));
+        expect(classesOf("Request").some((c) => c.startsWith("hover:bg-"))).toBe(false);
+    });
+});

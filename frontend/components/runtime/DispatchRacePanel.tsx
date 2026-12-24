@@ -67,11 +67,11 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
     const resetButton = (label: string) => (
         <Button
             type="button"
-            variant="link"
+            variant="quietLink"
             size="sm"
             onClick={race.reset}
             disabled={attemptInFlight}
-            className="px-0 self-start text-xs text-ink-muted hover:text-ink-body underline"
+            className="self-start"
             data-testid="race-reset"
         >
             {label}

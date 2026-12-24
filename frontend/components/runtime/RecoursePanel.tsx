@@ -215,10 +215,10 @@ export function RecoursePanel({
                             </Button>
                             <Button
                                 onClick={() => void handleUnpin()}
-                                variant="link"
+                                variant="quietLink"
                                 size="sm"
                                 data-testid="dispute-evidence-unpin"
-                                className="px-0 ml-3 text-xs text-ink-muted hover:text-ink-body underline"
+                                className="ml-3"
                             >
                                 Unpin from IPFS
                             </Button>

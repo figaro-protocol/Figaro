@@ -111,13 +111,12 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
                     {kinds.map((kind) => (
                         <Button
                             key={kind}
-                            variant="outline"
-                            size="compact"
+                            variant="outlineSoft"
+                            size="mini"
                             type="button"
                             onClick={() => void capture(kind)}
                             disabled={capturing !== null}
                             data-testid={`${testId}-capture-${kind}`}
-                            className="text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
                         >
                             {capturing === kind ? "Capturing…" : CAPTURE_LABELS[kind]}
                         </Button>
@@ -135,12 +134,12 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
             {retained && (
                 <Button
                     type="button"
-                    variant="outline"
-                    size="compact"
+                    variant="outlineSoft"
+                    size="mini"
                     onClick={() => void purge()}
                     disabled={capturing !== null}
                     data-testid={`${testId}-capture-purge`}
-                    className="text-[11px] px-2 py-1 rounded border-default text-ink-muted hover:bg-paper hover:border-error hover:text-error-fg"
+                    className="text-ink-muted hover:border-error hover:text-error-fg"
                 >
                     {withheld ? "Remove this capture" : "Unpin + purge this capture"}
                 </Button>

@@ -170,10 +170,10 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    size="compact"
+                                    size="mini"
                                     onClick={handleCopy}
                                     data-testid="designer-assist-copy"
-                                    className="text-[11px] px-2 py-1 rounded border-default hover:bg-paper hover:border-default-strong"
+                                    className="border-default hover:bg-paper hover:border-default-strong"
                                 >
                                     {copied ? "Copied" : "Copy"}
                                 </Button>

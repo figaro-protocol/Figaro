@@ -80,11 +80,11 @@ export function ContentAnchorFieldInput(props: FieldFormatInputProps) {
                 {value && (
                     <Button
                         type="button"
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         onClick={clear}
                         data-testid={`${testId}-clear`}
-                        className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="shrink-0"
                     >
                         Clear
                     </Button>

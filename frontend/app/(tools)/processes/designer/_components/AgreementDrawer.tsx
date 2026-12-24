@@ -29,6 +29,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { Order } from "@/lib/core/store";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/shared/utils";
 import {
     warmRegisteredAgreement,
     getRegisteredAgreement,
@@ -260,17 +261,13 @@ export function AgreementDrawer({
                             <Button
                                 key={node.orderHash}
                                 type="button"
-                                variant={isActive ? "default" : "outline"}
+                                variant={isActive ? "default" : "outlineSoft"}
                                 size="compact"
                                 onClick={() => onSelectOrder(node.orderHash)}
                                 data-testid={`drawer-node-tab-${node.orderHash}`}
                                 aria-pressed={isActive}
                                 title={node.orderHash}
-                                className={`shrink-0 rounded px-3 py-1 ${
-                                    isActive
-                                        ? ""
-                                        : "border-default text-ink-body hover:bg-paper hover:border-default-strong"
-                                }`}
+                                className="shrink-0 rounded px-3 py-1"
                             >
                                 Order {index + 1}
                             </Button>
@@ -440,11 +437,10 @@ function RegisteredAgreementsPanel({
                         {!readOnly && onBindAgreement && (
                             <Button
                                 type="button"
-                                variant="link"
+                                variant="quietLink"
                                 size="sm"
                                 onClick={() => onBindAgreement(null)}
                                 data-testid="drawer-unbind-agreement"
-                                className="px-0 text-xs underline text-ink-muted hover:text-ink-primary"
                             >
                                 Unbind &mdash; compose this order&rsquo;s clauses instead
                             </Button>
@@ -460,7 +456,7 @@ function RegisteredAgreementsPanel({
                         {!readOnly && onRegisterAgreement && (
                             <Button
                                 type="button"
-                                variant="outline"
+                                variant="outlineSoft"
                                 size="compact"
                                 disabled={registering || composedClauseCount === 0}
                                 onClick={() => runRegister("The agreement was not registered.", async () => {
@@ -470,7 +466,7 @@ function RegisteredAgreementsPanel({
                                     await refetchAgreements();
                                 })}
                                 data-testid="drawer-register-agreement"
-                                className="px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                                className="px-2 py-1 rounded"
                             >
                                 {registering ? "Registering\u2026" : "Register this agreement on its own"}
                             </Button>
@@ -506,17 +502,13 @@ function RegisteredAgreementsPanel({
                                         <li key={row.agreementHash}>
                                             <Button
                                                 type="button"
-                                                variant="outline"
-                                                size="compact"
+                                                variant={bound ? "outline" : "outlineSoft"}
+                                                size="mini"
                                                 onClick={() => onBindAgreement?.(row.agreementHash)}
                                                 aria-pressed={bound}
                                                 data-testid={`drawer-agreement-${row.agreementHash}`}
                                                 title={row.agreementHash}
-                                                className={`w-full justify-start text-left text-[11px] font-mono px-2 py-1 rounded break-all ${
-                                                    bound
-                                                        ? "border-ink-primary bg-subtle text-ink-primary"
-                                                        : "border-default text-ink-body hover:bg-paper hover:border-default-strong"
-                                                }`}
+                                                className={cn("w-full justify-start text-left font-mono break-all", bound && "border-ink-primary bg-subtle text-ink-primary")}
                                             >
                                                 {label(row.agreementHash)}
                                             </Button>

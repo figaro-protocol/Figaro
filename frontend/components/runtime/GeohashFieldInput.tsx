@@ -66,28 +66,28 @@ export function GeohashFieldInput({ value, onChange, testId, pattern, dispositio
                 />
                 <Button
                     type="button"
-                    variant="outline"
-                    size="compact"
+                    variant="outlineSoft"
+                    size="mini"
                     onClick={() => void fillFromDevice()}
                     disabled={locating}
                     data-testid={`${testId}-device`}
                     title="Fill from this device's location"
-                    className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                    className="shrink-0"
                 >
                     {locating ? "Locating…" : "Use device location"}
                 </Button>
                 {(presets ?? []).map((preset, i) => (
                     <Button
                         key={`${preset.value}-${i}`}
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         type="button"
                         // A preset lands under the same grain cap as a typed
                         // value: where it lands decides, not where it came from.
                         onClick={() => onChange(capGeohashGrain(disposition, preset.value))}
                         data-testid={`${testId}-preset-${i}`}
                         title={preset.value}
-                        className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="shrink-0"
                     >
                         {preset.label}
                     </Button>
