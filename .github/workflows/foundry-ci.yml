@@ -18,6 +18,8 @@ on:
             - "formal/MC.tla"
             - "formal/MC.cfg"
             - "scripts/export-tlc-traces.sh"
+            # Which export-tlc-traces.sh sources for the TLC jar.
+            - "scripts/bench-common.sh"
             - "tool-versions"
             - "scripts/tool-version.sh"
             - "scripts/fetch-tlc.sh"

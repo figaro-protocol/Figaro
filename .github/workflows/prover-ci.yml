@@ -88,6 +88,8 @@ on:
             - "src/mocks/MockERC1271Wallet.sol"
             - "test/fixtures/tlc-traces.json"
             - "scripts/export-tlc-traces.sh"
+            # Which export-tlc-traces.sh sources for the TLC jar.
+            - "scripts/bench-common.sh"
             - "foundry.toml"
     pull_request:
         branches: [main]
