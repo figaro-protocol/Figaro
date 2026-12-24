@@ -13,7 +13,7 @@ name: Kani (dispatch)
 # each payment below 2^64.
 #
 # Does a standard runner carry it? The two-order harness needs most of 8 GB,
-# and a standard runner has 16 GB, so the four harnesses as written are
+# and a standard runner has 16 GB, so the six harnesses as written are
 # expected to fit. `runner` names a larger runner label for a heavier harness
 # once one exists; `harness` runs one harness alone.
 
@@ -117,10 +117,11 @@ jobs:
                   log="$RUNNER_TEMP/kani.log"
                   args=()
                   if [ "$HARNESS" != "all" ]; then
-                      case "$HARNESS" in
-                          payouts_are_exact_or_overflow|bonds_are_exact_or_overflow|one_order_conserves_its_bonds|a_process_conserves_its_bonds|a_three_order_process_conserves_its_bonds|resolved_running_total_is_the_exact_sum) ;;
-                          *) echo "::error::unknown harness"; exit 1 ;;
-                      esac
+                      # The input's options are held to the crate: a name no
+                      # proof harness of src/lib.rs carries would select
+                      # nothing, and a run that proves nothing reads as a pass.
+                      [[ "$HARNESS" =~ ^[a-z_]+$ ]] && grep -A2 '#\[kani::proof\]' src/lib.rs | grep -qE "fn ${HARNESS}\(\)" \
+                          || { echo "::error::$HARNESS is no proof harness of formal/kani/src/lib.rs"; exit 1; }
                       # A substring filter: no harness name contains another.
                       args=(--harness "$HARNESS")
                   fi
