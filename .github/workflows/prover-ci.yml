@@ -59,6 +59,9 @@ on:
             - "test/fixtures/public-values-vectors.json"
             - "tool-versions"
             - "scripts/tool-version.sh"
+            # What the sp1 action runs.
+            - "scripts/prover-box/sp1-version.sh"
+            - "scripts/prover-box/install-sp1.sh"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"

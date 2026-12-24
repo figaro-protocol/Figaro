@@ -388,8 +388,8 @@ jobs:
                   git checkout __COMMIT__
                   # host toolchain — compiles the sequencer
                   rustup toolchain install __RUST_PIN__ --profile minimal
-                  # guest toolchain — supplies cargo prove and the succinct rustc
-                  curl -L https://sp1up.succinct.xyz | bash && sp1up --version __SP1__
+                  # guest toolchain — supplies cargo prove and the succinct rustc, into ~/.sp1/bin
+                  bash scripts/prover-box/install-sp1.sh __SP1__
                   # the guest, in SP1's docker image named by its digest (needs Docker and Node):
                   # a guest built on the host, or in another image, can have another key
                   bash scripts/prover-box/build-guest.sh __COMMIT__

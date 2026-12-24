@@ -115,6 +115,8 @@ jobs:
                           scripts/fixtures/* | scripts/seed/*) ;;
                           scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;
                           scripts/prover-box/checkout-release.sh | scripts/prover-box/test-checkout-release.sh) ;;
+                          # What the sp1 action runs.
+                          scripts/prover-box/sp1-version.sh | scripts/prover-box/install-sp1.sh) ;;
                           # The stack's setup: every local action, whichever of
                           # them the jobs call, the releases the Foundry action
                           # reads, and this file.
