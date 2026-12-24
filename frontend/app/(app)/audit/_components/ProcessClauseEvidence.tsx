@@ -302,19 +302,25 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // Per-order evidence: committed clause data (from the agreement) + the
     // sovereign process-log timelines (from the attestations). Both via the
     // existing generic extractors — no new projection.
-    const perOrder = useMemo(() => {
-        return orders.map((order) => {
-            const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
-            const clauseData = agreement ? keptClauseData(order, agreement, holder) : null;
-            const processLogs = extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder));
-            // An agreement still in flight holds its order's block open, with
-            // the loading line in the clauses' place.
-            const agreementPending = !!order.checkoutHash && agreementReads.get(order.checkoutHash)?.status === "pending";
-            return { order, clauseData, processLogs, agreementPending };
-        }).filter(({ clauseData, processLogs, agreementPending }) =>
-            agreementPending || (clauseData && clauseData.clauses.length > 0) || processLogs.logs.length > 0,
-        );
-    }, [orders, agreements, agreementReads, attestationsByOrder, clauseSpecsVersion, holder]);
+    // Each order's two extractions are made once here: the rows below show
+    // them, and the list of what the evidence lacks reads their `missing`.
+    const extracted = useMemo(() => orders.map((order) => {
+        const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        const clauseData = agreement ? keptClauseData(order, agreement, holder) : null;
+        // The same held-content reader the evidence file passes: what this
+        // browser holds is shown as held, and only what it does not hold is
+        // named missing.
+        const processLogs = extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder));
+        // An agreement still in flight holds its order's block open, with
+        // the loading line in the clauses' place.
+        const agreementPending = !!order.checkoutHash && agreementReads.get(order.checkoutHash)?.status === "pending";
+        return { order, clauseData, processLogs, agreementPending };
+    }), [orders, agreements, agreementReads, attestationsByOrder, clauseSpecsVersion, holder]);
+    const perOrder = useMemo(
+        () => extracted.filter(({ clauseData, processLogs, agreementPending }) =>
+            agreementPending || (clauseData && clauseData.clauses.length > 0) || processLogs.logs.length > 0),
+        [extracted],
+    );
 
     // What this evidence lacks, stated beside it, each part once. An agreement
     // still in flight is not listed: its order's loading line stands for it.
@@ -323,8 +329,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
         if (attestationsRead.status === "failed") {
             parts.push({ part: "Attestations of this process", reason: "the read of its attestations failed, so none are listed; the process may have attestations" });
         }
-        for (const order of orders) {
-            const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        for (const { order, clauseData, processLogs } of extracted) {
             if (!order.checkoutHash) {
                 parts.push({
                     part: `Agreement and clauses of order ${order.orderHash}`,
@@ -340,7 +345,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             }
             // A private clause this wallet keeps is shown in its place, so it
             // is not named missing; one it does not keep still is.
-            if (agreement) parts.push(...extractClauseData(order, readHeldAgreement(holder, agreement)).missing);
+            if (clauseData) parts.push(...clauseData.missing);
             const signatures = signaturesByOrder.get(order.orderHash);
             if (signatures?.status === "failed") {
                 parts.push({
@@ -355,13 +360,10 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                     reason: "no commit calldata readable for this order and no batch that carries it, so neither party's signature was checked here",
                 });
             }
-            // The same held-content reader the evidence file passes: what
-            // this browser holds is shown as held, and only what it does not
-            // hold is named missing.
-            parts.push(...extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder)).missing);
+            parts.push(...processLogs.missing);
         }
         return parts;
-    }, [orders, agreements, agreementReads, signaturesByOrder, attestationsRead.status, attestationsByOrder, clauseSpecsVersion, holder]);
+    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status]);
 
     return (
         <section data-testid="audit-clause-evidence" className="space-y-6">
