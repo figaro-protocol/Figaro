@@ -141,7 +141,14 @@ if [ -z "${SWAP_ROUTER:-}" ] && [ -n "$CURRENT_COORDINATOR" ]; then
   SWAP_ROUTER=$(cast call "$CURRENT_COORDINATOR" 'router()(address)' --rpc-url "$FORK")
 fi
 export SWAP_ROUTER="${SWAP_ROUTER:-}"
-for v in SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY SWAP_ROUTER; do
+# A chain with no router (the wrapper's table) deploys no swap coordinator, and
+# its expectations file names the coordinator under fingerprintAbsent: there
+# SWAP_ROUTER stays unset, as the wrapper requires.
+NEEDED=(SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY)
+if [ "$(jq -r '[.fingerprintAbsent[]?] | index("witnessSwapAndCommitCoordinator") != null' "$EXPECTED")" != "true" ]; then
+  NEEDED+=(SWAP_ROUTER)
+fi
+for v in "${NEEDED[@]}"; do
   [ -n "${!v}" ] || { echo "❌ $v: neither the environment nor the chain's files name it"; exit 1; }
 done
 deploy_on_fork "$FORK" "$REHEARSAL_DIR/records" "$WRAPPER" > "$REHEARSAL_DIR/deploy.log" 2>&1 \
