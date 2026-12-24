@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ProjectionHints } from "@figaro-protocol/sdk";
 import type { SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding, type ClauseBlockBinding } from "@/lib/shared/clauseBlockBinding";
 
@@ -16,11 +17,12 @@ import { parseBlockBinding, type ClauseBlockBinding } from "@/lib/shared/clauseB
  * not by this parser.
  */
 
-/** Parse a block object; returns the binding (or null) — errors collected internally. */
-function parse(raw: unknown): { block: ClauseBlockBinding | null; errors: SpecParseError[] } {
+/** Parse a block object: this frontend's binding and the SDK's hints (or
+ *  null and undefined), with the errors collected. */
+function parse(raw: unknown): { block: ClauseBlockBinding | null; hints: ProjectionHints | undefined; errors: SpecParseError[] } {
     const errors: SpecParseError[] = [];
-    const block = parseBlockBinding(raw, "$.block", errors);
-    return { block, errors };
+    const parsed = parseBlockBinding(raw, "$.block", errors);
+    return { block: parsed?.block ?? null, hints: parsed?.hints, errors };
 }
 
 describe("parseBlockBinding — clause block-binding (sectioned UI half)", () => {
@@ -43,14 +45,14 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
     });
 
     it("parses a minimal binding (design.article only) — absent attributes degrade to empty", () => {
-        const { block } = parse({ design: { article: "coordination" } });
+        const { block, hints } = parse({ design: { article: "coordination" } });
         expect(block).not.toBeNull();
-        expect(block?.design.article).toBe("coordination");
+        expect(hints?.article).toBe("coordination");
         expect(block?.design.nestsUnder).toBeNull();
-        expect(block?.design.fills).toEqual([]);
+        expect(hints?.designFills).toBeUndefined();
         expect(block?.design.composes).toBeNull();
-        expect(block?.checkout.catalogueFills).toEqual([]);
-        expect(block?.checkout.profileFills).toEqual([]);
+        expect(hints?.catalogueFills).toBeUndefined();
+        expect(hints?.profileFills).toBeUndefined();
         expect(block?.checkout.compositionFields).toEqual([]);
         expect(block?.runtime.interaction).toBeNull();
     });
@@ -67,8 +69,8 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
     });
 
     it("preserves design.fills (the designer's tailoring field names)", () => {
-        const { block } = parse({ design: { article: "consent", fills: ["documents"] } });
-        expect(block?.design.fills).toEqual(["documents"]);
+        const { hints } = parse({ design: { article: "consent", fills: ["documents"] } });
+        expect(hints?.designFills).toEqual(["documents"]);
     });
 
     it("rejects a design.fills carrying an empty field name", () => {
@@ -77,13 +79,33 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         expect(errors.some((e) => e.path === "$.block.design.fills")).toBe(true);
     });
 
+    it.each([
+        ["design.fills", { design: { article: "consent", fills: ["documents", ""] } }],
+        ["checkout.catalogueFills", { design: { article: "consent" }, checkout: { catalogueFills: ["grade", ""] } }],
+        ["checkout.profileFills", { design: { article: "consent" }, checkout: { profileFills: ["divisor", ""] } }],
+    ])("rejects the whole block for a %s list with one empty name among its names", (at, raw) => {
+        const { block, hints, errors } = parse(raw);
+        expect(block).toBeNull();
+        expect(hints).toBeUndefined();
+        expect(errors.map((e) => e.path)).toEqual([`$.block.${at}`]);
+    });
+
+    it("leaves out a catalogueMeasures entry under an empty key, and reads the rest", () => {
+        const { hints, errors } = parse({
+            design: { article: "logistics" },
+            checkout: { catalogueMeasures: { "": { from: "massGrams", combine: "sum" }, massGrams: { from: "massGrams", combine: "sum" } } },
+        });
+        expect(errors).toEqual([]);
+        expect(hints?.catalogueMeasures).toEqual({ massGrams: { from: "massGrams", combine: "sum" } });
+    });
+
     it("preserves checkout.catalogueFills and checkout.profileFills", () => {
-        const { block } = parse({
+        const { hints } = parse({
             design: { article: "logistics" },
             checkout: { catalogueFills: ["nmfcClass"], profileFills: ["divisor"] },
         });
-        expect(block?.checkout.catalogueFills).toEqual(["nmfcClass"]);
-        expect(block?.checkout.profileFills).toEqual(["divisor"]);
+        expect(hints?.catalogueFills).toEqual(["nmfcClass"]);
+        expect(hints?.profileFills).toEqual(["divisor"]);
     });
 
     it("rejects a non-array catalogueFills", () => {
@@ -100,9 +122,9 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
             massGrams: { from: "massGrams", combine: "sum" },
             lengthMm: { from: "lengthMm", combine: "single-unit" },
         };
-        const { block } = parse({ design: { article: "logistics" }, checkout: { catalogueMeasures: measures } });
-        expect(block?.checkout.catalogueMeasures).toEqual(measures);
-        expect(parse({ design: { article: "logistics" } }).block?.checkout.catalogueMeasures).toEqual({});
+        const { hints } = parse({ design: { article: "logistics" }, checkout: { catalogueMeasures: measures } });
+        expect(hints?.catalogueMeasures).toEqual(measures);
+        expect(parse({ design: { article: "logistics" } }).hints?.catalogueMeasures).toBeUndefined();
     });
 
     it("preserves checkout.heldValues, reads its absence as {}, and rejects a bad chain id, address or value list", () => {
@@ -133,7 +155,7 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
     });
 
     it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest of the clause", () => {
-        const { block, errors } = parse({
+        const { hints, errors } = parse({
             design: { article: "logistics" },
             checkout: {
                 catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" }, density: { from: "density", combine: "average" } },
@@ -144,19 +166,19 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
             },
         });
         expect(errors).toEqual([]);
-        expect(block?.checkout.catalogueMeasures).toEqual({ massGrams: { from: "massGrams", combine: "sum" } });
-        expect(block?.checkout.derives).toEqual({ billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } });
+        expect(hints?.catalogueMeasures).toEqual({ massGrams: { from: "massGrams", combine: "sum" } });
+        expect(hints?.derives).toEqual({ billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } });
     });
 
     it("preserves checkout.pricedLines and checkout.derives, and reads their absence as none", () => {
         const pricedLines = { field: "rows", quantity: "count", unitPrice: "each" };
         const derives = { chargeable: { rule: "dimensional-weight", inputs: { mass: { from: "grossGrams", combine: "sum" }, divisor: { field: "factor" } } } };
-        const { block } = parse({ design: { article: "billing" }, checkout: { pricedLines, derives } });
-        expect(block?.checkout.pricedLines).toEqual(pricedLines);
-        expect(block?.checkout.derives).toEqual(derives);
-        const bare = parse({ design: { article: "billing" } }).block;
-        expect(bare?.checkout.pricedLines).toBeNull();
-        expect(bare?.checkout.derives).toEqual({});
+        const { hints } = parse({ design: { article: "billing" }, checkout: { pricedLines, derives } });
+        expect(hints?.pricedLines).toEqual(pricedLines);
+        expect(hints?.derives).toEqual(derives);
+        const bare = parse({ design: { article: "billing" } });
+        expect(bare.hints?.pricedLines).toBeUndefined();
+        expect(bare.hints?.derives).toBeUndefined();
     });
 
     it("rejects a pricedLines mark missing a role, and a derives entry with a malformed input", () => {
@@ -171,12 +193,12 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
     it("preserves checkout.timeWindow and checkout.endpoints under the spec's own field names, and reads their absence as none", () => {
         const timeWindow = { start: "pickUpAt", end: "returnBy" };
         const endpoints = { from: "pickupCell", to: "dropoffCell" };
-        const { block } = parse({ design: { article: "billing" }, checkout: { timeWindow, endpoints } });
-        expect(block?.checkout.timeWindow).toEqual(timeWindow);
-        expect(block?.checkout.endpoints).toEqual(endpoints);
-        const bare = parse({ design: { article: "billing" }, checkout: { timeWindow: null } }).block;
-        expect(bare?.checkout.timeWindow).toBeNull();
-        expect(bare?.checkout.endpoints).toBeNull();
+        const { hints } = parse({ design: { article: "billing" }, checkout: { timeWindow, endpoints } });
+        expect(hints?.timeWindow).toEqual(timeWindow);
+        expect(hints?.endpoints).toEqual(endpoints);
+        const bare = parse({ design: { article: "billing" }, checkout: { timeWindow: null } });
+        expect(bare.hints?.timeWindow).toBeUndefined();
+        expect(bare.hints?.endpoints).toBeUndefined();
     });
 
     it("rejects a timeWindow mark without its end, and an endpoints mark with an empty destination", () => {
@@ -246,19 +268,19 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         const registerLink = { uri: "lookupUrl", id: "badgeNo" };
         const jurisdiction = { law: "governedBy", forum: "seat" };
         const contentDigest = { stage: 3, field: "fileDigest" };
-        const { block, errors } = parse({
+        const { block, hints, errors } = parse({
             design: { article: "terms" },
             checkout: { registerLink, dataSources: "upstreamRuns" },
             runtime: { modality: "servedAs", jurisdiction, documentPart: "cargo", ladder: "milestone", contentDigest },
         });
         expect(errors).toEqual([]);
         expect(block?.checkout.registerLink).toEqual(registerLink);
-        expect(block?.checkout.dataSources).toBe("upstreamRuns");
+        expect(hints?.dataSources).toBe("upstreamRuns");
         expect(block?.runtime).toEqual({ interaction: null, modality: "servedAs", jurisdiction, documentPart: "cargo", ladder: "milestone", contentDigest });
-        const bare = parse({ design: { article: "terms" }, runtime: { modality: null } }).block;
-        expect(bare?.checkout.registerLink).toBeNull();
-        expect(bare?.checkout.dataSources).toBeNull();
-        expect(bare?.runtime).toEqual({ interaction: null, modality: null, jurisdiction: null, documentPart: null, ladder: null, contentDigest: null });
+        const bare = parse({ design: { article: "terms" }, runtime: { modality: null } });
+        expect(bare.block?.checkout.registerLink).toBeNull();
+        expect(bare.hints?.dataSources).toBeUndefined();
+        expect(bare.block?.runtime).toEqual({ interaction: null, modality: null, jurisdiction: null, documentPart: null, ladder: null, contentDigest: null });
     });
 
     it.each([

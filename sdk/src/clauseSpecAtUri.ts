@@ -15,7 +15,7 @@ import type { Hex } from "viem";
 import { anchorClauseSpec, type Anchored } from "./anchored.js";
 import { checkContentAddress } from "./contentAddress.js";
 import { parseClauseSpec } from "./clauses/index.js";
-import { parseProjectionHints, type ProjectionSpecView } from "./projection.js";
+import { readProjectionHints, type ProjectionSpecView } from "./projection.js";
 
 /** A clause spec read at the `contentURI` its registry binding names,
  *  verified twice: the fetched bytes hash to the CID that URI names
@@ -36,8 +36,10 @@ export function anchorClauseSpecAtUri(
 /** The view a `SpecSource` serves for one clause, made from the bytes read at
  *  its registered `contentURI`: the spec anchored by `anchorClauseSpecAtUri`,
  *  parsed by `parseClauseSpec`, with the hints of its `block`
- *  (`parseProjectionHints`). Null when the bytes fail either check or the
- *  document is not a clause spec. */
+ *  (`readProjectionHints`). Null when the bytes fail either check, the document
+ *  is not a clause spec, or its `block` is malformed: a spec is served with
+ *  every hint its `block` declares or not at all, so a `block` the reader
+ *  could not read never switches off a check that reads it. */
 export function clauseSpecViewAtUri(
     fetched: Uint8Array | string,
     contentURI: string,
@@ -46,5 +48,7 @@ export function clauseSpecViewAtUri(
     const anchored = anchorClauseSpecAtUri(fetched, contentURI, clauseKey);
     if (anchored === null) return null;
     const parsed = parseClauseSpec(anchored);
-    return parsed.ok ? { ...parsed.spec, clauseKey, hints: parseProjectionHints(anchored) } : null;
+    if (!parsed.ok) return null;
+    const read = readProjectionHints(anchored);
+    return read.ok ? { ...parsed.spec, clauseKey, hints: read.hints } : null;
 }

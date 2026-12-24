@@ -98,7 +98,7 @@ export function withheldLeafNotice(clauseEntry: AgreementClause): string | null 
  *  gets the same notice. */
 function consentClauses(agreement: Agreement | null): AgreementClause[] {
     if (!agreement) return [];
-    return agreement.clauses.filter((s) => getClauseSpec(s.clause)?.block?.design.article === "consent");
+    return agreement.clauses.filter((s) => getClauseSpec(s.clause)?.hints?.article === "consent");
 }
 
 /** A described value token, linkified when it is a fetchable locator so the

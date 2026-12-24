@@ -22,69 +22,36 @@
  * fills list, filled at checkout (the default case; always derived as the
  * complement, never stored).
  *
- * This module lives in the FRONTEND because the frontend is `block`'s
- * reference parser (the published JSON Schema names it): the SDK `ClauseSpec` is
- * content-only (`fields` / `stages`), and the SDK projection sees only the
- * narrow `ProjectionHints` slice the frontend derives at its spec-loading
- * boundary (`clauseSpecSource.loadClauseSpec`), attached as
- * `ClauseSpecWithBlock.block`.
+ * The SDK reads the design and checkout attributes its own projection, sign
+ * gate and checkout plan need (`readBlockHints`, giving `ProjectionHints`):
+ * the article, the scope, the three fills lists, the catalog measures, the
+ * priced lines, the derivations, the time window, the endpoints and the data
+ * sources. That is the one reading of them, and this module calls it. What is
+ * parsed here is the rest: the attributes only this frontend presents
+ * (`ClauseBlockBinding`). `clauseSpecSource.loadClauseSpec` keeps the two
+ * results on the loaded spec, as `hints` and `block`.
  *
  * Absence degrades, malformation errors: a spec omitting an attribute gets
  * that attribute's EMPTY value (resolved-empty = absence — a sparser
  * third-party spec still surfaces), but a present-and-malformed value is a
- * `SpecParseError` on the same `$.block.*` paths the SDK parser uses, so the
- * load path folds block errors into one "spec failed to parse" report. The
+ * `SpecParseError` on a `$.block.*` path, from the SDK's reading or from this
+ * one, so the load path folds block errors into one "spec failed to parse" report. The
  * repo's own clause corpus expresses every attribute explicitly (the
  * standard: zero, empty, or null — never absent), enforced by test.
  */
 
-import { isKnownCombine, isPlainRecord } from "@figaro-protocol/sdk";
+import { isPlainRecord, parseFieldNameMark, parseHeldValuesHint, readBlockHints, type HeldValuesHint, type ProjectionHints } from "@figaro-protocol/sdk";
 import { parseEachFieldSpec, type SpecParseError, type FieldSpec } from "@figaro-protocol/sdk/clauses";
-import {
-    parseCheckoutDerivations,
-    parseEndpointsMark,
-    parsePricedLinesMark,
-    parseTimeWindowMark,
-    type CatalogueMeasure,
-    type CheckoutDerivation,
-    type EndpointsMark,
-    type PricedLinesMark,
-    type TimeWindowMark,
-    parseHeldValuesHint,
-    type HeldValuesHint,
-} from "@figaro-protocol/sdk";
 
-/** Drawer article a clause composes into on the designer canvas. A free-form
- *  string read straight from the spec — the set of articles and their grouping
- *  are whatever the registered clauses declare, never a closed list.
- *  Module-internal: consumers read `block.design.article` off `ClauseBlockBinding`. */
-type ClauseArticle = string;
-
-/** The `design` section — read by the designer's canvas and drawer. */
+/** The `design` section — read by the designer's canvas and drawer. The
+ *  article, the scope and the designer's fills are the SDK's reading
+ *  (`ProjectionHints`). */
 interface ClauseBlockDesign {
-    /** Drawer grouping heading — the contract-document section this clause
-     *  reads under. REQUIRED: every clause declares exactly one. */
-    article: ClauseArticle;
-    /** What the clause binds. `"agreement"` (the default) = a term of ONE
-     *  relationship, composed per order in the drawer. `"process"` = a term
-     *  of the whole process design (a denomination pin, a dispute forum):
-     *  composed once for the whole process design, carried once in its
-     *  `processClauses` (part of the processDesignHash), folded into EVERY agreement at checkout
-     *  so every party signs it. Wrong-level composition is a build/publish
-     *  error, never a silent no-op. */
-    scope: "agreement" | "process";
     /** The FIELD name (on another, parent clause) this clause nests under in
      *  the designer drawer — a containment relationship read from the spec,
      *  never a hardcoded tree (e.g. a proximity-policy clause nests under a
      *  hand-off clause's `handoff` field). Null for top-level clauses. */
     nestsUnder: string | null;
-    /** The content fields (by name) the DESIGNER fills into the assembly
-     *  assembly — the tailoring that adapts a generic clause to a specific
-     *  application (a pinned consent document, a pinned denomination).
-     *  The drawer exposes field editors exactly for these; their values
-     *  survive into the published assembly (identity-bearing — part of the
-     *  processDesignHash). Empty when the designer only selects the clause. */
-    fills: readonly string[];
     /** Composition binding — the on-network contract or external forum this
      *  clause composes with (external, on-chain composition). `interface` names a STANDARD
      *  composition interface (chain-agnostic, read from spec — never a
@@ -105,63 +72,16 @@ interface ClauseBlockDesign {
 }
 
 /** The `checkout` section — read by the checkout fold: where declared values
- *  come from before the buyer signs. */
+ *  come from before the buyer signs. The fills, the measures, the priced
+ *  lines, the derivations, the time window, the endpoints and the data
+ *  sources are the SDK's reading (`ProjectionHints`). */
 interface ClauseBlockCheckout {
-    /** The content fields (by name) filled per-item on the seller's
-     *  CATALOG (item master data: freight class, hazmat class, cold-chain
-     *  window) and folded onto the matching leaf at checkout. Generic
-     *  surfaces render a spec-driven authoring section on the catalog item
-     *  for ANY clause declaring a non-empty list — including one this
-     *  codebase has never seen. */
-    catalogueFills: readonly string[];
-    /** The content fields (by name) filled ONCE on the member's PROFILE
-     *  (seller master data: a dim-weight divisor, a declared credential id)
-     *  and folded onto the matching leaf at checkout. The seller-level
-     *  sibling of `catalogueFills` — two distinct layers: catalog = what is
-     *  sold, profile = who sells. ANY registered clause opts in by declaring
-     *  a non-empty list. */
-    profileFills: readonly string[];
-    /** The content fields (by name, the map's keys) read from each order
-     *  line's CATALOG ITEM — the item's own attributes (its mass, its
-     *  dimensions), not per-clause values — and combined at checkout as each
-     *  entry declares (`CatalogueMeasure`: summed over the lines, or taken
-     *  from a one-unit order). Seller-sourced like `catalogueFills`, so never
-     *  the buyer's. */
-    catalogueMeasures: Readonly<Record<string, CatalogueMeasure>>;
-    /** The field that carries the order's PRICED LINES, and which field of
-     *  each line plays each role (`PricedLinesMark`: quantity and unit price,
-     *  and optionally the catalog item's id and name). The checkout writes the
-     *  lines there, a quote request prices each line's unit price, and a
-     *  review reads them through this mark, never through a field name. Null
-     *  for a clause that carries no priced lines. */
-    pricedLines: PricedLinesMark | null;
-    /** The content fields (by name, the map's keys) the checkout COMPUTES,
-     *  each by a rule of the open derivation registry over its declared
-     *  inputs (`CheckoutDerivation`). Never the buyer's. */
-    derives: Readonly<Record<string, CheckoutDerivation>>;
-    /** Which content field is the start of the clause's time window and
-     *  which is its end (`TimeWindowMark`). A quantity source that bills by
-     *  the window reads this mark, never the format or the order of the
-     *  fields. Null for a clause that carries no window. */
-    timeWindow: TimeWindowMark | null;
-    /** Which content field is the route's origin and which is its
-     *  destination (`EndpointsMark`). A quantity source that bills by
-     *  distance reads this mark, never the format or the order of the
-     *  fields. Null for a clause that carries no route. */
-    endpoints: EndpointsMark | null;
     /** Which content field holds an outside register's URI template
      *  and which holds the identifier it is looked up by
      *  (`RegisterLinkMark`). A reader offers a link to the register's own
      *  entry through this mark, never through the names of the fields.
      *  Null for a clause that offers no such link. */
     registerLink: RegisterLinkMark | null;
-    /** The content field that names the processes whose data the clause
-     *  grants access to: an array of `bytes32-hex` process ids. The buyer
-     *  reads each one's resolution before it signs, and a reader proves a
-     *  disclosed leaf against those processes through this mark
-     *  (`specDataSources` in the SDK). Null for a clause that names no
-     *  data sources. */
-    dataSources: string | null;
     /** The enum content fields (by name, the map's keys) whose values a
      *  checkout offers only when the chain in use holds what each value
      *  names (`HeldValuesHint`): read at checkout by the reader the hint
@@ -244,10 +164,9 @@ export interface ContentDigestMark {
 }
 
 /**
- * Block-binding metadata — the parsed UI half of a clause spec, sectioned by
- * phase. Every section is present on the parsed binding (absent attributes
- * degrade to their empty values); `design.article` is the one required
- * declaration.
+ * Block-binding metadata — the attributes of a clause spec's `block` this
+ * frontend presents, sectioned by phase. Every section is present on the
+ * parsed binding (absent attributes degrade to their empty values).
  */
 export interface ClauseBlockBinding {
     design: ClauseBlockDesign;
@@ -255,62 +174,15 @@ export interface ClauseBlockBinding {
     runtime: ClauseBlockRuntime;
 }
 
-// A plain object (`isPlainRecord`) and a 20-byte address (`isAddressHex`)
-// are the SDK's shape checks.
+/** A clause spec's `block`, read whole: the SDK's hints and this frontend's
+ *  binding. */
+export interface ParsedBlock {
+    hints: ProjectionHints;
+    block: ClauseBlockBinding;
+}
+
+// A plain object (`isPlainRecord`) is the SDK's shape check.
 const isObject = isPlainRecord;
-
-function parseFieldNameList(
-    raw: unknown,
-    path: string,
-    errors: SpecParseError[],
-): readonly string[] | null {
-    if (raw === undefined) return [];
-    if (!Array.isArray(raw) || raw.some((f) => typeof f !== "string" || f.length === 0)) {
-        errors.push({ path, message: "must be an array of non-empty field names when present" });
-        return null;
-    }
-    return raw as string[];
-}
-
-/** A `checkout.catalogueMeasures` map: absent is `{}`; present, every entry
- *  names its catalog-item field (`from`) and how it combines, or the map is
- *  malformed. An entry that names a way to combine this version does not know
- *  is left out, as the SDK leaves it out (`isKnownCombine`): the set is open,
- *  so a later one never makes the whole clause unreadable here. */
-function parseCatalogueMeasures(
-    raw: unknown,
-    path: string,
-    errors: SpecParseError[],
-): Readonly<Record<string, CatalogueMeasure>> | null {
-    if (raw === undefined) return {};
-    if (!isObject(raw)) {
-        errors.push({ path, message: "must be an object mapping content field names to { from, combine } when present" });
-        return null;
-    }
-    const out: Record<string, CatalogueMeasure> = {};
-    for (const [field, entry] of Object.entries(raw)) {
-        const where = `${path}.${field}`;
-        if (!isObject(entry) || typeof entry.from !== "string" || entry.from.length === 0) {
-            errors.push({ path: where, message: "must name the catalog-item field it is read from (a non-empty from)" });
-            return null;
-        }
-        if (typeof entry.combine !== "string" || entry.combine.length === 0) {
-            errors.push({ path: `${where}.combine`, message: "combine must be a non-empty string" });
-            return null;
-        }
-        if (!isKnownCombine(entry.combine)) continue;
-        out[field] = { from: entry.from, combine: entry.combine };
-    }
-    return out;
-}
-
-/** Whether a `checkout.derives` entry has an input that combines its catalog
- *  measure in a way this version does not know: left out, as above. */
-function combinesInALaterWay(entry: unknown): boolean {
-    if (!isObject(entry) || !isObject(entry.inputs)) return false;
-    return Object.values(entry.inputs).some((input) => isObject(input)
-        && typeof input.combine === "string" && input.combine.length > 0 && !isKnownCombine(input.combine));
-}
 
 /** A `checkout.heldValues` map: absent is `{}`; present, every entry names
  *  its reader, its contracts per decimal chain id (each an address by role
@@ -340,39 +212,35 @@ function parseHeldValues(
 
 /**
  * Parse and validate the `block` slice of a clause spec. Returns null (and
- * pushes `SpecParseError`s) on any malformed field, mirroring the SDK spec
- * parser's error shape so callers fold block errors into one parse report.
- * Absent attributes (and absent `checkout`/`runtime` sections) degrade to
- * their empty values; only `design.article` is required.
+ * pushes `SpecParseError`s) on any malformed field, in the SDK spec parser's
+ * error shape so callers fold block errors into one parse report. The SDK's
+ * reading (`readBlockHints`) comes first: `design` and its `article` are
+ * required there, and a malformed hint is refused there. Absent attributes
+ * (and absent `checkout`/`runtime` sections) degrade to their empty values.
  */
 export function parseBlockBinding(
     raw: unknown,
     path: string,
     errors: SpecParseError[],
-): ClauseBlockBinding | null {
-    if (!isObject(raw)) {
-        errors.push({ path, message: "block binding must be an object" });
+): ParsedBlock | null {
+    const read = readBlockHints(raw, path);
+    if (!read.ok) {
+        errors.push(...read.errors);
         return null;
     }
+    // `readBlockHints` holds `raw`, its `design` and a present `checkout` to objects.
+    const rawBlock = raw as { design: Record<string, unknown>; checkout?: Record<string, unknown>; runtime?: unknown };
+    return parsePresentation(rawBlock, path, errors, read.hints);
+}
 
+function parsePresentation(
+    raw: { design: Record<string, unknown>; checkout?: Record<string, unknown>; runtime?: unknown },
+    path: string,
+    errors: SpecParseError[],
+    hints: ProjectionHints,
+): ParsedBlock | null {
     // ── design ──────────────────────────────────────────────────────────
-    if (!isObject(raw.design)) {
-        errors.push({ path: `${path}.design`, message: "design section is required and must be an object" });
-        return null;
-    }
     const rawDesign = raw.design;
-    if (typeof rawDesign.article !== "string" || rawDesign.article.length === 0) {
-        errors.push({ path: `${path}.design.article`, message: "article is required and must be a non-empty string (the drawer grouping heading)" });
-        return null;
-    }
-    let scope: "agreement" | "process" = "agreement";
-    if (rawDesign.scope !== undefined) {
-        if (rawDesign.scope !== "agreement" && rawDesign.scope !== "process") {
-            errors.push({ path: `${path}.design.scope`, message: 'scope must be "agreement" or "process" when present' });
-            return null;
-        }
-        scope = rawDesign.scope;
-    }
     let nestsUnder: string | null = null;
     if (rawDesign.nestsUnder !== undefined && rawDesign.nestsUnder !== null) {
         if (typeof rawDesign.nestsUnder !== "string" || rawDesign.nestsUnder.length === 0) {
@@ -381,8 +249,6 @@ export function parseBlockBinding(
         }
         nestsUnder = rawDesign.nestsUnder;
     }
-    const designFills = parseFieldNameList(rawDesign.fills, `${path}.design.fills`, errors);
-    if (designFills === null) return null;
     let composes: ClauseBlockDesign["composes"] = null;
     if (rawDesign.composes !== undefined && rawDesign.composes !== null) {
         if (!isObject(rawDesign.composes)) {
@@ -422,65 +288,10 @@ export function parseBlockBinding(
     }
 
     // ── checkout ────────────────────────────────────────────────────────
-    let catalogueFills: readonly string[] = [];
-    let profileFills: readonly string[] = [];
-    let catalogueMeasures: Readonly<Record<string, CatalogueMeasure>> = {};
-    let pricedLines: PricedLinesMark | null = null;
-    let derives: Readonly<Record<string, CheckoutDerivation>> = {};
-    let timeWindow: TimeWindowMark | null = null;
-    let endpoints: EndpointsMark | null = null;
     let registerLink: RegisterLinkMark | null = null;
-    let dataSources: string | null = null;
     let heldValues: Readonly<Record<string, HeldValuesHint>> = {};
     let compositionFields: readonly FieldSpec[] = [];
     if (raw.checkout !== undefined) {
-        if (!isObject(raw.checkout)) {
-            errors.push({ path: `${path}.checkout`, message: "checkout section must be an object when present" });
-            return null;
-        }
-        const parsedCatalog = parseFieldNameList(raw.checkout.catalogueFills, `${path}.checkout.catalogueFills`, errors);
-        if (parsedCatalog === null) return null;
-        catalogueFills = parsedCatalog;
-        const parsedProfile = parseFieldNameList(raw.checkout.profileFills, `${path}.checkout.profileFills`, errors);
-        if (parsedProfile === null) return null;
-        profileFills = parsedProfile;
-        const parsedMeasures = parseCatalogueMeasures(raw.checkout.catalogueMeasures, `${path}.checkout.catalogueMeasures`, errors);
-        if (parsedMeasures === null) return null;
-        catalogueMeasures = parsedMeasures;
-        // The SDK's parsers are the one reading of these four attributes;
-        // here a present value they cannot read is malformed.
-        if (raw.checkout.pricedLines !== undefined && raw.checkout.pricedLines !== null) {
-            pricedLines = parsePricedLinesMark(raw.checkout.pricedLines) ?? null;
-            if (pricedLines === null) {
-                errors.push({ path: `${path}.checkout.pricedLines`, message: "pricedLines must name its field, quantity and unitPrice (and item and name, when present) as non-empty strings" });
-                return null;
-            }
-        }
-        if (raw.checkout.derives !== undefined) {
-            const entries = isObject(raw.checkout.derives)
-                ? Object.values(raw.checkout.derives).filter((entry) => !combinesInALaterWay(entry)).length
-                : -1;
-            const parsedDerives = parseCheckoutDerivations(raw.checkout.derives) ?? {};
-            if (entries < 0 || Object.keys(parsedDerives).length !== entries) {
-                errors.push({ path: `${path}.checkout.derives`, message: "derives must map each content field to { rule, inputs }, every input { field } or { from, combine }" });
-                return null;
-            }
-            derives = parsedDerives;
-        }
-        if (raw.checkout.timeWindow !== undefined && raw.checkout.timeWindow !== null) {
-            timeWindow = parseTimeWindowMark(raw.checkout.timeWindow) ?? null;
-            if (timeWindow === null) {
-                errors.push({ path: `${path}.checkout.timeWindow`, message: "timeWindow must name its start and end as non-empty strings" });
-                return null;
-            }
-        }
-        if (raw.checkout.endpoints !== undefined && raw.checkout.endpoints !== null) {
-            endpoints = parseEndpointsMark(raw.checkout.endpoints) ?? null;
-            if (endpoints === null) {
-                errors.push({ path: `${path}.checkout.endpoints`, message: "endpoints must name its from and to as non-empty strings" });
-                return null;
-            }
-        }
         if (raw.checkout.registerLink !== undefined && raw.checkout.registerLink !== null) {
             const parsed = parseFieldNameMark(raw.checkout.registerLink, ["uri", "id"], []);
             if (parsed === null) {
@@ -488,13 +299,6 @@ export function parseBlockBinding(
                 return null;
             }
             registerLink = { uri: parsed.uri!, id: parsed.id! };
-        }
-        if (raw.checkout.dataSources !== undefined && raw.checkout.dataSources !== null) {
-            if (typeof raw.checkout.dataSources !== "string" || raw.checkout.dataSources.length === 0) {
-                errors.push({ path: `${path}.checkout.dataSources`, message: "dataSources must be a non-empty string or null when present" });
-                return null;
-            }
-            dataSources = raw.checkout.dataSources;
         }
         const parsedHeld = parseHeldValues(raw.checkout.heldValues, `${path}.checkout.heldValues`, errors);
         if (parsedHeld === null) return null;
@@ -577,29 +381,11 @@ export function parseBlockBinding(
     }
 
     return {
-        design: { article: rawDesign.article as ClauseArticle, scope, nestsUnder, fills: designFills, composes },
-        checkout: { catalogueFills, profileFills, catalogueMeasures, pricedLines, derives, timeWindow, endpoints, registerLink, dataSources, heldValues, compositionFields },
-        runtime: { interaction, modality, jurisdiction, documentPart, ladder, contentDigest },
+        hints,
+        block: {
+            design: { nestsUnder, composes },
+            checkout: { registerLink, heldValues, compositionFields },
+            runtime: { interaction, modality, jurisdiction, documentPart, ladder, contentDigest },
+        },
     };
-}
-
-/** A mark that names content fields by role: each required role names a
- *  field as a non-empty string, and each optional role does when present.
- *  Null when the value is not such an object. Whether the named fields exist
- *  with the types a role needs is the mark's reader's check against the
- *  spec's own fields (`frontend/lib/shared/clauseSpecSource.ts`). */
-function parseFieldNameMark(
-    raw: unknown,
-    required: readonly string[],
-    optional: readonly string[],
-): Record<string, string | undefined> | null {
-    if (!isObject(raw)) return null;
-    const out: Record<string, string | undefined> = {};
-    for (const role of [...required, ...optional]) {
-        const value = raw[role];
-        if (value === undefined && optional.includes(role)) continue;
-        if (typeof value !== "string" || value.length === 0) return null;
-        out[role] = value;
-    }
-    return out;
 }

@@ -1442,7 +1442,9 @@ second check closes that: the reader recomputes the CID of the fetched bytes
 in the form the URI's CID states (`checkContentAddress`,
 `sdk/src/contentAddress.ts`) and accepts the bytes only on a match. The SDK
 joins the two checks in `anchorClauseSpecAtUri`, and `clauseSpecViewAtUri`
-builds from it the view a `SpecSource` serves. The reference frontend's
+builds from it the view a `SpecSource` serves, and builds none from a `block`
+it cannot read whole (`readBlockHints` in `sdk/src/projection.ts`, the one
+reading of the hints, which the reference frontend's load calls too). The reference frontend's
 default fetcher (`defaultClauseSpecFetcher` in
 `frontend/lib/shared/clauseSpecSource.ts`) runs the same check, imported from
 the SDK, before the key check. Bytes that
@@ -1465,7 +1467,7 @@ registry, which accepts any string.
 **Why it is correct**: The key leaves the `block` out so that a designer may
 change presentation without changing the clause; it does not make the `block`
 anyone's to change in transit. The `block` is more than presentation to the
-SDK's sign gate. `parseProjectionHints` (`sdk/src/projection.ts`) reads the
+SDK's sign gate. `readBlockHints` (`sdk/src/projection.ts`) reads the
 designer's fills from `block.design.fills`, and the gate checks that those
 fills arrive unchanged (`designerValueIssues`). `specDenominationPinField`
 reads the article, the scope and the fills of `block.design` to find the field

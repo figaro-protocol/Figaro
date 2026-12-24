@@ -95,6 +95,19 @@ describe("clauseSpecViewAtUri: the view a SpecSource serves", () => {
         expect(clauseSpecViewAtUri(editedText, registeredUri, clauseKey)).toBeNull();
     });
 
+    it("is null for a spec pinned with a block it cannot read whole, and serves the same spec pinned with none", () => {
+        const { block: _block, ...protocolHalf } = registered as Record<string, unknown>;
+        const at = (doc: unknown) => {
+            const text = JSON.stringify(doc);
+            return clauseSpecViewAtUri(text, `ipfs://${rawCidOf(new TextEncoder().encode(text))}`, clauseKey);
+        };
+        const design = registered.block.design;
+        expect(at({ ...protocolHalf, block: { design: { ...design, fills: ["currency", ""] } } })).toBeNull();
+        expect(at({ ...protocolHalf, block: { design, checkout: { catalogueMeasures: { m: { combine: "sum" } } } } })).toBeNull();
+        expect(at({ ...protocolHalf, block: { design } })?.hints?.designFills).toEqual(["currency"]);
+        expect(at(protocolHalf)?.hints).toEqual({});
+    });
+
     it("is null for pinned bytes that are not a clause spec", () => {
         const text = JSON.stringify({ hello: "world" });
         const uri = `ipfs://${rawCidOf(new TextEncoder().encode(text))}`;

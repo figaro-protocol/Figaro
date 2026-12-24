@@ -20,18 +20,20 @@
  */
 
 import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
-import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
-import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, parseProjectionHints, specEndpoints, specMarkedFields, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
+import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type ParsedBlock, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
+import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills, specDesignFills, specEndpoints, specIsProcessLog, specIsProcessScoped, specMarkedFields, specProfileFills, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
 import { checkContentAddress } from "@figaro-protocol/sdk";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 /** A loaded clause spec: the SDK `ClauseSpec` (content-only — `fields`/`stages`),
- *  its frontend-parsed `block` slice (pure presentation the frontend owns —
- *  `clauseBlockBinding`, parsed off the same fetched document at load; the
- *  clause key does not cover it), the hints the SDK itself reads from that
- *  `block` (`parseProjectionHints`, the one reading every projection uses),
- *  and the clause KEY it was loaded under. */
+ *  the hints the SDK reads from its `block` (`readBlockHints`, the one reading
+ *  of the article, the scope, the fills and the checkout hints, which every
+ *  projection and every accessor here uses), the attributes of that `block`
+ *  only this frontend presents (`clauseBlockBinding`, parsed off the same
+ *  fetched document at load; the clause key does not cover the `block`),
+ *  and the clause KEY it was loaded under. A spec with no `block` has no
+ *  hints and no binding. */
 export type ClauseSpecWithBlock = ClauseSpec & { clauseKey: Hex; hints?: ProjectionHints; block?: ClauseBlockBinding };
 
 /** Every map below is keyed by the lower-cased clause key. */
@@ -156,11 +158,12 @@ function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): Cl
         SPEC_LOAD_ERRORS.set(norm(clauseKey), `spec at ${uri} failed to parse: ${detail}`);
         throw new Error(`Clause spec at ${uri} failed to parse: ${detail}`);
     }
-    // Parse the `block` presentation slice off the SAME spec JSON (the SDK parser
-    // ignores it — it's content-only). A malformed block is a hard parse failure,
-    // same as a malformed content field: surfaced, never silently dropped.
+    // Read the `block` off the SAME spec JSON (`parseClauseSpec` ignores it —
+    // it's content-only): the SDK's hints and this frontend's binding. A
+    // malformed block is a hard parse failure, same as a malformed content
+    // field: surfaced, never silently dropped.
     const rawBlock = (raw as { block?: unknown })?.block;
-    let block: ClauseBlockBinding | undefined;
+    let block: ParsedBlock | undefined;
     if (rawBlock !== undefined) {
         const blockErrors: SpecParseError[] = [];
         const parsedBlock = parseBlockBinding(rawBlock, "$.block", blockErrors);
@@ -172,7 +175,7 @@ function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): Cl
         block = parsedBlock;
     }
     const key = clauseKey.toLowerCase() as Hex;
-    return { ...parsed.spec, clauseKey: key, hints: parseProjectionHints(raw), ...(block !== undefined && { block }) };
+    return { ...parsed.spec, clauseKey: key, hints: block?.hints ?? {}, ...(block !== undefined && { block: block.block }) };
 }
 
 /** Test-only — clear all caches. @internal */
@@ -249,7 +252,8 @@ export function clauseNestsUnder(clauseKey: string): string | null {
  *  declaring the scope participates — including one this codebase has never
  *  seen. False = agreement-scoped (the default): a per-order term. */
 export function clauseIsAssemblyScoped(clauseKey: string): boolean {
-    return getClauseSpec(clauseKey)?.block?.design.scope === "process";
+    const spec = getClauseSpec(clauseKey);
+    return spec !== undefined && specIsProcessScoped(spec);
 }
 
 /** The content fields (by name) the DESIGNER fills into the assembly
@@ -264,7 +268,7 @@ export function clauseIsAssemblyScoped(clauseKey: string): boolean {
  *  (`publicFillNames`). */
 export function clauseDesignFills(clauseKey: string): readonly string[] {
     const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, spec.block?.design.fills) : [];
+    return spec ? publicFillNames(spec, specDesignFills(spec)) : [];
 }
 
 /** The names a fill list gives, less every private field of the spec's
@@ -272,8 +276,8 @@ export function clauseDesignFills(clauseKey: string): readonly string[] {
  *  profile's value is pinned in plain text in a public document, so no
  *  editor is offered for a private field whatever the spec's `block` names.
  *  The SDK's sign gate refuses such a spec (`validateCommitmentAgreement`). */
-function publicFillNames(spec: ClauseSpec, names: readonly string[] | undefined): readonly string[] {
-    if (!names || names.length === 0) return [];
+function publicFillNames(spec: ClauseSpec, names: readonly string[]): readonly string[] {
+    if (names.length === 0) return names;
     const privateNames = new Set(spec.fields.filter(fieldCarriesPrivate).map((f) => f.name));
     return privateNames.size === 0 ? names : names.filter((name) => !privateNames.has(name));
 }
@@ -289,7 +293,7 @@ function publicFillNames(spec: ClauseSpec, names: readonly string[] | undefined)
  *  (`publicFillNames`). */
 export function clauseCatalogFills(clauseKey: string): readonly string[] {
     const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, spec.block?.checkout.catalogueFills) : [];
+    return spec ? publicFillNames(spec, specCatalogFills(spec)) : [];
 }
 
 /** Every loaded clause identity with catalog-filled fields — the set a
@@ -312,7 +316,7 @@ export function listCatalogSourcedClauses(): readonly KnownClause[] {
  *  (`publicFillNames`). */
 export function clauseProfileFills(clauseKey: string): readonly string[] {
     const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, spec.block?.checkout.profileFills) : [];
+    return spec ? publicFillNames(spec, specProfileFills(spec)) : [];
 }
 
 /** Every loaded clause identity with profile-filled fields — the set the
@@ -343,7 +347,8 @@ export function composesForumUrl(clauseKey: string): string | undefined {
  *  runs; `attestations`-article clauses attest the transfers that run it. A
  *  never-seen process-log clause participates by declaring the article. */
 export function clauseIsProcessLog(clauseKey: string): boolean {
-    return getClauseSpec(clauseKey)?.block?.design.article === "attestations";
+    const spec = getClauseSpec(clauseKey);
+    return spec !== undefined && specIsProcessLog(spec);
 }
 
 // ── The marks a spec declares, held to its own fields ─────────────────────────
@@ -708,7 +713,7 @@ export interface ClauseArticleGroup {
 export function groupClausesByArticle(): readonly ClauseArticleGroup[] {
     const byArticle = new Map<string, ClauseArticleEntry[]>();
     for (const spec of SPEC_CACHE.values()) {
-        const article = spec.block?.design.article ?? "";
+        const article = spec.hints?.article ?? "";
         const entry = { clauseKey: spec.clauseKey, clauseId: spec.clauseId, version: spec.version, title: spec.title, description: spec.description };
         const bucket = byArticle.get(article);
         if (bucket) bucket.push(entry);

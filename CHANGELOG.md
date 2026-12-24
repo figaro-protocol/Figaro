@@ -62,6 +62,34 @@ it with `readChainTimestamp`. A token figure with its symbol is `tokenFigureWith
 (`frontend/lib/shared/utils.ts`): while the token's decimals are unread it is empty, where three
 panels showed the symbol alone. The SDK also gains `b64UrlDecodeCanonical`
 (`sdk/src/handoff/ecdh.ts`) and `bigintAsDecimal`, a `JSON.stringify` replacer.
+### One read of a committed order's signed edges, and one definition of a wallet's processes
+
+The site read an order's edges off the agreement held under its `checkoutHash`; the SDK's
+`processEdges` first checked that the agreement's leaves hash to that `checkoutHash`. The check is now
+in one function, `signedFollows` (`@figaro-protocol/sdk/derive`), which `processEdges` and the site's
+canvas, order page and evidence file all read through. On the site, an agreement that does not hash
+to its order's `checkoutHash`, or whose topology leaf holds a blank link or is no list, now gives that
+order no edge, where its links were read before with the blank ones dropped. The site's fetch already
+refuses such a document, so no page changes for an agreement read from the network.
+
+`FigaroContext.getMyProcesses` takes its list from `walletRecord`: a process is the wallet's when the
+wallet is the buyer or the seller of one of its orders. It was the root buyer or a seller before.
+FigaroCore refuses a later order whose buyer is not the root buyer, so the two agree on every process
+a chain holds. The SDK also exports `parseKeyRegistryLogs`, the parse of the list of keys' events by
+kind, which the site's one fold of the three families reads.
+
+### One reading of a clause spec's `block` hints
+
+The SDK and the site each parsed the design and checkout hints of a clause spec's `block`, with
+different rules. `readBlockHints` (`sdk/src/projection.ts`) is now the one reading: it returns the
+hints, or the errors by path and no hints. The site's load (`parseBlockBinding`) calls it and parses
+only the attributes the site alone presents, and the site's accessors read the SDK's hints.
+`parseProjectionHints` throws for a `block` it used to read in part: a fills list holding an empty
+name, a catalog measure with no `from` or an empty `combine`, a scope outside `"agreement"` and
+`"process"`, a missing `design` or `article`, a malformed mark or derivation. `clauseSpecViewAtUri`
+returns null for such a spec. A catalog measure under an empty key is left out. The SDK no longer
+exports `parsePricedLinesMark`, `parseCheckoutDerivations`, `parseTimeWindowMark` and
+`parseEndpointsMark`; it exports `readBlockHints`, `readProjectionHints` and `parseFieldNameMark`.
 
 ### The data explorer ranks nothing
 

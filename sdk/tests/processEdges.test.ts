@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { commitOrder, projectProcessGraph } from "../src/derive/graphs.js";
-import { followsOfEdges, marketShape, processEdges } from "../src/derive/queries.js";
+import { followsOfEdges, marketShape, processEdges, signedFollows } from "../src/derive/queries.js";
 import { reconstructOrdersFromProcessDesign, type ReconstructedOrder } from "../src/reconstructOrders.js";
 import { composeAuthoredAgreements, composeAuthoredProcessDesign } from "../src/projection.js";
 import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
@@ -90,6 +90,18 @@ describe("processEdges — sibling orders committed out of the design's order", 
         expect(got.follows.has(B)).toBe(false);
         expect(got.follows.has(C)).toBe(false);
         expect(got.follows.get(A)).toEqual([R]);
+    });
+
+    it("signedFollows reads one order's edges, and none from a leaf that is not a list of order hashes", () => {
+        const committed = { checkoutHash: computeCheckoutHash(SIGNED[A]) };
+        expect(signedFollows(committed, SIGNED[A])).toEqual([R]);
+        expect(signedFollows({ checkoutHash: computeCheckoutHash(SIGNED[R]) }, SIGNED[R])).toEqual([]);
+        // A blank link, a leaf that is no list, no document: the edges are unknown.
+        expect(signedFollows(committed, { ...SIGNED[A], follows: [R, "", "   "] })).toBeUndefined();
+        expect(signedFollows(committed, { ...SIGNED[A], follows: "none" })).toBeUndefined();
+        expect(signedFollows(committed, undefined)).toBeUndefined();
+        expect(signedFollows(committed, null)).toBeUndefined();
+        expect(signedFollows({ checkoutHash: "" }, SIGNED[A])).toBeUndefined();
     });
 
     it("an agreement with no topology leaf leaves its order's edges unknown, never empty", () => {

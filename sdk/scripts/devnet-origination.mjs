@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
-    anchorProcessDesign, computeDeadline, hydrateProcessDesign, parseProjectionHints, readChainTimestamp, agreementClauses,
+    anchorProcessDesign, computeDeadline, hydrateProcessDesign, readProjectionHints, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
@@ -65,7 +65,7 @@ const readDocument = async (uri) => { try { return await (await fetch(GATEWAY + 
  * The network as an agent discovers it.
  *
  * `specs` is built from the SAME registry→IPFS specs the frontend uses
- * (parseClauseSpec + parseProjectionHints — the construction any consumer
+ * (parseClauseSpec + readProjectionHints — the construction any consumer
  * performs). Passing it on BOTH sides of the handshake engages the merkle-leaf
  * sign gate (assertAgreementSignable): neither agent signs an agreement whose
  * terms contradict the commitment struct (sdk/README.md § "Projection: from
@@ -82,7 +82,8 @@ export async function discover() {
         const raw = await readDocument(c.contentURI);
         if (!raw) continue;
         const parsed = parseClauseSpec(raw);
-        if (parsed.ok) specViews.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(raw) });
+        const block = readProjectionHints(raw);
+        if (parsed.ok && block.ok) specViews.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: block.hints });
     }
     const specs = { get: (clauseKey) => specViews.find((v) => sameHex(v.clauseKey, clauseKey)), list: () => specViews };
     // A process design is offered only when its document hashes to its composition

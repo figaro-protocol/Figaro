@@ -295,7 +295,7 @@ definition) constant is a **root** export.
 | `anchorClauseSpecAtUri` | root | The fetched spec bytes as `Anchored<unknown>` when they hash to the CID their registered `contentURI` names (`checkContentAddress`) and the parsed spec hashes to the clause key; null otherwise. The CID holds the `block` the sign gate reads (the designer's fills, the field that pins the token) to the bytes the registrant pinned. |
 | `batchOrderCost` | root | What an order costs its party on the batch path under a relay's quote: the order fee, the most its share of the batch's gas comes to, and the allowance that covers both at the quote's highest base fee. |
 | `batchPayment` | `/agent` | What `submitCommit` sends beside a commit: the agreement's provenance leaf opened, and the delegation the wallet granted. |
-| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with `parseProjectionHints` of its `block`; null when a check fails or the document is not a spec. |
+| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with the hints of its `block` (`readProjectionHints`); null when a check fails, the document is not a spec, or its `block` is malformed. |
 | `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
@@ -452,13 +452,18 @@ definition) constant is a **root** export.
 | `parseMemberCatalogDocument` | root | Strict parse of a pinned catalog document; throws on malformed input. |
 | `parseMemberProfileDocument` | root | Strict parse of a pinned profile document; throws on malformed input. |
 | `isKnownCombine` | root | Whether a catalog measure's `combine` is one this version knows; an entry with another is left out. |
-| `parseProjectionHints` | root | Read a spec's `block` projection hints — design fills, checkout fills, article. |
+| `readBlockHints` | root | The one reading of the design and checkout hints of a spec's `block`: `{ ok: true, hints }`, or `{ ok: false, errors }` by path when an attribute is present and malformed. No hints are returned for a `block` that cannot be read whole. |
+| `readProjectionHints` | root | `readBlockHints` over a raw spec document; a document with no `block` has no hints. |
+| `parseProjectionHints` | root | The hints of a raw spec document's `block` (design fills, checkout fills, article); throws, naming each error by its path, when the `block` is malformed. |
+| `parseFieldNameMark` | root | A `block` mark that names content fields by role, each a non-empty string; null when it is not such an object. |
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
 | `planSubOrderSellers` | root | Topologically order a process design's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
+| `parseKeyRegistryLogs` | root | Decode the list of keys' logs of one kind into registrations and stake withdrawals, by `key`; the three family parsers rename the key. |
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
+| `signedFollows` | `/derive` | One order's signed edges, read from the agreement held for it: undefined unless the document hashes to the order's `checkoutHash` and carries its topology leaf. `processEdges` reads each order through it. |
 | `profileValuesFor` | root | The profile-filled clause values of one seller, found by its address in the `PricingCatalog` entries the caller assembled (`profileClauseValues`). |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
 | `projectProcessGraph` | `/derive` | The process graph, labeled protocol-enforced — `reconstruct()`'s topology as a first-class object. |

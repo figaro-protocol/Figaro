@@ -12,7 +12,7 @@ import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModel
 import type { ProcessModel } from "@/lib/semantic/models";
 import {
     BUYER, PROCESS, ROOT_MODALITY, ROOT_SELLER, SUB_ORDER_CASES, SUB_SELLER,
-    agreementsFor, loadModalitySpec, rootOrder, subOrder, summary,
+    agreementsFor, loadModalitySpec, rootOrder, subOrderFor, summary,
 } from "../lib/twoOrderProcess";
 
 const m = vi.hoisted(() => ({ model: null as unknown }));
@@ -35,7 +35,7 @@ afterEach(cleanup);
 describe("/orders/view names the chain's root", () => {
     for (const sub of SUB_ORDER_CASES) {
         it(`sub-order agreement ${sub}: the buyer's line names the root's seller and the root's modality`, () => {
-            const model: ProcessModel = deriveProcessModelFromRuntime(summary, [subOrder, rootOrder], agreementsFor(sub), BUYER);
+            const model: ProcessModel = deriveProcessModelFromRuntime(summary, [subOrderFor(sub), rootOrder], agreementsFor(sub), BUYER);
             m.model = model;
             render(<OrderTimelineView processId={PROCESS} />);
             const view = screen.getByTestId("order-timeline-view");

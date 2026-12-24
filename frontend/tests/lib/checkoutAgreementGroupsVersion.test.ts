@@ -51,7 +51,7 @@ describe("deriveAgreementGroups — spec reads by key", () => {
 
     it("two specs of one name are loaded as two keys", () => {
         expect(SPEC_V1.clauseKey).not.toBe(V99.clauseKey);
-        expect(getClauseSpec(V99.clauseKey)?.block?.design.article).toBe("mandatory");
+        expect(getClauseSpec(V99.clauseKey)?.hints?.article).toBe("mandatory");
     });
 
     it("keeps an agreement's consent clause in the review, with no field for the buyer", () => {
