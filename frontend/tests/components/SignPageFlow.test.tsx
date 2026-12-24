@@ -653,6 +653,19 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         expect(screen.getByText("Connect your wallet to counter-sign a commitment.")).toBeTruthy();
     });
 
+    it("no wallet, or a wallet that is neither party: no bond row, never a zero bond", async () => {
+        for (const address of [undefined, "0x00000000000000000000000000000000000000c9"] as const) {
+            m.address = address as typeof m.address;
+            const view = render(<SignPage />);
+            fireEvent.change(screen.getByTestId("input-commitment-payload"), { target: { value: serializeCommitmentPayload(payload()) } });
+            await act(async () => { fireEvent.click(screen.getByTestId("btn-parse-payload")); });
+            await flush();
+            expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
+            expect(screen.queryByTestId("sign-my-bond")).toBeNull();
+            view.unmount();
+        }
+    });
+
     it.each([
         ["the seller", SELLER, "sellerBond"],
         ["the buyer", BUYER, "buyerBond"],

@@ -63,7 +63,7 @@ import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
-import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
+import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
     requestCommitConfirmation,
@@ -217,13 +217,12 @@ function quoteBondFundingLeg(
     party: PartyRole,
 ): Promise<FundingQuote> {
     if (!publicClient) throw new Error("No chain connection — cannot quote the funding swap.");
-    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     return quoteFundingLeg({
         publicClient,
         chainId,
         inputToken: funding.inputToken,
         currency: commitment.token as Hex,
-        bondAmount: party === "buyer" ? bonds.buyerBond : bonds.sellerBond,
+        bondAmount: bondOfRole(party, commitment),
         deadline: commitment.commitDeadline,
         slippageBps: funding.slippageBps,
     }).then((quote) => {
