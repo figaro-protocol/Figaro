@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### No insurer or lender in the documents
+
+Three passages named an insurer or a lender: as a third party that relies on the data
+(`docs/DATA_LAYER.md`), as an outside service at the edge (`docs/OPEN_WORLD.md`), and as the seller of a
+parallel process that covers weather or disruption (`docs-site/site/building/design-a-composition.mdx`,
+two places). Neither has a role beside the Core: cover that comes from outside a wallet pays a seller
+that keeps the goods, which breaks the first Nash equilibrium. A party covers a loss from its own
+savings. The passages now say so or name neither.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause

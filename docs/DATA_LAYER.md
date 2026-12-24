@@ -386,7 +386,7 @@ no one can reverse, an attestation or a signed clause stays in the public data: 
 worth to whoever buys or analyses it, the evidence a forum or court reads, and the
 signer's resolution history.
 
-A third party that relies on the corpus — a lender, an insurer, a court — reads the
+A third party that relies on the corpus — a buyer of the data, an analyst, a court — reads the
 boundary with the row. The chain enforced the bonds and the payment; every claim
 about the world entered as a party's declaration or attestation, and parties acting together can
 emit perfectly formed books for a trade whose service was never rendered. The data
