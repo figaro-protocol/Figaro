@@ -139,6 +139,12 @@ pub struct PaymentGate {
     pub landing_secs: u64,
 }
 
+/// `BASE_FEE_HEADROOM_PCT` when the operator sets none.
+pub const DEFAULT_BASE_FEE_HEADROOM_PCT: u64 = 100;
+
+/// `LANDING_SECS` when the operator sets none.
+pub const DEFAULT_LANDING_SECS: u64 = 3_600;
+
 /// The operator's terms, served on `GET /quote`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Quote {
@@ -446,19 +452,40 @@ fn most(
     payment: Option<&OrderPayment>,
     base_fee: u64,
 ) -> Charge {
-    let recipients = FeeRecipients {
-        designer: None,
-        dao: gate.dao,
-        founder: gate.founder,
-    };
-    let fee = order_fee(c.process_id == B256::ZERO, base_fee);
     Charge {
         delegation: delegation_of(gate, c, payment),
         gas_share: U256::from(ORDER_GAS_SHARE_MAX) * U256::from(base_fee),
         // The recipients are read once the batch is proved; until then only
         // the sum counts, and the check transfers nothing.
-        shares: order_fee_shares(fee, &recipients, &[]),
+        shares: fee_shares(gate, c, base_fee, None, &[]),
     }
+}
+
+/// The shares of `c`'s order fee at `base_fee`, the designer's to
+/// `designer`: what `refuses` names goes to the DAO (`order_fee_shares`).
+fn fee_shares(
+    gate: &PaymentGate,
+    c: &Commitment,
+    base_fee: u64,
+    designer: Option<Address>,
+    refuses: &[Address],
+) -> Vec<FeeShare> {
+    let recipients = FeeRecipients {
+        designer,
+        dao: gate.dao,
+        founder: gate.founder,
+    };
+    let fee = order_fee(c.process_id == B256::ZERO, base_fee);
+    order_fee_shares(fee, &recipients, refuses)
+}
+
+/// The latest base fee and a provider of the gate's chain, the fee read
+/// first: what every judgement of a payment starts from.
+async fn base_fee_and_provider(gate: &PaymentGate) -> Result<(u64, impl Provider + Clone), String> {
+    Ok((
+        read_base_fee(&gate.rpc_url).await?,
+        read_provider(&gate.rpc_url)?,
+    ))
 }
 
 /// [`most`], as the simulation of the redemption alone carries it: the whole
@@ -500,8 +527,7 @@ pub async fn check_payment(
     if let Err(refused) = payer_of(gate, c, payment) {
         return Ok(Err(Refused::Unpaid(refused)));
     }
-    let base_fee = read_base_fee(&gate.rpc_url).await?;
-    let provider = read_provider(&gate.rpc_url)?;
+    let (base_fee, provider) = base_fee_and_provider(gate).await?;
     let charge = pull_of(most(gate, c, payment, base_fee));
     let amount = charge.amount();
     Ok(simulate(gate, &provider, &[charge])
@@ -549,14 +575,7 @@ pub async fn filter_paid_commits(gate: Option<&PaymentGate>, ops: Vec<PendingOp>
         paid.kept = payable.into_iter().map(|(op, _)| op).collect();
         return paid;
     }
-    let asked = async {
-        Ok::<_, String>((
-            read_base_fee(&gate.rpc_url).await?,
-            read_provider(&gate.rpc_url)?,
-        ))
-    }
-    .await;
-    let (base_fee, provider) = match asked {
+    let (base_fee, provider) = match base_fee_and_provider(gate).await {
         Ok(read) => read,
         Err(why) => {
             for (op, payer) in payable {
@@ -612,8 +631,7 @@ pub async fn plan_charges(
     gate: &PaymentGate,
     ops: &[PendingOp],
 ) -> Result<(Vec<Charge>, u64), String> {
-    let base_fee = read_base_fee(&gate.rpc_url).await?;
-    let provider = read_provider(&gate.rpc_url)?;
+    let (base_fee, provider) = base_fee_and_provider(gate).await?;
     let registry = IKeyRegistry::new(gate.key_registry, &provider);
     // An account is asked once for a transfer that carries ETH and once for
     // one of zero wei: it may take one and refuse the other.
@@ -635,14 +653,8 @@ pub async fn plan_charges(
             }
             _ => None,
         };
-        let recipients = FeeRecipients {
-            designer,
-            dao: gate.dao,
-            founder: gate.founder,
-        };
-        let fee = order_fee(c.process_id == B256::ZERO, base_fee);
         let mut refuses = Vec::new();
-        let offered = order_fee_shares(fee, &recipients, &[]);
+        let offered = fee_shares(gate, c, base_fee, designer, &[]);
         let asked = offered
             .iter()
             .map(|share| (share.to, share.value))
@@ -672,7 +684,7 @@ pub async fn plan_charges(
             ));
         }
         charges.push(Charge {
-            shares: order_fee_shares(fee, &recipients, &refuses),
+            shares: fee_shares(gate, c, base_fee, designer, &refuses),
             ..most(gate, c, payment, base_fee)
         });
     }
