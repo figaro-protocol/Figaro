@@ -1,7 +1,7 @@
 # The release of each tool that CI installs and a script names, stated once.
 # A line is `<tool> <release> [<sha256 of the download>]`. Read it with
-# scripts/tool-version.sh, never by hand: the Foundry, mewt and cargo-tool
-# actions, the workflows that install Halmos, Medusa, TLC, Slither, Semgrep
+# scripts/tool-version.sh, never by hand: the Foundry, mewt, cargo-tool and
+# pypdf actions, the workflows that install Halmos, Medusa, TLC, Slither, Semgrep
 # and the npm the SDK is published with, scripts/prover-box/provision.sh and
 # the runner scripts' install hints all read this file, so a release is
 # changed here and nowhere else. For a tool installed from its repository
@@ -19,3 +19,4 @@ cargo-deny 0.20.2
 semgrep 1.176.1
 slither 0.11.3
 npm 11.21.0
+pypdf 6.16.2

@@ -27,7 +27,10 @@ on:
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
       - ".github/actions/sdk-frontend-install/**"
+      - "tool-versions"
+      - "scripts/tool-version.sh"
       - ".github/actions/node/**"
+      - ".github/actions/pypdf/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/frontend-ci.yml"
   pull_request:
@@ -136,12 +139,13 @@ jobs:
       # and every paper PDF of the export just built, scanned by
       # scripts/check-export-no-personal-info.mjs (emails, tokens that carry a
       # personal field; its fixtures first). The script reads a PDF's text layer
-      # with pypdf, in a virtual environment of its own, pinned by version.
+      # with pypdf, which the action installs in a virtual environment of its
+      # own, at the release tool-versions states.
+      - name: Install pypdf
+        uses: ./.github/actions/pypdf
+
       - name: Scan the static export for personal information
         run: |
-          python3 -m venv "$RUNNER_TEMP/pdf-text"
-          "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet pypdf==6.16.2
-          export PATH="$RUNNER_TEMP/pdf-text/bin:$PATH"
           node ../scripts/check-export-no-personal-info.mjs --self-test
           node ../scripts/check-export-no-personal-info.mjs out
 

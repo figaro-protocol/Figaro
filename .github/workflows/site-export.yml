@@ -38,7 +38,10 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".nvmrc"
+      - "tool-versions"
+      - "scripts/tool-version.sh"
       - ".github/actions/node/**"
+      - ".github/actions/pypdf/**"
       - ".github/actions/sdk-frontend-install/**"
       - ".github/actions/tectonic/**"
       - ".github/workflows/site-export.yml"
@@ -121,13 +124,13 @@ jobs:
           rm -rf frontend/out/docs
           cp -R docs-site/out frontend/out/docs
 
-      # The script reads each PDF's text layer with pypdf, in a virtual
-      # environment of its own, pinned as in frontend-ci.yml.
+      # The script reads each PDF's text layer with pypdf, which the action
+      # frontend-ci.yml calls too installs in a virtual environment of its own.
+      - name: Install pypdf
+        uses: ./.github/actions/pypdf
+
       - name: Check the export carries no personal information
         run: |
-          python3 -m venv "$RUNNER_TEMP/pdf-text"
-          "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet pypdf==6.16.2
-          export PATH="$RUNNER_TEMP/pdf-text/bin:$PATH"
           node scripts/check-export-no-personal-info.mjs frontend/out
 
       # Plain files, read over HTTP as a visitor's host would serve them.
