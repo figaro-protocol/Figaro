@@ -6,14 +6,12 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/plainModalChrome";
 import { render, screen } from "@testing-library/react";
 import { calculateBonds, ZERO_BYTES32 } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";

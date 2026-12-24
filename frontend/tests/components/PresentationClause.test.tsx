@@ -26,7 +26,6 @@ import {
     checkAgreementPresentations,
     computeCheckoutHash,
     presentationChallenge,
-    registerPresentationVerifier,
     type Agreement,
     type Commitment,
     type Hex,
@@ -48,19 +47,14 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 
 const STAND_IN = "frontend-test-stand-in-presentation";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown; unreadable?: true };
-    if (p.unreadable) return { kind: "unchecked", reason: "the issuer document could not be read" };
-    if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-    if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-    return { kind: "shown", issuer: p.issuer, disclosed: p.claims };
-});
+registerStandInVerifier(STAND_IN);
 
 const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
@@ -87,10 +81,7 @@ beforeAll(async () => {
 });
 
 /** The presentation the holder's own wallet would make for `payload`. */
-function madeFor(p: CommitmentPayload, over: Record<string, unknown> = {}) {
-    const { challenge, audience } = presentationChallenge(p.commitment, CHAIN_ID, CORE);
-    return { standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true }, ...over } };
-}
+const madeFor = (p: CommitmentPayload, over: Record<string, unknown> = {}) => standInPresentation(STAND_IN, p.commitment, CHAIN_ID, CORE, over);
 
 /** The payload carrying one attachment for the request, of `presentation`. */
 function carrying(presentation: object): CommitmentPayload {

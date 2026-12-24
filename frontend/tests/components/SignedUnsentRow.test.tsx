@@ -9,6 +9,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { clipboard } from "../support/browserState";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import type { Listing } from "@/lib/registries/memberListing";
@@ -64,12 +65,6 @@ function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
             onHold={opts.onHold ?? (() => {})}
         />,
     );
-}
-
-function clipboard() {
-    const writeText = vi.fn(async (_t: string) => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    return writeText;
 }
 
 describe("SignedUnsentRow", () => {

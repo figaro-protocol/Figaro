@@ -14,38 +14,21 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, connect, resetCeremony } from "../support/ceremonyPanels";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import type { Hex } from "viem";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "@figaro-protocol/sdk/handoff";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 
-type Row = { orderHash: string; clauseId: string; stage: number; attester: string; contentRef: string; blockNumber: number; universe: "direct" };
-
 const net = vi.hoisted(() => ({
-    connected: undefined as undefined | {
-        address: string;
-        signMessage: (a: { message: string }) => Promise<string>;
-        signTypedData: (typed: unknown) => Promise<string>;
-    },
-    chain: [] as unknown[],
-    hash: (_content: string): string => "",
     /** The wallets the site's inbox probe finds an inbox for. */
     inboxes: new Set<string>(),
     /** Every open of one of the site's transports. */
     siteOpens: [] as string[],
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: net.connected?.address }),
-    useWalletClient: () => ({ data: net.connected ? { signMessage: net.connected.signMessage, signTypedData: net.connected.signTypedData } : undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => ({}),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
 // No e2e session: the site's message bus serves no one.
@@ -67,27 +50,11 @@ vi.mock("@/lib/data/handoff/mockChannel", () => ({
         throw new Error("the site's bus must not open");
     },
 }));
-vi.mock("@/lib/core/attestationIndexer", () => ({
-    getAttestationsByOrder: async (_id: number, orderHash: string) =>
-        (net.chain as Row[]).filter((row) => row.orderHash.toLowerCase() === orderHash.toLowerCase()),
-}));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({
-        submitAttestation: async (_role: string, a: { orderHash: string; clauseId: string; stage: number; content: string }) => {
-            net.chain.push({
-                orderHash: a.orderHash, clauseId: a.clauseId, stage: a.stage,
-                attester: net.connected!.address, contentRef: net.hash(a.content), blockNumber: 10 + net.chain.length, universe: "direct",
-            });
-        },
-    }),
-}));
 
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { registerHandoffTransport, type HandoffTransportPair } from "@/lib/data/handoff/channel";
 import type { FigaroHandoffChannel } from "@/lib/data/handoff/sealedOrders";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { ANVIL_KEYS } from "../anvilAccounts";
-import { connectedWallet } from "../support/recordingChannel";
 
 /** One mailbox per wallet: each entry is the message as an opaque string. */
 const mailboxes = new Map<string, string[]>();
@@ -144,17 +111,13 @@ let addressKey: string;
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-geolocation"]);
     addressKey = keyOf("figaro-geolocation");
-    net.hash = (content) => keccak256(content as Hex);
 });
-
-const connect = (account: PrivateKeyAccount) => { net.connected = connectedWallet(account); };
 
 beforeEach(() => {
     cleanup();
     window.localStorage.clear();
     window.sessionStorage.clear();
-    net.connected = undefined;
-    net.chain = [];
+    resetCeremony();
     net.siteOpens = [];
     // The seller has a wallet inbox and the buyer none: the site's inbox
     // serves neither direction of the pair.

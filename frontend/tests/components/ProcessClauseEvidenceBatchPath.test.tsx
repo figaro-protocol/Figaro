@@ -13,6 +13,7 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
+import "../support/auditPageQuiet";
 import { render, screen } from "@testing-library/react";
 
 import type { Hex } from "viem";
@@ -36,14 +37,7 @@ vi.mock("@/lib/core/eventCache", async () => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x3333333333333333333333333333333333333333", batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
-// The signatures answer, so the only read that may fail here is the attestations'.
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
-    verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
-}));
-vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null, resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
-vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
+// The signatures answer (auditPageQuiet), so the only read that may fail here is the attestations'.
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { pinSpec } from "../lib/primeClauseSpecs";

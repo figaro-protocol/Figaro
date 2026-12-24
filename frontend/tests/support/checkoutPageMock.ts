@@ -114,6 +114,24 @@ export function unboundSubOrderSdkMock<M extends object>(actual: M) {
     };
 }
 
+/**
+ * `@figaro-protocol/sdk` for a design whose sub-order is the courier's: the
+ * real module, the design pinned to the denomination, composing `clauses()`,
+ * its one sub-order bound to `CO_SELLER` and the item `itemId()` names.
+ */
+export function courierSubOrderSdkMock<M extends object>(
+    actual: M,
+    itemId: () => string | undefined = () => undefined,
+    clauses: () => Record<string, unknown> = () => ({}),
+) {
+    return {
+        ...actual,
+        readUtilityTokenPin: () => DENOM,
+        agreementClauses: () => clauses(),
+        planSubOrderSellers: () => subOrderPlan(CO_SELLER, itemId()),
+    };
+}
+
 /** What a won race for `agreement-1` answers. */
 export const WON_RACE = {
     nodeId: "agreement-1",

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
+import { REGISTERED_MEMBER, withdrawalStatus } from "../support/memberLandingReads";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const TX = `0x${"ab".repeat(32)}` as const;
@@ -77,20 +78,11 @@ async function leave() {
     await screen.findByText("You have left the registry.");
 }
 
-const REGISTERED = {
-    read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } },
-    refetch: () => Promise.resolve(),
-};
 
 beforeEach(() => {
     mocks.account = { address: WALLET, isConnected: true, status: "connected" };
-    mocks.profile = REGISTERED;
-    mocks.withdrawal = {
-        pending: { status: "present", value: 0n },
-        releaseAt: { status: "pending" },
-        withdrawable: { status: "present", value: false },
-        refetch: () => {},
-    };
+    mocks.profile = REGISTERED_MEMBER;
+    mocks.withdrawal = withdrawalStatus();
     mocks.router.replace.mockReset();
     mocks.withdraw.mockReset();
     mocks.withdraw.mockResolvedValue(TX);
@@ -194,7 +186,7 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
     const reclaim = () => screen.findByRole("button", { name: "Reclaim stake" });
 
     it("owed and not yet withdrawable: the reclaim is closed and sends nothing", async () => {
-        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: false }, refetch: () => {} };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED } });
         render(<MemberLanding />);
         const button = await reclaim();
         expect(button).toBeDisabled();
@@ -203,7 +195,7 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
     });
 
     it("owed with a release time read: the wait is told as the stake's, in no chain's currency by name", async () => {
-        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "present", value: 1_900_000_000n }, withdrawable: { status: "present", value: false }, refetch: () => {} };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, releaseAt: { status: "present", value: 1_900_000_000n } });
         const { container } = render(<MemberLanding />);
         await reclaim();
         expect(container.textContent).toContain("0.05 tokens held for you.");
@@ -213,7 +205,7 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
 
     it("owed and withdrawable: one click sends one withdrawal, and the receipt carries its transaction", async () => {
         const refetch = vi.fn();
-        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: true }, refetch };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true }, refetch });
         render(<MemberLanding />);
         const button = await reclaim();
         expect(button).toBeEnabled();
@@ -229,7 +221,7 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
     });
 
     it("a refused withdrawal: the wallet's refusal is shown and no receipt", async () => {
-        mocks.withdrawal = { pending: { status: "present", value: OWED }, releaseAt: { status: "pending" }, withdrawable: { status: "present", value: true }, refetch: () => {} };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
         mocks.withdraw.mockRejectedValue(new Error("User rejected the request."));
         render(<MemberLanding />);
         fireEvent.click(await reclaim());

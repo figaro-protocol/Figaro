@@ -73,19 +73,13 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
-const COMMITMENT = {
-    processId: `0x${"11".repeat(32)}` as Hex,
-    buyer: BUYER_ACCOUNT.address,
-    seller: SELLER_ACCOUNT.address,
-    token: "0x00000000000000000000000000000000000000c1" as Hex,
-    payment: 25_000_000n,
-    runningTotal: 40_000_000n,
-    checkoutHash: `0x${"22".repeat(32)}` as Hex,
-    salt: 7n,
-    commitDeadline: 1_893_456_000n,
-};
+const COMMITMENT = markedOrder(
+    { processId: `0x${"11".repeat(32)}`, buyer: BUYER_ACCOUNT.address, seller: SELLER_ACCOUNT.address },
+    { runningTotal: 40_000_000n },
+).commitment;
 
 let batchPayload: CommitmentPayload;
 let directPayload: CommitmentPayload;

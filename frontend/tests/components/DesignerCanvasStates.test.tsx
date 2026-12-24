@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/designerCanvasPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
 
@@ -36,8 +37,6 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement: () => ({ registerDesignedAgreement: vi.fn(), isPending: false }) }));
 
 import { DesignerCanvas } from "@/app/(tools)/processes/designer/_components/DesignerCanvas";
 

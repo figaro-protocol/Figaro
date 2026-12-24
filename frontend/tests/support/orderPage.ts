@@ -22,6 +22,16 @@ export function workspaceOf(model: unknown, processAttestations: unknown[] = [])
     };
 }
 
+/**
+ * The whole of a `vi.mock("@/hooks/useSemanticProcessWorkspace", …)` factory:
+ * the hook answers `workspaceOf` the model the test holds when the page reads.
+ *
+ *     vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
+ */
+export function workspaceMock(model: () => unknown) {
+    return { useSemanticProcessWorkspace: () => workspaceOf(model()) };
+}
+
 /** A process of one order from `SELLER` to `BUYER`. */
 export function oneOrderProcess(
     order: Partial<OrderNodeModel> & Pick<OrderNodeModel, "state" | "currency">,

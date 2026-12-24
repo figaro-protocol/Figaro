@@ -10,40 +10,25 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
+import { SLUG, publishedBy } from "../support/designerViewPage";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 const AUTHOR = ANVIL_ACCOUNTS[1];
-const HASH = `0x${"ab".repeat(32)}` as const;
-const SLUG = deriveProcessDesignSlug(HASH);
 const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
 const mocks = vi.hoisted(() => ({ doc: {} as Record<string, unknown> }));
 const CLIENT = { chain: { id: 31337 }, readContract: async () => [AUTHOR, 1n, false, "ipfs://a"] };
 
-vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/view"));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => undefined, client: () => CLIENT }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
-}));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    usePublishedAssemblies: () => ({
-        read: { status: "present", value: [{ slug: SLUG, processDesignHash: HASH, contentURI: "ipfs://a", registeredBy: AUTHOR, stakeWithdrawn: false }] },
-        refetch: () => undefined,
-    }),
+    usePublishedAssemblies: () => publishedBy(AUTHOR),
     fetchHydratedAssembly: async () => ({ assembly: { name: "Point of sale", agreements: [], ...mocks.doc }, agreements: {} }),
 }));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: vi.fn() }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
-vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
 
 import { ViewAssemblyClient } from "@/app/(tools)/processes/designer/view/ViewAssemblyClient";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";

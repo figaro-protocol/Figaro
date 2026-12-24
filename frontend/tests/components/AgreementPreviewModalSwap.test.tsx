@@ -11,14 +11,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/previewModalQuiet";
 import { render, screen } from "@testing-library/react";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => <div data-testid="review-stub" /> }));
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 const balance = vi.hoisted(() => ({ read: { status: "pending" } as NetworkRead<bigint>, args: [] as unknown[] }));
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (...args: unknown[]) => { balance.args = args; return { read: balance.read, refetch: () => {} }; },

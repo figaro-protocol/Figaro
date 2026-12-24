@@ -10,14 +10,9 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
 
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => subOrderPlan(CO_SELLER),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 // The lead seller's cart line, as the cart snapshotted it from the catalog.
 const CART = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));

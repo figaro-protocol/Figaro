@@ -1,5 +1,6 @@
 import React from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import "../support/memberDetailQuiet";
 import "../support/clauseSpecsLoaded";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -24,9 +25,6 @@ const catalogs = vi.hoisted(() => ({ read: undefined as unknown }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: catalogs.read }),
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: undefined }),
-}));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({
         items: [],
@@ -35,17 +33,8 @@ vi.mock("@/lib/checkout/cartStore", () => ({
         clearCart: vi.fn(),
     }),
 }));
-vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
-    useMemberResolutionHistory: () => ({ resolutionHistory: null, isLoading: false }),
-}));
 vi.mock("@/components/modules/MemberBrandingModule", () => ({
     MemberLogo: () => React.createElement("div", { "data-testid": "seller-logo" }),
-}));
-vi.mock("@/components/members/MemberAgentIdentity", () => ({
-    MemberAgentIdentity: () => null,
-}));
-vi.mock("@/components/runtime/MemberResolutionHistory", () => ({
-    MemberResolutionHistory: () => null,
 }));
 
 describe("MemberDetailView catalog categories", () => {

@@ -15,9 +15,10 @@
  * print as the blob.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { evidence, witness } from "../support/recourseEvidenceFile";
 import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { decodeEventLog, encodeAbiParameters, keccak256 } from "viem";
+import { decodeEventLog } from "viem";
 import { CORE_ABI, type Agreement, type Hex } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -25,8 +26,6 @@ import { pinSpec } from "../lib/primeClauseSpecs";
 import { attestationLog, orderCommittedLog, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
 const m = vi.hoisted(() => ({
-    blobs: [] as Blob[],
-    byRef: new Map<string, { content: `0x${string}`; values: Record<string, unknown>; received: boolean }>(),
     agreements: new Map<string, unknown>(),
     logs: [] as Array<{ address: string; eventName: string; rows: unknown[] }>,
     CORE: "0x00000000000000000000000000000000000c0e01",
@@ -53,25 +52,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
         coordinator: () => m.COORDINATOR,
         batchVerifier: () => null,
     }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({
-    useRuntimeServices: () => ({
-        evidenceTransport: {
-            pinBlob: async (blob: Blob) => { m.blobs.push(blob); return "cid"; },
-            unpin: async () => undefined,
-        },
-    }),
-}));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useAgreementsOfOrders: () => m.agreements }));
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
-vi.mock("@/lib/core/witnessContent", () => ({
-    heldWitnessReader: () => (place: { contentRef: string }) => m.byRef.get(place.contentRef.toLowerCase()) ?? null,
-}));
-vi.mock("@/lib/data/audit/pdfBundle", () => ({ AuditBundlePdf: ({ data }: { data: unknown }) => data }));
-vi.mock("@react-pdf/renderer", () => ({
-    pdf: (data: unknown) => ({
-        toBlob: async () => new Blob([JSON.stringify(data, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))]),
-    }),
-}));
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
@@ -94,11 +75,6 @@ const RECEIVED_READING = "received-timeline-reading-4";
 const KEPT_BLINDING = `0x${"4c".repeat(32)}`;
 const RECEIVED_BLINDING = `0x${"5f".repeat(32)}`;
 
-const witness = (reading: string, blinding: string) => {
-    const content = encodeAbiParameters([{ type: "string" }, { type: "bytes32" }], [reading, blinding as Hex]);
-    return { content, contentRef: keccak256(content) };
-};
-
 let clauseKey: Hex;
 const refs: string[] = [];
 
@@ -113,8 +89,8 @@ beforeAll(async () => {
 
     const kept = witness(KEPT_READING, KEPT_BLINDING);
     const received = witness(RECEIVED_READING, RECEIVED_BLINDING);
-    m.byRef.set(kept.contentRef, { content: kept.content, values: { reading: KEPT_READING, blinding: KEPT_BLINDING }, received: false });
-    m.byRef.set(received.contentRef, { content: received.content, values: { reading: RECEIVED_READING, blinding: RECEIVED_BLINDING }, received: true });
+    evidence.byRef.set(kept.contentRef, { content: kept.content, values: { reading: KEPT_READING, blinding: KEPT_BLINDING }, received: false });
+    evidence.byRef.set(received.contentRef, { content: received.content, values: { reading: RECEIVED_READING, blinding: RECEIVED_BLINDING }, received: true });
     refs.push(kept.contentRef, received.contentRef);
 
     m.logs = [
@@ -139,8 +115,8 @@ describe("RecoursePanel pins the chain's own timeline, naming private witnesses 
     it("the timeline lists the commit and each attestation by its attester and contentRef, and the file holds no private content", async () => {
         render(<RecoursePanel processId={PROCESS} orders={ORDERS} />);
         fireEvent.click(await screen.findByTestId("dispute-evidence-prepare"));
-        await waitFor(() => expect(m.blobs).toHaveLength(1), { timeout: 5000 });
-        const text = await m.blobs[0].text();
+        await waitFor(() => expect(evidence.blobs).toHaveLength(1), { timeout: 5000 });
+        const text = await evidence.blobs[0].text();
         const data = JSON.parse(text) as { timeline: { processId: string; events: Array<{ eventName: string; orderHash: string; details: Record<string, string> }> } | null; missing: Array<{ part: string }> };
 
         expect(data.missing.map((p) => p.part)).not.toContain("Process timeline");
@@ -155,7 +131,7 @@ describe("RecoursePanel pins the chain's own timeline, naming private witnesses 
         for (const secret of [KEPT_READING, RECEIVED_READING, KEPT_BLINDING, RECEIVED_BLINDING]) {
             expect(text.toLowerCase()).not.toContain(secret.toLowerCase().replace(/^0x/, ""));
         }
-        for (const { content } of m.byRef.values()) {
+        for (const { content } of evidence.byRef.values()) {
             expect(text.toLowerCase()).not.toContain(content.toLowerCase().replace(/^0x/, ""));
         }
     });

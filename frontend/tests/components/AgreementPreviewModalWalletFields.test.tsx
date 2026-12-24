@@ -8,14 +8,11 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/previewModalQuiet";
 import { render, screen } from "@testing-library/react";
 import { COMMITMENT_TYPES } from "@figaro-protocol/sdk";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => <div data-testid="review-stub" /> }));
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";
 

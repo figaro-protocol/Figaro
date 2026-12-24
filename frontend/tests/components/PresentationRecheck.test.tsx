@@ -53,8 +53,6 @@ import {
     computeCommitmentProcessId,
     computeOrderHash,
     OrderState,
-    presentationChallenge,
-    registerPresentationVerifier,
     type Agreement,
     type Commitment,
     type Hex,
@@ -78,15 +76,11 @@ import {
     signedOrderOnPath,
     withPresentations,
 } from "@/lib/checkout/presentationCheck";
+import { registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 import { PresentationRecheck } from "@/app/(app)/audit/_components/PresentationRecheck";
 
 const STAND_IN = "frontend-test-stand-in-recheck";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown };
-    if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-    if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-    return { kind: "shown", issuer: p.issuer, disclosed: p.claims };
-});
+registerStandInVerifier(STAND_IN);
 
 const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = WALLET as Hex;
@@ -117,10 +111,7 @@ function rowOf(c: Commitment, path: "direct" | "batch" | undefined): Order {
 }
 
 /** The presentation the holder's wallet would make for `c` on the direct path. */
-function madeFor(c: Commitment) {
-    const { challenge, audience } = presentationChallenge(c, CHAIN_ID, CORE);
-    return { standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } } };
-}
+const madeFor = (c: Commitment) => standInPresentation(STAND_IN, c, CHAIN_ID, CORE);
 
 /** Attest `presentation` at the request's stage of `row`, keeping the
  *  attester's private copy in this browser as the attester's page does. */

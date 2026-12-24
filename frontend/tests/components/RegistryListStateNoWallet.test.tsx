@@ -19,12 +19,12 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
+import { KEY, ROWS } from "../support/designerListsPage";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 const OTHER = ANVIL_ACCOUNTS[2].toLowerCase() as `0x${string}`;
-const KEY = `0x${"a1".repeat(32)}` as const;
 
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
@@ -41,33 +41,23 @@ vi.mock("@/lib/shared/viewedWallet", () => ({
     useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
 }));
 
-/** Each hook's read: the address's one registration, recorded by the address it was read for. */
+/** Each hook's read (the rows are read when a hook is called, after the imports): the address's one registration, recorded by the address it was read for. */
 const reads = vi.hoisted(() => {
-    const key = `0x${"a1".repeat(32)}`;
-    const tx = `0x${"ab".repeat(32)}`;
     const presentFor = (row: (by: string) => object) => (subject: string | undefined) => {
         m.readFor.push(subject);
         return { read: subject ? { status: "present", value: [row(subject)] } : { status: "pending" }, refetch: () => {} };
     };
     return {
-        clauses: presentFor((by) => ({ clauseKey: key, contentURI: "ipfs://QmClause", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        agreements: presentFor((by) => ({ agreementHash: key, contentURI: "ipfs://QmAgreement", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        assemblies: presentFor((by) => ({
-            processDesignHash: key, slug: "point-of-sale", name: "Point of sale", contentURI: "ipfs://QmAssembly",
-            registeredBy: by, blockNumber: 7n, state: "loaded", hydratedAssembly: null,
-        })),
+        clauses: presentFor((by) => ROWS.clause(by)),
+        agreements: presentFor((by) => ROWS.agreement(by)),
+        assemblies: presentFor((by) => ROWS.assembly(by)),
     };
 });
 
 vi.mock("@/lib/registries/useRegisterClause", () => ({ useRegisteredClausesByWallet: reads.clauses }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(reads.agreements));
-vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
-vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
-    (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
 import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
 import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";

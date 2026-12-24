@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
+import { review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
@@ -23,22 +24,14 @@ const BOUND = "0x" + "aa".repeat(32);
 const UNBOUND = "0x" + "bb".repeat(32);
 
 const m = vi.hoisted(() => ({
-    state: {} as Record<string, unknown>,
     choices: { status: "pending" } as { status: string; value?: unknown },
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: m.state, clear: vi.fn() }),
-    onboardingStepLabel: (s: string) => s,
-}));
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useMemberProfile: () => ({ read: { status: "pending" } }),
     useRegistrationDeposit: () => ({ status: "pending" }),
     useWithdrawalCooldown: () => ({ data: 60n }),
-}));
-vi.mock("@/lib/registries/usePublishMemberProfile", () => ({
-    usePublishMemberProfile: () => ({ publish: vi.fn(), isPending: false, isConfirming: false, isSuccess: false, error: null }),
 }));
 // The registry's published process designs: the read is the transport.
 vi.mock("@/lib/registries/assemblyChoices", () => ({
@@ -50,7 +43,6 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: address.toLowerCase() === TOKEN_B ? "BBB" : undefined }),
 }));
-vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 import { loadPinned } from "../support/pinnedSpec";
@@ -75,7 +67,7 @@ describe("/members/review — the accepted tokens", () => {
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
     beforeEach(() => {
-        m.state = {
+        review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
             assemblies: [{ processDesignHash: BOUND, bindingId: "b" }],
         };

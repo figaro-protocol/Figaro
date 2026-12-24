@@ -19,7 +19,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/designerCanvasPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { designerStorage } from "../support/browserState";
 import type { Order } from "@/lib/core/store";
 
 type Handlers = {
@@ -98,8 +100,6 @@ vi.mock("@/lib/designer/assemblyToDraft", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/designer/assemblyToDraft")>()),
     assemblyToDraft: (hydrated: { draft: unknown }) => hydrated.draft,
 }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ useRegisterDesignedAgreement: () => ({ registerDesignedAgreement: vi.fn(), isPending: false }) }));
 
 import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
 import { EditAssemblyClient } from "@/app/(tools)/processes/designer/edit/EditAssemblyClient";
@@ -387,16 +387,6 @@ describe("DesignerCanvas — opening a saved draft does not overwrite unsaved wo
         expectBuiltWork(after, ids);
     });
 });
-
-/** Every designer key in localStorage, with its bytes. */
-function designerStorage(): Record<string, string | null> {
-    const out: Record<string, string | null> = {};
-    for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i)!;
-        if (key.startsWith("figaro:designer:")) out[key] = window.localStorage.getItem(key);
-    }
-    return out;
-}
 
 const NEW_DESIGN_AUTOSAVE = "figaro:designer:autosave:new";
 const draftAutosave = (slug: string) => `figaro:designer:autosave:drafts:${slug}`;

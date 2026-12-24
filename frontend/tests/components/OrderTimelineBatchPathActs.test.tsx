@@ -39,6 +39,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageReads";
 import { COORDINATOR, ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { emitsFrom } from "../support/historyViewMock";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -155,13 +156,6 @@ function decoded(log: FixtureLog): FixtureLog & { args: Record<string, unknown> 
     return { ...log, args: args as Record<string, unknown> };
 }
 
-/** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
-function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
-    );
-}
-
 function committedAt(emitter: string) {
     return decoded(orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 300n, checkoutHash: CHECKOUT }));
 }
@@ -176,7 +170,7 @@ function secondCommittedAt(emitter: string) {
 /** Renders the page for `wallet` over an open order `emitter` emitted, and waits for the read. */
 async function openOrderAs(wallet: `0x${string}`, emitter: string, withSecondOrder = false) {
     account.address = wallet;
-    emits(emitter, { OrderCommitted: withSecondOrder ? [committedAt(emitter), secondCommittedAt(emitter)] : [committedAt(emitter)] });
+    emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: withSecondOrder ? [committedAt(emitter), secondCommittedAt(emitter)] : [committedAt(emitter)] });
     render(<OrderTimelineView processId={PROCESS} />);
     const pills = await screen.findAllByTestId("order-status-pill", {}, { timeout: 5000 });
     expect(pills.map((p) => p.textContent)).toEqual(["Active"]);
@@ -255,7 +249,7 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
 
     it("the seller of a resolved batched order is still offered the payout split, and no relay is shown", async () => {
         account.address = SELLER;
-        emits(VERIFIER, {
+        emitsFrom(cachedGetLogsMock, VERIFIER, {
             OrderCommitted: [committedAt(VERIFIER)],
             OrderResolved: [orderResolvedLog({ address: VERIFIER, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 30n, buyerPayout: 10n })],
             ProcessResolved: [processResolvedLog({ address: VERIFIER, blockNumber: 9n, processId: PROCESS, buyer: BUYER })],
@@ -269,7 +263,7 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
 
     it("a visitor with no wallet reads the batched order, no act and no relay", async () => {
         account.address = undefined;
-        emits(VERIFIER, { OrderCommitted: [committedAt(VERIFIER)] });
+        emitsFrom(cachedGetLogsMock, VERIFIER, { OrderCommitted: [committedAt(VERIFIER)] });
         render(<OrderTimelineView processId={PROCESS} />);
         await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
         expect(screen.queryByTestId("order-relay-panel")).toBeNull();

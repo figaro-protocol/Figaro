@@ -10,19 +10,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { SELLER } from "../support/parties";
 import { privateGradeClause } from "../support/privateGradeClause";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
 
 // The private clause's key, set once its spec is pinned (the sdk mock reads it lazily).
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 
 // The item the seller named for the courier, when it named one. Each test sets it.
 const PLAN = vi.hoisted(() => ({ itemId: undefined as string | undefined }));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({ [PRIVATE_KEY.key]: {} }),
-    planSubOrderSellers: () => subOrderPlan(CO_SELLER, PLAN.itemId),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), () => PLAN.itemId, () => ({ [PRIVATE_KEY.key]: {} })));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 
 import { courierCheckout } from "../support/checkoutPageCourier";

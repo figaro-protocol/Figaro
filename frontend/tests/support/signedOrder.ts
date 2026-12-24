@@ -35,9 +35,10 @@ export function signedOrder(
  * An order the buyer alone has signed, of 25 units of a 6-decimal token,
  * whose agreement carries one text a test can look for on a page that must
  * not show it: `AGREEMENT-TEXT-MARKER`. It is read, never verified: the
- * agreement is no real one and the signature no real signature.
+ * agreement is no real one and the signature no real signature. `over`
+ * replaces any member of the commitment.
  */
-export function markedOrder(parties: { processId: Hex; buyer: string; seller: string }): CommitmentPayload {
+export function markedOrder(parties: { processId: Hex; buyer: string; seller: string }, over: Partial<Commitment> = {}): CommitmentPayload {
     return {
         commitment: {
             ...parties,
@@ -47,6 +48,7 @@ export function markedOrder(parties: { processId: Hex; buyer: string; seller: st
             checkoutHash: `0x${"22".repeat(32)}`,
             salt: 7n,
             commitDeadline: 1_893_456_000n,
+            ...over,
         },
         agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
         buyerSig: "0xabcdef",

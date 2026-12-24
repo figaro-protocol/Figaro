@@ -10,16 +10,11 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
 
 // The item the seller named for the courier, when it named one. Each test sets it.
 const PLAN = vi.hoisted(() => ({ itemId: undefined as string | undefined }));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => subOrderPlan(CO_SELLER, PLAN.itemId),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), () => PLAN.itemId));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 
 import { courierCheckout } from "../support/checkoutPageCourier";

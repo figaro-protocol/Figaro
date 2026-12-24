@@ -9,28 +9,15 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUYER, PROCESS, SELLER } from "../support/parties";
+// No wallet is connected: the network module names no address.
+import { coreLogs } from "../support/auditCoreLogsNet";
+import { BUYER, CORE, PROCESS, SELLER } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { orderCommittedLog, word } from "../lib/__fixtures__/coreLogs";
 
-const { net, CORE, CLIENT } = vi.hoisted(() => ({
-    net: { logs: {} as Record<string, unknown[]>, params: new URLSearchParams() },
-    CORE: "0x1111111111111111111111111111111111111111",
-    CLIENT: { chain: { id: 31337 } },
-}));
+const net = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
-// No `address`: no wallet is connected.
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }, {
-    useWatchContractEvent: () => undefined,
-}));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/audit/view", () => net.params));
-// No new head arrives: the order watcher scans once, at mount.
-vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).coreLogsCacheMock(CORE, () => net.logs));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
-        contracts: { core: CORE, batchVerifier: "" }, batchVerifier: () => null, coordinator: () => "0x3333333333333333333333333333333333333333",
-    }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: async () => ({ status: "absent" }) }));
 vi.mock("@/app/(app)/audit/_components/ProcessFinancialsView", () => ({ ProcessFinancialsView: () => null }));
 vi.mock("@/app/(app)/audit/_components/ProcessClauseEvidence", () => ({ ProcessClauseEvidence: () => null }));
@@ -56,7 +43,7 @@ describe("/audit/view hash search with no wallet connected", () => {
     beforeEach(() => {
         cleanup();
         net.params = new URLSearchParams({ process: PROCESS });
-        net.logs = {
+        coreLogs.logs = {
             OrderCommitted: [
                 orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 300n, checkoutHash: CHECKOUT }),
                 orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: OTHER_ORDER, processId: OTHER_PROCESS, buyer: BUYER, seller: SELLER, payment: 7n, checkoutHash: OTHER_CHECKOUT }),

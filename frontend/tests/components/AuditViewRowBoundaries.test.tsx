@@ -18,6 +18,7 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
+import "../support/auditPageQuiet";
 import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
@@ -37,13 +38,6 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
-    verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
-}));
-vi.mock("@/lib/core/witnessContent", () => ({ resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
-vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";

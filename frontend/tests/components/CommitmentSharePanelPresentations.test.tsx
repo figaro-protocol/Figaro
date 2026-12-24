@@ -17,26 +17,14 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHAIN_ID } from "../support/parties";
+import { BUYER, SELLER } from "../support/sharePanelPage";
+import { CHAIN_ID, CORE, TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
-const { BUYER, SELLER, CORE } = vi.hoisted(() => ({
-    BUYER: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const,
-    SELLER: "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc" as const,
-    CORE: "0x00000000000000000000000000000000000000c0" as const,
-}));
 const SELLER_KEY = generateOrderKeypair();
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER }, {
-    useWalletClient: () => ({ data: null }),
-}));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({
-    useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }),
-}));
 vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
     getMemberMetadataURI: async () => "ipfs://bafyprofile",
@@ -61,7 +49,6 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
         return "sent";
     },
 }));
-vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ keepSentOrder: vi.fn() }));
 
 import {
     checkAgreementPresentations,
@@ -96,7 +83,7 @@ function orderHeldBy(holder: PresentationRequestV1["holder"]): CommitmentPayload
         clauses: [{ clause: clauseKey, data: { [request]: encodePresentationRequest({ holder, standard: STAND_IN, query: { q: 1 }, issuers: [] }) } }],
     };
     const commitment = {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x00000000000000000000000000000000000000c1",
+        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: TOKEN,
         payment: 25n, runningTotal: 25n, checkoutHash: computeCheckoutHash(agreement), salt: 7n, commitDeadline: 1_893_456_000n,
     } as Commitment;
     return { commitment, agreement, buyerSig: "0xabcdef" } as CommitmentPayload;

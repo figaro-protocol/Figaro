@@ -17,10 +17,10 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
+import { KEY, ROWS } from "../support/designerListsPage";
 import { WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 
-const KEY = `0x${"a1".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending" | "present";
 
@@ -45,15 +45,10 @@ const reads = vi.hoisted(() => {
                 : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
         refetch: () => {},
     });
-    const key = `0x${"a1".repeat(32)}`;
-    const tx = `0x${"ab".repeat(32)}`;
     return {
-        clauses: scan((by) => ({ clauseKey: key, contentURI: "ipfs://QmClause", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        agreements: scan((by) => ({ agreementHash: key, contentURI: "ipfs://QmAgreement", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        assemblies: scan((by) => ({
-            processDesignHash: key, slug: "point-of-sale", name: "Point of sale", contentURI: "ipfs://QmAssembly",
-            registeredBy: by, blockNumber: 7n, state: "loaded", hydratedAssembly: null,
-        })),
+        clauses: scan((by) => ROWS.clause(by)),
+        agreements: scan((by) => ROWS.agreement(by)),
+        assemblies: scan((by) => ROWS.assembly(by)),
     };
 });
 
@@ -63,15 +58,10 @@ vi.mock("@/lib/registries/useRegisterClause", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(reads.agreements));
-vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
-vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
-    (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/registryWrites")>()),
     useRegistryWriteVersion: () => 0,
 }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
 import DesignerLanding from "@/app/(tools)/processes/designer/page";
 import ClauseAuthoring from "@/app/(tools)/clauses/register/page";

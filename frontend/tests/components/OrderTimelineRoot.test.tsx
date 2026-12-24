@@ -21,10 +21,7 @@ const m = vi.hoisted(() => ({ model: null as unknown }));
 // PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
 vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
-vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
-    const { workspaceOf } = await import("../support/orderPage");
-    return { useSemanticProcessWorkspace: () => workspaceOf(m.model) };
-});
+vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
