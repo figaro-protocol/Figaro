@@ -61,4 +61,55 @@ contract EchidnaHarnessesLiveTest is Test {
         assertTrue(f.echidna_atomic_resolution(), "atomic resolution");
         assertTrue(f.echidna_valid_calls_land(), "every call the Core must accept landed");
     }
+
+    // ── The lists of the harness's properties ────────────────────────
+
+    /// @dev The identifier after each `marker` in `text` that a lowercase
+    ///      letter follows: the property names a file declares or lists.
+    function _namesAfter(string memory text, bytes memory marker) internal pure returns (string[] memory names) {
+        bytes memory t = bytes(text);
+        names = new string[](64);
+        uint256 found;
+        for (uint256 i = 0; i + marker.length < t.length; i++) {
+            bool here = true;
+            for (uint256 k = 0; here && k < marker.length; k++) {
+                here = t[i + k] == marker[k];
+            }
+            uint256 end = i + marker.length;
+            if (!here || t[end] < "a" || t[end] > "z") continue;
+            while (end < t.length && ((t[end] >= "a" && t[end] <= "z") || t[end] == "_")) end++;
+            bytes memory name = new bytes(end - i - marker.length);
+            for (uint256 k = 0; k < name.length; k++) {
+                name[k] = t[i + marker.length + k];
+            }
+            names[found++] = string(name);
+        }
+        assembly {
+            mstore(names, found)
+        }
+    }
+
+    function _assertEachIsAmong(string[] memory these, string[] memory those, string memory what) internal pure {
+        for (uint256 i = 0; i < these.length; i++) {
+            bool among;
+            for (uint256 j = 0; !among && j < those.length; j++) {
+                among = keccak256(bytes(these[i])) == keccak256(bytes(those[j]));
+            }
+            assertTrue(among, string.concat(what, ": echidna_", these[i]));
+        }
+    }
+
+    /// The harness's `echidna_*` declarations are the one list of its
+    /// properties. Each file that repeats the names for a reader names every
+    /// declared property and no other.
+    function test_everyListOfThePropertiesIsTheHarnesssOwn() public view {
+        string[] memory declared = _namesAfter(vm.readFile("src/echidna/EchidnaFuzzer.sol"), "function echidna_");
+        assertGt(declared.length, 0, "the harness declares properties");
+        string[3] memory lists = ["echidna.yaml", "scripts/test-echidna.sh", "scripts/test-medusa.sh"];
+        for (uint256 i = 0; i < lists.length; i++) {
+            string[] memory listed = _namesAfter(vm.readFile(lists[i]), "echidna_");
+            _assertEachIsAmong(declared, listed, string.concat(lists[i], " omits a declared property"));
+            _assertEachIsAmong(listed, declared, string.concat(lists[i], " names a property the harness lacks"));
+        }
+    }
 }
