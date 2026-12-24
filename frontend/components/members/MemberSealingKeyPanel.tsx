@@ -38,6 +38,7 @@ import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetada
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
 import { forgetSealingKey, heldSealingKeys, keepSealingKey, type HeldSealingKey } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { truncateHex } from "@/lib/shared/formatHex";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { Button } from "@/components/ui/Button";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
@@ -83,12 +84,6 @@ const STANDING_LINE: Record<SealingKeyStanding, string> = {
     "published-unsigned": "Your profile names a sealing key your wallet has not signed, so no party seals an order to it. Publish a key again: your wallet signs it once.",
     "checking": "Checking that your wallet signed the sealing key your profile names.",
 };
-
-/** A key as the panel names it: the first and last characters of its
- *  public half. */
-function shortKey(publicKeyHex: string): string {
-    return `${publicKeyHex.slice(0, 10)}…${publicKeyHex.slice(-6)}`;
-}
 
 type SaveNote =
     | { kind: "published" }
@@ -300,7 +295,7 @@ export function MemberSealingKeyPanel({
                             return (
                                 <li key={k.publicKeyHex} className="space-y-1" data-testid={`member-sealing-key-${k.publicKeyHex}`}>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="font-mono text-xs text-ink-body">{shortKey(k.publicKeyHex)}</span>
+                                        <span className="font-mono text-xs text-ink-body">{truncateHex(k.publicKeyHex, { head: 10, tail: 6 })}</span>
                                         {isCurrent && <span className="text-xs text-ink-muted">current</span>}
                                         {isPublished && <span className="text-xs text-ink-muted">published in your profile</span>}
                                         {!isCurrent && (

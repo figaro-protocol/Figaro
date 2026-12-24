@@ -38,6 +38,18 @@ export function hexEqual(a: string | null | undefined, b: string | null | undefi
     return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
 }
 
+/** Two byte arrays hold the same bytes. */
+export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+    return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
+
+/** A `JSON.stringify` replacer that writes a bigint as its decimal string,
+ *  which JSON has no number for. Reading one back is the reader's job: the
+ *  text does not say which strings were bigints. */
+export function bigintAsDecimal(_key: string, value: unknown): unknown {
+    return typeof value === "bigint" ? value.toString() : value;
+}
+
 /** The bigint grammar: a plain decimal integer, optionally negative.
  *  Deliberately TIGHTER than bare `BigInt()` (which coerces `""`, `"0x10"`,
  *  and padded whitespace) — the published format's contract is "decimal

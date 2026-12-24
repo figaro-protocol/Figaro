@@ -19,6 +19,7 @@
  */
 import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import { writeGasCost, type ContractCall, type GasCostClient } from "@/lib/shared/contractWrite";
 import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
@@ -28,7 +29,7 @@ import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared
 function callKey(call: ContractCall | null): string | null {
     if (!call) return null;
     const { address, functionName, args, value, account } = call;
-    return JSON.stringify({ address, functionName, args, value, account }, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    return JSON.stringify({ address, functionName, args, value, account }, bigintAsDecimal);
 }
 
 export function useGasCost(call: ContractCall | null): NetworkRead<bigint> {

@@ -81,7 +81,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
@@ -1345,7 +1345,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     </span>
                                 </div>
                                 <p className="text-xs text-ink-body leading-relaxed" data-testid="checkout-bond-arithmetic">
-                                    Your bond is {tokenFigure(lockedTotal, tokenDecimals)}{tokenSymbol ? ` ${tokenSymbol}` : ""}, twice the
+                                    Your bond is {tokenFigureWithSymbol(lockedTotal, tokenDecimals, tokenSymbol)}, twice the
                                     {kitBreakdown ? " total" : " payment"}. When you resolve, {tokenFigure(planTotal, tokenDecimals)} of it transfers to
                                     {kitBreakdown ? " the sellers" : " the seller"}, and the other{" "}
                                     {tokenFigure(planTotal, tokenDecimals)} is refunded to you in the same transaction.

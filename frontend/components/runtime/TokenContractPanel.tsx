@@ -34,7 +34,7 @@ import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 import { mapRead, presentValue } from "@/lib/shared/networkRead";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { RegistryListState } from "@/components/shared/RegistryListState";
 
 export interface TokenContractPanelProps {
@@ -93,7 +93,7 @@ export function TokenContractPanel({ token, holder, amount, path, testId }: Toke
     const { probe, ready, withheld } = decideProbe(holder, amount, balance);
     const read = useTokenContractRead(token, probe, ready);
     const report = presentValue(read);
-    const figure = (n: bigint) => `${tokenFigure(n, decimals)}${symbol ? ` ${symbol}` : ""}`;
+    const figure = (n: bigint) => tokenFigureWithSymbol(n, decimals, symbol);
     const onBatch = path === "batch";
 
     if (!token) return null;

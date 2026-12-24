@@ -15,6 +15,20 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### One implementation for ten small jobs
+
+Ten jobs the SDK and the site each wrote more than once now have one implementation each. The SDK
+exports `hexEqual` (`sdk/src/types.ts`): two hex values are the same whatever their letter case, and a
+missing value equals nothing, itself included. Every two-sided lowercase comparison of hex values in
+`sdk/src` and the site calls it, where the inline form threw on a missing value. `isNewProcessId` is
+the one reading of "this commitment opens a process" and takes a missing id as not new; the site's
+three strict comparisons now read an id written with `0X` as new, as the id's own derivation does.
+`computeDeadline` takes its time to live as a number or a bigint, and the site's `chainDeadline` calls
+it with `readChainTimestamp`. A token figure with its symbol is `tokenFigureWithSymbol`
+(`frontend/lib/shared/utils.ts`): while the token's decimals are unread it is empty, where three
+panels showed the symbol alone. The SDK also gains `b64UrlDecodeCanonical`
+(`sdk/src/handoff/ecdh.ts`) and `bigintAsDecimal`, a `JSON.stringify` replacer.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause

@@ -96,6 +96,7 @@ export {
     hexEqual,
     isBytes32Hex,
     isAddressHex,
+    bigintAsDecimal,
     isDecimalIntegerString,
     isDecimalAmountString,
     isPlainRecord,

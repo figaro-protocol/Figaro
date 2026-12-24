@@ -25,7 +25,7 @@ import { type Log } from "viem";
 import { parseClauseRegistryLogs } from "@figaro-protocol/sdk";
 import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
-import { sharedRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
+import { keyRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 import { createRegistryEventScan } from "@/lib/registries/registryEventScan";
 
 
@@ -108,14 +108,10 @@ export function clauseRegisterRevertMessage(
     args: readonly unknown[] | undefined,
     clauseLabel: string,
 ): string | null {
-    switch (errorName) {
-        case "AlreadyRegistered":
-            return `"${clauseLabel}" is already registered: this spec, without its presentation block, hashes to a clause key the registry holds. A clause's key is the hash of its spec without the block, and registration is first-write-wins and immutable, so the same spec always maps to one binding. Adopt the existing clause, or change the spec to register a different one.`;
-        case "ZeroKey":
-            return "Computed a zero clause key — the spec document is empty or malformed.";
-        default:
-            return sharedRegisterRevertMessage(errorName, args);
-    }
+    return keyRegisterRevertMessage(
+        `"${clauseLabel}" is already registered: this spec, without its presentation block, hashes to a clause key the registry holds. A clause's key is the hash of its spec without the block, and registration is first-write-wins and immutable, so the same spec always maps to one binding. Adopt the existing clause, or change the spec to register a different one.`,
+        "Computed a zero clause key — the spec document is empty or malformed.",
+    )(errorName, args);
 }
 
 /** The clause noun's binding of the shared `withdrawDeposit` revert table
