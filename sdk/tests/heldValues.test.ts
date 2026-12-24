@@ -83,8 +83,10 @@ function clientHolding(
             const court = courts.find((c) => c.id === id);
             if (functionName === "courts") {
                 if (to.toLowerCase() !== chain.arbitrator.toLowerCase()) throw new Error("courts() read off the arbitrator");
-                if (!court && pastTheEnd === "0x") return "0x";
-                if (!court) throw Object.assign(new Error(pastTheEnd.message), pastTheEnd);
+                if (!court) {
+                    if (pastTheEnd === "0x") return "0x";
+                    throw Object.assign(new Error(pastTheEnd.message), pastTheEnd);
+                }
                 const result = abi[0].outputs.map((o) => (o.name === "parent" ? BigInt(court.parent) : o.type === "bool" ? false : 0n));
                 return encodeFunctionResult({ abi, functionName: "courts", result: result as never });
             }

@@ -232,6 +232,8 @@ export {
     coreCommittingCall,
     planOrderFee,
     orderFeePaidIn,
+    orderFeeBundleIn,
+    isEthTransfer,
     readBaseFee,
     readProcessDesigner,
     commitWithOrderFee,
@@ -251,7 +253,7 @@ export {
     signOrderAllowance,
 } from "./orderPayment.js";
 export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
-export type { OrderFeeRole, OrderFeePaid, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
+export type { OrderFeeRole, OrderFeePaid, OrderFeeBundleCalls, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // A failed read: the contract's refusal, by kind, or the read's own failure.
 export { contractRefusal } from "./contractRefusal.js";

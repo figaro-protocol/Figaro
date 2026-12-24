@@ -18,6 +18,8 @@ import {
     orderFeeBundle,
     orderFeeCalls,
     orderFeePaidIn,
+    orderFeeBundleIn,
+    isEthTransfer,
     orderFeeShares,
     planOrderFee,
     readBaseFee,
@@ -406,5 +408,64 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: commit.callData })).toBeNull();
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([]) })).toBeNull();
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([commit, commit]) })).toBeNull();
+    });
+
+    it("reads a bundle sent to another address than Multicall3 as no fee, whatever it carries", () => {
+        expect(orderFeePaidIn({ from: SENDER, to: CORE, input: input(calls) })).toBeNull();
+        expect(orderFeeBundleIn(input(calls))).not.toBeNull();
+    });
+
+    // What a landed transaction carried is read as it is: the fee's rule is
+    // the signer's gate's, before a bundle is signed
+    // (`signerGateOrderFee.test.ts` refuses each of these three).
+    it("reads what a landed bundle carried, held to none of the gate's rules: a call allowed to fail, a transfer of nothing, a fourth transfer", () => {
+        const commit = calls.at(-1)!;
+        const mayFail = calls.map((c, i) => (i === 1 ? { ...c, allowFailure: true } : c));
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(mayFail) })!.fee).toBe(1000n);
+        const nothing = calls.map((c, i) => (i === 0 ? { ...c, value: 0n } : c));
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(nothing) })!.transfers.map((t) => t.value)).toEqual([0n, 300n, 100n]);
+        const four = [{ target: SENDER, allowFailure: false, value: 1n, callData: "0x" as Hex }, ...calls];
+        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(four) })!;
+        expect([paid.fee, paid.transfers.length]).toEqual([1001n, 4]);
+        // Two transfers to one address, a share paid to the DAO beside the DAO's own, stay two.
+        const toDao = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).calls;
+        expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(toDao) })!.transfers.map((t) => [t.to.toLowerCase(), t.value]))
+            .toEqual([[DAO, 600n], [DAO, 300n], [FOUNDER, 100n]]);
+        expect(commit.callData).not.toBe("0x");
+    });
+});
+
+describe("orderFeeBundleIn: the one parse of the bundle's calldata", () => {
+    const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+    const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
+    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+    const lower = (c: Call3Value) => ({ ...c, target: c.target.toLowerCase() });
+
+    it("splits the calls before the last from the last, in order and as carried", () => {
+        const bundle = orderFeeBundleIn(input(calls))!;
+        expect(bundle.transfers.map(lower)).toEqual(calls.slice(0, -1).map(lower));
+        expect(lower(bundle.committing!)).toEqual(lower(calls.at(-1)!));
+        expect(bundle.transfers.every(isEthTransfer)).toBe(true);
+        expect(isEthTransfer(bundle.committing!)).toBe(false);
+    });
+
+    it("reads a bundle of the committing call alone, and an empty one as having none", () => {
+        expect(orderFeeBundleIn(input(calls.slice(-1)))).toMatchObject({ transfers: [], committing: { callData: calls.at(-1)!.callData } });
+        expect(orderFeeBundleIn(input([]))).toEqual({ transfers: [], committing: null });
+    });
+
+    it("is null for calldata that is no aggregate3Value: a commit, a selector with no arguments, nothing", () => {
+        expect(orderFeeBundleIn(calls.at(-1)!.callData)).toBeNull();
+        expect(orderFeeBundleIn(`${input(calls).slice(0, 10)}00` as Hex)).toBeNull();
+        expect(orderFeeBundleIn("0x")).toBeNull();
+    });
+
+    it("judges nothing: a call with calldata before the last, a call that may fail and a last call with value are carried as they are", () => {
+        const commit = calls.at(-1)!;
+        const odd = [{ ...commit, allowFailure: true }, { ...calls[0]!, value: 0n }, { ...commit, value: 5n }];
+        const bundle = orderFeeBundleIn(input(odd))!;
+        expect(bundle.transfers.map(isEthTransfer)).toEqual([false, true]);
+        expect(bundle.transfers[0]!.allowFailure).toBe(true);
+        expect(bundle.committing!.value).toBe(5n);
     });
 });

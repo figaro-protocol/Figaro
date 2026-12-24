@@ -234,6 +234,28 @@ describe("verdictsForCommitCalldata", () => {
     it("returns null for a bundle that commits no call of this order", async () => {
         expect(await verdictsForCommitCalldata(feeBundle(), orderHash, ctx)).toBeNull();
     });
+
+    it("returns null for an empty bundle", async () => {
+        const empty = encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [[]] });
+        expect(await verdictsForCommitCalldata(empty, orderHash, ctx)).toBeNull();
+    });
+
+    // The bundle is read by the SDK's one parse of it, and this reader holds
+    // it to none of the signer's rules: a commit is bound by the order's hash
+    // and its signatures, whatever else the bundle carries.
+    it("reads this order's commit in a bundle the signer would refuse: before the last call, after a call with calldata, with a call allowed to fail", async () => {
+        const approve = `0x095ea7b3${"00".repeat(12)}${"ee".repeat(20)}${"ff".repeat(32)}` as Hex;
+        const odd = encodeFunctionData({
+            abi: MULTICALL3_ABI,
+            functionName: "aggregate3Value",
+            args: [[
+                { target: strangerAccount.address, allowFailure: true, value: 0n, callData: approve },
+                { target: CORE, allowFailure: false, value: 0n, callData: commitInput },
+                { target: strangerAccount.address, allowFailure: false, value: 6n, callData: "0x" },
+            ]],
+        });
+        expect(await verdictsForCommitCalldata(odd, orderHash, ctx)).toEqual({ buyer: "valid", seller: "valid" });
+    });
 });
 
 describe("verifyOrderCommitSignatures", () => {
@@ -260,6 +282,15 @@ describe("verifyOrderCommitSignatures", () => {
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
         const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: MULTICALL3_ADDRESS }));
+        const verdicts = await verifyWith(client);
+        expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
+    });
+
+    it("reads the same bundle sent to another address than Multicall3: the carrier is read from the transaction, never from a known address", async () => {
+        getAllOrderCommittedMock.mockResolvedValue([
+            { args: { orderHash }, transactionHash: TX_HASH },
+        ]);
+        const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: strangerAccount.address }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
