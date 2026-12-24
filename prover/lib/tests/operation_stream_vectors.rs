@@ -13,8 +13,6 @@ use figaro_kernel::operation_stream::{encode_operation_stream, wallet_code_attes
 use figaro_kernel::types::{AttestationWitness, AttesterRole, Commitment, KernelOp, Signature};
 use serde_json::{json, Value};
 
-mod common;
-
 fn commitment(seed: u8, process_id: B256, cumulative: u64) -> Commitment {
     Commitment {
         process_id,
@@ -226,5 +224,5 @@ fn vectors() -> Value {
 
 #[test]
 fn the_committed_fixture_is_what_the_encoder_produces() {
-    common::committed_fixture_is("operation-stream-vectors.json", &vectors());
+    figaro_test_support::committed_fixture_is("operation-stream-vectors.json", &vectors());
 }

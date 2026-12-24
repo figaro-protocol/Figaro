@@ -1,5 +1,5 @@
 //! The rules crate's tests' one support module: the fixture's field readers,
-//! the seeded values, the batch builders, and the one helper that
+//! the seeded values, and the one helper that
 //! runs a batch through BOTH entries of the rules — the relay's native run
 //! (`apply_batch_with_state`) and the proof program's (`apply_guest` on the
 //! witness the relay builds, `guest_input`) — and holds them to the same
@@ -18,44 +18,12 @@ use alloy_primitives::{keccak256, Address, Bytes, B256, U256};
 use figaro_kernel::kernel::{apply_batch_with_state, apply_guest, apply_operations, guest_input};
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
-use figaro_test_support::{empty_snapshot, repo_root, BUYER, CHAIN_ID, CORE, SELLER1, TOKEN};
+use figaro_test_support::{BUYER, SELLER1, TOKEN};
 
 // ── Fixtures ─────────────────────────────────────────────────────────
 
 #[allow(unused_imports)]
 pub use figaro_test_support::{fixture, read_json};
-
-/// The environment variable that makes a fixture-writing test write its
-/// fixture before it compares: `FIGARO_WRITE_FIXTURES=1 cargo test -p
-/// figaro-kernel --test <file>`.
-pub const WRITE_FIXTURES: &str = "FIGARO_WRITE_FIXTURES";
-
-/// Hold the committed fixture `name` (under `test/fixtures/`) to `produced`,
-/// what this build's encoder writes: a drift between the two fails. With
-/// `FIGARO_WRITE_FIXTURES=1` the fixture is first rewritten from `produced`,
-/// so the same test is the generator; the comparison then still runs. Under
-/// CI (`CI` set) the variable fails the test: a run that wrote the fixture
-/// would compare the encoder with itself, and the independent check of the
-/// committed bytes is the Solidity side's.
-pub fn committed_fixture_is(name: &str, produced: &serde_json::Value) {
-    let path = repo_root().join("test/fixtures").join(name);
-    if std::env::var(WRITE_FIXTURES).as_deref() == Ok("1") {
-        assert!(
-            std::env::var_os("CI").is_none(),
-            "{WRITE_FIXTURES}=1 under CI would compare {name} with the encoder that wrote it"
-        );
-        std::fs::write(
-            &path,
-            serde_json::to_string_pretty(produced).unwrap() + "\n",
-        )
-        .unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
-    }
-    let committed = fixture(name);
-    assert_eq!(
-        &committed, produced,
-        "{name} drifted from the encoder: rewrite it with {WRITE_FIXTURES}=1"
-    );
-}
 
 pub fn s(v: &serde_json::Value) -> &str {
     v.as_str().expect("string field")
@@ -143,11 +111,6 @@ pub fn encode_log(e: &AttestationEventData) -> (Vec<B256>, Vec<u8>) {
 }
 
 // ── Values ──────────────────────────────────────────────────────────
-
-/// `n` tokens of 18 decimals, in the token's smallest unit.
-pub fn ether(n: u64) -> U256 {
-    U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
-}
 
 /// A signature of bytes that recovers nobody, told apart by `byte`.
 pub fn sig(byte: u8) -> Signature {
@@ -264,25 +227,6 @@ pub fn one_of_each_operation() -> Vec<KernelOp> {
         }
     }
     ops
-}
-
-// ── Batches ─────────────────────────────────────────────────────────
-
-/// A batch of `operations` under the parity deployment at block time 1000,
-/// over `prev_state`, claiming no use.
-pub fn batch_on(operations: Vec<KernelOp>, prev_state: KernelStateSnapshot) -> BatchInput {
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations,
-        prev_state,
-    }
-}
-
-/// `batch_on` the empty state.
-pub fn batch(operations: Vec<KernelOp>) -> BatchInput {
-    batch_on(operations, empty_snapshot())
 }
 
 // ── Both entries of the rules ───────────────────────────────────────
