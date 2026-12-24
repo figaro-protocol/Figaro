@@ -69,7 +69,7 @@
  *   deadlines, gas, reentrancy — orthogonal
  *)
 
-EXTENDS Integers, FiniteSets, TLC
+EXTENDS Integers, FiniteSets, TLC, Sums
 
 
 \* ── Constants ────────────────────────────────────────────────
@@ -102,12 +102,6 @@ ASSUME AssumeDomainSeparation \in BOOLEAN
 BlockOf(pid) == ( ( pid - 1 ) * OrdersPerProc + 1 ) .. ( pid * OrdersPerProc )
 RootOrd(pid) == ( pid - 1 ) * OrdersPerProc + 1
 MinOf(S) == CHOOSE x \in S: \A y \in S: x <= y
-
-RECURSIVE SumFn(_,_)
-SumFn(S, f) ==
-  IF S = {}
-  THEN 0
-  ELSE LET x == CHOOSE y \in S: TRUE IN f[x] + SumFn(S \ { x }, f)
 
 
 \* ── Sentinels ────────────────────────────────────────────────
@@ -159,9 +153,9 @@ KRelease == [o \in Orders |-> 2 * kRec[o].cum + 2 * kRec[o].pay]
 GRelease == [o \in Orders |-> 2 * gRec[o].cum + 2 * gRec[o].pay]
 
 KernelOutstanding ==
-  SumFn(Orders, [o \in Orders |-> IF kStatus[o] = "Committed" THEN KRelease[o] ELSE 0])
+  SetSum(Orders, [o \in Orders |-> IF kStatus[o] = "Committed" THEN KRelease[o] ELSE 0])
 GuestOutstanding ==
-  SumFn(Orders, [o \in Orders |-> IF gStatus[o] = "Committed" THEN GRelease[o] ELSE 0])
+  SetSum(Orders, [o \in Orders |-> IF gStatus[o] = "Committed" THEN GRelease[o] ELSE 0])
 
 
 \* ── Identity coupling across the universes ───────────────────
@@ -255,12 +249,12 @@ KCommitSub(pid, s, pay) ==
 \* the batch universe; kResolvedGhost witnesses that.
 KResolve(pid) ==
   LET ro == KOpenOrds(pid)
-      out == SumFn(ro, KRelease)
+      out == SetSum(ro, KRelease)
   IN /\ KActive(pid)
      /\ coreBal' = coreBal - out
      /\ wallets' = [p \in Participants |->
                       wallets[p] +
-                      SumFn(ro, [o \in Orders |->
+                      SetSum(ro, [o \in Orders |->
                           ( IF kRec[o].seller = p THEN 2 * kRec[o].cum + kRec[o].pay ELSE 0 )
                         + ( IF kRec[o].buyer  = p THEN kRec[o].pay ELSE 0 )])]
      /\ kStatus' = [o \in Orders |-> IF o \in ro THEN "Resolved" ELSE kStatus[o]]
@@ -323,7 +317,7 @@ GResolve(pid) ==
      /\ gProc' = [gProc EXCEPT ![pid] = [@ EXCEPT !.active = 0]]
      /\ penNet' = [p \in Participants |->
                      penNet[p] -
-                     SumFn(ro, [o \in Orders |->
+                     SetSum(ro, [o \in Orders |->
                          ( IF gRec[o].seller = p THEN 2 * gRec[o].cum + gRec[o].pay ELSE 0 )
                        + ( IF gRec[o].buyer  = p THEN gRec[o].pay ELSE 0 )])]
      /\ batchOpen' = TRUE
@@ -334,7 +328,7 @@ GResolve(pid) ==
 \*   5. _executePositions  — net pull/push per (token, user)
 \*   7. advance state
 SettleBatch ==
-  LET netSum  == SumFn(Participants, penNet)
+  LET netSum  == SetSum(Participants, penNet)
   IN /\ batchOpen
      \* _pullExact: every net debtor must be able to pay (audit L-6 — a
      \* shortfall reverts the WHOLE batch; nothing is lost, the batch is
@@ -394,7 +388,7 @@ UniverseDisjointOrders ==
 \* interleaving. Neither contract can create or destroy tokens, and neither
 \* can reach into the other's pool.
 TokenConservation ==
-  SumFn(Participants, wallets) + coreBal + verifBal = TotalSupply
+  SetSum(Participants, wallets) + coreBal + verifBal = TotalSupply
 
 \* TYPE COROLLARIES, not counted as invariants: each follows from TypeOK's
 \* `\in Nat` alone.
@@ -411,9 +405,9 @@ VerifierExactEscrow == ~batchOpen => verifBal = GuestOutstanding
 \* Both pools can always pay out everything they owe (the composed form of
 \* FigaroCore.tla's ResolutionAlwaysPossible).
 ResolutionAlwaysPossible ==
-  /\ \A pid \in Procs: KActive(pid) => coreBal >= SumFn(KOpenOrds(pid), KRelease)
+  /\ \A pid \in Procs: KActive(pid) => coreBal >= SetSum(KOpenOrds(pid), KRelease)
   /\ ~batchOpen => ( \A pid \in Procs:
-                       GActive(pid) => verifBal >= SumFn(GOpenOrds(pid), GRelease) )
+                       GActive(pid) => verifBal >= SetSum(GOpenOrds(pid), GRelease) )
 
 
 \* ── 3. FigaroCore blindness is faithful ──────────────────────────
