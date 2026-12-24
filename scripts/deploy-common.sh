@@ -430,7 +430,7 @@ ensure_treasury_safe() {
     exit 1
   }
   [[ "$safe_addr" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "❌ Refusing to deploy — the Safe step printed no address: $safe_addr"; exit 1; }
-  if [ -n "${DAO_WALLET:-}" ] && [ "$(printf '%s' "$DAO_WALLET" | tr 'A-F' 'a-f')" != "$(printf '%s' "$safe_addr" | tr 'A-F' 'a-f')" ]; then
+  if [ -n "${DAO_WALLET:-}" ] && ! same_hex "$DAO_WALLET" "$safe_addr"; then
     echo "❌ Refusing to deploy — DAO_WALLET=$DAO_WALLET is not the treasury's Safe $safe_addr;"
     echo "   unset it, or state the Safe you mean under treasurySafe in the expectations file."
     exit 1
@@ -541,9 +541,8 @@ parse_stack_addresses() {
 # this one guard: the full stack through read_back_stack_wiring, the batch
 # verifier redeployed alone through read_back_verifier_wiring, the swap coordinator alone
 # through read_back_swap_wiring.
-lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 expect_eq() { # label, got, want
-  if [ "$(lower "$2")" != "$(lower "$3")" ]; then
+  if ! same_hex "$2" "$3"; then
     echo "❌ wiring: $1 reads $2, expected $3"
     WIRING_FAIL=1
   else

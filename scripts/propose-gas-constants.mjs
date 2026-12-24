@@ -36,6 +36,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPublicClient, getAbiItem, http, toEventSelector } from "viem";
 import { isProgram } from "./run-as-program.mjs";
+import { same } from "./same-hex.mjs";
+import { takeFlag } from "./cli-args.mjs";
 // The SDK by its build output: the contracts' own ABIs, never a hand-written
 // event, and its chunked log reader.
 import {
@@ -112,9 +114,8 @@ async function logsInChunks(client, { address, event, fromBlock, toBlock, chunk 
 
 async function main() {
     const args = process.argv.slice(2);
-    const opt = (name) => { const i = args.indexOf(`--${name}`); return i < 0 ? undefined : args.splice(i, 2)[1]; };
-    const fromArg = opt("from-block");
-    const toArg = opt("to-block");
+    const fromArg = takeFlag(args, "from-block");
+    const toArg = takeFlag(args, "to-block");
     const [recordPath] = args;
     if (!recordPath) { console.error("usage: propose-gas-constants.mjs <record.json> [--from-block N] [--to-block M]"); process.exit(2); }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
@@ -139,8 +140,8 @@ async function main() {
         if (!receiptOf.has(hash)) receiptOf.set(hash, await client.getTransactionReceipt({ hash }));
         return receiptOf.get(hash);
     };
-    const direct = (r) => String(r.to).toLowerCase() === core.toLowerCase();
-    const countIn = (r, address, topic0) => r.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase() && l.topics[0] === topic0).length;
+    const direct = (r) => same(r.to, core);
+    const countIn = (r, address, topic0) => r.logs.filter((l) => same(l.address, address) && l.topics[0] === topic0).length;
 
     const resolves = [];
     for (const log of resolvedLogs) {

@@ -29,6 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isProgram } from "./run-as-program.mjs";
+import { takeFlag } from "./cli-args.mjs";
 
 const API = "https://api.github.com";
 const SP1_REPO = "succinctlabs/sp1";
@@ -131,11 +132,8 @@ export async function readAdvisories(pins) {
 }
 
 async function main(argv) {
-    const arg = (flag) => {
-        const i = argv.indexOf(flag);
-        return i === -1 ? undefined : argv[i + 1];
-    };
-    const lockPath = arg("--lock") ?? path.join(ROOT, "prover/Cargo.lock");
+    const args = [...argv];
+    const lockPath = takeFlag(args, "lock") ?? path.join(ROOT, "prover/Cargo.lock");
     const pins = sp1Pins(fs.readFileSync(lockPath, "utf8"));
     if (pins.length === 0) {
         console.error(`no sp1 crate found in ${lockPath}`);
@@ -145,7 +143,7 @@ async function main(argv) {
     console.log(`${pins.length} sp1 crates pinned in ${path.relative(ROOT, lockPath) || lockPath}, at ${versions}`);
 
     let advisories;
-    const file = arg("--advisories");
+    const file = takeFlag(args, "advisories");
     if (file) {
         advisories = JSON.parse(fs.readFileSync(file, "utf8"));
         console.log(`${advisories.length} advisories read from ${file}`);

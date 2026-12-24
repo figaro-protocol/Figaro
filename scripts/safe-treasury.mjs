@@ -60,6 +60,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { same } from "./same-hex.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
  *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
@@ -266,7 +267,7 @@ async function main() {
         const { ledgerWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
         wallet = ledgerWalletClient({ hdPath: signer.hdPath, rpcUrl, log: (line) => console.error(line) });
         const want = process.env.DEPLOYER_ADDRESS;
-        if (want && wallet.account.address.toLowerCase() !== want.toLowerCase()) {
+        if (want && !same(wallet.account.address, want)) {
             console.error(`❌ the Ledger's account at ${signer.hdPath} is ${wallet.account.address}, not DEPLOYER_ADDRESS=${want}`);
             process.exit(1);
         }

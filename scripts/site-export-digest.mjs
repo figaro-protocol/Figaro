@@ -16,20 +16,14 @@
 //        node scripts/site-export-digest.mjs --self-test
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { filesUnder } from './files-under.mjs';
 
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
-function files(dir, base = dir, out = []) {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name);
-        if (e.isDirectory()) files(p, base, out);
-        else if (e.isFile()) out.push(relative(base, p).split(sep).join('/'));
-    }
-    return out;
-}
+const files = (dir) => filesUnder(dir).map((p) => relative(dir, p).split(sep).join('/'));
 
 export function listOf(dir) {
     const lines = files(dir)

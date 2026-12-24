@@ -60,6 +60,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { takeFlag } from "./cli-args.mjs";
 
 /** Whether runtime `code` pushes the constant `hex` (a selector or a topic):
  *  the PUSHn opcode of its length without leading zero bytes, then its bytes. */
@@ -239,9 +240,8 @@ async function actorFromEnv({ chain, rpcUrl, publicClient }) {
 async function main() {
     const args = process.argv.slice(2);
     const send = args.includes("--send");
-    const walletAt = args.indexOf("--wallet");
-    const walletArg = walletAt >= 0 ? args[walletAt + 1] : undefined;
-    const recordPath = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--wallet");
+    const walletArg = takeFlag(args, "wallet");
+    const recordPath = args.find((a) => !a.startsWith("--"));
     if (!recordPath) {
         console.error("usage: reclaim-stakes.mjs <record.json> [--wallet <address>] [--send]");
         process.exit(2);

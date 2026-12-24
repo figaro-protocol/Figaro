@@ -17,11 +17,12 @@
 // Usage: node scripts/check-export-no-personal-info.mjs <dir>...   (exit 0 clean, 1 on a hit)
 //        node scripts/check-export-no-personal-info.mjs --self-test
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pdfPages } from './pdf-text.mjs';
+import { filesUnder } from './files-under.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -112,18 +113,11 @@ export function scanText(text, { tokens = [] } = {}) {
     return findings;
 }
 
-function* walk(dir) {
-    for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        const st = statSync(p);
-        if (st.isDirectory()) yield* walk(p);
-        else if (TEXT_EXT.has(extname(name).toLowerCase()) || extname(name).toLowerCase() === '.pdf') yield p;
-    }
-}
+const READ_EXT = (p) => TEXT_EXT.has(extname(p).toLowerCase()) || extname(p).toLowerCase() === '.pdf';
 
 // Every finding under `dir`, as `<file>: <finding>` lines.
 function scanDir(dir, tokens) {
-    const files = [...walk(dir)];
+    const files = filesUnder(dir).filter(READ_EXT);
     const pdfs = pdfPages(files.filter((f) => extname(f).toLowerCase() === '.pdf'));
     const out = [];
     for (const file of files) {
