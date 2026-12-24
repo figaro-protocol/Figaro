@@ -45,7 +45,7 @@ import {
     hashClauseData,
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
-import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
+import { clauseIsAssemblyScoped, getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { keyOf, localPublicClient, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -72,7 +72,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
         const TRANSFER = keyOf('figaro-property-transfer');
         const transferSpec = getClauseSpec(TRANSFER);
         expect(transferSpec, 'the property-transfer clause is registered and its spec loads').toBeTruthy();
-        expect((transferSpec!.block as { design?: { scope?: string } }).design?.scope, 'its spec declares it composed for the whole process design').toBe('process');
+        expect(clauseIsAssemblyScoped(TRANSFER), 'its spec declares it composed for the whole process design').toBe(true);
         const stageFields = transferSpec!.stages?.[STAGE];
         expect(stageFields, 'its spec declares stage 1 a witness stage').toBeTruthy();
         const revisedTermsLabel = stageFields!.find((f) => f.name === 'revisedTermsHash')?.label;
