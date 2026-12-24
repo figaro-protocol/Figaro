@@ -57,6 +57,8 @@ on:
             - "fuzz/prover/**"
             - "test/fixtures/operation-stream-vectors.json"
             - "test/fixtures/public-values-vectors.json"
+            - "tool-versions"
+            - "scripts/tool-version.sh"
             - ".github/actions/node/**"
             - ".github/actions/relay-toolchain/**"
             - ".github/actions/devnet-chain/**"
@@ -149,8 +151,12 @@ jobs:
               working-directory: ./prover
               run: cargo fmt --all --check
 
+            # Semgrep's release is stated once, in tool-versions.
             - name: Install Semgrep
-              run: pipx install semgrep==1.176.1
+              run: |
+                  set -euo pipefail
+                  version=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" semgrep)
+                  pipx install "semgrep==$version"
 
             - name: Run Semgrep (Rust)
               run: >-
