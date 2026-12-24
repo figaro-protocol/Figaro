@@ -66,6 +66,7 @@ entry may have undone it. What holds now is in the documents and the code.
   export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
   `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
   its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+
 ### The site's pages and components: each repeated piece stands once
 
 - **Sending an order both parties signed.** `/sign`, the `/orders` act card and the signed-by-both row
@@ -98,6 +99,24 @@ entry may have undone it. What holds now is in the documents and the code.
   `quiet`, `quietLink` and `outlineSoft` variants and the `mini` size; `ClauseValuesEditor`,
   `ConfirmInline`, `FilePick`, `ChoiceRow`, `PageUnread`, `StatusPill`, `IconFrame`, `TextLines`,
   `HeroActionStrip` and `PROSE_LINK` each carry what several files wrote out.
+
+### The site's unit and component tests: each helper, stand-in and fixture stands once
+
+- **Inline designs refuse an agreement of no clause.** `hydrateAuthored(…, { compose: false })` in the
+  site's tests keyed inline clause sets without the refusal the SDK tests' helper carries, so a site test
+  could build a design the list of keys would refuse. Both suites' rule now stands in
+  `test/fixtures/hydrateInline.ts`, and `rootAndSubDesign` goes through it. Two cases of
+  `checkoutAgreementGroupsVersion.test.ts` had built such a design and now compose one clause.
+- **The loaded clause specs in the hook's own shape.** `tests/support/clauseSpecsLoaded.ts` answers every
+  field of `ClauseSpecsState`; eleven files that wrote the answer in four shapes import it.
+- **One module for each thing several files wrote.** Among them: the order-commitment flow's stand-ins
+  and the signing wallet (`orderFlowQuiet`, `signingWagmiMock`), the content address of a text
+  (`contentAddress`), a commitment's signature (`signCommitment`), a spec load (`loadPinnedSpecs`,
+  `loadPinnedBesideFiles`, `authoredSpec`), the gas-priced client, a drawn design's snapshot, a relay's
+  status, the write-site scaffolds, the checkout and order page harnesses, a made-up order and a made-up
+  clause. `narrow()` moves to `test/fixtures/narrow.ts`.
+- **The tab row has a test of its own** (`tests/components/Tabs.test.tsx`), and cases that asserted the
+  same behaviour of the same code through the same path in two files stand once.
 
 ### The registries explorer's count line names the set its sentence names
 
