@@ -118,10 +118,9 @@ bash "$(dirname "$0")/bench-stamp.sh" "$0"
 
 TLA2TOOLS="${TLA2TOOLS:-formal/tla2tools.jar}"
 
-if ! command -v java >/dev/null 2>&1; then
-    echo "❌ java not found on PATH. Install a JDK (11+ recommended)."
-    exit 127
-fi
+# shellcheck source=bench-common.sh
+source "$(dirname "$0")/bench-common.sh"
+need_tool java "Install a JDK (11+ recommended)."
 
 if [ ! -f "$TLA2TOOLS" ]; then
     echo "❌ tla2tools.jar not found at '$TLA2TOOLS'"
@@ -140,97 +139,60 @@ echo ""
 
 # TLC is the model checker entry point inside tla2tools.jar. We cd into
 # `formal/` so each model's EXTENDS clauses resolve against sibling modules
-# without fragile absolute paths.
+# without fragile absolute paths; the jar's path is made absolute first, so a
+# TLA2TOOLS given either way is found from there.
+case "$TLA2TOOLS" in /*) ;; *) TLA2TOOLS="$PWD/$TLA2TOOLS" ;; esac
 cd formal
+
+# tlc -config <M>.cfg <M>.tla [TLC args] — one pass: the one invocation of TLC
+# in this script.
+tlc() {
+    java -cp "$TLA2TOOLS" tlc2.TLC "${@:1:2}" -workers auto -cleanup "${@:3}"
+}
 
 echo "▶ Pass 1/8 — FigaroCore (7 invariants + 2 type corollaries)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config MC.cfg \
-    -workers auto \
-    -cleanup \
-    MC.tla \
-    "$@"
+tlc -config MC.cfg MC.tla "$@"
 
 echo ""
 echo "▶ Pass 2/8 — WitnessSwapAndCommitCoordinator (10 invariants)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config WitnessSwapAndCommitCoordinator.cfg \
-    -workers auto \
-    -cleanup \
-    WitnessSwapAndCommitCoordinator.tla \
-    "$@"
+tlc -config WitnessSwapAndCommitCoordinator.cfg WitnessSwapAndCommitCoordinator.tla "$@"
 
 echo ""
 echo "▶ Pass 3/8 — Composed resolution universes (8 invariants + 3 type corollaries)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config ResolutionUniverses.cfg \
-    -workers auto \
-    -cleanup \
-    ResolutionUniverses.tla \
-    "$@"
+tlc -config ResolutionUniverses.cfg ResolutionUniverses.tla "$@"
 
 echo ""
 echo "▶ Pass 4/8 — The relay's state lifecycle (8 invariants + 2 action properties)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayState.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@"
+tlc -config RelayState.cfg RelayState.tla "$@"
 
 echo ""
 echo "▶ Pass 5/8 — The relay's deferral at batch formation (10 invariants)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayStateDeferral.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@"
+tlc -config RelayStateDeferral.cfg RelayState.tla "$@"
 
 echo ""
 echo "▶ Pass 6/8 — The batch path's resolve authorization (3 invariants)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayStateResolve.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@"
+tlc -config RelayStateResolve.cfg RelayState.tla "$@"
 
 echo ""
 echo "▶ Pass 7/8 — The batch path's attestation authorization (2 invariants: RTypeOK, OnlyPartyAttests)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayStateAttest.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@"
+tlc -config RelayStateAttest.cfg RelayState.tla "$@"
 
 echo ""
 echo "▶ Pass 8/8 — The relay's isolation of a batch refused naming nobody (3 invariants: ITypeOK, HonestNeverDroppedForAnother, IsolationBounded)"
 echo ""
-java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayStateIsolate.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@"
+tlc -config RelayStateIsolate.cfg RelayState.tla "$@"
 
 echo ""
 echo "▶ Witness — the isolation's split budget can run out (IsolationCapWitness MUST be violated)"
 echo ""
-if cap_out=$(java -cp "../$TLA2TOOLS" tlc2.TLC \
-    -config RelayStateIsolateCap.cfg \
-    -workers auto \
-    -cleanup \
-    RelayState.tla \
-    "$@" 2>&1); then
+if cap_out=$(tlc -config RelayStateIsolateCap.cfg RelayState.tla "$@" 2>&1); then
     echo "$cap_out"
     echo "❌ IsolationCapWitness held: the model no longer reaches the budget's dead-letter of an honest operation"
     exit 1

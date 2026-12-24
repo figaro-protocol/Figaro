@@ -75,13 +75,10 @@
 
 set -e
 
-# The rule result lines in one spec's output that report a failure, one per line.
-# Empty when every result is SUCCESS or a met satisfy.
-certora_failed_results() {
-    grep -E '^Result for [^:]+: ' "$1" \
-        | grep -vE ': SUCCESS$' \
-        | grep -vE ': Satisfy_[^:]*: FAIL(: |$)' || true
-}
+# certora_failed_results, the reading of one spec's output that the header
+# states, and need_certora.
+# shellcheck source=bench-common.sh
+source "$(dirname "$0")/bench-common.sh"
 
 if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d)
@@ -124,23 +121,9 @@ if [ -n "${CERTORAKEY:-}" ] && [ -f "$env_file" ] && grep -qE '^[[:space:]]*(exp
     echo "   sourcing .env in this shell blanks the key; source the env file that holds it alone."
 fi
 
-if ! command -v certoraRun >/dev/null 2>&1; then
-    echo "❌ certoraRun not found on PATH."
-    echo "   Install: pip install certora-cli   (or: pipx install certora-cli)"
-    exit 127
-fi
+need_certora
 
-if [ -z "${CERTORAKEY:-}" ]; then
-    echo "❌ CERTORAKEY env var not set."
-    echo "   Get a key from https://certora.com/signup"
-    echo "   Then: export CERTORAKEY=<key>"
-    exit 127
-fi
-
-# Which layers this change re-runs (handover § "The baseline commit"): a change
-# whose stripped code is equal to the baseline's needs the quick layers only.
-# FIGARO_GATE_LAYERS, when set, names a file that defines gate_layers, read from the checkout root.
-( cd "$(dirname "$0")/.." && [ -n "${FIGARO_GATE_LAYERS:-}" ] && [ -f "$FIGARO_GATE_LAYERS" ] && source "$FIGARO_GATE_LAYERS" && gate_layers ) || true
+say_gate_layers "$(dirname "$0")/.."
 echo ""
 
 echo "🔎 Using: $(command -v certoraRun)"
