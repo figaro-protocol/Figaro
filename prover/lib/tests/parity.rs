@@ -17,8 +17,9 @@ use figaro_kernel::types::*;
 mod common;
 use common::{addr, b256, commitment_json, fixture, run_both};
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve, BUYER,
-    BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2, SELLER2_KEY, TOKEN,
+    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, sign_resolve,
+    signed_commit, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2, SELLER2_KEY,
+    TOKEN,
 };
 
 // ── Clause-key helpers ────────────────────────────────────────────
@@ -487,17 +488,12 @@ fn an_attestation_on_an_order_of_another_agreement_is_refused() {
     let att_struct = attest_seller_struct_hash(&order_hash, &f.clause_key, 0, &content_ref);
     let att_digest = typed_data_hash(&domain, &att_struct);
 
-    let buyer_key = make_signing_key(BUYER_KEY);
     let input = BatchInput {
         chain_id: CHAIN_ID,
         verifying_contract: CORE,
         block_timestamp: 1000,
         operations: vec![
-            KernelOp::Commit {
-                commitment: stranger.clone(),
-                buyer_sig: sign_commitment(&stranger, &domain, &buyer_key),
-                seller_sig: sign_commitment(&stranger, &domain, &seller1_key),
-            },
+            signed_commit(&stranger, BUYER_KEY, SELLER1_KEY),
             KernelOp::AttestAsSeller {
                 target: stranger.clone(),
                 clause_id: f.clause_key,
@@ -568,11 +564,7 @@ fn attest_on_resolved_order_fails() {
         verifying_contract: CORE,
         block_timestamp: 1000,
         operations: vec![
-            KernelOp::Commit {
-                commitment: f.root.clone(),
-                buyer_sig: sign_commitment(&f.root, &domain, &buyer_key),
-                seller_sig: sign_commitment(&f.root, &domain, &seller1_key),
-            },
+            signed_commit(&f.root, BUYER_KEY, SELLER1_KEY),
             KernelOp::Resolve {
                 process_id: f.process_id,
                 running_total: f.root.payment,
@@ -600,17 +592,12 @@ fn attest_on_resolved_order_fails() {
 // ── The boundaries a mutant crosses unseen ────────────────────────
 
 fn commit_at(timestamp: u64) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents), KernelError> {
-    let domain = domain();
     let root = root_commitment();
     let input = BatchInput {
         chain_id: CHAIN_ID,
         verifying_contract: CORE,
         block_timestamp: timestamp,
-        operations: vec![KernelOp::Commit {
-            buyer_sig: sign_commitment(&root, &domain, &make_signing_key(BUYER_KEY)),
-            seller_sig: sign_commitment(&root, &domain, &make_signing_key(SELLER1_KEY)),
-            commitment: root,
-        }],
+        operations: vec![signed_commit(&root, BUYER_KEY, SELLER1_KEY)],
         prev_state: empty_snapshot(),
     };
     run_both(&input)
@@ -792,8 +779,6 @@ fn a_bond_accumulation_overflow_is_rejected_not_a_panic() {
 /// signed over `signed_value` and carrying it.
 fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
     let buyer_key = make_signing_key(BUYER_KEY);
-    let seller1_key = make_signing_key(SELLER1_KEY);
-    let seller2_key = make_signing_key(SELLER2_KEY);
     let domain = domain();
     let root = root_commitment();
     let sub = sub_commitment();
@@ -803,16 +788,8 @@ fn two_commits_then_resolve(signed_value: U256) -> BatchInput {
         verifying_contract: CORE,
         block_timestamp: 1000,
         operations: vec![
-            KernelOp::Commit {
-                commitment: root.clone(),
-                buyer_sig: sign_commitment(&root, &domain, &buyer_key),
-                seller_sig: sign_commitment(&root, &domain, &seller1_key),
-            },
-            KernelOp::Commit {
-                commitment: sub.clone(),
-                buyer_sig: sign_commitment(&sub, &domain, &buyer_key),
-                seller_sig: sign_commitment(&sub, &domain, &seller2_key),
-            },
+            signed_commit(&root, BUYER_KEY, SELLER1_KEY),
+            signed_commit(&sub, BUYER_KEY, SELLER2_KEY),
             KernelOp::Resolve {
                 process_id: root_process_id(),
                 running_total: signed_value,
@@ -1031,14 +1008,7 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
     ] {
         let authorization = b"guardian-approval".to_vec();
         let (op, content_ref) = wallet_code_attest_op(&f, role, &authorization);
-        let ops = vec![
-            KernelOp::Commit {
-                commitment: f.root.clone(),
-                buyer_sig: sign_commitment(&f.root, &domain(), &make_signing_key(BUYER_KEY)),
-                seller_sig: sign_commitment(&f.root, &domain(), &make_signing_key(SELLER1_KEY)),
-            },
-            op,
-        ];
+        let ops = vec![signed_commit(&f.root, BUYER_KEY, SELLER1_KEY), op];
         let (pv, _positions, events) =
             run_attest_batch(&f, ops[1].clone()).expect("the wallet-code form applies");
         assert!(

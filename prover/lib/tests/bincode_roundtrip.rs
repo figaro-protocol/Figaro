@@ -14,118 +14,17 @@
 //! panics), and no `#[serde(skip_serializing_if)]` reachable from
 //! `GuestInput` (a skipped field desyncs the guest's reader).
 
-use alloy_primitives::{keccak256, Bytes, B256, U256};
+use alloy_primitives::{keccak256, B256, U256};
 use figaro_kernel::kernel::{apply_guest, derive_commitment_ids, guest_input};
 use figaro_kernel::state_tree::ProofItem;
 use figaro_kernel::types::*;
 
 mod common;
+use common::one_of_each_operation;
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_resolve, BUYER, BUYER_KEY,
+    domain, empty_snapshot, make_signing_key, sign_resolve, signed_commit, BUYER, BUYER_KEY,
     CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
-
-fn sig(byte: u8) -> Signature {
-    Signature {
-        v: 27,
-        r: B256::repeat_byte(byte),
-        s: B256::repeat_byte(byte.wrapping_add(1)),
-    }
-}
-
-fn commitment(seed: u8) -> Commitment {
-    Commitment {
-        process_id: B256::repeat_byte(seed),
-        buyer: BUYER,
-        seller: SELLER1,
-        token: TOKEN,
-        payment: U256::from(100u64) + U256::from(seed),
-        running_total: U256::from(200u64) + U256::from(seed),
-        checkout_hash: keccak256([seed]),
-        salt: U256::from(seed) << 200,
-        commit_deadline: U256::from(1000u64),
-    }
-}
-
-fn witness(seed: u8) -> AttestationWitness {
-    AttestationWitness {
-        clause_data_hash: B256::repeat_byte(seed),
-        inclusion_proof: vec![B256::repeat_byte(0xcc), B256::repeat_byte(0xdd)],
-    }
-}
-
-/// One operation of each `KernelOp` variant. No wildcard arm: a variant
-/// added to the guest's operations fails to compile here until it is given
-/// a value that crosses.
-fn one_of_each_operation() -> Vec<KernelOp> {
-    let ops = vec![
-        KernelOp::Commit {
-            commitment: commitment(1),
-            buyer_sig: sig(0x10),
-            seller_sig: sig(0x20),
-        },
-        KernelOp::Resolve {
-            process_id: B256::repeat_byte(2),
-            running_total: U256::MAX,
-            commitments: vec![commitment(2), commitment(3)],
-            buyer_sig: sig(0x30),
-        },
-        KernelOp::ResolveByWalletCode {
-            process_id: B256::repeat_byte(4),
-            running_total: U256::from(7u64),
-            commitments: vec![commitment(4)],
-            authorization: Bytes::from(vec![0xab; 70]),
-        },
-        KernelOp::AttestAsSeller {
-            target: commitment(5),
-            clause_id: B256::repeat_byte(0x51),
-            stage: 1,
-            content_ref: B256::repeat_byte(0x52),
-            seller_sig: sig(0x50),
-            proof: witness(0x53),
-        },
-        KernelOp::AttestAsBuyer {
-            target: commitment(6),
-            clause_id: B256::repeat_byte(0x61),
-            stage: 0,
-            content_ref: B256::repeat_byte(0x62),
-            buyer_sig: sig(0x60),
-            proof: witness(0x63),
-        },
-        KernelOp::AttestByWalletCode {
-            role: AttesterRole::Buyer,
-            target: commitment(7),
-            clause_id: B256::repeat_byte(0x71),
-            stage: 2,
-            content_ref: B256::repeat_byte(0x72),
-            authorization: Bytes::new(),
-            proof: witness(0x73),
-        },
-        KernelOp::AttestByWalletCode {
-            role: AttesterRole::Seller,
-            target: commitment(8),
-            clause_id: B256::repeat_byte(0x81),
-            stage: 3,
-            content_ref: B256::repeat_byte(0x82),
-            authorization: Bytes::from(vec![0x01, 0x02, 0x03]),
-            proof: AttestationWitness {
-                clause_data_hash: B256::repeat_byte(0x83),
-                inclusion_proof: vec![],
-            },
-        },
-    ];
-    for op in &ops {
-        match op {
-            KernelOp::Commit { .. }
-            | KernelOp::Resolve { .. }
-            | KernelOp::ResolveByWalletCode { .. }
-            | KernelOp::AttestAsSeller { .. }
-            | KernelOp::AttestAsBuyer { .. }
-            | KernelOp::AttestByWalletCode { .. } => {}
-        }
-    }
-    ops
-}
 
 /// Serialize as SP1's stdin does, read back as the guest does, and hold the
 /// two to each other: every field, and the bytes again.
@@ -209,11 +108,7 @@ fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
         verifying_contract: CORE,
         block_timestamp: 1000,
         operations: vec![
-            KernelOp::Commit {
-                commitment: order.clone(),
-                buyer_sig: sign_commitment(&order, &domain, &buyer),
-                seller_sig: sign_commitment(&order, &domain, &make_signing_key(SELLER1_KEY)),
-            },
+            signed_commit(&order, BUYER_KEY, SELLER1_KEY),
             KernelOp::Resolve {
                 process_id,
                 running_total: order.payment,

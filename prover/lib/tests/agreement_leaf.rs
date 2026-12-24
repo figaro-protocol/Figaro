@@ -12,15 +12,9 @@ use figaro_kernel::types::*;
 mod common;
 use common::run_both_with_state;
 use figaro_test_support::{
-    domain, empty_snapshot, make_signing_key, sign_commitment, sign_digest, BUYER, BUYER_KEY,
-    CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    domain, empty_snapshot, make_signing_key, provenance_leaf_bytes, provenance_leaf_key,
+    sign_digest, signed_commit, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
 };
-
-/// The reserved provenance leaf's key — a constant of the agreement
-/// format, never a clause key.
-fn provenance_key() -> B256 {
-    keccak256(b"figaro-agreement-provenance")
-}
 
 /// The guest's leaf of the agreement format, held to a vector computed outside
 /// Rust with Foundry's `cast`: `cast keccak $(cast keccak $(cast concat-hex
@@ -35,17 +29,9 @@ fn the_agreement_leaf_is_the_double_hash_of_key_and_content() {
     );
 }
 
-/// The provenance leaf's canonical JSON, over both keys.
+/// The hash of the provenance leaf's canonical JSON, over both keys.
 fn provenance_leaf_data_hash(agreement_hash: &B256, process_design: &B256) -> B256 {
-    let hex = |w: &B256| -> String { w.iter().map(|b| format!("{b:02x}")).collect() };
-    keccak256(
-        format!(
-            "{{\"agreementHash\":\"0x{}\",\"processDesignHash\":\"0x{}\"}}",
-            hex(agreement_hash),
-            hex(process_design)
-        )
-        .as_bytes(),
-    )
+    keccak256(provenance_leaf_bytes(agreement_hash, process_design))
 }
 
 fn agreement() -> B256 {
@@ -74,24 +60,26 @@ fn provenance_attestation(
         token: TOKEN,
         payment: U256::from(100u64),
         running_total: U256::from(100u64),
-        checkout_hash: format_leaf(&provenance_key(), &committed),
+        checkout_hash: format_leaf(&provenance_leaf_key(), &committed),
         salt: U256::from(7u64),
         commit_deadline: U256::from(2000u64),
     };
     let (order_hash, process_id) = derive_commitment_ids(&domain, &order);
     let digest = typed_data_hash(
         &domain,
-        &attest_buyer_struct_hash(&process_id, &order_hash, &provenance_key(), 0, &content_ref),
+        &attest_buyer_struct_hash(
+            &process_id,
+            &order_hash,
+            &provenance_leaf_key(),
+            0,
+            &content_ref,
+        ),
     );
     let operations = vec![
-        KernelOp::Commit {
-            commitment: order.clone(),
-            buyer_sig: sign_commitment(&order, &domain, &buyer),
-            seller_sig: sign_commitment(&order, &domain, &make_signing_key(SELLER1_KEY)),
-        },
+        signed_commit(&order, BUYER_KEY, SELLER1_KEY),
         KernelOp::AttestAsBuyer {
             target: order,
-            clause_id: provenance_key(),
+            clause_id: provenance_leaf_key(),
             stage: 0,
             content_ref,
             buyer_sig: sign_digest(&buyer, &digest),
@@ -137,7 +125,7 @@ fn a_provenance_attestation_is_accepted_on_inclusion_alone() {
         let (_, _, events, _) =
             run_both_with_state(&input).expect("the provenance attestation applies");
         assert_eq!(events.attestations.len(), 1);
-        assert_eq!(events.attestations[0].clause_id, provenance_key());
+        assert_eq!(events.attestations[0].clause_id, provenance_leaf_key());
         assert_eq!(events.attestations[0].process_id, process_id);
         assert_eq!(events.attestations[0].content_ref, content_ref);
     }
