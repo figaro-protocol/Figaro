@@ -38,20 +38,13 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 bash "$ROOT/scripts/bench-stamp.sh" "$0"
+# shellcheck source=bench-common.sh
+source "$ROOT/scripts/bench-common.sh"
 
 MAKE_ONLY=0
 if [ "${1:-}" = "--make-only" ]; then MAKE_ONLY=1; shift; fi
 
-if [ "$MAKE_ONLY" = "0" ]; then
-    if ! command -v certoraRun >/dev/null 2>&1; then
-        echo "❌ certoraRun not found on PATH. Install: pip install certora-cli"
-        exit 127
-    fi
-    if [ -z "${CERTORAKEY:-}" ]; then
-        echo "❌ CERTORAKEY env var not set."
-        exit 127
-    fi
-fi
+if [ "$MAKE_ONLY" = "0" ]; then need_certora; fi
 
 CONTRACT="src/core/verifier/FigaroBatchVerifier.sol"
 ALL=(root-1 root-2 root-3 root-4 ops-1 ops-2 ops-3)
@@ -120,19 +113,16 @@ PY
 }
 
 # The names of the rules a run reports as failed, sorted, one per line, read
-# from two places in the tool's output. The result lines: every result that is
-# not SUCCESS and is not a met satisfy's line (the reading
-# `scripts/test-certora.sh` states in its header). And the list the tool prints
+# from two places in the tool's output. The result lines that report a failure
+# (certora_failed_results, the reading `scripts/test-certora.sh` states in its
+# header). And the list the tool prints
 # after "Prover found violations", one `[rule] <name>:` line for each violated
 # rule: certora-cli 8.21.0 prints one result line for a parametric rule, naming
 # one function it was checked against, so a violation on another function shows
 # only in that list.
 failed_rules() {
     {
-        grep -E '^Result for [^:]+: ' "$1" \
-            | grep -vE ': SUCCESS$' \
-            | grep -vE ': Satisfy_[^:]*: FAIL(: |$)' \
-            | sed -E 's/^Result for ([^:]+): .*/\1/'
+        certora_failed_results "$1" | sed -E 's/^Result for ([^:]+): .*/\1/'
         sed -n '/Prover found violations/,$p' "$1" \
             | sed -nE 's/^\[rule\] ([^:]+):.*/\1/p'
     } | sort -u

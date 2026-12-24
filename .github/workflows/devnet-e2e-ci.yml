@@ -86,6 +86,8 @@ on:
             - "scripts/seed/**"
             - "scripts/deploy-common.sh"
             - "scripts/anvil-fork.sh"
+            - "scripts/devstack-common.sh"
+            - ".github/actions/devnet-chain/**"
             - ".github/actions/devnet-stack/**"
             - ".github/actions/node/**"
             - ".github/actions/relay-toolchain/**"
@@ -146,7 +148,7 @@ jobs:
                                       ;;
                                   # The rest of the stack the push trigger
                                   # watches: the spine.
-                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|test/fixtures/anvilAccounts.ts|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/safe-treasury.mjs|scripts/fixtures/*|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/deploy-sepolia.sh|scripts/fork-rehearsal.sh|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
+                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|test/fixtures/anvilAccounts.ts|scripts/deploy-local.sh|scripts/devstack-common.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/safe-treasury.mjs|scripts/fixtures/*|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/deploy-sepolia.sh|scripts/fork-rehearsal.sh|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
                                       scope=spine
                                       ;;
                               esac

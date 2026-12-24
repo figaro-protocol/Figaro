@@ -60,6 +60,7 @@ import { mnemonicToAccount } from "viem/accounts";
 import { SAFE_1_4_1, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
 import { SAFE_ABI, safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
+import { mined } from "./mined.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(here, "safe-treasury.mjs");
@@ -201,7 +202,7 @@ test("3. a second `ensure` sends nothing, and the factory refuses a second creat
 test("4. a treasury transfer runs only with the threshold's owners", async () => {
     const amount = parseEther("1");
     const fund = await wallet(creator).sendTransaction({ to: derived, value: parseEther("2") });
-    await pub.waitForTransactionReceipt({ hash: fund });
+    await mined(pub, fund, "funding the Safe");
     const safeNonce = () => pub.readContract({ address: derived, abi: SAFE_ABI, functionName: "nonce" });
     const before = await pub.getBalance({ address: recipient });
     const quiet = () => {};

@@ -182,9 +182,11 @@ function resolveAddress(spec, label) {
 function builtSequencerGuest() {
     const bin = path.join(root, "prover/target/release/sequencer");
     if (!fs.existsSync(bin)) return null;
-    const run = spawnSync(bin, ["--vkey"], { encoding: "utf8" });
-    const line = (run.stdout ?? "").split("\n").find((l) => l.startsWith("SP1_PROGRAM_VKEY="));
-    return line ? line.slice("SP1_PROGRAM_VKEY=".length).trim() : null;
+    // relay_vkey (scripts/deploy-common.sh) is the one read of a relay's key,
+    // and the read deploy-local.sh pinned the devnet's verifier by: a binary
+    // it takes no key from left the dev constant pinned.
+    const run = spawnSync("bash", ["-c", 'source "$1" && relay_vkey "$2"', "bash", path.join(root, "scripts/deploy-common.sh"), bin], { encoding: "utf8" });
+    return run.status === 0 ? run.stdout.trim() : null;
 }
 
 async function expectValue(label, spec, got) {

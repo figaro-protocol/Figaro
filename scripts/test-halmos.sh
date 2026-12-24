@@ -34,7 +34,7 @@
 #
 # Prerequisites (one-time):
 #   brew install z3           # Z3 SMT solver (macOS)
-#   pipx install halmos       # Halmos CLI (Python)
+#   pipx install "halmos==$(scripts/tool-version.sh halmos)"   # Halmos CLI (Python), the release tool-versions states
 #
 # Verify your environment before running:
 #   which z3 halmos
@@ -100,17 +100,10 @@ fi
 
 # ── Environment checks ─────────────────────────────────────────────────────
 
-if ! command -v halmos >/dev/null 2>&1; then
-    echo "❌ halmos not found on PATH."
-    echo "   Install with: pipx install halmos"
-    exit 127
-fi
-
-if ! command -v z3 >/dev/null 2>&1; then
-    echo "❌ z3 not found on PATH."
-    echo "   Install with: brew install z3  (macOS)"
-    exit 127
-fi
+# shellcheck source=bench-common.sh
+source "$(dirname "$0")/bench-common.sh"
+need_tool halmos "Install with: pipx install \"halmos==$(bash "$(dirname "$0")/tool-version.sh" halmos)\""
+need_tool z3 "Install with: brew install z3  (macOS)"
 
 echo "🔎 Using:"
 echo "   $(command -v halmos) — $(halmos --version 2>&1 | head -1)"
@@ -121,11 +114,12 @@ echo ""
 # Per-assertion timeout in ms. 600000 = 10 minutes.
 : "${HALMOS_SOLVER_TIMEOUT_MS:=600000}"
 
-CORE_ARGS=(
-    --contract HalmosFigaroCore
+# The solver and its budget, the same for every pass.
+SOLVER_ARGS=(
     --solver z3
     --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS"
 )
+CORE_ARGS=(--contract HalmosFigaroCore "${SOLVER_ARGS[@]}")
 
 # ── Pass 1: nine fast properties, batched ───────────────────────────────────
 
@@ -162,8 +156,7 @@ echo ""
 
 run_pass "Pass 3 (MembersRegistry)" \
     --contract HalmosMembersRegistry \
-    --solver z3 \
-    --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
+    "${SOLVER_ARGS[@]}" \
     "$@"
 
 echo ""
@@ -180,8 +173,7 @@ echo ""
 
 run_pass "Pass 4 (KeyRegistry)" \
     --contract HalmosKeyRegistry \
-    --solver z3 \
-    --solver-timeout-assertion "$HALMOS_SOLVER_TIMEOUT_MS" \
+    "${SOLVER_ARGS[@]}" \
     "$@"
 
 echo ""

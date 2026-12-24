@@ -44,6 +44,7 @@ import { foundry } from "viem/chains";
 // The SDK by its build output: the workspace is not linked at the repo root.
 import { buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
+import { mined } from "./mined.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
@@ -109,13 +110,12 @@ async function deploy(key, artifactName, args = []) {
     const artifact = JSON.parse(fs.readFileSync(path.join(root, "out", `${artifactName}.sol`, `${artifactName}.json`), "utf8"));
     const w = wallet(key);
     const hash = await w.deployContract({ abi: artifact.abi, bytecode: artifact.bytecode.object, args });
-    const receipt = await pub.waitForTransactionReceipt({ hash });
+    const receipt = await mined(pub, hash, `the deployment of ${artifactName}`);
     return { address: receipt.contractAddress, abi: artifact.abi };
 }
 async function send(key, address, abi, functionName, args = [], value) {
     const hash = await wallet(key).writeContract({ address, abi, functionName, args, value });
-    const receipt = await pub.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`${functionName} reverted`);
+    await mined(pub, hash, functionName);
 }
 
 async function main() {

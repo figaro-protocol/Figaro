@@ -108,6 +108,31 @@ check fails with "the node returned no latest block", where it said "the latest 
 fee". A block that has no base fee, and a read that fails, are reported as before.
 `the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read` in `payment.rs` holds the
 three.
+### The relay's release builds its guest by the box's recipe; scripts and workflows share one copy of each step
+
+`sequencer-release.yml` built the guest in SP1's image named by its tag alone, while
+`scripts/prover-box/build-guest.sh` pulls the image by a pinned digest. The release now runs that
+script (through `.github/actions/box-build`, as the key preview does), so a release refuses a checkout
+that differs from the tagged commit and builds in the pinned image; its notes give the same command.
+Nothing the guest is built from changed.
+
+A caller meets these changes:
+
+- **A relay's verification key** is read by `relay_vkey` (`scripts/deploy-common.sh`) at every shell
+  and workflow site and in `scripts/check-deployment.mjs`: a key is `0x` and 64 hex digits from a
+  run that ended with status 0. `deploy-local.sh` no longer exports a malformed value, and
+  `test-deploy-resume.sh` refuses when the relay prints no key; the walkaway workflow takes upper-case
+  digits.
+- **Tool releases** (Foundry, Halmos, Medusa, TLC with its sha256) are stated in `tool-versions` and
+  read with `scripts/tool-version.sh`; `scripts/fetch-tlc.sh` downloads the TLC jar CI runs.
+- **The local chain** is started by `start_devnet_anvil` (`scripts/devstack-common.sh`) for
+  `devup.sh` and CI, with as many accounts as `test/fixtures/anvilAccounts.ts` holds.
+  `scripts/setup-local.sh` is gone: `devup.sh` is the one way to bring up the devnet.
+- **Coverage** leaves out the tests `scripts/coverage.sh` names, and `foundry.toml`'s coverage
+  profile names none.
+- **Import remappings** are `remappings.txt`'s alone; `foundry.toml` states none, and forge resolves
+  the same eight as before.
+- `scripts/test-tla.sh` finds a `TLA2TOOLS` given as an absolute path.
 
 ### The data explorer ranks nothing
 

@@ -32,12 +32,9 @@
 set -e
 bash "$(dirname "$0")/bench-stamp.sh" "$0"
 
-if ! command -v echidna >/dev/null 2>&1; then
-    echo "❌ echidna not found on PATH."
-    echo "   Install: brew install echidna"
-    echo "   Or download: https://github.com/crytic/echidna/releases"
-    exit 127
-fi
+# shellcheck source=bench-common.sh
+source "$(dirname "$0")/bench-common.sh"
+need_tool echidna "Install: brew install echidna" "Or download: https://github.com/crytic/echidna/releases"
 
 echo "🔎 Using: $(command -v echidna)"
 echidna --version 2>&1 | head -1

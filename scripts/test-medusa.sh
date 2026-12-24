@@ -15,7 +15,7 @@
 # Coverage reports (HTML and LCOV) land in medusa/corpus/coverage/.
 #
 # Prerequisites (one-time):
-#   go install github.com/crytic/medusa@v1.5.1
+#   go install "github.com/crytic/medusa@$(scripts/tool-version.sh medusa)"   # the release tool-versions states
 #   # crytic-compile (pip) is the compilation platform, as for Echidna
 #
 # Usage:
@@ -38,7 +38,7 @@ if [ -z "$MEDUSA" ] && command -v go >/dev/null 2>&1; then
 fi
 if [ -z "$MEDUSA" ]; then
     echo "❌ medusa not found on PATH or in \$(go env GOPATH)/bin."
-    echo "   Install: go install github.com/crytic/medusa@v1.5.1"
+    echo "   Install: go install github.com/crytic/medusa@$(bash "$(dirname "$0")/tool-version.sh" medusa)"
     exit 127
 fi
 
