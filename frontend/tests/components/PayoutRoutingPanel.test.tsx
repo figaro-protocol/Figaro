@@ -52,6 +52,7 @@ const client = {
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 
 const RECIPIENT = "0x0000000000000000000000000000000000005e11";
 const ROUTER = "0x00000000000000000000000000000000000d15e5" as const;
@@ -161,5 +162,19 @@ describe("PayoutRoutingPanel", () => {
         expect(setContract).toHaveBeenLastCalledWith(ROUTER);
         rerender(<PayoutRoutingPanel currency={TOKEN} />);
         expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
+    });
+
+    it("a write this browser's storage refuses says so, and never calls a well-formed address invalid", () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        named.contract = null;
+        render(<PayoutRoutingPanel currency={TOKEN} />);
+        setContract.mockReturnValueOnce(false);
+        fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: ROUTER } });
+        fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
+        const line = screen.getByTestId("payout-routing-contract-error").textContent ?? "";
+        expect(line).toBe(STORAGE_REFUSED_SETTING);
+        expect(line).not.toMatch(/Not a valid address/);
+        // Nothing was named: the setting stays open on what was typed.
+        expect((screen.getByTestId("payout-routing-contract-input") as HTMLInputElement).value).toBe(ROUTER);
     });
 });

@@ -13,7 +13,9 @@ import { payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composabi
 import useTokenApproval from "@/lib/core/useTokenApproval";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { isValidAddress } from "@/lib/shared/evm";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMounted } from "@/lib/shared/useMounted";
 
 interface LegDraft {
@@ -60,7 +62,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
     const decimalsReady = decimals !== undefined;
     const { data: symbol } = useTokenSymbol(currency);
     const [legs, setLegs] = useState<LegDraft[]>([{ recipient: "", amount: "" }]);
-    const [error, setError] = useState<string | null>(null);
+    const { error, run } = useBusyAction();
     const [routedTx, setRoutedTx] = useState<Hex | null>(null);
     const [draftContract, setDraftContract] = useState("");
     const [editingContract, setEditingContract] = useState(false);
@@ -76,9 +78,12 @@ export function PayoutRoutingPanel({ currency }: Props) {
             setContractError(null);
             setEditingContract(false);
             setDraftContract("");
-        } else {
-            setContractError(`Not a valid address: ${draftContract.trim() || "(empty)"}`);
+            return;
         }
+        // The write refuses text that is no address, and it fails when this
+        // browser's storage refuses it: two facts, two sentences.
+        const typed = draftContract.trim();
+        setContractError(isValidAddress(typed) ? STORAGE_REFUSED_SETTING : `Not a valid address: ${typed || "(empty)"}`);
     };
 
     const parsedLegs = (): PayoutLeg[] => legs.map((leg) => ({
@@ -91,13 +96,9 @@ export function PayoutRoutingPanel({ currency }: Props) {
 
     const route = async () => {
         if (!decimalsReady) return;
-        setError(null);
-        try {
-            const routed = parsedLegs();
-            setRoutedTx(await routeTokenPayout(currency, routed));
-        } catch (cause) {
-            setError(extractErrorMessage(cause, "Payout routing failed."));
-        }
+        await run("Payout routing failed.", async () => {
+            setRoutedTx(await routeTokenPayout(currency, parsedLegs()));
+        });
     };
 
     // An amount that cannot be read is zero here, so its leg is incomplete.
