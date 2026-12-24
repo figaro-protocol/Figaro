@@ -7,6 +7,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import "../support/mounted";
 import { WALLET } from "../support/parties";
 import { render } from "@testing-library/react";
@@ -18,7 +19,6 @@ const EMPTY_CORPUS = emptyCorpus();
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams({ view: "wallet", wallet: WALLET })));
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => present(EMPTY_CORPUS) }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 

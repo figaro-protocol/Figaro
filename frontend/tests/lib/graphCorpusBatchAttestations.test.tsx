@@ -23,8 +23,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
@@ -42,11 +43,10 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 // is the count of events.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ASSEMBLIES.current ?? NO_ASSEMBLIES }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { readCorpus } from "../support/readCorpus";
 import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
 import { DataExplorer } from "@/components/data/DataExplorer";
 
@@ -64,12 +64,6 @@ function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
     );
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 /** The attestation layer as the page draws it: the corpus line, the layer's count, the family's row. */
 async function renderAttestationLayer() {

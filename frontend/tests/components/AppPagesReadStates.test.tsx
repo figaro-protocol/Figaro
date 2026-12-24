@@ -20,6 +20,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { PROCESS, WALLET } from "../support/parties";
@@ -87,7 +88,6 @@ vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: () =>
 // /data/explore: the graph corpus is the page's one network read; no analyst
 // endpoint is configured, so the prompt box reads nothing.
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => m.corpusRead }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 import AuditPage from "@/app/(app)/audit/page";

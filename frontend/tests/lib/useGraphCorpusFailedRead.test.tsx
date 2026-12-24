@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import "../support/mounted";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
@@ -60,7 +61,6 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: () => undefined, push: () => undefined }),
     useSearchParams: () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" }),
 }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";

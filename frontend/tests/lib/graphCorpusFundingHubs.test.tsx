@@ -14,7 +14,6 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { renderHook, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, encodeEventTopics, parseAbi, type Hex } from "viem";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 
@@ -55,7 +54,7 @@ vi.mock("@/lib/registries/assemblyChoices", () => ({
 }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { readCorpus } from "../support/readCorpus";
 import { venuePosture, venuePostureNote } from "@/lib/data/explorer";
 
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
@@ -81,12 +80,6 @@ function transfer(token: string, from: string, to: string, value: bigint, tx: He
 const ORDER_A = word(0xa1);
 const ORDER_B = word(0xb1);
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 describe("/data/explore derives each commit's swap coordinator from its own transaction", () => {
     beforeEach(() => {

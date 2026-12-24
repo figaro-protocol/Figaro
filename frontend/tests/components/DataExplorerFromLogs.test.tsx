@@ -14,6 +14,7 @@ import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/partie
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
+import { emitsFrom } from "../support/historyViewMock";
 
 const { NO_ASSEMBLIES, nav } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
@@ -40,9 +41,7 @@ const resolved = orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: O
 const processClosed = processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
 
 function coreEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === CORE ? (logs[opts.eventName] ?? []) : [],
-    );
+    emitsFrom(cachedGetLogsMock, CORE, logs);
 }
 
 describe("DataExplorer over the Core's own logs", () => {

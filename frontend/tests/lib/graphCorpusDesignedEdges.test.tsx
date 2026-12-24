@@ -25,8 +25,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
-import { render, renderHook, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
 import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
@@ -40,11 +41,10 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => CHOICES.current }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { readCorpus } from "../support/readCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
 import { drawMarkets } from "@/lib/data/explorer";
 
@@ -100,12 +100,6 @@ function chainAnswers(logs: { at: string; event: string; rows: FixtureLog[] }[])
         logs.filter((l) => l.at === opts.address.toLowerCase() && l.event === opts.eventName).flatMap((l) => l.rows));
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 const designEntries = [
     { id: "a", follows: ["r"] },
