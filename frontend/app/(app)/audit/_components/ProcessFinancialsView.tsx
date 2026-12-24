@@ -3,7 +3,7 @@
 /**
  * ProcessFinancialsView — the financial statements for one process.
  *
- * Reads the process's orders from `useProcessOrders`, projects them through the
+ * Takes the process's orders as the page read them, projects them through the
  * SDK's `projectAllFinancialStatements` — one statement per seller, holding
  * that seller's own position, plus one consolidated statement that is the
  * process's own ledger (the balance held against the buyer's and the sellers'
@@ -21,7 +21,6 @@
  */
 
 import { useChainId } from "wagmi";
-import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { readOrderFeesPaid, withOrderFees, type OrderFeesPaid } from "@/lib/data/audit/orderFeesPaid";
@@ -34,10 +33,11 @@ import type { Order } from "@/lib/core/store";
 
 interface Props {
     processId: string;
+    /** The process's orders, as the page read them. */
+    read: NetworkRead<Order[]>;
 }
 
-export function ProcessFinancialsView({ processId }: Props) {
-    const read = useProcessOrders(processId);
+export function ProcessFinancialsView({ processId, read }: Props) {
     // An order read that failed says so in the place of the statements, and
     // shows no statement; the other sections of the page, which read the same
     // orders, then render nothing, so the page says it once.

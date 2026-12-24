@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId } from "wagmi";
-import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -29,6 +28,7 @@ import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
+import { orderCheckoutHashes } from "./orderCheckoutHashes";
 
 /**
  * Clause evidence — the on-page rendering of the same `clauseData` +
@@ -153,11 +153,11 @@ function keptClauseData(order: Order, agreement: Agreement, holder: WitnessHolde
  *  presentations' check is not run again on every render. */
 const NO_ATTESTATIONS: AttestationRecord[] = [];
 
-export function ProcessClauseEvidence({ processId }: { processId: string }) {
+/** `read` is the process's orders as the page read them. */
+export function ProcessClauseEvidence({ read }: { read: NetworkRead<Order[]> }) {
     // Both resolution paths: the order readers fold the verifier's events
     // beside the Core's, so batched orders reach the verdict below. A failed
     // order read renders nothing.
-    const read = useProcessOrders(processId);
     if (read.status !== "present") return null;
     return <ClauseEvidence orders={read.value} />;
 }
@@ -172,10 +172,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // Whose kept copies this page reads: the wallet connected, on this chain.
     const holder = useWitnessHolder();
 
-    const checkoutHashes = useMemo(
-        () => orders.map((o) => o.checkoutHash).filter((h): h is string => Boolean(h)),
-        [orders],
-    );
+    const checkoutHashes = useMemo(() => orderCheckoutHashes(orders), [orders]);
     // Each agreement as a network read: one in flight shows the loading line in
     // its order's block, one that failed to load is named in the list of what
     // the evidence lacks.

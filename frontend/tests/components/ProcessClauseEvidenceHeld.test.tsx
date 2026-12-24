@@ -18,7 +18,6 @@ const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCE
 const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agreementReads: new Map<string, unknown>() }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
@@ -96,7 +95,7 @@ const row = (ref: string) => ({
 describe("ProcessClauseEvidence names missing only what this device does not hold", () => {
     it("a held private attestation is not named missing; one not held is", async () => {
         rows.splice(0, rows.length, row(HELD_REF), row(NOT_HELD_REF));
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         await screen.findAllByTestId(`audit-content-ref-${spec.clauseKey}-1`);
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain(NOT_HELD_REF);
@@ -114,7 +113,7 @@ describe("ProcessClauseEvidence tells a withheld clause from a clause signed wit
         agreementReads.clear();
         agreementReads.set(ORDERS.value[0].checkoutHash, present(agreement));
         rows.splice(0, rows.length);
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         return screen.findByTestId(`audit-order-${ORDER}`);
     }
 

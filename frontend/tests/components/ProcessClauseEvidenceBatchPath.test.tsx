@@ -31,7 +31,6 @@ const orderOf = (orderHash: string) => ({ orderHash, processId: PROCESS, checkou
 const read = vi.hoisted(() => ({ orders: { status: "present", value: [] as unknown[] } }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => read.orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => new Map() }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
@@ -77,7 +76,7 @@ describe("ProcessClauseEvidence on both paths", () => {
         logs.read = async (address) => address === COORD
             ? [emitted(COORD, 5n, ORDER, DIRECT_REF)]
             : [emitted(VERIFIER, 6n, `0x${"0b".repeat(32)}`, `0x${"ee".repeat(32)}` as Hex), emitted(VERIFIER, 7n, ORDER, BATCH_REF)];
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={read.orders as never} />);
         const refs = await screen.findAllByTestId(`audit-content-ref-${spec.clauseKey}-1`);
         expect(refs).toHaveLength(2);
         expect(refs[0].textContent).toContain(DIRECT_REF);
@@ -89,7 +88,7 @@ describe("ProcessClauseEvidence on both paths", () => {
 
     it("when the orders change, shows the loading line until their own attestations are read, never the earlier orders' answer", async () => {
         logs.read = async () => [];
-        const view = render(<ProcessClauseEvidence processId={PROCESS} />);
+        const view = render(<ProcessClauseEvidence read={read.orders as never} />);
         await screen.findByText("No clause evidence recorded for this process yet.");
 
         // Another order is read into the process; its attestations are in flight.
@@ -101,7 +100,7 @@ describe("ProcessClauseEvidence on both paths", () => {
             return address === COORD ? [emitted(COORD, 9n, LATER, DIRECT_REF)] : [];
         };
         read.orders = { status: "present", value: [orderOf(ORDER), orderOf(LATER)] };
-        view.rerender(<ProcessClauseEvidence processId={PROCESS} />);
+        view.rerender(<ProcessClauseEvidence read={read.orders as never} />);
         expect(screen.getByText("Loading…")).toBeTruthy();
         expect(screen.queryByText("No clause evidence recorded for this process yet.")).toBeNull();
         release();
@@ -110,12 +109,12 @@ describe("ProcessClauseEvidence on both paths", () => {
 
     it("names the attestations as missing when their read fails, and nothing when it succeeds", async () => {
         logs.read = async () => [];
-        const ok = render(<ProcessClauseEvidence processId={PROCESS} />);
+        const ok = render(<ProcessClauseEvidence read={read.orders as never} />);
         await screen.findByText("No clause evidence recorded for this process yet.");
         expect(screen.queryByTestId("audit-missing-parts")).toBeNull();
         ok.unmount();
         logs.read = async () => { throw new Error("rpc down"); };
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={read.orders as never} />);
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain("Attestations of this process");
     });

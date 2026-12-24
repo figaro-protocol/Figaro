@@ -42,7 +42,6 @@ const { wallet, orders, bodies } = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => wallet.address, chainId: 31337 }));
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => orders }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
 vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
@@ -113,7 +112,7 @@ const notLoaded = (checkoutHash: string) => `the agreement under checkoutHash ${
 describe("the audit's clause evidence reads the agreements the connected wallet witnessed", () => {
     it("the buyer, a party to every order, sees the committed clauses of both", async () => {
         wallet.address = BUYER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${ITEM.clauseKey}`);
         await screen.findByTestId(`audit-clause-${DELIVERY.clauseKey}`);
         const evidence = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -124,7 +123,7 @@ describe("the audit's clause evidence reads the agreements the connected wallet 
 
     it("a seller sees its own order's clauses; the other order's agreement is named as not loaded", async () => {
         wallet.address = COURIER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${DELIVERY.clauseKey}`);
         await waitFor(() => expect(screen.getByTestId("audit-clause-evidence").textContent).toContain(notLoaded(checkoutA)));
         expect(screen.queryByTestId(`audit-clause-${ITEM.clauseKey}`)).toBeNull();
@@ -132,7 +131,7 @@ describe("the audit's clause evidence reads the agreements the connected wallet 
     });
 
     it("a visitor with no wallet sees no committed clause; both agreements are named as not loaded", async () => {
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await waitFor(() => {
             const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
             expect(text).toContain(notLoaded(checkoutA));

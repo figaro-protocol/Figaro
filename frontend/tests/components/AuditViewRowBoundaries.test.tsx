@@ -31,7 +31,6 @@ const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ordersRead.current }));
 vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/data/audit/orderFeesPaid")>()),
     readOrderFeesPaid: async () => ({ byOrder: new Map(), missing: [] }),
@@ -89,7 +88,7 @@ describe("/audit/view — every row names what backs it", () => {
             orderHash: ORDER, processId: PROCESS, attester: SELLER,
             clauseId: spec.clauseKey, stage: 1, contentRef: `0x${String(n).repeat(64)}`, transactionHash: null, blockNumber: 5 + n, universe: "direct",
         })));
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ordersRead.current as never} />);
 
         for (const party of ["buyer", "seller"]) {
             expectLabel(await screen.findByTestId(`audit-sig-${party}-${ORDER}`), "protocol-enforced");
@@ -117,7 +116,7 @@ describe("/audit/view — every row names what backs it", () => {
             order(`0x${"01".repeat(32)}`, SELLER, 100n, 100n, OrderState.Resolved, 4),
             order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),
         ]);
-        render(<ProcessFinancialsView processId={PROCESS} />);
+        render(<ProcessFinancialsView processId={PROCESS} read={ordersRead.current as never} />);
         const lines = await screen.findAllByTestId("document-line");
         const entries = screen.getAllByTestId("document-entry");
         expect(lines.length).toBeGreaterThan(0);

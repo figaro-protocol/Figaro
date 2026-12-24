@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { QueryParamPage, processIdParam } from "@/components/shared/QueryParamPage";
 import { ProcessFinancialsView } from "../_components/ProcessFinancialsView";
 import { ProcessClauseEvidence } from "../_components/ProcessClauseEvidence";
+import { orderCheckoutHashes } from "../_components/orderCheckoutHashes";
 import { HashVerifier } from "../_components/HashVerifier";
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 import { AgreementPinErasure } from "@/components/runtime/AgreementPinErasure";
@@ -28,10 +29,7 @@ function ProcessDisputeSection({ processId, read }: { processId: string; read: N
 }
 
 function ProcessDispute({ processId, orders }: { processId: string; orders: Order[] }) {
-    const checkoutHashes = useMemo(
-        () => orders.map((o) => o.checkoutHash).filter((h): h is string => Boolean(h)),
-        [orders],
-    );
+    const checkoutHashes = useMemo(() => orderCheckoutHashes(orders), [orders]);
     const agreements = useProcessAgreements(checkoutHashes);
 
     // Layer-3 recourse is whatever the assembly's dispute-resolution clauses
@@ -61,8 +59,8 @@ export function ProcessAuditClient() {
 }
 
 function ProcessAudit({ processId }: { processId: `0x${string}` }) {
-    // The process's orders, read once from the chain: the dispute section and
-    // the hash search both work over this read, with or without a wallet.
+    // The process's orders, read once from the chain: every section below
+    // works over this read, with or without a wallet.
     const ordersRead = useProcessOrders(processId);
     return (
         <div className="container mx-auto px-6 py-10 max-w-5xl space-y-12" data-testid="audit-page">
@@ -78,10 +76,10 @@ function ProcessAudit({ processId }: { processId: `0x${string}` }) {
                 </p>
             </header>
 
-            <ProcessFinancialsView processId={processId} />
+            <ProcessFinancialsView processId={processId} read={ordersRead} />
 
             <div className="border-t border-default pt-12">
-                <ProcessClauseEvidence processId={processId} />
+                <ProcessClauseEvidence read={ordersRead} />
             </div>
 
             <div className="border-t border-default pt-12">

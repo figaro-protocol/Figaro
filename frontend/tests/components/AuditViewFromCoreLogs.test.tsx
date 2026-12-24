@@ -33,6 +33,7 @@ vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAudit
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
+import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { shownEntry, shownLine } from "../support/statementRows";
@@ -52,6 +53,14 @@ const spec = pinSpec({
     fields: [{ name: "term", type: "string", required: true }],
     stages: {},
 });
+
+/** Each view over the page's one read of the process's orders, the real hook's. */
+function Financials() {
+    return <ProcessFinancialsView processId={PROCESS} read={useProcessOrders(PROCESS)} />;
+}
+function Evidence() {
+    return <ProcessClauseEvidence read={useProcessOrders(PROCESS)} />;
+}
 
 let agreement1: { agreement: Agreement; checkoutHash: Hex };
 let agreement2: { agreement: Agreement; checkoutHash: Hex };
@@ -83,7 +92,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
     });
 
     it("the statements of an open process: each bond from the committed figures, the other process's order left out", async () => {
-        render(<ProcessFinancialsView processId={PROCESS} />);
+        render(<Financials />);
         const consolidated = await screen.findByTestId("document-financial-statements-process");
         // Twice each running total (300, 500) and twice each payment (300, 200).
         expect(shownEntry(consolidated, "Sellers' claims (Σ2G)")).toBe("1600");
@@ -101,7 +110,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
             orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: ORDER_2, processId: PROCESS, sellerPayout: 1200n, buyerPayout: 200n }),
         ];
         coreLogs.logs.ProcessResolved = [processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER })];
-        render(<ProcessFinancialsView processId={PROCESS} />);
+        render(<Financials />);
         const consolidated = await screen.findByTestId("document-financial-statements-process");
         // The second seller: its bond of 1000 back and its payment of 200.
         expect(shownLine(consolidated, "resolve-seller-payout", ORDER_2)).toBe("1200");
@@ -110,7 +119,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
     });
 
     it("the clause evidence shows each order the field its own agreement signed", async () => {
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<Evidence />);
         const first = await screen.findByTestId(`audit-order-${ORDER_1}`);
         const second = await screen.findByTestId(`audit-order-${ORDER_2}`);
         expect((await within(first).findByTestId(`audit-field-${spec.clauseKey}-term`)).textContent).toContain("first order's term");
@@ -120,7 +129,7 @@ describe("/audit/view reads its orders from the Core's logs", () => {
 
     it("an order whose agreement no one serves is named as missing, shows no field, and the other order keeps its own", async () => {
         agreements.delete(agreement2.checkoutHash);
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<Evidence />);
         const first = await screen.findByTestId(`audit-order-${ORDER_1}`);
         expect((await within(first).findByTestId(`audit-field-${spec.clauseKey}-term`)).textContent).toContain("first order's term");
         const missing = await screen.findByTestId("audit-missing-parts");
