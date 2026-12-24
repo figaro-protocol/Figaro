@@ -31,6 +31,7 @@ import {
 import { useWithdrawAgreement } from "@/lib/registries/useWithdrawStake";
 import { ReclaimStakeRow } from "@/components/registries/ReclaimStakeRow";
 import { hexEqual } from "@/lib/shared/evm";
+import { plural } from "@/lib/shared/utils";
 
 export function RegisteredAgreementsReclaim() {
     return (
@@ -105,7 +106,7 @@ function ReclaimAgreementRow({
             title={doc?.name ?? null}
             meta={
                 doc
-                    ? <>{clauseCount} clause{clauseCount === 1 ? "" : "s"}{" · block "}{row.blockNumber.toString()}</>
+                    ? <>{plural(clauseCount, "clause", "clauses")}{" · block "}{row.blockNumber.toString()}</>
                     : <>block {row.blockNumber.toString()}</>
             }
             stakeWithdrawn={row.stakeWithdrawn}

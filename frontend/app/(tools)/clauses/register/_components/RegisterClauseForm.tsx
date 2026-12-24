@@ -26,6 +26,7 @@ import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { noteRegistryWrite } from "@/lib/registries/registryWrites";
+import { plural } from "@/lib/shared/utils";
 import {
     useRegisterClause,
     type RegisterClauseOutcome,
@@ -150,7 +151,7 @@ export function RegisterClauseForm() {
                     role="alert"
                 >
                     <p className="text-sm font-semibold text-error-fg mb-2">
-                        Spec is not well-formed — fix {validation.errors.length} issue{validation.errors.length === 1 ? "" : "s"}:
+                        Spec is not well-formed — fix {plural(validation.errors.length, "issue", "issues")}:
                     </p>
                     <ul className="space-y-1">
                         {validation.errors.map((err, i) => (

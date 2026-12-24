@@ -13,6 +13,7 @@ import { formatRelative } from "@/lib/shared/formatTimestamp";
 import { designerEditHref } from "@/lib/designer/forkAssembly";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { LIST_ROW, TOOL_LINK } from "./toolClasses";
+import { plural } from "@/lib/shared/utils";
 
 export function DraftsList() {
     const [drafts, setDrafts] = useState<DraftIndexEntry[] | null>(null);
@@ -61,7 +62,7 @@ export function DraftsList() {
                         </p>
                         <p className="font-mono text-[11px] text-ink-muted mt-0.5">/{d.slug}</p>
                         <p className="text-xs text-ink-muted mt-1">
-                            {d.orderCount} order{d.orderCount === 1 ? "" : "s"} · last edited {formatRelative(d.updatedAt)}
+                            {plural(d.orderCount, "order", "orders")} · last edited {formatRelative(d.updatedAt)}
                         </p>
                     </div>
                     <div className="flex flex-col gap-2 shrink-0">
