@@ -54,6 +54,7 @@ vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000c0a01",
 }));
 
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import { quoteOrderFee, type FeeRecipientsClient } from "@/lib/fee/orderFee";
@@ -67,17 +68,7 @@ const FOUNDER = devnet.wallets.founder;
 const DESIGN_HASH = `0x${"ab".repeat(32)}` as `0x${string}`;
 const TX = `0x${"77".repeat(32)}` as `0x${string}`;
 const BASE_FEE = 3n * 10n ** 9n;
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: "0x1111111111111111111111111111111111111111",
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
+const COMMITMENT = madeUpCommitment({ payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n });
 const AGREEMENT = { clauses: [], provenance: { agreementHash: DESIGN_HASH, processDesignHash: DESIGN_HASH } } as unknown as Agreement;
 const FEE = orderFee(true, BASE_FEE);
 

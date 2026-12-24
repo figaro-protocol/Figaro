@@ -20,7 +20,7 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Agreement } from "@figaro-protocol/sdk";
-import { reviewedCommitment } from "../support/reviewedCommitment";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const withdrawn = vi.hoisted(() => new Set<string>());
 
@@ -64,7 +64,7 @@ describe("a withdrawn clause leaves the offer for a new composition", () => {
 
 describe("a withdrawn clause stays readable on an order that committed it", () => {
     const WINDOW = { windowStart: "2031-03-01T09:00:00Z", windowEnd: "2031-03-01T17:00:00Z" };
-    const commitment = reviewedCommitment({ payment: 10n, runningTotal: 10n });
+    const commitment = madeUpCommitment({ payment: 10n, runningTotal: 10n });
 
     it("the review shows its committed values, and its spec still names it", () => {
         const clause = keyOf("figaro-schedule");

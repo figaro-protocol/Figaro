@@ -8,7 +8,7 @@ import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { Agreement } from "@figaro-protocol/sdk";
-import { reviewedCommitment } from "../support/reviewedCommitment";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
@@ -29,7 +29,7 @@ const SPEC = {
 const PINNED = pinSpec(SPEC);
 const SEAL = `0x${"3c".repeat(32)}`;
 
-const commitment = reviewedCommitment();
+const commitment = madeUpCommitment();
 const agreement: Agreement = {
     version: "a1",
     buyer: commitment.buyer,

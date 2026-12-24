@@ -11,7 +11,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { Agreement, Hex } from "@figaro-protocol/sdk";
-import { reviewedCommitment } from "../support/reviewedCommitment";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: () => ({ decimals: undefined, ready: false, loading: true }),
@@ -19,7 +19,7 @@ vi.mock("@/lib/core/useTokenDecimals", () => ({
 
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 
-const commitment = reviewedCommitment();
+const commitment = madeUpCommitment();
 
 const base: Agreement = {
     version: "a1",

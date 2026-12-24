@@ -206,24 +206,26 @@ describe("re-assert committed clauses — the provenance leaf", () => {
     });
 });
 
+// A second order of the same process, to another seller. Committed second:
+// the Core accepts it at the running cumulative value plus its payment, so
+// its cumulative value is the larger.
+const SELLER_B = "0x5555555555555555555555555555555555555555" as const;
+const ORDER_B = `0x${"0b".repeat(32)}`;
+const AGREEMENT_B = `0x${"0e".repeat(32)}`;
+const orderB: Order = {
+    ...order,
+    orderHash: ORDER_B,
+    seller: SELLER_B,
+    runningTotal: 5n,
+    payment: 2n,
+    sellerBond: 10n,
+    buyerBond: 4n,
+    checkoutHash: AGREEMENT_B,
+};
+
 // A buyer is a party to every order of its process, so it holds one card per
 // order; each card names its order (position on the chain, seller).
 describe("re-assert committed clauses — several orders in one process", () => {
-    const SELLER_B = "0x5555555555555555555555555555555555555555" as const;
-    const ORDER_B = `0x${"0b".repeat(32)}`;
-    const AGREEMENT_B = `0x${"0e".repeat(32)}`;
-    // Committed second: the Core accepts it at the running cumulative value
-    // plus its payment, so its cumulative value is the larger.
-    const orderB: Order = {
-        ...order,
-        orderHash: ORDER_B,
-        seller: SELLER_B,
-        runningTotal: 5n,
-        payment: 2n,
-        sellerBond: 10n,
-        buyerBond: 4n,
-        checkoutHash: AGREEMENT_B,
-    };
     const agreements = new Map<string, Agreement>([
         [CHECKOUT_HASH, agreement],
         [AGREEMENT_B, { ...agreement, seller: SELLER_B }],
@@ -263,19 +265,6 @@ describe("witness-stage cards — several orders in one process", () => {
         description: "Declares one witness stage.",
         fields: [{ name: "note", type: "string", required: false }],
         stages: { "1": [{ name: "reading", type: "string", required: true }] },
-    };
-    const SELLER_B = "0x5555555555555555555555555555555555555555" as const;
-    const ORDER_B = `0x${"0b".repeat(32)}`;
-    const AGREEMENT_B = `0x${"0e".repeat(32)}`;
-    const orderB: Order = {
-        ...order,
-        orderHash: ORDER_B,
-        seller: SELLER_B,
-        runningTotal: 5n,
-        payment: 2n,
-        sellerBond: 10n,
-        buyerBond: 4n,
-        checkoutHash: AGREEMENT_B,
     };
     const pinned = pinSpec(WITNESS_SPEC);
     const witnessClause = { clause: pinned.clauseKey, data: {} };

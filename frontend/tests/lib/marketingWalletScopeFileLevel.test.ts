@@ -40,29 +40,15 @@
  * load nothing at runtime and are not walked.
  */
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import ts from "typescript";
+import { resolveLocalImport, treeSourceFiles } from "./__fixtures__/sourceTree";
 
 const ROOT = path.resolve(process.cwd());
 const PROVIDERS = path.join(ROOT, "app", "providers.tsx");
 const WALLET_PACKAGE = "wagmi";
-const EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs"];
-
-/** Every .ts/.tsx source file under the given frontend directories. */
-function sourceFiles(...dirs: string[]): string[] {
-    const out: string[] = [];
-    const walk = (dir: string) => {
-        for (const name of readdirSync(dir)) {
-            const full = path.join(dir, name);
-            if (statSync(full).isDirectory()) walk(full);
-            else if (/\.tsx?$/.test(name)) out.push(full);
-        }
-    };
-    for (const d of dirs) walk(path.resolve(ROOT, d));
-    return out;
-}
 
 interface StaticImport {
     specifier: string;
@@ -172,19 +158,7 @@ function walletDependencyChain(root: string): string[] | null {
 }
 
 /** The file an in-tree specifier names, or null for a package. */
-function resolveLocal(from: string, specifier: string): string | null {
-    let base: string;
-    if (specifier.startsWith("@/")) base = path.join(ROOT, specifier.slice(2));
-    else if (specifier.startsWith(".")) base = path.resolve(path.dirname(from), specifier);
-    else return null;
-    const candidates = [
-        base,
-        ...EXTENSIONS.map((ext) => base + ext),
-        ...EXTENSIONS.map((ext) => path.join(base, `index${ext}`)),
-    ];
-    for (const c of candidates) if (existsSync(c) && statSync(c).isFile()) return c;
-    throw new Error(`${path.relative(ROOT, from)}: cannot resolve "${specifier}"`);
-}
+const resolveLocal = (from: string, specifier: string) => resolveLocalImport(ROOT, from, specifier);
 
 /** The wallet entry points a file takes from the wallet package. */
 function walletEntryPoints(imp: StaticImport): string[] {
@@ -224,7 +198,7 @@ const isLayoutOrPage = (f: string) => /(^|[/\\])(layout|page)\.tsx?$/.test(f);
 
 describe("wallet-provider scope per route", () => {
     it("no file reachable from a marketing layout or page imports the Providers stack or anything from the wallet package", () => {
-        const entries = sourceFiles("app/(marketing)").filter(isLayoutOrPage);
+        const entries = treeSourceFiles(ROOT, ["app/(marketing)"]).filter(isLayoutOrPage);
         expect(entries.length, "the marketing tree has layouts and pages").toBeGreaterThan(0);
         const chains = reachable(entries);
         // The walk reaches the shared library, so an empty result is not an empty walk.

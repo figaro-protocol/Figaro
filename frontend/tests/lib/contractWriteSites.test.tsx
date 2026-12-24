@@ -14,9 +14,10 @@
  * time; a stake that cannot be read sends nothing (no default deposit).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { ContractFunctionRevertedError, encodeErrorResult, keccak256, type Abi } from "viem";
 import { revertOf } from "../support/contractRevert";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { testCaseTitles } from "../support/testTitles";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -29,13 +30,11 @@ import {
     CORE_ABI,
     MEMBERS_REGISTRY_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
-    DISABLED_SWAP_FUNDING_LEG,
     PROVENANCE_LEAF_KEY,
     computeClauseKey,
     provenanceLeafAttestation,
     provenanceLeafBytes,
     type Agreement,
-    type Commitment,
 } from "@figaro-protocol/sdk";
 
 const w = vi.hoisted(() => {
@@ -59,17 +58,7 @@ const TX = `0x${"77".repeat(32)}` as `0x${string}`;
  *  a site that reads the stake from the wrong registry sends the wrong value. */
 const STAKE = 10n ** 16n;
 const MEMBER_STAKE = 5n * 10n ** 16n;
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: "0x1111111111111111111111111111111111111111",
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
+const COMMITMENT = madeUpCommitment({ payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n });
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
     useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
@@ -97,20 +86,7 @@ vi.mock("@/lib/core/eventCache", async () => ({
     },
 }));
 vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{
-        args: {
-            orderHash: w.orderHash,
-            processId: `0x${"00".repeat(32)}`,
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            token: "0x3333333333333333333333333333333333333333",
-            payment: 100n,
-            runningTotal: 100n,
-            checkoutHash: `0x${"cc".repeat(32)}`,
-            salt: 1n,
-            commitDeadline: 9_999_999_999n,
-        },
-    }],
+    getAllOrderCommitted: async () => [{ args: { orderHash: w.orderHash, ...COMMITMENT } }],
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({
