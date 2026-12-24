@@ -53,7 +53,8 @@ jobs:
             # Upstream's repo, pinned to its latest release. fetch-depth: 0 is
             # load-bearing: dev/run versions the binary via
             # `git describe HEAD --tags --long`, which needs the tags.
-            - name: Checkout xmtp/xmtpd (pinned release)
+            - &xmtpd-checkout
+              name: Checkout xmtp/xmtpd (pinned release)
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
@@ -62,7 +63,8 @@ jobs:
                   path: xmtpd
                   fetch-depth: 0
 
-            - name: Setup Go (xmtpd's toolchain)
+            - &xmtpd-go
+              name: Setup Go (xmtpd's toolchain)
               uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: xmtpd/go.mod
@@ -75,7 +77,8 @@ jobs:
             # chain, mls-validation-service, redis, prometheus/grafana),
             # builds the CLI image, and registers the node on the local chain;
             # dev/gen/env writes the node's .env from dev/local.env.
-            - name: Start backing services + register the node
+            - &xmtpd-services
+              name: Start backing services + register the node
               working-directory: xmtpd
               run: |
                   dev/docker/up single
@@ -144,9 +147,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # The runtime depends on the local SDK (file:../../sdk), so the
             # SDK builds first.
@@ -431,27 +432,10 @@ jobs:
                   persist-credentials: false
                   submodules: recursive
 
-            # ── The broker, as Job 1 brings it up ───────────────────────
-            - name: Checkout xmtp/xmtpd (pinned release)
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  repository: xmtp/xmtpd
-                  ref: v1.3.0
-                  path: xmtpd
-                  fetch-depth: 0
-
-            - name: Setup Go (xmtpd's toolchain)
-              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-              with:
-                  go-version-file: xmtpd/go.mod
-                  cache-dependency-path: xmtpd/go.sum
-
-            - name: Start backing services + register the node
-              working-directory: xmtpd
-              run: |
-                  dev/docker/up single
-                  dev/gen/env
+            # ── The broker, by Job 1's own three steps ──────────────────
+            - *xmtpd-checkout
+            - *xmtpd-go
+            - *xmtpd-services
 
             # The node (dev/run: API at :5050, from dev/local.env) and the
             # gateway that publishes for clients (dev/run-gateway: API at
@@ -493,26 +477,8 @@ jobs:
                   done
 
             # ── The devnet stack, as devnet-e2e-ci.yml runs it ──────────
-            - name: Install Foundry
-              uses: ./.github/actions/foundry
-
-            - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
-
-            - name: Start Kubo (IPFS)
-              uses: ./.github/actions/kubo
-
-            - name: Build SDK and install frontend dependencies
-              uses: ./.github/actions/sdk-frontend-install
-
-            - name: Install Playwright (chromium)
-              run: cd frontend && npx playwright install --with-deps chromium
-
-            # Port 8545: the broker's own chain is on 7545, so the two never meet.
-            - name: Start Anvil
-              uses: ./.github/actions/devnet-chain
+            - name: Install the devnet stack's tools, start Kubo and Anvil
+              uses: ./.github/actions/devnet-stack
 
             # The export inlines these at build time. deploy-local.sh keeps a
             # value already present (default_env), so the broker settings

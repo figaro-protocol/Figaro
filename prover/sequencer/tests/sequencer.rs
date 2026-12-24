@@ -790,16 +790,8 @@ fn the_origin_setting_takes_exact_origins_and_refuses_a_wildcard_or_a_malformed_
 #[tokio::test]
 async fn status_reports_the_verifier_and_the_key_the_relay_was_started_with() {
     let app = api::router(test_app_state(), ApiConfig::default());
-    let req = Request::builder()
-        .uri("/status")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let (status, json) = answer(&app, get("/status")).await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(json["wire_format_version"], api::WIRE_FORMAT_VERSION);
     assert_eq!(json["chain_id"], CHAIN_ID);
     assert_eq!(json["batch_verifier"], format!("{CORE:#x}"));
@@ -872,6 +864,10 @@ fn json_post(uri: &str, body: &serde_json::Value) -> Request<Body> {
         .header("content-type", "application/json")
         .body(Body::from(serde_json::to_vec(body).unwrap()))
         .unwrap()
+}
+
+fn get(uri: &str) -> Request<Body> {
+    Request::builder().uri(uri).body(Body::empty()).unwrap()
 }
 
 /// A JSON-RPC node whose latest block's base fee is one gwei.
@@ -995,25 +991,11 @@ async fn relay_wire_fixtures_are_the_relays_own_answers() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     produced.push(("error-response.json".into(), refused));
 
-    let (status, status_body) = answer(
-        &app,
-        Request::builder()
-            .uri("/status")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
+    let (status, status_body) = answer(&app, get("/status")).await;
     assert_eq!(status, StatusCode::OK);
     produced.push(("status-response.json".into(), status_body));
 
-    let (status, health) = answer(
-        &app,
-        Request::builder()
-            .uri("/health")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
+    let (status, health) = answer(&app, get("/health")).await;
     assert_eq!(status, StatusCode::OK);
     produced.push(("health-response.json".into(), health));
 
@@ -1060,13 +1042,7 @@ fn from_ip(mut req: Request<Body>, ip: [u8; 4]) -> Request<Body> {
 }
 
 fn submit_request(op: &KernelOp) -> Request<Body> {
-    let body = serde_json::json!({ "operation": op });
-    Request::builder()
-        .method("POST")
-        .uri("/submit")
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap()
+    json_post("/submit", &serde_json::json!({ "operation": op }))
 }
 
 #[tokio::test]
@@ -1183,16 +1159,8 @@ async fn mempool_requeue_dead_letters_after_the_cap() {
 #[tokio::test]
 async fn api_status_returns_json() {
     let app = api::router(test_app_state(), ApiConfig::default());
-    let req = Request::builder()
-        .uri("/status")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let (status, json) = answer(&app, get("/status")).await;
+    assert_eq!(status, StatusCode::OK);
     assert!(json["state_root"].is_string());
     assert_eq!(json["pending_ops"], 0);
     assert_eq!(json["batches_settled"], 0);
@@ -1203,26 +1171,10 @@ async fn api_submit_valid_op_and_status_reflects_it() {
     let state = test_app_state();
     let app = api::router(state.clone(), ApiConfig::default());
 
-    let op = &canonical_ops()[0];
-    let body = serde_json::json!({ "operation": op });
-    let req = Request::builder()
-        .method("POST")
-        .uri("/submit")
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap();
-    let response = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+    let (status, _) = answer(&app, submit_request(&canonical_ops()[0])).await;
+    assert_eq!(status, StatusCode::OK);
 
-    let req = Request::builder()
-        .uri("/status")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let (_, json) = answer(&app, get("/status")).await;
     assert_eq!(json["pending_ops"], 1);
 }
 
@@ -1233,14 +1185,7 @@ async fn api_submit_invalid_sig_returns_400() {
     if let KernelOp::Commit { buyer_sig, .. } = &mut ops[0] {
         buyer_sig.r = B256::ZERO;
     }
-    let body = serde_json::json!({ "operation": ops[0] });
-    let req = Request::builder()
-        .method("POST")
-        .uri("/submit")
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
+    let response = app.oneshot(submit_request(&ops[0])).await.unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
@@ -1410,19 +1355,8 @@ async fn api_submit_full_mempool_returns_503_structured() {
     let ops = canonical_ops();
     state.mempool.submit(ops[0].clone()).await.unwrap();
 
-    let body = serde_json::json!({ "operation": ops[3] });
-    let req = Request::builder()
-        .method("POST")
-        .uri("/submit")
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let (status, json) = answer(&app, submit_request(&ops[3])).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(
         json["error"].as_str().unwrap().contains("mempool full"),
         "{json}"
@@ -1511,16 +1445,8 @@ async fn api_health_returns_liveness_and_counts() {
         .await
         .unwrap();
 
-    let req = Request::builder()
-        .uri("/health")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = axum::body::to_bytes(response.into_body(), 4096)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let (status, json) = answer(&app, get("/health")).await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(json["status"], "ok");
     assert_eq!(json["pending_ops"], 1);
     assert_eq!(json["batches_settled"], 0);
@@ -1536,15 +1462,10 @@ async fn pipeline_http_submission_flows_into_formed_batch() {
     let state = test_app_state();
     let app = api::router(state.clone(), ApiConfig::default());
 
-    let op = &canonical_ops()[0];
-    let body = serde_json::json!({ "operation": op });
-    let req = Request::builder()
-        .method("POST")
-        .uri("/submit")
-        .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+    let response = app
+        .oneshot(submit_request(&canonical_ops()[0]))
+        .await
         .unwrap();
-    let response = app.oneshot(req).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 
     // The batch loop's exact pipeline: drain → filter → assemble → apply.
@@ -3984,15 +3905,9 @@ async fn an_attestation_in_another_witness_shape_is_refused_without_logging_its_
     ] {
         let mut body = serde_json::json!({ "operation": attest });
         body["operation"]["AttestAsBuyer"]["proof"] = proof;
-        let req = Request::builder()
-            .method("POST")
-            .uri("/submit")
-            .header("content-type", "application/json")
-            .body(Body::from(serde_json::to_vec(&body).unwrap()))
-            .unwrap();
         let response = app
             .clone()
-            .oneshot(from_ip(req, [10, 0, 0, 10]))
+            .oneshot(from_ip(json_post("/submit", &body), [10, 0, 0, 10]))
             .await
             .unwrap();
         let status = response.status();

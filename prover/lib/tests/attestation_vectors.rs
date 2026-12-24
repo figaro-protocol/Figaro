@@ -13,7 +13,8 @@
 //! which holds the two to the same events and the same public values), and
 //! asserts that each event they produce encodes to the coordinator's topics
 //! and data. The events hash into public value 5, which the guest commits.
-use alloy_primitives::B256;
+use alloy_primitives::{Address, B256};
+use k256::ecdsa::SigningKey;
 
 use figaro_kernel::eip712::*;
 use figaro_kernel::types::*;
@@ -26,8 +27,22 @@ use figaro_test_support::{
     empty_snapshot, make_signing_key, sign_digest, sign_resolve, BUYER_KEY, SELLER1_KEY,
 };
 
-#[test]
-fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
+/// The fixture, its one order, and what the order's signatures and ids are
+/// made from.
+struct Vectors {
+    fx: serde_json::Value,
+    chain_id: u64,
+    core: Address,
+    domain: B256,
+    buyer_key: SigningKey,
+    seller_key: SigningKey,
+    order: Commitment,
+    struct_hash: B256,
+    process_id: B256,
+    order_hash: B256,
+}
+
+fn vectors() -> Vectors {
     let fx = fixture("attestation-vectors.json");
     let chain_id: u64 = s(&fx["chainId"]).parse().unwrap();
     let core = addr(&fx["verifyingContract"]);
@@ -49,6 +64,34 @@ fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
     let struct_hash = commitment_struct_hash(&order);
     let process_id = typed_data_hash(&domain, &struct_hash);
     let order_hash = compute_order_hash(&process_id, &struct_hash);
+    Vectors {
+        fx,
+        chain_id,
+        core,
+        domain,
+        buyer_key,
+        seller_key,
+        order,
+        struct_hash,
+        process_id,
+        order_hash,
+    }
+}
+
+#[test]
+fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
+    let Vectors {
+        fx,
+        chain_id,
+        core,
+        domain,
+        buyer_key,
+        seller_key,
+        order,
+        struct_hash,
+        process_id,
+        order_hash,
+    } = vectors();
     let commit_digest = typed_data_hash(&domain, &struct_hash);
 
     let count: usize = s(&fx["vectorCount"]).parse().unwrap();
@@ -132,27 +175,18 @@ fn a_batched_attestation_emits_the_coordinator_s_event_bytes() {
 /// the order is resolved the same bytes are refused.
 #[test]
 fn the_same_signed_attestation_lands_again_in_a_later_batch_while_its_order_is_open() {
-    let fx = fixture("attestation-vectors.json");
-    let chain_id: u64 = s(&fx["chainId"]).parse().unwrap();
-    let core = addr(&fx["verifyingContract"]);
-    let domain = domain_separator(chain_id, core);
-    let buyer_key = make_signing_key(BUYER_KEY);
-    let seller_key = make_signing_key(SELLER1_KEY);
-
-    let order = Commitment {
-        process_id: B256::ZERO,
-        buyer: addr(&fx["buyer"]),
-        seller: addr(&fx["seller"]),
-        token: addr(&fx["token"]),
-        payment: u256(&fx["payment"]),
-        running_total: u256(&fx["payment"]),
-        checkout_hash: b256(&fx["checkoutHash"]),
-        salt: u256(&fx["salt"]),
-        commit_deadline: u256(&fx["commitDeadline"]),
-    };
-    let struct_hash = commitment_struct_hash(&order);
-    let process_id = typed_data_hash(&domain, &struct_hash);
-    let order_hash = compute_order_hash(&process_id, &struct_hash);
+    let Vectors {
+        fx,
+        chain_id,
+        core,
+        domain,
+        buyer_key,
+        seller_key,
+        order,
+        process_id,
+        order_hash,
+        ..
+    } = vectors();
 
     let v = &fx["v0"];
     assert_eq!(s(&v["role"]), "seller", "vector 0 is the seller's");

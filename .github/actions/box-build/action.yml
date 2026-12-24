@@ -1,0 +1,34 @@
+name: Build the guest and the relay by the box's recipe
+description: >-
+    Builds the guest with scripts/prover-box/build-guest.sh, keeps its output in
+    build-guest.log under the runner's temp folder (the line SP1_PROGRAM_VKEY= holds the
+    key), then builds the relay over the same ELF. Called after the relay-toolchain action.
+inputs:
+    commit:
+        description: The full sha the checkout is at, which build-guest.sh checks before it builds.
+        required: true
+runs:
+    using: composite
+    steps:
+        # The docker build runs as root and creates what it writes. On the
+        # box every step is root's; here the later steps are the runner
+        # user's, so the build tree is made first, by that user, and the
+        # docker build only adds its own folder inside it.
+        - name: Make the build tree before docker writes into it
+          shell: bash
+          run: mkdir -p prover/target/elf-compilation/riscv64im-succinct-zkvm-elf/release
+
+        - name: Build the guest by the box's recipe
+          shell: bash
+          env:
+              COMMIT: ${{ inputs.commit }}
+          run: |
+              set -o pipefail
+              bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
+
+        # build-sequencer.sh's build line, over the ELF build-guest.sh put in
+        # place; its drift tests are left to prover-ci.yml.
+        - name: Build the sequencer over the same ELF
+          shell: bash
+          working-directory: ./prover
+          run: SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer

@@ -111,14 +111,7 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
         "expected InvalidSignature, got {refusal:?}"
     );
 
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(&input);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("mock executor must finish");
+    let public_values = execute_guest_input(&input).await;
 
     assert!(
         public_values.as_slice().is_empty(),
@@ -226,14 +219,7 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
         "expected InvalidInclusionProof, got {refusal:?}"
     );
 
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(&input);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("mock executor must finish");
+    let public_values = execute_guest_input(&input).await;
 
     assert!(
         public_values.as_slice().is_empty(),

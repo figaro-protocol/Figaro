@@ -86,6 +86,9 @@ on:
             - "scripts/seed/**"
             - "scripts/deploy-common.sh"
             - "scripts/anvil-fork.sh"
+            - ".github/actions/devnet-stack/**"
+            - ".github/actions/node/**"
+            - ".github/actions/relay-toolchain/**"
             - ".github/actions/sdk-frontend-install/**"
             - "scripts/prover-box/checkout-release.sh"
             - "scripts/prover-box/test-checkout-release.sh"
@@ -176,14 +179,8 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
-
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            - name: Install protoc
-              uses: ./.github/actions/protoc
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             # Restore only, under prover-ci.yml's `sp1` key: that job owns the
             # cache and saves it on main, and a second save here would store a
@@ -247,36 +244,10 @@ jobs:
                   persist-credentials: false
                   submodules: recursive
 
-            - name: Install Foundry
-              uses: ./.github/actions/foundry
-
-            - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
-
-            # ── IPFS (Kubo) — the agreement/branding pin target ──────────
-            # Pinned to v0.42.0 (docs/LOCAL_DEV.md: latest 0.40.1 segfaulted in
-            # its DHT reprovider). Configure the CORS allowlist for the e2e
-            # origins BEFORE the daemon serves pins, then restart — mirrors the
-            # manual `figaro-ipfs` container devup expects.
-            - name: Start Kubo (IPFS)
-              uses: ./.github/actions/kubo
-
-            - name: Build SDK and install frontend dependencies
-              uses: ./.github/actions/sdk-frontend-install
-
-            - name: Install Playwright (chromium)
-              run: cd frontend && npx playwright install --with-deps chromium
-
-            # ── Chain ────────────────────────────────────────────────────
-            # --accounts 47: matches the local stack (devup/deploy-local). The
-            # unlocked+funded range must cover every index a spec self-seeds —
-            # orders-accept's POS seller is a dedicated wallet at index 31, and
-            # a smaller --accounts leaves it with zero ETH for gas. deploy-local's
-            # setBalance loop only tops up 10-19; 22-46 rely on launch funding.
-            - name: Start Anvil
-              uses: ./.github/actions/devnet-chain
+            # Foundry, Node.js, Kubo, the SDK's build, the frontend's packages,
+            # Playwright's Chromium and Anvil.
+            - name: Install the devnet stack's tools, start Kubo and Anvil
+              uses: ./.github/actions/devnet-stack
 
             # ── Build-time env the static export inlines ─────────────────
             # NEXT_PUBLIC_ENABLE_TEST_HELPERS is read at `next build` time (the

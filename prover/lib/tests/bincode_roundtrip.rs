@@ -234,13 +234,9 @@ fn a_built_witness_crosses_and_the_guest_s_run_is_unchanged() {
     assert_eq!(read_pv.abi_encode(), written_pv.abi_encode());
 }
 
-/// The ABI layout `FigaroBatchVerifier._decodePV` decodes: 8 words, 256
-/// bytes, in the order prev root, new root, chain id, verifying contract,
-/// token ops hash, attestation events hash, block
-/// timestamp, operations hash. A drift here silently mis-decodes on chain.
-#[test]
-fn the_public_values_are_eight_words_each_at_its_index() {
-    let pv = PublicValues {
+/// Public values with a different value in each of the eight words.
+fn eight_distinct_words() -> PublicValues {
+    PublicValues {
         prev_state_root: B256::repeat_byte(0x01),
         new_state_root: B256::repeat_byte(0x02),
         chain_id: 31337,
@@ -249,7 +245,16 @@ fn the_public_values_are_eight_words_each_at_its_index() {
         attestation_events_hash: B256::repeat_byte(0x04),
         block_timestamp: 1000,
         operations_hash: B256::repeat_byte(0x05),
-    };
+    }
+}
+
+/// The ABI layout `FigaroBatchVerifier._decodePV` decodes: 8 words, 256
+/// bytes, in the order prev root, new root, chain id, verifying contract,
+/// token ops hash, attestation events hash, block
+/// timestamp, operations hash. A drift here silently mis-decodes on chain.
+#[test]
+fn the_public_values_are_eight_words_each_at_its_index() {
+    let pv = eight_distinct_words();
     let abi = pv.abi_encode();
     assert_eq!(abi.len(), 256, "public values are 8 × 32-byte words");
 
@@ -307,16 +312,7 @@ fn the_public_values_are_eight_words_each_at_its_index() {
 /// unchanged, so each refusal comes from that byte.
 #[test]
 fn the_public_values_refuse_a_nonzero_pad_byte_in_each_padded_word() {
-    let pv = PublicValues {
-        prev_state_root: B256::repeat_byte(0x01),
-        new_state_root: B256::repeat_byte(0x02),
-        chain_id: 31337,
-        verifying_contract: BUYER,
-        token_ops_hash: B256::repeat_byte(0x03),
-        attestation_events_hash: B256::repeat_byte(0x04),
-        block_timestamp: 1000,
-        operations_hash: B256::repeat_byte(0x05),
-    };
+    let pv = eight_distinct_words();
     let abi = pv.abi_encode();
     PublicValues::abi_decode(&abi).expect("the unchanged stream decodes");
 

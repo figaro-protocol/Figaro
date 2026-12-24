@@ -77,36 +77,13 @@ jobs:
               with:
                   commit: ${{ env.COMMIT }}
 
-            # The same reads prover-ci.yml's sp1 job makes.
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
-            # The release the lock names, and the installer at that release's
-            # tag, as prover-ci.yml fetches it. The token is the run's own, for
-            # GitHub's API rate limit; it is not a stored secret.
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            - name: Install protoc
-              uses: ./.github/actions/protoc
-
-            # The docker build runs as root and creates what it writes. On the
-            # box every step is root's; here the later steps are the runner
-            # user's, so the build tree is made first, by that user, and the
-            # docker build only adds its own folder inside it.
-            - name: Make the build tree before docker writes into it
-              run: mkdir -p prover/target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-
-            - name: Build the guest by the box's recipe
-              run: |
-                  set -o pipefail
-                  bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
-
-            # build-sequencer.sh's build line, over the ELF build-guest.sh put
-            # in place; its drift tests are left to prover-ci.yml.
-            - name: Build the sequencer over the same ELF
-              working-directory: ./prover
-              run: SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+            - name: Build the guest and the relay by the box's recipe
+              uses: ./.github/actions/box-build
+              with:
+                  commit: ${{ env.COMMIT }}
 
             - name: Read both keys and compare
               run: |

@@ -176,9 +176,7 @@ jobs:
 
             - name: Setup Node.js
               if: matrix.suite == 'sdk'
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # sdk/ is a workspace of the root package.json with no lockfile of
             # its own: the install sdk-ci.yml makes.
@@ -256,22 +254,11 @@ jobs:
                   retention-days: 90
                   if-no-files-found: warn
 
-            # The verdict, as mewt-dispatch.yml reads it, with no list of read
-            # survivors yet: every uncaught mutant fails the job until
-            # docs/VERIFICATION_MAP.md § 14 reads it and a READ list is added.
+            # The verdict mewt-dispatch.yml reads, with no list of read survivors
+            # yet: every uncaught mutant fails the job until
+            # docs/VERIFICATION_MAP.md § 14 reads it and a read list is passed.
+            # A file mewt finds no mutant in is no failure.
             - name: Fail on an uncaught or timed-out mutant, or a failed run
               env:
                   CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  out="$RUNNER_TEMP/mewt"
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
-                  # A file mewt finds no mutant in ends with another line, and is no failure.
-                  if grep -q "No mutants were tested" "$out/console.log" && grep -q "Mutation campaign completed" "$out/console.log"; then echo "no mutant in this file"; exit 0; fi
-                  grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
-                  line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
-                  [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
-                  echo "$line"
-                  [ "${BASH_REMATCH[4]}" = "0" ] || { echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; }
-                  [ "${BASH_REMATCH[3]}" = "0" ] || { echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; }
-                  [ "${BASH_REMATCH[2]}" = "0" ] || { echo "::error::${BASH_REMATCH[2]} uncaught mutant(s)"; exit 2; }
-                  echo "every mutant caught"
+              run: bash scripts/mewt-verdict.sh --empty-is-clean "$RUNNER_TEMP/mewt"
