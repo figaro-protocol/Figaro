@@ -44,6 +44,7 @@ import {
     clauseWitnessStages,
     describeClause,
     getClauseSpec,
+    groupByArticle,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
@@ -176,22 +177,12 @@ function clauseTerms(clauseKey: string, data: Record<string, unknown> | undefine
     return { clauseKey, title: spec.title, description: spec.description, commitsNoContent: false, withheld, fields, stages };
 }
 
-/** Clauses grouped by article, in the order each article first appears. */
-function byArticle(clauses: ClauseTerms[]): ArticleTerms[] {
-    const groups = new Map<string, ClauseTerms[]>();
-    for (const clause of clauses) {
-        const article = getClauseSpec(clause.clauseKey)?.hints?.article ?? "";
-        groups.set(article, [...(groups.get(article) ?? []), clause]);
-    }
-    return Array.from(groups, ([article, list]) => ({ article, clauses: list }));
-}
-
 /** A clause map as terms; reports whether any clause was left out. */
 function termsOf(clauses: Record<string, Record<string, unknown>>, mechanicalOf: (clauseKey: string) => ReadonlySet<string>) {
     const shown = publicClauses(clauses);
     const read = Object.keys(clauses).map((key) => clauseTerms(key, shown.get(key), mechanicalOf(key)));
     const kept = read.filter((c): c is ClauseTerms => c !== null);
-    return { articles: byArticle(kept), leftOut: kept.length < read.length };
+    return { articles: groupByArticle(kept), leftOut: kept.length < read.length };
 }
 
 /** A registered process design read as terms (see the header). */

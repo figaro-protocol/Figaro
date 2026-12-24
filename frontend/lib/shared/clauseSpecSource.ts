@@ -711,16 +711,24 @@ export interface ClauseArticleGroup {
  *  nesting is layered on top from `block.design.nestsUnder` (see
  *  `clauseNestsUnder`). */
 export function groupClausesByArticle(): readonly ClauseArticleGroup[] {
-    const byArticle = new Map<string, ClauseArticleEntry[]>();
-    for (const spec of SPEC_CACHE.values()) {
-        const article = spec.hints?.article ?? "";
-        const entry = { clauseKey: spec.clauseKey, clauseId: spec.clauseId, version: spec.version, title: spec.title, description: spec.description };
+    const entries = Array.from(SPEC_CACHE.values(), (spec) =>
+        ({ clauseKey: spec.clauseKey, clauseId: spec.clauseId, version: spec.version, title: spec.title, description: spec.description }));
+    return groupByArticle(entries).map(({ article, clauses }) => ({ article, label: article, clauses }));
+}
+
+/** Clauses bucketed under the article their cached spec declares
+ *  (`block.design.article`, "" for none and for a spec not loaded), the
+ *  articles in the order each first appears and the clauses in the order
+ *  given. No sort and no list of articles. */
+export function groupByArticle<T extends { clauseKey: string }>(clauses: Iterable<T>): { article: string; clauses: T[] }[] {
+    const byArticle = new Map<string, T[]>();
+    for (const clause of clauses) {
+        const article = getClauseSpec(clause.clauseKey)?.hints?.article ?? "";
         const bucket = byArticle.get(article);
-        if (bucket) bucket.push(entry);
-        else byArticle.set(article, [entry]);
+        if (bucket) bucket.push(clause);
+        else byArticle.set(article, [clause]);
     }
-    // Insertion order = load order; the Map preserves it. No sort, no enum.
-    return Array.from(byArticle.entries()).map(([article, clauses]) => ({ article, label: article, clauses }));
+    return Array.from(byArticle, ([article, list]) => ({ article, clauses: list }));
 }
 
 /** Each entry of a map keyed by clause key, with the clause's cached spec. An
