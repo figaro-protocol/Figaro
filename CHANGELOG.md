@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The contracts' coverage floor counts deployed contracts only
+
+The Foundry coverage figure counted test files, deploy scripts, mocks and the Echidna harness beside the
+contracts. Three Halmos files that the run never executes held it near 76% of lines, and it moved whenever
+test code was added or removed, so the floor was set down twice to follow it. `scripts/coverage.sh` now
+leaves those files out of the count. The deployed contracts measure 100% of lines, 100% of functions and
+98.9% of branches (91 of 92; the one is `DuplicateCommitment`, which no call reaches, `docs/DESIGN_DECISIONS.md`
+§ 52). Those are the floors, and they only rise.
+
 ### No insurer or lender in the documents
 
 Three passages named an insurer or a lender: as a third party that relies on the data
