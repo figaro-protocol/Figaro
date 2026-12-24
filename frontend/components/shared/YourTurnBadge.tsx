@@ -13,6 +13,7 @@
 import Link from "@/components/shared/Link";
 import { usePendingSellerSignature, awaitsMyCounterSign } from "@/lib/checkout/orderPendingSellerSignature";
 import Bell from "@/components/icons/Bell";
+import { plural } from "@/lib/shared/utils";
 
 export function YourTurnBadge() {
     const { pending } = usePendingSellerSignature(awaitsMyCounterSign);
@@ -22,7 +23,7 @@ export function YourTurnBadge() {
         <Link
             href="/orders"
             className="relative rounded-lg p-2 text-ink-body transition-colors hover:bg-subtle hover:text-ink-primary"
-            aria-label={count > 0 ? `${count} order${count === 1 ? "" : "s"} awaiting your action` : "Orders"}
+            aria-label={count > 0 ? `${plural(count, "order", "orders")} awaiting your action` : "Orders"}
             data-testid="your-turn-badge"
         >
             <Bell className="w-5 h-5" aria-hidden="true" />

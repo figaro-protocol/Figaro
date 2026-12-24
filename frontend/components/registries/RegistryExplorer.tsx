@@ -40,6 +40,7 @@ import { StoredDocument } from "@/components/registries/StoredDocument";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { presentValue } from "@/lib/shared/networkRead";
 import {
     FAMILY_CONCEPT_ROUTE, REGISTRY_FAMILIES, REGISTRY_SORTS, STAKE_VIEWS,
     anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
@@ -84,10 +85,10 @@ export function RegistryExplorer() {
     const { read: assembliesRead } = useAssemblyChoices(undefined, { includeWithdrawn: true });
     const { read: membersRead } = useRegisteredMembers({ includeWithdrawn: true });
     const { read: agreementsRead } = usePublishedAgreements(undefined, { includeWithdrawn: true });
-    const clauseEvents = clausesRead.status === "present" ? clausesRead.value : null;
-    const assemblies = assembliesRead.status === "present" ? assembliesRead.value : null;
-    const members = membersRead.status === "present" ? membersRead.value : null;
-    const agreements = agreementsRead.status === "present" ? agreementsRead.value : null;
+    const clauseEvents = presentValue(clausesRead);
+    const assemblies = presentValue(assembliesRead);
+    const members = presentValue(membersRead);
+    const agreements = presentValue(agreementsRead);
     // Each registered agreement's pinned document, read by its binding and
     // verified against its key; the rows re-derive as documents verify.
     const agreementsVersion = useRegisteredAgreementsVersion();
@@ -304,9 +305,7 @@ function ClauseRows({ rows, state, onFacet }: { rows: Array<ExplorerRow & RowTex
                                         <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline mr-2" onClick={() => onFacet({ family: "assemblies", clause: r.id })}>
                                             process designs composing it
                                         </Button>
-                                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                                            registered by {truncateHex(r.registeredBy)}
-                                        </Button>
+                                        <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} worded />
                                         {r.stakeWithdrawn ? <span className="ml-2">(stake withdrawn)</span> : null}
                                         <a href={`#${r.key}`} className="underline ml-2" data-testid={`permalink-${r.key}`} title="This clause's own URL">
                                             permalink
@@ -345,9 +344,7 @@ function AgreementRows({ rows, onFacet }: { rows: Array<ExplorerRow & RowText>; 
                     ) : null}
                     <p className="text-xs text-ink-muted">
                         Designer of record{" "}
-                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit font-mono underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                            {truncateHex(r.registeredBy)}
-                        </Button>
+                        <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} />
                         <span className="ml-2" data-testid={`agreement-stake-${r.id.toLowerCase()}`}>
                             {r.stakeWithdrawn ? "(stake withdrawn)" : "(live stake)"}
                         </span>
@@ -383,9 +380,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                         {choice ? <AssemblyShapeLine choice={choice} /> : null}
                         <p className="text-xs text-ink-muted">
                             Registered by{" "}
-                            <Button type="button" variant="link" size="inline" className="text-xs text-inherit font-mono underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                                {truncateHex(r.registeredBy)}
-                            </Button>
+                            <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} />
                         </p>
                         <StoredRow row={r} />
                     </li>
@@ -426,6 +421,17 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                 );
             })}
         </ul>
+    );
+}
+
+/** The wallet that registered a row, as the link that narrows the list to
+ *  its registrations. `worded` writes "registered by" into the link itself;
+ *  otherwise the row's own words stand before the bare address. */
+function RegisteredByFacet({ registeredBy, onFacet, worded = false }: { registeredBy: string; onFacet: (p: Partial<ExplorerQuery>) => void; worded?: boolean }) {
+    return (
+        <Button type="button" variant="link" size="inline" className={`text-xs text-inherit underline${worded ? "" : " font-mono"}`} onClick={() => onFacet({ registeredBy })}>
+            {worded ? "registered by " : ""}{truncateHex(registeredBy)}
+        </Button>
     );
 }
 
