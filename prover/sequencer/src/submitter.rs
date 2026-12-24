@@ -43,9 +43,24 @@ impl std::fmt::Display for SettleError {
 /// eth_estimateGas / eth_call) rather than transport trouble. String-keyed by
 /// necessity — the JSON-RPC error arrives flattened through alloy's error
 /// chain — on the one phrase every major client emits for an evaluated
-/// rejection.
+/// rejection. The send path's rule alone: a batch judged deterministic is
+/// never sent again, so only that phrase counts. A simulation's answer is
+/// read by `is_evaluated_refusal`.
 pub fn is_deterministic_send_error(message: &str) -> bool {
     message.contains("execution reverted")
+}
+
+/// Whether a node's error to a simulation (an `eth_call` this relay makes
+/// under a gas limit of its own: a payment, a share, a party's wallet code)
+/// is the chain's own refusal of the call, not trouble in asking: every
+/// client words an evaluated failure as one of these. Running out of the
+/// gas the relay gave the call is such a refusal, as a revert is: asking
+/// again gets the same answer. The one reading of a simulation's error.
+pub fn is_evaluated_refusal(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    ["revert", "out of gas", "outofgas", "opcode"]
+        .iter()
+        .any(|phrase| message.contains(phrase))
 }
 
 /// How long one address's revocation refusals are counted together. One
@@ -536,8 +551,8 @@ pub async fn check_wallet_code(
         Ok(other) => Ok(Err(format!(
             "{party} {buyer}'s code answered {other} for digest {digest}, not the ERC-1271 magic value — the verifier would revert the batch ({refused})"
         ))),
-        Err(e) if is_deterministic_send_error(&e.to_string()) => Ok(Err(format!(
-            "{party} {buyer}'s code reverted for digest {digest} under {} gas — the verifier would revert the batch ({refused})",
+        Err(e) if is_evaluated_refusal(&e.to_string()) => Ok(Err(format!(
+            "{party} {buyer}'s code reverted, or ran out of gas, for digest {digest} under {} gas — the verifier would revert the batch ({refused})",
             crate::gas::WALLET_CODE_EXECUTION_GAS
         ))),
         Err(e) => Err(format!("isValidSignature read of {buyer} failed: {}", without_urls(&e.to_string()))),
@@ -1125,6 +1140,30 @@ mod tests {
         }
     }
 
+    /// A simulation's error is a verdict when the chain evaluated the call:
+    /// a revert in any client's wording, or the call running out of the gas
+    /// it was given. Trouble in asking is not.
+    #[test]
+    fn simulation_error_classification() {
+        for evaluated in [
+            "server returned an error response: error code 3: execution reverted",
+            "error code -32000: out of gas",
+            "EVM error OutOfGas",
+            "error code -32015: VM execution error: Reverted",
+            "invalid opcode: opcode 0xfe not defined",
+        ] {
+            assert!(is_evaluated_refusal(evaluated), "{evaluated}");
+        }
+        for unread in [
+            "error sending request",
+            "connection refused",
+            "error code -32000: header not found",
+            "timed out",
+        ] {
+            assert!(!is_evaluated_refusal(unread), "{unread}");
+        }
+    }
+
     /// The funding verdict: both the balance and the allowance must cover
     /// the bond; either short and the pull would revert the batch.
     #[test]
@@ -1424,6 +1463,7 @@ mod tests {
         Magic,
         Other,
         Reverts,
+        OutOfGas,
     }
 
     /// A JSON-RPC double holding each listed buyer's account: its code
@@ -1460,6 +1500,7 @@ mod tests {
                     WalletCode::Magic => word[..4].copy_from_slice(&ERC1271_MAGIC_VALUE),
                     WalletCode::Other => word[..4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]),
                     WalletCode::Reverts | WalletCode::Absent => return reverted(),
+                    WalletCode::OutOfGas => return Err((-32000, "out of gas".to_string())),
                 }
                 Ok(hex_value(&word))
             }
@@ -1565,6 +1606,27 @@ mod tests {
             .unwrap()
             .unwrap_err();
         assert!(refused.contains("BuyerHasNoCode"), "{refused}");
+    }
+
+    // Code that runs out of the gas the relay plans is the chain's verdict on
+    // the question, as a revert is: the verifier would revert the batch, and
+    // asking again gets the same answer. It is never a failed read.
+    #[tokio::test]
+    async fn wallet_code_that_runs_out_of_the_planned_gas_is_a_verdict_not_a_failed_read() {
+        let starved = Address::repeat_byte(0xA5);
+        let double = wallet_code_double(vec![(starved, WalletCode::OutOfGas)]).await;
+        let gate = gate(double.url.clone());
+        let refused = check_wallet_code(&gate, &wallet_code_resolve(starved))
+            .await
+            .expect("a verdict, not a failed read")
+            .unwrap_err();
+        assert!(
+            refused.contains(&format!(
+                "under {} gas",
+                crate::gas::WALLET_CODE_EXECUTION_GAS
+            )) && refused.contains("WalletCodeAuthorizationRefused"),
+            "{refused}"
+        );
     }
 
     // An op of any other form is no wallet-code question: it passes without

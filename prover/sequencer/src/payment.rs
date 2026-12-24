@@ -44,7 +44,7 @@ use crate::api::read_failed;
 use crate::fee::{order_fee, order_fee_shares, FeeRecipients, FeeRole, FeeShare, ProvenanceProof};
 use crate::gas::ORDER_GAS_SHARE_MAX;
 use crate::mempool::PendingOp;
-use crate::submitter::{latest_header, read_provider};
+use crate::submitter::{is_evaluated_refusal, latest_header, read_provider};
 
 sol! {
     struct Caveat { address enforcer; bytes terms; bytes args; }
@@ -348,15 +348,6 @@ pub fn bundle_calldata(
     }
     .abi_encode()
     .into()
-}
-
-/// Whether a node's error is the chain's own refusal of the call, not
-/// trouble in asking: every client words an evaluated failure as one of these.
-fn is_evaluated_refusal(message: &str) -> bool {
-    let message = message.to_ascii_lowercase();
-    ["revert", "out of gas", "outofgas", "opcode"]
-        .iter()
-        .any(|phrase| message.contains(phrase))
 }
 
 /// Ask the latest block whether `call` succeeds. The outer `Err` is a read
