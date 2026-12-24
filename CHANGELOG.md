@@ -15,6 +15,20 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site's coverage figure counts all of the site's source
+
+- **The measure.** The site's coverage counts every `.ts` and `.tsx` file under `frontend/app`,
+  `frontend/components`, `frontend/lib` and `frontend/hooks`, whether a test loads it or not
+  (`coverage.include` in `frontend/vitest.config.ts`). It counted only the files a test loaded, and six
+  build scripts with them; the scripts leave the count.
+- **The tests.** Twenty-three test files cover the source no test loaded: the cart store, the checkout
+  hook and its provider, the wallet and device-location hooks, the wagmi configuration, the error
+  boundary, the member and assembly components, the topology canvas, four figures, the layouts and
+  headers of each tier, and every marketing page outside the papers. The papers pages have no unit test
+  and count at zero.
+- **The floors.** The `frontend` floors in `coverage-floors.json` are the figures over all the source:
+  lines 87.9, statements 85.4, functions 85.3, branches 79.2.
+
 ### The site's reads keep a failed read apart from an empty one
 
 - **One read hook.** `useNetworkRead` (`frontend/lib/shared/useNetworkRead.ts`) reads network state when a
