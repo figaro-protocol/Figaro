@@ -25,7 +25,7 @@ import {
     parseSequencerQuote,
     type SequencerPayment,
 } from "../src/agent/sequencer.js";
-import type { Commitment } from "../src/types.js";
+import { MADE_UP_SIG as SIG, RELAY_COMMITMENT as commitment } from "./madeUpCommitment.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addSchema(schema);
@@ -82,18 +82,6 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
 
 describe("SequencerClient speaks the published format", () => {
     const ZERO = `0x${"00".repeat(32)}` as const;
-    const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as const;
-    const commitment: Commitment = {
-        processId: ZERO,
-        buyer: "0x0000000000000000000000000000000000000001",
-        seller: "0x0000000000000000000000000000000000000002",
-        token: "0x0000000000000000000000000000000000000003",
-        payment: 100n,
-        runningTotal: 100n,
-        checkoutHash: `0x${"11".repeat(32)}`,
-        salt: 42n,
-        commitDeadline: 9999n,
-    };
 
     /** A client whose every request body is kept, answered from `answer`. */
     function capturing(answer: (url: string) => { status: number; body: unknown }) {

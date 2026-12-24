@@ -55,6 +55,7 @@ import {
 import { agreementArb } from "./propertyArbs.js";
 import { agreementHashOf, processDesignHashOf } from "../src/process.js";
 import { ASSEMBLY_THREE, REGISTERED_DESIGN } from "./assemblyVectors.js";
+import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 import { keyOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";
@@ -64,8 +65,8 @@ const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/merkle-vectors
 
 const THREE: Agreement = {
     version: "a1",
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
-    seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
+    buyer: VECTOR_BUYER,
+    seller: VECTOR_SELLER,
     clauses: [
         { clause: keyOf("figaro-modalities"), data: { modality: "delivery" } },
         { clause: keyOf("figaro-geolocation"), data: { hops: 2, origin: "site-7" } },
@@ -75,15 +76,15 @@ const THREE: Agreement = {
 
 const ONE: Agreement = {
     version: "a1",
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
-    seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
+    buyer: VECTOR_BUYER,
+    seller: VECTOR_SELLER,
     clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
 };
 /** One clause, the root's empty topology, and the design it was instantiated from. */
 const WITH_DESIGN: Agreement = {
     version: "a1",
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
-    seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
+    buyer: VECTOR_BUYER,
+    seller: VECTOR_SELLER,
     clauses: [
         { clause: keyOf("figaro-commerce"), data: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] } },
     ],

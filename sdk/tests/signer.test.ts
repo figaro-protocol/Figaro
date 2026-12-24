@@ -34,13 +34,11 @@ import {
 import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 import { word } from "./hex.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, policy } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, policy } from "./signerFixtures.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
-const OTHER = ANVIL_ACCOUNTS[2] as Address;
 
 
 /** Worst-case fee of `tx()` below: gas × maxFeePerGas. */
@@ -78,7 +76,7 @@ function commitmentMessage(payment: bigint, buyer: Address, seller: Address, run
 }
 
 function typedReq(vc: Address, message: Record<string, unknown>, primaryType = "Commitment") {
-    return { domain: { chainId: 11155111, verifyingContract: vc }, primaryType, message };
+    return { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: vc }, primaryType, message };
 }
 
 // ── Policy validation ───────────────────────────────────────────────────────
@@ -241,10 +239,10 @@ describe("ceilings", () => {
             payment: SECOND_PAYMENT, runningTotal: SECOND_PAYMENT,
             checkoutHash: ("0x" + "11".repeat(32)) as Hex,
             salt: 3n, commitDeadline: 9_999_999_999n,
-        }, buildDomain(11155111, VERIFIER)).commitment;
+        }, buildDomain(SIGNER_CHAIN_ID, VERIFIER)).commitment;
         const at = { target, clauseId: ("0x" + "22".repeat(32)) as Hex, stage: 1, contentRef: ("0x" + "33".repeat(32)) as Hex, clauseDataHash: ("0x" + "44".repeat(32)) as Hex, proof: [] };
         for (const role of ["seller", "buyer"] as const) {
-            const typed = batchAttestationTypedData(role, at, 11155111, VERIFIER);
+            const typed = batchAttestationTypedData(role, at, SIGNER_CHAIN_ID, VERIFIER);
             const d = evaluateTypedData(policy(), WALLET,
                 { domain: typed.domain, primaryType: typed.primaryType, message: typed.message as Record<string, unknown> },
                 { token: 5_000_000n, native: 0n });
@@ -619,14 +617,7 @@ describe("daemon and socket account", () => {
 
     it("signs an allowed Commitment identically to the raw key — through a WalletClient", async () => {
         const account = socketSignerAccount({ socketPath, address: WALLET });
-        const domain = buildDomain(p.chainId, CORE);
-        const { typedData } = buildCommitment({
-            processId: ("0x" + "00".repeat(32)) as Hex,
-            buyer: WALLET, seller: OTHER, token: TOKEN,
-            payment: 500_000n, runningTotal: 500_000n,
-            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-            salt: 7n, commitDeadline: 9_999_999_999n,
-        }, domain);
+        const typedData = commitmentTypedData();
 
         // The agent layer takes a WalletClient; the socket account drops in.
         const wallet = createWalletClient({
@@ -776,7 +767,7 @@ describe("daemon signs transactions under the fee bound", () => {
             const base = {
                 to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n,
                 gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-                nonce: 0, chainId: 11155111, type: "eip1559" as const,
+                nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559" as const,
             };
             const signed = await account.signTransaction(base);
             expect(signed).toMatch(/^0x02/);
@@ -811,7 +802,7 @@ describe("daemon signs transactions under the fee bound", () => {
             const account = socketSignerAccount({ socketPath, address: WALLET });
             const wallet = createWalletClient({
                 account,
-                chain: { id: 11155111, name: "sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: ["http://unused"] } } },
+                chain: { id: SIGNER_CHAIN_ID, name: "sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: ["http://unused"] } } },
                 transport: custom({
                     request: async ({ method, params }: { method: string; params?: unknown[] }) => {
                         switch (method) {

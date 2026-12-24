@@ -19,25 +19,13 @@ import {
 import { keccak256, recoverTypedDataAddress, stringToHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
-import type { Commitment } from "../src/types.js";
 import type { SequencerOp } from "../src/agent/sequencer.js";
+import { word } from "./hex.js";
+import { MADE_UP_SIG as DUMMY_SIG, RELAY_COMMITMENT as testCommitment } from "./madeUpCommitment.js";
 
 // ── Test fixtures ───────────────────────────────────────────────────────────
 
-const ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000" as const;
-const DUMMY_SIG = "0x" + "ab".repeat(32) + "cd".repeat(32) + "1b" as `0x${string}`;
-
-const testCommitment: Commitment = {
-    processId: ZERO_HASH,
-    buyer: "0x0000000000000000000000000000000000000001",
-    seller: "0x0000000000000000000000000000000000000002",
-    token: "0x0000000000000000000000000000000000000003",
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: ZERO_HASH,
-    salt: 42n,
-    commitDeadline: 9999n,
-};
+const ZERO_HASH = word(0);
 
 /** A committed clause's data, whose hash an attestation's witness carries. */
 const CLAUSE_DATA = `{"modality":"delivery"}`;

@@ -13,6 +13,7 @@ import type { Hex } from "viem";
 import { checkPresentation, type Commitment, type PresentationCheckInput } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import { narrow } from "./narrow.js";
+import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 
 export const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value)));
 export const digest = (text: string) => b64UrlEncode(sha256(utf8ToBytes(text)));
@@ -47,11 +48,12 @@ export function jwsEdDsa(header: object, payload: object, sk: Uint8Array): strin
 /** The disclosure of the license class. */
 export const D_CLASS = enc(["salt-1", "license_class", "C"]);
 
-/** The order a presentation is made for; `salt` tells two orders apart. */
-export const order = (salt: bigint): Commitment => ({
-    processId: `0x${"00".repeat(32)}`, buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c", seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
+/** The order a presentation is made for; `salt` tells two orders apart, and
+ *  `checkoutHash` is the agreement's when the test reads one. */
+export const order = (salt: bigint, checkoutHash: Hex = `0x${"4d".repeat(32)}`): Commitment => ({
+    processId: `0x${"00".repeat(32)}`, buyer: VECTOR_BUYER, seller: VECTOR_SELLER,
     token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n,
-    checkoutHash: `0x${"4d".repeat(32)}`, salt, commitDeadline: 2000n,
+    checkoutHash, salt, commitDeadline: 2000n,
 });
 
 /** The contract the presentations are bound to. Its lowercase letters let a

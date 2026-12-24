@@ -34,6 +34,10 @@ export const SELLER2: Address = ANVIL_ACCOUNTS[16];
 /** An account that is no party to the trade. */
 export const OTHER: Address = ANVIL_ACCOUNTS[2];
 
+/** The buyer and the seller the frozen vectors carry (`test/fixtures/`). */
+export const VECTOR_BUYER: Address = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c";
+export const VECTOR_SELLER: Address = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55";
+
 export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 
 /** A process id and an order hash that stand for no real commitment. */

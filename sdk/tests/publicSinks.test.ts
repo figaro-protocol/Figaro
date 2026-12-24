@@ -27,11 +27,10 @@ import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
-import type { Hex } from "../src/types.js";
 import { DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { MADE_UP_SIG as SIG } from "./madeUpCommitment.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as Hex;
 
 /** A clause no one has seen, whose committed set is private: the code that
  *  opens the gate where the goods are handed over. */

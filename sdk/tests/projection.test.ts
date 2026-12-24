@@ -41,25 +41,14 @@ import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, TOKEN } from "./parties.js";
+import { madeUpCommitment } from "./madeUpCommitment.js";
+import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
 
-/** The golden vectors' seller: the frozen agreements carry this address. */
-const SELLER = ANVIL_ACCOUNTS[16];
+/** `SELLER` is the golden vectors' seller: the frozen agreements carry its address. */
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 /** The commitment being signed: the gate reads its token, and the clauses
  *  carry no copy of its token or its payment. */
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: BUYER,
-    seller: SELLER,
-    token: TOKEN,
-    payment: 1n,
-    runningTotal: 1n,
-    checkoutHash: `0x${"00".repeat(32)}`,
-    salt: 0n,
-    commitDeadline: 0n,
-};
+const COMMITMENT = madeUpCommitment({ seller: SELLER });
 const OTHER_COMMITMENT: Commitment = { ...COMMITMENT, token: OTHER_TOKEN };
 /** A commitment joining an open process: its `processId` names the process. */
 const JOINING_COMMITMENT: Commitment = { ...COMMITMENT, processId: `0x${"9a".repeat(32)}` };

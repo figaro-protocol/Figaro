@@ -30,11 +30,8 @@ import {
     APPROVE_SELECTOR,
     type LedgerTransport,
 } from "../src/signer/index.js";
-import { buildCommitment, buildDomain } from "../src/index.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { COMMIT_SELECTOR, CORE, KEY, TOKEN, WALLET, policy } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, KEY, OTHER, OTHER_KEY, SIGNER_CHAIN_ID, WALLET, commitmentTypedData, policy } from "./signerFixtures.js";
 
-const OTHER_KEY = ANVIL_KEYS[2] as Hex;
 const PATH = "m/44'/60'/0'/0/0";
 
 /** A device that speaks the Ethereum app's APDUs over `exchange`. */
@@ -81,14 +78,7 @@ function mockLedger(opts: { key?: Hex; signWith?: Hex; status?: number } = {}) {
 }
 
 function typedCommitment() {
-    const domain = buildDomain(11155111, CORE);
-    const { typedData } = buildCommitment({
-        processId: ("0x" + "00".repeat(32)) as Hex,
-        buyer: WALLET, seller: privateKeyToAccount(OTHER_KEY).address, token: TOKEN,
-        payment: 500_000n, runningTotal: 500_000n,
-        checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-        salt: 7n, commitDeadline: 9_999_999_999n,
-    }, domain);
+    const typedData = commitmentTypedData();
     // The custody takes viem's general typed-data shape, whose message is a record.
     return { ...typedData, message: { ...typedData.message } };
 }
@@ -125,7 +115,7 @@ describe("ledger custody", () => {
         const custody = await ledgerCustody({ transport, path: PATH });
         const tx: TransactionSerializable = {
             to: CORE, data: (APPROVE_SELECTOR + "ab".repeat(300)) as Hex, value: 0n,
-            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: 11155111, type: "eip1559",
+            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: SIGNER_CHAIN_ID, type: "eip1559",
         };
         expect(await custody.signTransaction(tx)).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
         const signs = seen.filter((a) => a[1] === 0x04);
@@ -140,7 +130,7 @@ describe("ledger custody", () => {
     it("signs a legacy EIP-155 transaction as the raw key does", async () => {
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
         const tx: TransactionSerializable = {
-            to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, nonce: 1, chainId: 11155111, type: "legacy",
+            to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, nonce: 1, chainId: SIGNER_CHAIN_ID, type: "legacy",
         };
         expect(await custody.signTransaction(tx)).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
     });
@@ -150,7 +140,7 @@ describe("ledger custody", () => {
         const parities = new Set<number>();
         for (let nonce = 0; nonce < 12; nonce++) {
             const tx: TransactionSerializable = {
-                to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, accessList: [], nonce, chainId: 11155111,
+                to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, accessList: [], nonce, chainId: SIGNER_CHAIN_ID,
             };
             const viaLedger = await custody.signTransaction(tx);
             expect(viaLedger.slice(0, 4)).toBe("0x01");
@@ -272,7 +262,7 @@ describe("ledger custody — the edges of each check", () => {
     });
 
     it("refuses an address that is not the public key's, whichever sorts first", async () => {
-        for (const claimed of ["0".repeat(40), "f".repeat(40), privateKeyToAccount(OTHER_KEY).address.slice(2)]) {
+        for (const claimed of ["0".repeat(40), "f".repeat(40), OTHER.slice(2)]) {
             await expect(ledgerCustody({ transport: answering(addressReply(PUB, claimed)), path: PATH }))
                 .rejects.toThrow("ledger: the device's address is not its public key's — refused");
         }
@@ -301,7 +291,7 @@ describe("ledger custody — the edges of each check", () => {
 
     it("signs a legacy transaction as the raw key does at both parities, with a chain id and with none", async () => {
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
-        for (const chainId of [11155111, undefined]) {
+        for (const chainId of [SIGNER_CHAIN_ID, undefined]) {
             const parities = new Set<bigint>();
             for (let nonce = 0; nonce < 24; nonce++) {
                 const tx: TransactionSerializable = {
@@ -321,7 +311,7 @@ describe("ledger custody — the edges of each check", () => {
         const custody = await ledgerCustody({ transport, path: PATH });
         const txOf = (bytes: number): TransactionSerializable => ({
             to: CORE, data: (APPROVE_SELECTOR + "ab".repeat(bytes)) as Hex, value: 0n,
-            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: 11155111, type: "eip1559",
+            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: SIGNER_CHAIN_ID, type: "eip1559",
         });
         const payloadBytes = (tx: TransactionSerializable) => 21 + (serializeTransaction(tx).length - 2) / 2;
         const bytes = Array.from({ length: 255 }, (_, i) => 300 + i).find((n) => payloadBytes(txOf(n)) % 255 === 0);

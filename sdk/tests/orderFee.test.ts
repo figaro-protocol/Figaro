@@ -29,29 +29,16 @@ import {
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
 import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
+import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG } from "./madeUpCommitment.js";
 import { CHAIN_ID } from "./parties.js";
 
 const GWEI = 10n ** 9n;
 const CORE = `0x${"c0".repeat(20)}` as Address;
-const DESIGNER = `0x${"d1".repeat(20)}` as Address;
-const DAO = `0x${"da".repeat(20)}` as Address;
 /** The local chain's, which this release states (`FOUNDER_BY_CHAIN`). */
 const FOUNDER = founderOf(CHAIN_ID);
 const KEYS = `0x${"4e".repeat(20)}` as Address;
 const DESIGN = `0x${"de".repeat(32)}` as Hex;
 const SENDER = `0x${"5e".repeat(20)}` as Address;
-const SIG = `0x${"ab".repeat(65)}` as Hex;
-const ROOT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"b1".repeat(20)}`,
-    seller: `0x${"51".repeat(20)}`,
-    token: `0x${"70".repeat(20)}`,
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 1_900_000_000n,
-};
 
 describe("the order's gas and the fee", () => {
     it("is a third of commit and resolve, with the closing's fixed part on the order that opens the process", () => {

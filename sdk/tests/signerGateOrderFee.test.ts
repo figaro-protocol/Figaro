@@ -5,29 +5,21 @@
  * the gate reads every call, and each test changes one of them.
  */
 import { describe, it, expect } from "vitest";
-import { encodeFunctionData, type Address, type Hex } from "viem";
+import { encodeFunctionData, type Hex } from "viem";
 import { evaluateTransaction, type SignerPolicy } from "../src/signer/index.js";
 import { policyCallsFromRecord, AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET } from "../src/signer/operatedCalls.js";
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, orderFee, orderFeeCalls, orderFeeShares, type Call3Value } from "../src/orderFee.js";
 import { CORE_ABI } from "../src/abis.js";
-import type { Commitment } from "../src/types.js";
+import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG, addr } from "./madeUpCommitment.js";
 import { CHAIN_ID } from "./parties.js";
 import { policy as basePolicy, refusal } from "./signerFixtures.js";
 
-const addr = (b: string) => `0x${b.repeat(20)}` as Address;
 const RECORD = {
     figaroCore: addr("c0"), attestationCoordinator: addr("a7"), witnessSwapAndCommitCoordinator: addr("c5"),
     keyRegistry: addr("4e"), membersRegistry: addr("3e"), batchVerifier: addr("b7"),
 };
-const TOKEN = addr("70");
-const DESIGNER = addr("d1");
-const DAO = addr("da");
+const TOKEN = ROOT.token;
 const FOUNDER = addr("f0");
-const SIG = `0x${"ab".repeat(65)}` as Hex;
-const ROOT: Commitment = {
-    processId: `0x${"00".repeat(32)}`, buyer: addr("b1"), seller: addr("51"), token: TOKEN,
-    payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, salt: 7n, commitDeadline: 1_900_000_000n,
-};
 const CAP = 10n ** 9n;
 const GAS = 600_000n;
 /** The fee at the transaction's own fee cap: the most a bundle may transfer. */

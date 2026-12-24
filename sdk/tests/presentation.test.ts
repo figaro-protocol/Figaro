@@ -21,7 +21,8 @@ import {
 import { encodePresentationRequest, type PresentationRequestV1, type PresentationV1 } from "../src/clauses/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { presentationRequestsOf } from "../src/presentation.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, VECTOR_BUYER as BUYER, VECTOR_SELLER as SELLER } from "./parties.js";
+import { CONTRACT as CORE, order as orderOver } from "./sdJwtVcIssuer.js";
 
 const STAND_IN = "test-stand-in-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -90,17 +91,11 @@ describe("checkPresentation — the outcome of one check", () => {
 describe("checkAgreementPresentations / makePresentationAttachments — one order's requests", () => {
     const SPECS = specSourceFromFixtures(["figaro-credential-proof"]);
     const KEY = keyOf("figaro-credential-proof");
-    const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
-    const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-    const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
     const agreement: Agreement = {
         version: "a1", buyer: BUYER, seller: SELLER,
         clauses: [{ clause: KEY, data: { presentationRequest: encodePresentationRequest(REQUEST) } }],
     };
-    const order = (salt: bigint): Commitment => ({
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-        payment: 100n, runningTotal: 100n, checkoutHash: computeCheckoutHash(agreement), salt, commitDeadline: 2000n,
-    });
+    const order = (salt: bigint) => orderOver(salt, computeCheckoutHash(agreement));
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
         standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
     });
@@ -142,16 +137,10 @@ describe("presentation — the edges of each check", () => {
     const KEY2 = `0x${"7e".repeat(32)}` as Hex;
     const UNKNOWN = `0x${"7f".repeat(32)}` as Hex;
     const TWO = { ...SPECS, get: (k: Hex) => SPECS.get(k.toLowerCase() === KEY2 ? KEY : k) } as typeof SPECS;
-    const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
-    const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-    const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
     const entry = (clause: Hex, request: PresentationRequestV1 | string) =>
         ({ clause, data: { presentationRequest: typeof request === "string" ? request : encodePresentationRequest(request) } });
     const orderOf = (agreement: Agreement, checkoutHash: Hex = computeCheckoutHash(agreement)) => ({
-        commitment: {
-            processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-            payment: 100n, runningTotal: 100n, checkoutHash, salt: 1n, commitDeadline: 2000n,
-        } as Commitment,
+        commitment: orderOver(1n, checkoutHash),
         agreement, specs: TWO, chainId: CHAIN_ID, contract: CORE,
     });
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
