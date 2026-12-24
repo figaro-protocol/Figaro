@@ -10,6 +10,6 @@ runs:
         - name: Start Anvil
           shell: bash
           run: |
-              source "$GITHUB_ACTION_PATH/../../../scripts/devstack-common.sh"
+              source "$GITHUB_WORKSPACE/scripts/devstack-common.sh"
               start_devnet_anvil /tmp/anvil.log
               cast block-number --rpc-url http://127.0.0.1:8545

@@ -9,12 +9,12 @@ description: Installs the one Foundry release every workflow uses, the one tool-
 runs:
     using: composite
     steps:
-        # The checkout this action was read from holds the file: three folders
-        # up from the action's own, wherever the job put its checkout.
+        # A job reaches this action as ./.github/actions/foundry, so its
+        # checkout is the workspace and the file is read from there.
         - name: Read the Foundry release from tool-versions
           id: release
           shell: bash
-          run: echo "foundry=$(bash "$GITHUB_ACTION_PATH/../../../scripts/tool-version.sh" foundry)" >> "$GITHUB_OUTPUT"
+          run: echo "foundry=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" foundry)" >> "$GITHUB_OUTPUT"
         - name: Install Foundry
           id: first
           continue-on-error: true
