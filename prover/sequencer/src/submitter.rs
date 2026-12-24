@@ -266,22 +266,12 @@ pub async fn check_commit_funding(
     c: &Commitment,
 ) -> Result<Result<(), String>, String> {
     let provider = read_provider(&gate.rpc_url)?;
-    let token = IERC20Funding::new(c.token, &provider);
     let draws = match bond_draws(c) {
         Ok(draws) => draws,
         Err((reason, _)) => return Ok(Err(reason)),
     };
     for (label, who, need) in draws {
-        let balance = token
-            .balanceOf(who)
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed(&format!("balanceOf({who})"), &e))?;
-        let allowance = token
-            .allowance(who, gate.verifier)
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed(&format!("allowance({who})"), &e))?;
+        let (balance, allowance) = read_funds(&provider, c.token, who, gate.verifier).await?;
         if !commit_funded(balance, allowance, need) {
             return Ok(Err(format!(
                 "{label} {who} holds {balance} and allows {allowance} to the verifier; the bond needs {need}"
@@ -293,6 +283,29 @@ pub async fn check_commit_funding(
 
 /// What one wallet holds and allows the verifier, in one token.
 pub type Funds = (U256, U256);
+
+/// Read what `who` holds of `bond_token` and allows `verifier` to pull, the
+/// balance first: the one pair of reads behind the door's funding check and
+/// batch formation's. `Err` is the read that failed.
+async fn read_funds(
+    provider: &impl Provider,
+    bond_token: Address,
+    who: Address,
+    verifier: Address,
+) -> Result<Funds, String> {
+    let token = IERC20Funding::new(bond_token, provider);
+    let balance = token
+        .balanceOf(who)
+        .call()
+        .await
+        .map_err(|e| crate::api::read_failed(&format!("balanceOf({who})"), &e))?;
+    let allowance = token
+        .allowance(who, verifier)
+        .call()
+        .await
+        .map_err(|e| crate::api::read_failed(&format!("allowance({who})"), &e))?;
+    Ok((balance, allowance))
+}
 
 /// Allocate each wallet's funds across the batch's commits, in order. A
 /// batch pulls each party's bonds from ONE balance and ONE allowance, so a
@@ -385,13 +398,7 @@ pub async fn filter_funded_commits(
     let mut funds = HashMap::new();
     if let Ok(provider) = read_provider(&gate.rpc_url) {
         for (bond_token, who) in wallets {
-            let token = IERC20Funding::new(bond_token, &provider);
-            let read = async {
-                let balance = token.balanceOf(who).call().await.ok()?;
-                let allowance = token.allowance(who, gate.verifier).call().await.ok()?;
-                Some((balance, allowance))
-            };
-            if let Some(f) = read.await {
+            if let Ok(f) = read_funds(&provider, bond_token, who, gate.verifier).await {
                 funds.insert((bond_token, who), f);
             }
         }
@@ -446,6 +453,7 @@ pub fn wallet_code_question(
 ) -> Option<(Address, B256, Bytes)> {
     use figaro_kernel::eip712::{domain_separator, resolve_digest};
     let domain = domain_separator(chain_id, verifier);
+    let party = wallet_code_party(op)?;
     match op {
         KernelOp::ResolveByWalletCode {
             process_id,
@@ -453,11 +461,10 @@ pub fn wallet_code_question(
             authorization,
             ..
         } => {
-            let buyer = commitments.first()?.buyer;
             // The value the verifier derives: the listed payments' sum.
             let value = figaro_kernel::operation_stream::resolved_running_total(commitments)?;
             let digest = resolve_digest(&domain, process_id, &value);
-            Some((buyer, digest, authorization.clone()))
+            Some((party, digest, authorization.clone()))
         }
         KernelOp::AttestByWalletCode {
             role,
@@ -479,7 +486,7 @@ pub fn wallet_code_question(
                 *stage,
                 content_ref,
             );
-            Some((role.party(target), digest, authorization.clone()))
+            Some((party, digest, authorization.clone()))
         }
         _ => None,
     }
@@ -898,16 +905,13 @@ pub async fn submit_batch(
         .wallet(wallet)
         .connect_http(rpc_endpoint(&config.rpc_url).map_err(transient)?);
 
-    let (positions, events_call) = settle_call_args(&result.positions, &result.events);
-
-    let settle: Bytes = IFigaroBatchVerifier::settleBatchCall {
-        proof: Bytes::from(result.proof_bytes.clone()),
-        publicValues: Bytes::from(result.public_values_bytes.clone()),
-        positions,
-        events: events_call,
-        operations: Bytes::from(result.operations_bytes.clone()),
-    }
-    .abi_encode()
+    let settle: Bytes = settle_call(
+        &result.positions,
+        &result.events,
+        &result.public_values_bytes,
+        Bytes::from(result.proof_bytes.clone()),
+        &result.operations_bytes,
+    )
     .into();
     let landing = |charges: &[Charge]| {
         let (to, input) = landing_call(gate, charges, config.verifier_address, settle.clone());
@@ -1031,10 +1035,27 @@ pub fn settle_calldata(
     proof_len: usize,
     operations: &[u8],
 ) -> Vec<u8> {
-    use alloy::sol_types::SolCall;
+    settle_call(
+        positions,
+        events,
+        public_values,
+        Bytes::from(vec![0xffu8; proof_len]),
+        operations,
+    )
+}
+
+/// The verifier's `settleBatch` call over these positions and events, with
+/// `proof`: the one encoding of what the relay sends and of what it plans.
+fn settle_call(
+    positions: &[NetPosition],
+    events: &BatchEvents,
+    public_values: &[u8],
+    proof: Bytes,
+    operations: &[u8],
+) -> Vec<u8> {
     let (positions, events) = settle_call_args(positions, events);
     IFigaroBatchVerifier::settleBatchCall {
-        proof: Bytes::from(vec![0xffu8; proof_len]),
+        proof,
         publicValues: Bytes::copy_from_slice(public_values),
         positions,
         events,
@@ -1798,19 +1819,9 @@ mod tests {
     /// `batch` executed, as the mirror runs it, as the prover hands it to
     /// the submitter: with a proof the doubles' verifier takes as it is.
     fn executed_batch(batch: &figaro_kernel::types::BatchInput) -> Result<ProveResult, String> {
-        let (pv, positions, events, post_state) =
-            figaro_kernel::kernel::apply_batch_with_state(batch)
-                .map_err(|e| format!("kernel execution failed: {e}"))?;
         Ok(ProveResult {
-            public_values_bytes: pv.abi_encode(),
-            public_values: pv,
-            positions,
-            events,
             proof_bytes: vec![0xAB; 7],
-            operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                &batch.operations,
-            ),
-            post_state,
+            ..crate::prover::execute(batch)?
         })
     }
 

@@ -25,6 +25,30 @@ pub struct ProveResult {
     pub post_state: KernelState,
 }
 
+/// `batch` run by the Core's rules, natively, as the mirror runs it: what
+/// it publishes and the state it reaches, with no proof yet. The tick plans a
+/// batch's gas from this run, and `prove_batch` proves it.
+pub fn execute(batch: &BatchInput) -> Result<ProveResult, String> {
+    let (pv, positions, events, post_state) =
+        apply_batch_with_state(batch).map_err(|e| format!("kernel execution failed: {e}"))?;
+    Ok(ProveResult {
+        public_values_bytes: pv.abi_encode(),
+        public_values: pv,
+        positions,
+        events,
+        proof_bytes: Vec::new(),
+        operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
+            &batch.operations,
+        ),
+        post_state,
+    })
+}
+
+/// The guest program this binary embeds.
+fn guest_elf() -> Elf {
+    sp1_sdk::include_elf!("figaro-prover")
+}
+
 /// Prove a batch.
 ///
 /// The prover backend is selected by the `SP1_PROVER` environment variable:
@@ -45,14 +69,14 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
     // First: execute the mirror locally to get positions and events.
     // The SP1 guest program only commits PublicValues; positions and events
     // are side-effects computed locally and hash-verified on-chain.
-    let (pv, positions, events, post_state) =
-        apply_batch_with_state(batch).map_err(|e| format!("kernel execution failed: {e}"))?;
+    let mut result = execute(batch)?;
+    let pv = &result.public_values;
 
     info!(
         prev_root = ?pv.prev_state_root,
         new_root = ?pv.new_state_root,
         ops = batch.operations.len(),
-        positions = positions.len(),
+        positions = result.positions.len(),
         "Kernel execution succeeded"
     );
 
@@ -63,34 +87,21 @@ pub async fn prove_batch(batch: &BatchInput) -> Result<ProveResult, String> {
         .map_err(|e| format!("the witness could not be built: {e}"))?;
     let (guest_pv, _, _) = figaro_kernel::kernel::apply_guest(&guest)
         .map_err(|e| format!("the guest's run refused the witness: {e}"))?;
-    if guest_pv.abi_encode() != pv.abi_encode() {
+    if guest_pv.abi_encode() != result.public_values_bytes {
         return Err("the guest's run reached other public values than the native run".to_string());
     }
 
-    let elf = sp1_sdk::include_elf!("figaro-prover");
+    let elf = guest_elf();
     let mut stdin = SP1Stdin::new();
     stdin.write(&guest);
 
-    let proof_bytes = match prover_backend()? {
-        ProverBackend::Mock => prove_mock(elf, stdin, &pv).await?,
+    result.proof_bytes = match prover_backend()? {
+        ProverBackend::Mock => prove_mock(elf, stdin, pv).await?,
         ProverBackend::Cpu | ProverBackend::Network => {
-            prove_wrapped(elf, stdin, &pv, proof_mode()?).await?
+            prove_wrapped(elf, stdin, pv, proof_mode()?).await?
         }
     };
-
-    let public_values_bytes = pv.abi_encode();
-
-    Ok(ProveResult {
-        public_values: pv,
-        positions,
-        events,
-        proof_bytes,
-        public_values_bytes,
-        operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-            &batch.operations,
-        ),
-        post_state,
-    })
+    Ok(result)
 }
 
 /// Who proves, per `SP1_PROVER`.
@@ -170,7 +181,7 @@ pub fn proof_mode() -> Result<ProofMode, String> {
 /// write ([`write_cached_vkey`]). `--vkey` and the startup check then cost
 /// one setup per guest per user, not one per run.
 pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
-    let elf = sp1_sdk::include_elf!("figaro-prover");
+    let elf = guest_elf();
     let name = format!(
         "figaro-sequencer-vkey-{:x}-{}",
         alloy_primitives::keccak256(&elf[..]),

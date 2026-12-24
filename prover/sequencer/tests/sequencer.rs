@@ -36,6 +36,7 @@ use figaro_test_support::{
 #[allow(dead_code)]
 #[path = "../src/rpc_double.rs"]
 mod rpc_double;
+#[allow(dead_code)]
 mod support;
 use support::{pending, test_gate};
 
