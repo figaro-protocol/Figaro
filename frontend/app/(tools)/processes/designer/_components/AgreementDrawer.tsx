@@ -40,6 +40,7 @@ import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/regis
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsAssemblyScoped, clauseDesignFills, isLiveRegistration, specSource } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";
@@ -429,7 +430,7 @@ function RegisteredAgreementsPanel({
                             <ul className="text-[11px] text-ink-muted space-y-0.5" data-testid="drawer-bound-agreement-clauses">
                                 {Object.keys(boundDoc.clauses).map((clauseKey) => (
                                     <li key={clauseKey}>
-                                        {getClauseSpec(clauseKey)?.title ?? truncateHex(clauseKey, { head: 10, tail: 0 })}
+                                        {clauseTitleOrKey(clauseKey)}
                                     </li>
                                 ))}
                             </ul>
@@ -672,7 +673,7 @@ function ClauseControl({
                     className={`text-xs text-ink-primary${spec?.description ? " cursor-help" : ""}`}
                     title={spec?.description}
                 >
-                    {spec?.title ?? truncateHex(clauseKey, { head: 10, tail: 0 })}
+                    {clauseTitleOrKey(clauseKey)}
                     {spec ? <span className="ml-1 font-mono text-[10px] text-ink-muted" title={clauseKey}>v{spec.version}</span> : null}
                 </span>
             </label>

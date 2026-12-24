@@ -5,6 +5,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import Link from "@/components/shared/Link";
 import { isDecimalAmountString, listRateQuantitySources } from "@figaro-protocol/sdk";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import { Card } from "@/components/ui/Card";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -421,17 +422,11 @@ export function OnboardingCatalogForm({
                         + Add item
                     </Button>
                     <label className="text-xs text-ink-muted hover:text-ink-heading transition-colors cursor-pointer">
-                        {/* Raw: a hidden file picker, which the Input primitive does not model. */}
-                        <input
-                            type="file"
+                        <FilePick
+                            onPick={(file) => void handleCsvImport(file)}
                             accept=".csv,text/csv"
                             className="hidden"
-                            onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (file) await handleCsvImport(file);
-                                e.target.value = "";
-                            }}
-                            data-testid="catalog-csv-import"
+                            testId="catalog-csv-import"
                         />
                         Import CSV →
                     </label>

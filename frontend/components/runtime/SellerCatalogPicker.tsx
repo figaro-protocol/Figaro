@@ -30,10 +30,10 @@ import { useEffect, useMemo, useState } from "react";
 import { isAddress } from "viem";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
-import { hexEqual } from "@/lib/shared/evm";
+import { presentValue } from "@/lib/shared/networkRead";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { Input } from "@/components/ui/Input";
-import { bindsAssembly } from "@/lib/registries/memberListing";
+import { bindsAssembly, findListingByAddress } from "@/lib/registries/memberListing";
 import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
 
 export interface SellerSelection {
@@ -62,9 +62,7 @@ export function SellerCatalogPicker({ processDesignHash, onSelect }: Props) {
     const { read: catalogsRead } = useRegisteredCatalogs();
 
     const memberCatalog = useMemo(
-        () => (validSeller && catalogsRead.status === "present"
-            ? catalogsRead.value.find((c) => hexEqual(c.address, validSeller))
-            : undefined),
+        () => findListingByAddress(presentValue(catalogsRead) ?? [], validSeller ?? ""),
         [validSeller, catalogsRead],
     );
     // The seller's published catalog is the selectable set — `category` is a

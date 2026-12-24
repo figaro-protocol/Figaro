@@ -24,6 +24,7 @@ import { formatToken } from "@/lib/shared/utils";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateBonds, isNewProcessId, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
+import { unitPriceAmount } from "@/components/runtime/unitPriceAmount";
 import { describeClause, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { resolveContentUri } from "@/lib/shared/ipfsService";
 
@@ -209,14 +210,17 @@ export function AgreementReview({ commitment, agreement }: Props) {
             {lineItems.length > 0 && (
                 <ReviewSection title="Line items">
                     <ul className="border border-default rounded divide-y divide-default text-sm" data-testid="preview-line-items">
-                        {lineItems.map((item, i) => (
-                            <li key={i} className="px-3 py-2 flex justify-between">
-                                <span className="text-ink-primary">{item.name}</span>
-                                <span className="text-ink-body font-mono text-xs">×{item.quantity} @ {/^\d+$/.test(item.unitPrice)
-                                    ? <>{figure(BigInt(item.unitPrice))} <span className="text-ink-muted">(raw: {item.unitPrice})</span></>
-                                    : item.unitPrice}</span>
-                            </li>
-                        ))}
+                        {lineItems.map((item, i) => {
+                            const unitPrice = unitPriceAmount(item.unitPrice);
+                            return (
+                                <li key={i} className="px-3 py-2 flex justify-between">
+                                    <span className="text-ink-primary">{item.name}</span>
+                                    <span className="text-ink-body font-mono text-xs">×{item.quantity} @ {unitPrice !== null
+                                        ? <>{figure(unitPrice)} <span className="text-ink-muted">(raw: {item.unitPrice})</span></>
+                                        : item.unitPrice}</span>
+                                </li>
+                            );
+                        })}
                     </ul>
                 </ReviewSection>
             )}

@@ -64,6 +64,7 @@ import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocum
 import { present, presentValue } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
+import { unitPriceFigure } from "@/components/runtime/unitPriceAmount";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
@@ -797,7 +798,7 @@ function SignPageContent() {
                                         )}
                                         signed{" "}
                                         <span data-testid={`sign-listed-price-signed-${line.itemId ?? i}`}>
-                                            {/^\d+$/.test(line.unitPrice) ? tokenFigure(BigInt(line.unitPrice), tokenDecimals) : line.unitPrice}
+                                            {unitPriceFigure(line.unitPrice, (amount) => tokenFigure(amount, tokenDecimals))}
                                         </span>{" "}
                                         {currencySymbol ?? ""} each
                                     </span>

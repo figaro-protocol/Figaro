@@ -23,6 +23,7 @@ import {
     type TermField,
 } from "@/lib/checkout/designTerms";
 import { FaqList } from "@/components/assemblies/FaqList";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * DesignAgreements — one registered process design's agreements, read as
@@ -53,7 +54,6 @@ const FILLED_BY: Record<FieldFiller, string> = {
     buyer: "Left to the buyer",
 };
 
-const LINK = "text-ink-heading font-medium hover:underline";
 
 function Line({ children, testId }: { children: ReactNode; testId?: string }) {
     return (
@@ -108,7 +108,7 @@ function ClosingAnswers() {
                 In that one transaction every seller is paid and every bond is refunded, the buyer&apos;s own included. Each payment comes out of the buyer&apos;s bond. Closing is the buyer&apos;s own judgment that the work is done: the smart contract reads no report before it pays.
             </p>
             <p className="text-base text-ink-body leading-relaxed" data-testid="design-no-clock">
-                If the buyer never closes, no one is paid and every bond stays locked, the buyer&apos;s own included. <Link href="/agents/worked-example" className={LINK}>More on a buyer who never closes</Link>
+                If the buyer never closes, no one is paid and every bond stays locked, the buyer&apos;s own included. <Link href="/agents/worked-example" className={PROSE_LINK}>More on a buyer who never closes</Link>
             </p>
         </MarketingSection>
     );
@@ -150,7 +150,7 @@ function DesignForum({ terms }: { terms: DesignTerms }) {
                                 {url && (
                                     <>
                                         {" ("}
-                                        <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>its own site</a>
+                                        <a href={url} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>its own site</a>
                                         {")"}
                                     </>
                                 )}
@@ -273,7 +273,7 @@ function DesignTermsBody({ design }: { design: RegisteredDesign & { hydrated: No
                     </p>
                 )}
                 <p className="text-sm">
-                    <Link href="/communities" className={LINK}>Every process design</Link>
+                    <Link href="/communities" className={PROSE_LINK}>Every process design</Link>
                 </p>
             </MarketingSection>
 

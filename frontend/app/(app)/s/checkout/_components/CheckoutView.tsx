@@ -86,7 +86,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
-import { displayNameForAddress, findListingByAddress } from "@/lib/registries/memberListing";
+import { displayNameForAddress, findListingByAddress, sellerPageHref } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
@@ -1073,7 +1073,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     return (
         <div data-testid="checkout-view" data-seller-address={sellerAddressLower} className="container mx-auto px-6 py-10 max-w-2xl space-y-6">
             <div>
-                <Link href={`/s/view?seller=${sellerAddressLower}`} className="text-sm text-ink-muted hover:text-ink-primary">
+                <Link href={sellerPageHref(sellerAddressLower)} className="text-sm text-ink-muted hover:text-ink-primary">
                     ← Back to {memberCatalog.name}
                 </Link>
             </div>
@@ -1092,7 +1092,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 {cartItems.length === 0 ? (
                     <p className="text-sm text-ink-muted">
                         Your cart is empty.{" "}
-                        <Link href={`/s/view?seller=${sellerAddressLower}`} className="underline text-ink-primary hover:text-ink-body">
+                        <Link href={sellerPageHref(sellerAddressLower)} className="underline text-ink-primary hover:text-ink-body">
                             Browse {memberCatalog.name}&apos;s catalog
                         </Link>{" "}
                         to add items.

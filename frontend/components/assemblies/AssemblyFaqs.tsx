@@ -5,6 +5,7 @@ import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { presentValue } from "@/lib/shared/networkRead";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { FaqList } from "@/components/assemblies/FaqList";
 
 /**
@@ -35,7 +36,7 @@ export function AssemblyFaqs() {
                     <h3 className="text-heading-h3 text-ink-heading mb-4">{g.name}</h3>
                     <FaqList faq={g.faq} />
                     <p className="mt-3 text-sm">
-                        <Link href={designerViewHref(g.slug)} className="text-ink-heading font-medium hover:underline">
+                        <Link href={designerViewHref(g.slug)} className={PROSE_LINK}>
                             The process design
                         </Link>
                     </p>
