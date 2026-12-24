@@ -463,6 +463,7 @@ definition) constant is a **root** export.
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
+| `signedFollows` | `/derive` | One order's signed edges, read from the agreement held for it: undefined unless the document hashes to the order's `checkoutHash` and carries its topology leaf. `processEdges` reads each order through it. |
 | `profileValuesFor` | root | The profile-filled clause values of one seller, found by its address in the `PricingCatalog` entries the caller assembled (`profileClauseValues`). |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
 | `projectProcessGraph` | `/derive` | The process graph, labeled protocol-enforced — `reconstruct()`'s topology as a first-class object. |

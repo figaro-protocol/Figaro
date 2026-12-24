@@ -22,7 +22,7 @@
  * `ecosystem-agents/runtime/tests/analyst.test.mjs`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Topology, type Agreement, type Hex } from "@figaro-protocol/sdk";
+import { Topology, computeCheckoutHash, type Agreement, type Hex } from "@figaro-protocol/sdk";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
@@ -49,17 +49,10 @@ import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 const PROCESS = word(0xba7c);
 const ROOT = word(0x0a01);
 const SUB = word(0x0a02);
-const ROOT_CHECKOUT = word(0xe1);
-const SUB_CHECKOUT = word(0xe2);
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 const ROOT_SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
 const CHAIN_ID = 31337;
-
-const committed: FixtureLog[] = [
-    orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ROOT, processId: PROCESS, buyer: BUYER, seller: ROOT_SELLER, payment: 3n, runningTotal: 3n, checkoutHash: ROOT_CHECKOUT }),
-    { ...orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: SUB, processId: PROCESS, buyer: BUYER, seller: SUB_SELLER, payment: 2n, runningTotal: 5n, checkoutHash: SUB_CHECKOUT }), logIndex: 1 },
-];
 
 const agreementOf = (seller: `0x${string}`, follows: Hex[]): Agreement => ({
     version: "a1",
@@ -68,10 +61,21 @@ const agreementOf = (seller: `0x${string}`, follows: Hex[]): Agreement => ({
     clauses: [],
     follows,
 });
+const ROOT_AGREEMENT = agreementOf(ROOT_SELLER, []);
+const SUB_AGREEMENT = agreementOf(SUB_SELLER, [ROOT]);
+// Each commit carries the merkle root of its own agreement's leaves.
+const ROOT_CHECKOUT = computeCheckoutHash(ROOT_AGREEMENT);
+const SUB_CHECKOUT = computeCheckoutHash(SUB_AGREEMENT);
 const agreements = new Map<string, Agreement>([
-    [ROOT_CHECKOUT, agreementOf(ROOT_SELLER, [])],
-    [SUB_CHECKOUT, agreementOf(SUB_SELLER, [ROOT])],
+    [ROOT_CHECKOUT, ROOT_AGREEMENT],
+    [SUB_CHECKOUT, SUB_AGREEMENT],
 ]);
+
+
+const committed: FixtureLog[] = [
+    orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ROOT, processId: PROCESS, buyer: BUYER, seller: ROOT_SELLER, payment: 3n, runningTotal: 3n, checkoutHash: ROOT_CHECKOUT }),
+    { ...orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: SUB, processId: PROCESS, buyer: BUYER, seller: SUB_SELLER, payment: 2n, runningTotal: 5n, checkoutHash: SUB_CHECKOUT }), logIndex: 1 },
+];
 
 /** The batched process's orders, read and folded as the order page reads them. */
 async function batchedOrders(): Promise<Order[]> {
