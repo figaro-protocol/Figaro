@@ -49,6 +49,9 @@ export function removeStorage(key: string, area: StorageArea = "local"): void {
     }
 }
 
+/** What a settings card says when a write of its setting was refused. */
+export const STORAGE_REFUSED_SETTING = "This browser's storage refused the setting, so nothing was saved.";
+
 /**
  * Keep a setting a visitor typed, under `key`: `text` is parsed, stored and
  * handed to `set`; null clears the key. Returns false, and stores nothing,

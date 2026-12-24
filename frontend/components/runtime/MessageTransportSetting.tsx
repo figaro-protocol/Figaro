@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { useMounted } from "@/lib/shared/useMounted";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { handoffTransportRoles } from "@/lib/data/handoff/channel";
 import { useChosenTransport, writeChosenTransport } from "@/lib/data/handoff/chosenTransport";
 
@@ -79,7 +80,7 @@ export function MessageTransportSetting() {
             </fieldset>
             {refused && (
                 <p className="text-xs text-error-fg" data-testid="message-transport-refused">
-                    This browser&apos;s storage refused the setting, so nothing was saved.
+                    {STORAGE_REFUSED_SETTING}
                 </p>
             )}
         </Card>
