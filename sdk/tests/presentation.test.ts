@@ -22,23 +22,18 @@ import { encodePresentationRequest, type PresentationRequestV1, type Presentatio
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { presentationRequestsOf } from "../src/presentation.js";
 import { CHAIN_ID, VECTOR_BUYER as BUYER, VECTOR_SELLER as SELLER } from "./parties.js";
+import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
 import { CONTRACT as CORE, order as orderOver } from "./sdJwtVcIssuer.js";
 
 const STAND_IN = "test-stand-in-presentation-v1";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown; statusAt?: number; unreadable?: true };
-    if (p.unreadable) return { kind: "unchecked", reason: "the issuer document could not be read" };
-    if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-    if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-    return { kind: "shown", issuer: p.issuer, disclosed: p.claims, ...(p.statusAt !== undefined && { statusAt: p.statusAt }) };
-});
+registerStandInVerifier(STAND_IN);
 
 const CHALLENGE = `0x${"ab".repeat(32)}` as Hex;
 const AUDIENCE = "eip155:31337:0x000000000000000000000000000000000000c0de";
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
 const made = (over: Record<string, unknown> = {}): PresentationV1 => ({
     standard: STAND_IN,
-    presentation: { challenge: CHALLENGE, audience: AUDIENCE, issuer: "issuer-a", claims: { licensed: true }, ...over },
+    presentation: { ...standInClaims(CHALLENGE, AUDIENCE), ...over },
 });
 const input = (over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => ({
     request: REQUEST, presentation: made(), challenge: CHALLENGE, audience: AUDIENCE,
@@ -97,7 +92,7 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
     };
     const order = (salt: bigint) => orderOver(salt, computeCheckoutHash(agreement));
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
+        standard: STAND_IN, presentation: standInClaims(challenge, audience),
     });
     const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE });
 
@@ -144,7 +139,7 @@ describe("presentation — the edges of each check", () => {
         agreement, specs: TWO, chainId: CHAIN_ID, contract: CORE,
     });
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
+        standard: STAND_IN, presentation: standInClaims(challenge, audience),
     });
     const fetchJson = async () => null;
     const one: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [entry(KEY, REQUEST)] };

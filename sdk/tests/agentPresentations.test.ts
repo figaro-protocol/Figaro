@@ -8,13 +8,12 @@
  * audience it was made for, and refuses any other.
  */
 import { describe, expect, it } from "vitest";
-import type { Hex, PublicClient } from "viem";
+import type { PublicClient } from "viem";
 import { buildBuyerOffer, makeSellerOfferHandler, originateProcess } from "../src/agent/originate.js";
 import { InProcessChannel } from "../src/agent/coordination.js";
 import {
     checkAgreementPresentations,
     makePresentationAttachments,
-    registerPresentationVerifier,
     type AgreementPresentationOutcome,
     type PresentationMaker,
 } from "../src/index.js";
@@ -23,13 +22,10 @@ import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { CHAIN_NOW, DEADLINE, POLICY as policy, SELLER, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string };
-    if (p.challenge !== challenge || p.audience !== audience) throw new Error("the presentation was made for another order");
-    return { kind: "shown", issuer: "issuer-a", disclosed: { licensed: true } };
-});
+registerStandInVerifier(STAND_IN);
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
 // The handler and the buyer's loop read only the chain id and the chain's
@@ -48,7 +44,7 @@ const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 const offerParams = (assembly: ReturnType<typeof designFor>, salt: bigint) => ({
     assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
 });
-const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: { challenge, audience } });
+const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: standInClaims(challenge, audience) });
 
 /** A seller handler whose rule signs only when every presentation the buyer
  *  holds verifies against the request; it records what it was shown. */
@@ -118,7 +114,7 @@ describe("a seller that holds the credential: its agent attaches the presentatio
     });
 
     it("the buyer's loop applies its own rule to the seller's presentation before it approves or commits", async () => {
-        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: { challenge: `0x${"00".repeat(32)}` as Hex, audience } });
+        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(`0x${"00".repeat(32)}`, audience) });
         const channel = new InProcessChannel();
         channel.register(SELLER.address, sellerHandler(assembly, [], forged));
         const seen: (readonly AgreementPresentationOutcome[])[] = [];

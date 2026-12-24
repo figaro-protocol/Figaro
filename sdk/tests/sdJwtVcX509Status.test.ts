@@ -34,15 +34,10 @@ import { CHAIN_ID } from "./parties.js";
 import {
     CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
 } from "./sdJwtVcIssuer.js";
+import { concatBytes as cat } from "./bytes.js";
 
 // ── DER, written by hand (X.690), for the certificates of RFC 5280 § 4.1 ──
 
-const cat = (...parts: Uint8Array[]) => {
-    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-    let at = 0;
-    for (const p of parts) { out.set(p, at); at += p.length; }
-    return out;
-};
 const lengthOf = (n: number) => n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff];
 const tlv = (tag: number, ...parts: Uint8Array[]) => { const body = cat(...parts); return cat(Uint8Array.from([tag, ...lengthOf(body.length)]), body); };
 const seq = (...parts: Uint8Array[]) => tlv(0x30, ...parts);

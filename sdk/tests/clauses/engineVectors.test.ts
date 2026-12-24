@@ -39,7 +39,7 @@ import {
     validateSignedContent,
 } from "../../src/clauses/index.js";
 import { narrow } from "../narrow.js";
-import { rawSpecWith } from "../specFixtures.js";
+import { blindingField, rawSpecWith } from "../specFixtures.js";
 
 type Field = Record<string, unknown>;
 
@@ -52,7 +52,7 @@ const H = (n: number, c = "a") => `0x${c.repeat(n * 2)}`;
 const GEOHASHES: unknown[] = ["", "d", "dr5re", "dr5reg", "dr5regw", "dr5regw3pg6s", "dr5regw3pg6st", "dr5reé", "dr5regé", "🚚🚚🚚", "🚚🚚🚚a", 7];
 
 /** A set's blinding field, in its one shape. */
-const BLINDING: Field = { name: "b", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+const BLINDING: Field = blindingField("b");
 const B32 = `0x${"ab".repeat(32)}`;
 
 const VALUE_CASES: { group: string; field: Field; values: unknown[] }[] = [

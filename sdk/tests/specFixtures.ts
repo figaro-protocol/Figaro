@@ -38,8 +38,11 @@ export function parsedSpec(raw: unknown): ClauseSpec {
     return parsed.spec;
 }
 
-/** The blinding field a private set declares (`parseClauseSpec`). */
-export const BLINDING_FIELD = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+/** The blinding field a private set declares (`parseClauseSpec`), under `name`:
+ *  the mark makes it the blinding field, whatever it is called. */
+export const blindingField = <N extends string>(name: N) =>
+    ({ name, type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true }) as const;
+export const BLINDING_FIELD = blindingField("blinding");
 
 /** A synthetic spec document over `fields`, and over `stages` when given. Its
  *  identity says nothing: a test of the engine reads the fields alone. */
