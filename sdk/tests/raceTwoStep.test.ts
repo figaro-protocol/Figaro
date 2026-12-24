@@ -11,14 +11,13 @@ import {
 } from "../src/agent/coordination.js";
 import { assertAgreementSignable, publicForm, validatePublicFormAgreement } from "../src/projection.js";
 import { withholdClauseContent, type Agreement } from "../src/agreement.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
-import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
-import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { profiles, recordingFetch } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
@@ -31,7 +30,6 @@ const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 const walletOf = (account: typeof A) => createWalletClient({ account, transport: http("http://localhost:0") });
 const buyerW = walletOf(BUYER);
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, whose committed set is private: where the
  *  buyer's goods are dropped off. */
 const DROP_OFF = viewOf({
@@ -39,7 +37,7 @@ const DROP_OFF = viewOf({
     version: 1,
     title: "Drop-off place",
     description: "Where the goods are left, known to the counterparty alone.",
-    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
 });
 const PRIVATE_KEY = DROP_OFF.clauseKey;
 const COMMERCE = keyOf("figaro-commerce");
@@ -316,11 +314,10 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
     it("the public form and the draft whole both go sealed to each candidate's published key; the winner counter-signs, and no byte on the wire carries a term", async () => {
         const deployment = { chainId: CHAIN_ID, contract: CORE };
         const keys = new Map([A, B, C].map((a) => [a.address.toLowerCase(), generateOrderKeypair()]));
-        const readSealingProfile: MemberProfileReader = async (member) => {
-            const key = keys.get(member.toLowerCase());
-            const document = { name: "Member", ...(key ? { handoffSealingKey: await signedKeyFieldFor([A, B, C], member, key.publicKeyHex, CHAIN_ID) } : {}) };
-            return parseMemberProfileDocument(JSON.parse(JSON.stringify(document)), `profile of ${member}`);
-        };
+        const readSealingProfile = profiles(
+            Object.fromEntries([...keys].map(([member, key]) => [member, key.publicKeyHex])),
+            [A, B, C],
+        );
         // What each candidate's handler was handed, once opened.
         const opened = new Map<string, CommitmentPayload[]>();
         const responders = new Map([A, B, C].map((account) => {
@@ -334,14 +331,7 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
             });
             return [`https://${account.address.toLowerCase()}.example/offer`, respond] as const;
         }));
-        const onWire: string[] = [];
-        const fetchFn = (async (url: unknown, init?: { body?: unknown }) => {
-            const body = String(init?.body ?? "");
-            onWire.push(body);
-            const out = await responders.get(String(url) as `https://${string}.example/offer`)!(body);
-            onWire.push(out.body);
-            return new Response(out.status === 204 ? null : out.body, { status: out.status });
-        }) as unknown as typeof fetch;
+        const { recorded: onWire, fetchFn } = recordingFetch((url) => responders.get(url as `https://${string}.example/offer`)!);
         const channel = new HttpChannel({
             resolveEndpoint: async (seller) => `https://${seller.toLowerCase()}.example/offer`,
             fetchFn,

@@ -13,6 +13,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { parseProjectionHints } from "../../src/projection.js";
 import schema from "../../src/clauses/clause-spec.schema.json" with { type: "json" };
+import { BLINDING_FIELD, rawSpecWith } from "../specFixtures.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateAgainstSchema = ajv.compile(schema);
@@ -56,40 +57,36 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     // The blinding field of a private set: one per private set, of one shape,
     // at the top level of its set, and only where the set holds another
     // private field. The schema and the parser state the same rules.
-    const blinding = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     const secret = { name: "secret", type: "string", required: true, disposition: "private" };
     const open = { name: "open", type: "string", required: true };
-    const withFields = (fields: unknown[], stages?: Record<string, unknown[]>) => ({
-        clauseId: "x", version: 1, title: "T", description: "D", fields, ...(stages !== undefined && { stages }),
-    });
     const blindingPositives: ReadonlyArray<readonly [string, unknown]> = [
-        ["a private set with its blinding field", withFields([secret, blinding])],
-        ["a public set beside a private stage set with its blinding field", withFields([open], { "1": [secret, blinding] })],
-        ["a private object holding a private field, with the set's blinding field", withFields([{ name: "o", type: "object", required: true, disposition: "private", fields: [secret] }, blinding])],
+        ["a private set with its blinding field", rawSpecWith([secret, BLINDING_FIELD])],
+        ["a public set beside a private stage set with its blinding field", rawSpecWith([open], { "1": [secret, BLINDING_FIELD] })],
+        ["a private object holding a private field, with the set's blinding field", rawSpecWith([{ name: "o", type: "object", required: true, disposition: "private", fields: [secret] }, BLINDING_FIELD])],
     ];
     it.each(blindingPositives)("accepts (%s) in BOTH schema and parser", (_name, spec) => {
         expect(validateAgainstSchema(spec), JSON.stringify(validateAgainstSchema.errors)).toBe(true);
         expect(parseClauseSpec(spec).ok).toBe(true);
     });
     const blindingNegatives: ReadonlyArray<readonly [string, unknown]> = [
-        ["a private set with no blinding field", withFields([secret])],
-        ["a private set with two blinding fields", withFields([secret, blinding, { ...blinding, name: "b2" }])],
-        ["a blinding field with no other private field", withFields([blinding])],
-        ["a set that mixes public and private fields", withFields([open, secret, blinding])],
-        ["a blinding field with a default", withFields([secret, { ...blinding, default: `0x${"11".repeat(32)}` }])],
-        ["a blinding field not required", withFields([secret, { ...blinding, required: false }])],
-        ["a blinding field of another format", withFields([secret, { ...blinding, format: "bytes-hex" }])],
-        ["a blinding field of another type", withFields([secret, { ...blinding, type: "bigint", format: undefined }])],
-        ["a public blinding field", withFields([secret, { ...blinding, disposition: "public" }])],
-        ["a blinding attribute that is false", withFields([secret, blinding, { ...secret, name: "s2", blinding: false }])],
-        ["a nested blinding field", withFields([secret, blinding, { name: "o", type: "object", required: true, disposition: "private", fields: [blinding] }])],
-        ["a private stage set with no blinding field", withFields([open], { "1": [secret] })],
-        ["a stage set that mixes public and private fields", withFields([open], { "1": [open, secret, blinding] })],
+        ["a private set with no blinding field", rawSpecWith([secret])],
+        ["a private set with two blinding fields", rawSpecWith([secret, BLINDING_FIELD, { ...BLINDING_FIELD, name: "b2" }])],
+        ["a blinding field with no other private field", rawSpecWith([BLINDING_FIELD])],
+        ["a set that mixes public and private fields", rawSpecWith([open, secret, BLINDING_FIELD])],
+        ["a blinding field with a default", rawSpecWith([secret, { ...BLINDING_FIELD, default: `0x${"11".repeat(32)}` }])],
+        ["a blinding field not required", rawSpecWith([secret, { ...BLINDING_FIELD, required: false }])],
+        ["a blinding field of another format", rawSpecWith([secret, { ...BLINDING_FIELD, format: "bytes-hex" }])],
+        ["a blinding field of another type", rawSpecWith([secret, { ...BLINDING_FIELD, type: "bigint", format: undefined }])],
+        ["a public blinding field", rawSpecWith([secret, { ...BLINDING_FIELD, disposition: "public" }])],
+        ["a blinding attribute that is false", rawSpecWith([secret, BLINDING_FIELD, { ...secret, name: "s2", blinding: false }])],
+        ["a nested blinding field", rawSpecWith([secret, BLINDING_FIELD, { name: "o", type: "object", required: true, disposition: "private", fields: [BLINDING_FIELD] }])],
+        ["a private stage set with no blinding field", rawSpecWith([open], { "1": [secret] })],
+        ["a stage set that mixes public and private fields", rawSpecWith([open], { "1": [open, secret, BLINDING_FIELD] })],
         // A private field nested in a public one counts its top-level field as private.
-        ["a private field nested in a public object, no blinding field", withFields([{ name: "o", type: "object", required: true, fields: [secret] }])],
-        ["a private field nested in a public object, with a blinding field", withFields([{ name: "o", type: "object", required: true, fields: [secret] }, blinding])],
-        ["a private array item in a public array, with a blinding field", withFields([{ name: "a", type: "array", required: true, items: { type: "string", disposition: "private" } }, blinding])],
-        ["a private field two objects deep in a public object, with a blinding field", withFields([{ name: "o", type: "object", required: true, fields: [{ name: "p", type: "object", required: true, fields: [secret] }] }, blinding])],
+        ["a private field nested in a public object, no blinding field", rawSpecWith([{ name: "o", type: "object", required: true, fields: [secret] }])],
+        ["a private field nested in a public object, with a blinding field", rawSpecWith([{ name: "o", type: "object", required: true, fields: [secret] }, BLINDING_FIELD])],
+        ["a private array item in a public array, with a blinding field", rawSpecWith([{ name: "a", type: "array", required: true, items: { type: "string", disposition: "private" } }, BLINDING_FIELD])],
+        ["a private field two objects deep in a public object, with a blinding field", rawSpecWith([{ name: "o", type: "object", required: true, fields: [{ name: "p", type: "object", required: true, fields: [secret] }] }, BLINDING_FIELD])],
     ];
     it.each(blindingNegatives)("rejects (%s) in BOTH schema and parser", (_name, spec) => {
         expect(validateAgainstSchema(JSON.parse(JSON.stringify(spec)))).toBe(false);
@@ -98,7 +95,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
 
     // An enum encodes as uint8, so it names at most 256 values; the schema
     // and the parser hold the same bound.
-    const enumOf = (count: number) => withFields([
+    const enumOf = (count: number) => rawSpecWith([
         { name: "e", type: "enum", required: true, values: Array.from({ length: count }, (_, i) => `v${i}`) },
     ]);
     it("accepts an enum of 256 values in BOTH schema and parser", () => {
@@ -113,12 +110,12 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     // Every integer a spec declares is within ±(2^53 − 1), and a length or a
     // count is not negative; the schema and the parser hold the same bounds.
     const safe = Number.MAX_SAFE_INTEGER;
-    const integerField = (attrs: Record<string, unknown>) => withFields([{ name: "n", type: "integer", required: true, ...attrs }]);
-    const stringField = (attrs: Record<string, unknown>) => withFields([{ name: "s", type: "string", required: true, ...attrs }]);
-    const arrayField = (attrs: Record<string, unknown>) => withFields([{ name: "a", type: "array", required: true, items: { type: "string" }, ...attrs }]);
+    const integerField = (attrs: Record<string, unknown>) => rawSpecWith([{ name: "n", type: "integer", required: true, ...attrs }]);
+    const stringField = (attrs: Record<string, unknown>) => rawSpecWith([{ name: "s", type: "string", required: true, ...attrs }]);
+    const arrayField = (attrs: Record<string, unknown>) => rawSpecWith([{ name: "a", type: "array", required: true, items: { type: "string" }, ...attrs }]);
     const integerCases: ReadonlyArray<readonly [string, unknown, boolean]> = [
-        ["a version of 2^53 − 1", { ...withFields([open]), version: safe }, true],
-        ["a version of 2^53", { ...withFields([open]), version: safe + 1 }, false],
+        ["a version of 2^53 − 1", { ...rawSpecWith([open]), version: safe }, true],
+        ["a version of 2^53", { ...rawSpecWith([open]), version: safe + 1 }, false],
         ["an integer field bounded at ±(2^53 − 1)", integerField({ min: -safe, max: safe }), true],
         ["an integer field whose min is −2^53", integerField({ min: -safe - 1 }), false],
         ["an integer field whose max is 2^53", integerField({ max: safe + 1 }), false],
@@ -142,12 +139,12 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     // and refuse the same specs.
     const ladder = { name: "event", type: "enum", required: true, values: ["a", "b"] };
     const emptyAnchorCases: ReadonlyArray<readonly [string, unknown, boolean]> = [
-        ["a ladder that signs the empty anchor", { ...withFields([ladder]), emptyAnchor: true }, true],
-        ["the empty anchor beside a stage set", { ...withFields([ladder], { "1": [open] }), emptyAnchor: true }, true],
-        ["the empty anchor beside a stage field's default", { ...withFields([ladder], { "1": [{ ...open, default: "x" }] }), emptyAnchor: true }, true],
-        ["emptyAnchor false", { ...withFields([ladder]), emptyAnchor: false }, false],
-        ["emptyAnchor as a string", { ...withFields([ladder]), emptyAnchor: "true" }, false],
-        ["the empty anchor beside a top-level default", { ...withFields([{ ...ladder, default: "a" }]), emptyAnchor: true }, false],
+        ["a ladder that signs the empty anchor", { ...rawSpecWith([ladder]), emptyAnchor: true }, true],
+        ["the empty anchor beside a stage set", { ...rawSpecWith([ladder], { "1": [open] }), emptyAnchor: true }, true],
+        ["the empty anchor beside a stage field's default", { ...rawSpecWith([ladder], { "1": [{ ...open, default: "x" }] }), emptyAnchor: true }, true],
+        ["emptyAnchor false", { ...rawSpecWith([ladder]), emptyAnchor: false }, false],
+        ["emptyAnchor as a string", { ...rawSpecWith([ladder]), emptyAnchor: "true" }, false],
+        ["the empty anchor beside a top-level default", { ...rawSpecWith([{ ...ladder, default: "a" }]), emptyAnchor: true }, false],
     ];
     it.each(emptyAnchorCases)("%s: accepted %s in BOTH schema and parser", (_name, spec, accepted) => {
         expect(validateAgainstSchema(spec), JSON.stringify(validateAgainstSchema.errors)).toBe(accepted);
@@ -165,7 +162,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
             .map((key) => [key, false] as const),
     ];
     it.each(stageKeys)("stage key %j: accepted %s in BOTH schema and parser", (key, accepted) => {
-        const spec = withFields([open], { [key]: [open] });
+        const spec = rawSpecWith([open], { [key]: [open] });
         expect(validateAgainstSchema(spec), JSON.stringify(validateAgainstSchema.errors)).toBe(accepted);
         expect(parseClauseSpec(spec).ok).toBe(accepted);
     });

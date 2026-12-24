@@ -26,7 +26,7 @@ import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "../src/abis.js";
 import { buildSignedClauseInclusionProof, hashClauseData } from "../src/agreement.js";
 import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import type { Hex } from "../src/types.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -45,7 +45,7 @@ const HANDOVER = viewOf({
     description: "How the goods are handed over, known to the counterparty alone.",
     fields: [
         { name: "gateCode", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 const PRIVATE_KEY = HANDOVER.clauseKey;

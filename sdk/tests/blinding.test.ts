@@ -29,7 +29,7 @@ import { buildBuyerOffer, buildChainOffers, instantiateRootAgreement, withAgreem
 import { buildCounterDraft, buildQuoteRequest, validateDraft } from "../src/agent/dispatchRace.js";
 import { decodeContentFromSpec, fieldSetRuleErrors } from "../src/clauses/index.js";
 import type { Hex } from "../src/types.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
@@ -38,7 +38,6 @@ const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
 /** A clause no one has seen: a private committed set with one value of few
  *  possibilities, a private witness stage, and a public witness stage. */
@@ -47,9 +46,9 @@ const PRIVATE_RAW = {
     version: 1,
     title: "Private term",
     description: "A private committed value, a private stage and a public stage.",
-    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
     stages: {
-        "1": [{ name: "reading", type: "integer", required: true, disposition: "private" }, BLINDING],
+        "1": [{ name: "reading", type: "integer", required: true, disposition: "private" }, BLINDING_FIELD],
         "2": [{ name: "note", type: "string", required: true }],
     },
 };
