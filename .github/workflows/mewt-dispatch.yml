@@ -189,18 +189,7 @@ jobs:
                   CODE: ${{ steps.run.outputs.code }}
               run: |
                   out="$RUNNER_TEMP/mewt"
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
-                  grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
-                  # The verdict is the last line of mewt's own count, in status.txt:
-                  # "Outcomes: N caught, N uncaught, N timeout, N skipped". The
-                  # `ids` format of `mewt results` lists every mutant, caught or
-                  # not, so it gives no verdict.
-                  line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
-                  [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
-                  echo "$line"
-                  if [ "${BASH_REMATCH[4]}" != "0" ]; then echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; fi
-                  if [ "${BASH_REMATCH[3]}" != "0" ]; then echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; fi
-                  if [ "${BASH_REMATCH[2]}" = "0" ]; then echo "every mutant caught"; exit 0; fi
+                  mkdir -p "$out"
                   # An uncaught mutant fails the job unless it is one that
                   # docs/VERIFICATION_MAP.md § 14 has read as equivalent or
                   # unreachable, listed below by contract, original text and
@@ -214,9 +203,4 @@ jobs:
                   src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
                   READ
                   sed -i 's/^ *//' "$out/read.txt"
-                  grep 'Uncaught  |' "$out/uncaught.txt" \
-                      | sed -E "s#^ *Uncaught  \| \[[A-Z]+ [0-9]+\] Lines? [0-9-]+: #$CONTRACT | #" > "$out/survivors.txt"
-                  grep -vxFf "$out/read.txt" "$out/survivors.txt" > "$out/unread.txt" || true
-                  [ "$(grep -c . "$out/survivors.txt")" = "${BASH_REMATCH[2]}" ] || { echo "::error::mewt counts ${BASH_REMATCH[2]} uncaught, the list of results $(grep -c . "$out/survivors.txt")"; exit 4; }
-                  if [ -s "$out/unread.txt" ]; then echo "::error::uncaught mutant(s) that § 14 has not read:"; cat "$out/unread.txt"; exit 2; fi
-                  echo "${BASH_REMATCH[2]} uncaught, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$out/survivors.txt"
+                  bash scripts/mewt-verdict.sh "$out" "$CONTRACT" "$out/read.txt"
