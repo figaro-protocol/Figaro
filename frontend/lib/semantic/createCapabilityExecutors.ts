@@ -21,7 +21,7 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
-import { OrderState, type Order } from "@/lib/core/store";
+import { OrderState, committedRow, type Order } from "@/lib/core/store";
 import { committedRowCommitment, restoreSignedProcessId } from "@/lib/core/signedCommitment";
 import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
@@ -70,6 +70,12 @@ function transactionHashOf(sent: unknown): Hex | undefined {
     return typeof sent === "string" ? (sent as Hex) : undefined;
 }
 
+/** An open order whose row carries no token or no agreement root is not a
+ *  row the chain emitted, and nothing is resolved from it. */
+function unreadOrder(order: Order): never {
+    throw new Error(`Order ${order.orderHash} carries no token or no checkoutHash, so its commitment cannot be rebuilt.`);
+}
+
 /**
  * The signed commitments of every open order of a process, as its resolve
  * sends them: the one list `resolveActiveProcess` resolves, and the one whose
@@ -91,17 +97,10 @@ export function activeProcessCommitments(processOrders: readonly Order[], target
     if (activeOrders.length === 0) throw new Error("No active orders are available to resolve.");
     if (chainId === undefined) throw new Error("No connected chain: connect a wallet to the order's chain to resolve.");
     const onBatchPath = activeOrders.some((order) => order.path === "batch");
-    const commitments = activeOrders.map((order) => restoreSignedProcessId({
-        processId: order.processId as Hex,
-        buyer: order.buyer as Hex,
-        seller: order.seller as Hex,
-        token: order.token as Hex,
-        payment: order.payment,
-        runningTotal: order.runningTotal,
-        checkoutHash: order.checkoutHash as Hex,
-        salt: order.salt,
-        commitDeadline: order.commitDeadline,
-    }, chainId, onBatchPath ? "batch" : "direct"));
+    const commitments = activeOrders.map((order) => {
+        const { orderHash: _orderHash, ...commitment } = committedRow(order) ?? unreadOrder(order);
+        return restoreSignedProcessId(commitment, chainId, onBatchPath ? "batch" : "direct");
+    });
     return { activeOrders, commitments, onBatchPath };
 }
 
@@ -157,20 +156,10 @@ export function attestationGasCall(
     const fixed = fixedAttestation(action);
     if (!fixed || !ctx.coordinator || !ctx.account || ctx.chainId === undefined) return null;
     const order = ctx.processOrders.find((o) => hexEqual(o.orderHash, fixed.orderHash));
-    if (!order || order.path === "batch" || !order.token || !order.checkoutHash) return null;
-    const target = committedRowCommitment({
-        orderHash: order.orderHash,
-        processId: order.processId as Hex,
-        buyer: order.buyer as Hex,
-        seller: order.seller as Hex,
-        token: order.token as Hex,
-        payment: order.payment,
-        runningTotal: order.runningTotal,
-        checkoutHash: order.checkoutHash as Hex,
-        salt: order.salt,
-        commitDeadline: order.commitDeadline,
-    }, ctx.chainId, "direct");
-    const agreement = ctx.processAgreements.get(order.checkoutHash);
+    const row = order && order.path !== "batch" ? committedRow(order) : null;
+    if (!row) return null;
+    const target = committedRowCommitment(row, ctx.chainId, "direct");
+    const agreement = ctx.processAgreements.get(row.checkoutHash);
     if (!target || !agreement) return null;
     const receipt = attestationReceipt(agreement, fixed.clauseId);
     if ("problem" in receipt) return null;

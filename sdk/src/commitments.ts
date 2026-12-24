@@ -304,7 +304,7 @@ export function presentationChallenge(c: Commitment, chainId: number, contract: 
  * `restoreSignedProcessId` before hashing/submitting, or FigaroCore's recomputed
  * orderHash will miss. This function stays chain-free so it can be pure.
  */
-export function orderToCommitment(order: Order): Commitment {
+export function orderToCommitment(order: Pick<Order, keyof Commitment>): Commitment {
     return {
         processId: order.processId,
         buyer: order.buyer,
