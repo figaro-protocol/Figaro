@@ -172,7 +172,7 @@ describe("ViewAssemblyClient — the reclaim follows the binding the list of key
 
     it("a reclaim that throws something with no message: the failure line says the reclaim failed, in a page strip", async () => {
         mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
-        mocks.withdraw.mockReset().mockRejectedValue({ code: 4001 });
+        view.withdraw.mockReset().mockRejectedValue({ code: 4001 });
         render(<ViewAssemblyClient slug={SLUG} />);
         fireEvent.click(await screen.findByTestId("view-withdraw-button"));
         const line = await screen.findByTestId("withdraw-error");

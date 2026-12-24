@@ -1,5 +1,6 @@
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { FigureFrame } from "@/components/figures/FigureFrame";
+import { cn } from "@/lib/shared/utils";
 
 /** One ring of the rosette: the short label the figure writes on it and the
  *  list beside the figure repeats. */
@@ -82,9 +83,8 @@ export function BelongingFigure({ idPrefix = "belonging", className, svgProps, t
     return (
         <FigureFrame
             idPrefix={idPrefix}
-            className={className}
+            className={cn("max-w-sm mx-0", className)}
             svgProps={svgProps}
-            frameClassName="w-full max-w-sm"
             viewBox="40 20 320 300"
             title="Belonging: the tokens and the process designs this wallet stands in, every ring through the one wallet"
             desc={desc}
