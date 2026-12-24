@@ -15,13 +15,13 @@
  * `block.runtime.interaction.interface = "qr-challenge"` — this component knows
  * no clause; `clauseKey` is display attribution only.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "@/components/shared/Link";
-import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
-import { applyUntilCleanup } from "@/lib/shared/networkRead";
-import { drawQrCode } from "@/lib/shared/qrCode";
+import { safeJsonParse } from "@/lib/shared/safeJson";
+import { useQrCode } from "@/lib/shared/useQrCode";
+import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
 import { Textarea } from "@/components/ui/Textarea";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
@@ -35,39 +35,23 @@ function encodeIdentity(identity: QrOrderIdentity): string {
 }
 
 function tryDecodeIdentity(raw: string): QrOrderIdentity | null {
-    try {
-        const parsed = JSON.parse(raw) as Partial<QrOrderIdentity>;
-        if (typeof parsed.processId !== "string" || typeof parsed.orderHash !== "string") return null;
-        return { processId: parsed.processId, orderHash: parsed.orderHash };
-    } catch {
-        return null;
-    }
+    const parsed = safeJsonParse<Partial<QrOrderIdentity> | null>(raw);
+    if (typeof parsed?.processId !== "string" || typeof parsed.orderHash !== "string") return null;
+    return { processId: parsed.processId, orderHash: parsed.orderHash };
 }
 
 export function QrChallengePanel({ processId, orderHash, clauseKey }: InteractionSurfaceProps) {
     const identity = encodeIdentity({ processId, orderHash });
-    const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+    const { url: qrDataUrl } = useQrCode(identity, 180);
     const [scanned, setScanned] = useState("");
-
-    useEffect(() => {
-        return applyUntilCleanup(drawQrCode(identity, 180), setQrDataUrl);
-    }, [identity]);
 
     const decoded = scanned.trim() ? tryDecodeIdentity(scanned.trim()) : null;
     const matches = decoded !== null
         && hexEqual(decoded.processId, processId)
         && hexEqual(decoded.orderHash, orderHash);
-    const clauseTitle = getClauseSpec(clauseKey)?.title ?? clauseKey;
 
     return (
-        <section
-            className="rounded border border-default bg-paper p-4 space-y-3"
-            data-testid="interaction-qr-panel"
-        >
-            <div className="flex items-baseline justify-between gap-2">
-                <p className="text-xs font-semibold text-ink-muted">Hand-off QR</p>
-                <p className="text-[11px] text-ink-muted">{clauseTitle}</p>
-            </div>
+        <CeremonyPanelFrame testId="interaction-qr-panel" title="Hand-off QR" clauseKey={clauseKey}>
             <p className="text-xs text-ink-body">
                 Present this code at the hand-off — the counterparty scans it to pull
                 up the matching order on their device. It carries only the order&apos;s
@@ -126,6 +110,6 @@ export function QrChallengePanel({ processId, orderHash, clauseKey }: Interactio
                     )}
                 </div>
             </div>
-        </section>
+        </CeremonyPanelFrame>
     );
 }

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
-import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 /**
- * The frame the ECDH ceremony panels (AddressDetailPanel, ContentDeliveryPanel,
- * PrivateFilingsPanel) wear: the section, and its title line beside the
- * declaring clause's title where one clause declared the ceremony.
+ * The frame an interaction panel wears (the ECDH ceremony panels
+ * AddressDetailPanel, ContentDeliveryPanel and PrivateFilingsPanel, and
+ * QrChallengePanel): the section, and its title line beside the declaring
+ * clause's title where one clause declared the interaction.
  */
 export function CeremonyPanelFrame({ testId, title, clauseKey, children }: {
     testId: string;
@@ -13,7 +14,7 @@ export function CeremonyPanelFrame({ testId, title, clauseKey, children }: {
     clauseKey?: string;
     children: ReactNode;
 }) {
-    const clauseTitle = clauseKey ? getClauseSpec(clauseKey)?.title ?? clauseKey : null;
+    const clauseTitle = clauseKey ? clauseTitleOrKey(clauseKey) : null;
     return (
         <section className="rounded border border-default bg-paper p-4 space-y-3" data-testid={testId}>
             <div className="flex items-baseline justify-between gap-2">

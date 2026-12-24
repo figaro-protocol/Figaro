@@ -28,7 +28,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { drawQrCode } from "@/lib/shared/qrCode";
+import { useQrCode } from "@/lib/shared/useQrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
@@ -120,8 +120,6 @@ export function CommitmentSharePanel({
     const chainId = useChainId();
     const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
-    const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-    const [qrUnavailable, setQrUnavailable] = useState(false);
     const { copied, copy } = useCopied();
     const [transportStatus, setTransportStatus] = useState<TransportStatus>("idle");
     const [transportError, setTransportError] = useState<string | null>(null);
@@ -213,37 +211,11 @@ export function CommitmentSharePanel({
         setTransportRecipient(null);
     }
 
-    // Generate QR when payload is ready and waiting for counter-party. With
-    // nothing to show, the QR is cleared during render on the render the
-    // inputs change (`useDepsChanged`); the effect generates only.
-    const qrInputsChanged = useDepsChanged([serialized, step, qrSize]);
-    // The QR code encodes what the copy button copies: the sealed message.
-    // A sealed order is usually past the
-    // code's capacity; the copy button then stands in for it.
-    if (qrInputsChanged && (!serialized || step !== "awaiting-seller")) {
-        setQrDataUrl(null);
-        setQrUnavailable(false);
-    }
-    useEffect(() => {
-        if (!serialized || step !== "awaiting-seller") return;
-
-        let canceled = false;
-        drawQrCode(serialized, qrSize)
-            .then((url) => {
-                if (!canceled) {
-                    setQrDataUrl(url);
-                    setQrUnavailable(false);
-                }
-            })
-            .catch(() => {
-                if (!canceled) {
-                    setQrDataUrl(null);
-                    setQrUnavailable(true);
-                }
-            });
-
-        return () => { canceled = true; };
-    }, [serialized, step, qrSize]);
+    // The QR code, drawn while the order waits for the counterparty. It
+    // encodes what the copy button copies: the sealed message. A sealed
+    // order is usually past the code's capacity; the copy button then stands
+    // in for it.
+    const { url: qrDataUrl, unavailable: qrUnavailable } = useQrCode(step === "awaiting-seller" ? serialized : null, qrSize);
 
     const handleCopy = useCallback(async () => {
         if (!serialized) return;
