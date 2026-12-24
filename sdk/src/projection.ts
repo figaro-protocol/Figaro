@@ -329,12 +329,17 @@ function nonEmptyString(raw: unknown): string | undefined {
  *  types their roles need, is `specPricedLines`'s check against the spec's
  *  own fields. */
 function parsePricedLinesMark(raw: unknown): PricedLinesMark | undefined {
-    const mark = parseFieldNameMark(raw, ["field", "quantity", "unitPrice"], ["item", "name"]);
-    if (mark === null) return undefined;
+    if (!isPlainRecord(raw)) return undefined;
+    const field = nonEmptyString(raw.field);
+    const quantity = nonEmptyString(raw.quantity);
+    const unitPrice = nonEmptyString(raw.unitPrice);
+    if (!field || !quantity || !unitPrice) return undefined;
+    if (raw.item !== undefined && !nonEmptyString(raw.item)) return undefined;
+    if (raw.name !== undefined && !nonEmptyString(raw.name)) return undefined;
     return {
-        field: mark.field!, quantity: mark.quantity!, unitPrice: mark.unitPrice!,
-        ...(mark.item !== undefined && { item: mark.item }),
-        ...(mark.name !== undefined && { name: mark.name }),
+        field, quantity, unitPrice,
+        ...(raw.item !== undefined && { item: raw.item as string }),
+        ...(raw.name !== undefined && { name: raw.name as string }),
     };
 }
 
