@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {MockERC20} from "./MockERC20.sol";
 
 /// @notice An ERC-20 with an issuer blocklist — the USDC shape. A transfer
 ///         from or to a blocked wallet reverts, so a blocked party's payout
 ///         leg reverts the whole resolution it sits in. Foundry tests only.
-contract MockERC20Blocklist is ERC20 {
+contract MockERC20Blocklist is MockERC20 {
     mapping(address => bool) public blocked;
 
     error Blocked(address wallet);
 
-    constructor(string memory name_, string memory symbol_) ERC20(name_, symbol_) {}
-
-    function mint(address to, uint256 amount) external {
-        _mint(to, amount);
-    }
+    constructor(string memory name_, string memory symbol_) MockERC20(name_, symbol_) {}
 
     function setBlocked(address wallet, bool isBlocked) external {
         blocked[wallet] = isBlocked;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 /// @notice The accounts anvil derives from its default mnemonic, by index.
 ///         The devnet scripts mint test tokens to them.
