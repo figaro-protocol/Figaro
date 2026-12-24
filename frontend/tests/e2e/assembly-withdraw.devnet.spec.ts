@@ -50,10 +50,9 @@ import { mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, waitForConnected, fundDevnetWallets, RPC_URL, LOCAL_ANVIL, publishSealingKeys, onboardSeller } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, inFlightOrders, nextCommitted } from './devnet-steps';
 
 
 
@@ -74,7 +73,6 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
         const registry = (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry) as Hex;
         const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         // The registering wallet also bonds as the buyer, so it holds the token.
@@ -133,11 +131,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         await acceptNextOrder(page, SELLER, { only: true });
 
         const queryCommitted = () => committedOrders(BUYER);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
         const payment = event.args.payment!;
@@ -191,14 +185,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         // Foreign in-flight orders (committed, process unresolved) — the
         // caveat's exact condition. All of OUR orders are resolved, so every
         // remaining in-flight order is foreign to this context.
-        const [allCommitted, allResolved] = await Promise.all([
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-        ]);
-        const resolvedProcesses = new Set(allResolved.map((e) => (e.args.processId as string).toLowerCase()));
-        const foreignInFlight = allCommitted.filter(
-            (e) => !resolvedProcesses.has((e.args.processId as string).toLowerCase()),
-        ).length;
+        const foreignInFlight = await inFlightOrders();
         const caveat = page.getByTestId('withdraw-caveat');
         // The chain read above decides the one right outcome: a foreign
         // in-flight trade renders the party-private caveat (informational, not

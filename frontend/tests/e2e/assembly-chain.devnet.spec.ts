@@ -78,7 +78,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -465,9 +465,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // ── AUDIT: the package renders the FULL process — a financial statement
         //    per seller (all THREE), the consolidation, the cash-flow log, and the
         //    evidence documents (the committed clause leaves of the chain). ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId);
         await expect(page.getByTestId('financials-view'), 'the audit renders the process financials')
             .toBeVisible({ timeout: 30000 });
         await expect(

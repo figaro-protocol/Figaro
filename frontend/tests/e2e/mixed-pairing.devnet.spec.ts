@@ -45,8 +45,6 @@ import { createPublicClient, createWalletClient, http, parseUnits, type Hex } fr
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
-    DELIVERY_DEVICE,
-    ensureDeliveryAssembly,
     fillDeliveryCheckout,
     readLocalDeploymentConfig,
     waitForConnected,
@@ -55,6 +53,7 @@ import {
     chainDesignReader,
     RPC_URL,
     LOCAL_ANVIL,
+    standAtDeliveryDevice,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
@@ -68,7 +67,7 @@ import {
     type CommitmentPayload,
     type OfferPolicy,
 } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, ensureDesignBound, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -101,8 +100,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
         const agentWallet = createWalletClient({ account: AGENT_ACCOUNT, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
-        await page.context().grantPermissions(['geolocation']);
-        await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+        await standAtDeliveryDevice(page);
 
         // ── THE AGENT: a real headless service holding anvil[12]'s key.
         //    Race drafts hit the SDK responder (counterSignDraft behind the
@@ -167,8 +165,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             // ── GATES (idempotent): assembly, Aurora's undesignated binding,
             //    the two couriers (human posted 2 / agent posted 1.5 +
             //    services.rest), funding. ──
-            const deliverySlug = await ensureDeliveryAssembly(page);
-            const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
+            const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
             await seedCourier(ANVIL_KEYS[29], 'Race Courier (cheap)', '2', deliveryHash);
             await seedCourier(ANVIL_KEYS[30], 'Race Courier (agent)', '1.5', deliveryHash, {
                 services: { rest: AGENT_ENDPOINT },
@@ -193,11 +190,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             // ── CHECKOUT + RACE: the agent's reply arrives over HTTP with no
             //    tab anywhere; the human counter-signs on /sign. ──
             await openCheckout(page, BUYER, MERCHANT);
-            const methodSelect = page.getByTestId('select-method');
-            await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-            if (await methodSelect.isVisible().catch(() => false)) {
-                await methodSelect.selectOption(deliverySlug);
-            }
+            await chooseMethod(page, deliverySlug);
             await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
             await fillDeliveryCheckout(page);
             // Each courier publishes a sealing key: every draft goes sealed,

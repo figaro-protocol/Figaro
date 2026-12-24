@@ -28,21 +28,13 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { createPublicClient, createWalletClient, formatEther, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
     RPC_URL,
-    discoverSeedAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
-    memberProfileBindings,
-    pinJSONToIPFS,
     readLocalDeploymentConfig,
-    seedRegisteredMember,
     waitForConnected,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { TEST_TOKEN_ABI, openCheckout } from './devnet-steps';
+import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade } from './devnet-steps';
 
 
 const walletKey = (role: string) => keccak256(stringToHex(`checkout-gas-cost.devnet.spec.ts:${role}`));
@@ -60,42 +52,14 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
         const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
         const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
 
-        const buyer = privateKeyToAccount(BUYER_KEY);
-        const seller = privateKeyToAccount(SELLER_KEY);
-        await fundDevnetWallets([buyer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, seller],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
-
         // ── SEED: the seller binds the seeded single-order process design. ──
-        const { blank } = await discoverSeedAssemblies();
-        expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
-        const processDesignHash = blank!.processDesignHash;
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: seller.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: 'gas-cost-item', name: 'Gas cost item', description: 'One item, priced for the checkout gas cost spec',
-                price: '1', category: 'digital', available: true,
-            }],
+        const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
+            sellerName: 'Gas cost seller',
+            seededBy: 'checkout-gas-cost.devnet.spec.ts',
+            item: { id: 'gas-cost-item', name: 'Gas cost item', description: 'One item, priced for the checkout gas cost spec', price: '1' },
+            symbol,
+            bindingId: 'gas-cost',
         });
-        await seedRegisteredMember({
-            walletKey: SELLER_KEY,
-            profile: {
-                name: 'Gas cost seller',
-                description: 'seeded by checkout-gas-cost.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: token,
-                processBindings: [{ bindingId: 'gas-cost', subjectAddress: seller.address, processDesignHash, coSellerBindings: [] }],
-            },
-        });
-        expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-            'the seller\'s pinned profile binds the process design',
-        ).toBe(true);
 
         // The approval is owed on every run: the buyer's allowance to
         // FigaroCore is zero on the chain before the checkout opens.

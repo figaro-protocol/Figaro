@@ -19,7 +19,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, openFreshDesigner } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, openFreshDesigner, canvasOrders, openOrderRegistry } from './devnet-helpers';
 
 let PROCESS_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -37,29 +37,18 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
         // ── COMPOSE: root + one sub-order; select a clause on the sub. ──
         await openFreshDesigner(page);
 
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const rootTestId = await orderNodes.first().getAttribute('data-testid');
-        const rootId = rootTestId!.replace('order-node-', '');
-
-        await orderNodes.first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const nodeIds = await orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-        const subId = nodeIds.find((id) => id !== rootId)!;
+        const canvas = canvasOrders(page);
+        const orderNodes = canvas.nodes;
+        const rootId = await canvas.soleRootId();
+        await canvas.openRoot();
+        const subId = await canvas.addUnder(rootId);
 
         // The root order composes the commerce clause, as any clause: an
         // order composing no clause does not build.
-        await page.getByTestId(`drawer-node-tab-${rootId}`).click();
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page, rootId);
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
 
-        await page.getByTestId(`drawer-node-tab-${subId}`).click();
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page, subId);
         await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).check();
 
         await page.getByTestId('designer-name-input').fill('Assist round trip');
@@ -102,15 +91,12 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
 
         // The clause selection survived: the non-root node's registry tab
         // shows the process clause checked.
-        const importedIds = await orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
+        const importedIds = await canvas.ids();
         await orderNodes.first().click();
         await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
         let found = false;
         for (const id of importedIds) {
-            await page.getByTestId(`drawer-node-tab-${id}`).click();
-            await page.getByTestId('drawer-tab-registry').click();
-            await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+            await openOrderRegistry(page, id);
             if (await page.getByTestId(`drawer-registry-clause-${PROCESS_CLAUSE}`).isChecked()) {
                 found = true;
                 break;

@@ -51,7 +51,6 @@ import {
 import { validateContent } from '@figaro-protocol/sdk/clauses';
 import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI } from '@/lib/core/contracts';
 import {
     discoverAnchoredAssemblies,
     localPublicClient,
@@ -63,15 +62,12 @@ import {
     type DiscoveredAssembly,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
+import { committedOrders, tokenBalance } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band; anvil[1] is the seller it names.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const SELLER_KEY = ANVIL_KEYS[1];
 const SELLER = privateKeyToAccount(SELLER_KEY);
-const ERC20_ABI = [{
-    type: 'function', name: 'balanceOf', stateMutability: 'view',
-    inputs: [{ name: 'a', type: 'address' }], outputs: [{ name: '', type: 'uint256' }],
-}] as const;
 
 /** A value for `field` other than the designer's that its clause's spec still
  *  accepts — an enum's next value, a string one character longer, an integer
@@ -134,11 +130,8 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
-        const committedForBuyer = async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER.address }, fromBlock: 0n,
-        })).length;
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
+        const committedForBuyer = async () => (await committedOrders(BUYER.address)).length;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await primeRegisteredClauseSpecs();
         const assemblies = await discoverAnchoredAssemblies();

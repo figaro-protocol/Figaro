@@ -31,7 +31,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds, computeClauseLeaf, ERC20_ABI } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -75,11 +75,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
 
         await acceptNextOrder(page, SELLER);
 
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'the trade lands OrderCommitted on-chain',
-        }).toBe(committedBefore + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore, 'the trade lands OrderCommitted on-chain');
         const processId = event.args.processId! as Hex;
         const checkoutHash = event.args.checkoutHash! as Hex;
 

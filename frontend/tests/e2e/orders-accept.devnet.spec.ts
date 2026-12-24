@@ -47,7 +47,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -223,11 +223,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
             args: { buyer: BUYER }, fromBlock: 0n,
         });
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain for the buyer',
-        }).toBe(committedBefore.length + 1);
-        const committedAfter = await queryCommitted();
-        const event = committedAfter[committedAfter.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
 
         // ── UI reaction: THIS order's row reaches In progress on /orders with NO
         // reload — the live watcher path (regression guard: unstable onLogs refs
@@ -309,17 +305,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         //    and the EVENTS for the (now resolved) process — its financial statements
         //    (per seller + consolidated) and the on-chain events (the cash-flow log
         //    of commit + resolve transfers, carried in the consolidated statement). ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await expect(
-            page.getByTestId('financials-view'),
-            'the audit package renders the process financials',
-        ).toBeVisible({ timeout: 30000 });
-        await expect(
-            page.getByTestId('document-financial-statements-process'),
-            'the consolidated financial statement renders',
-        ).toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId);
         // One order: one cash-flow row per FigaroCore transfer, one of each kind,
         // and one for the order fee its commit paid.
         const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');

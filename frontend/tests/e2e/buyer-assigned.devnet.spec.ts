@@ -48,20 +48,16 @@ import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
-    deliveryClauseKeys,
-    DELIVERY_DEVICE,
     discoverMembers,
-    ensureDeliveryAssembly,
     fillDeliveryCheckout,
     readLocalDeploymentConfig,
-    memberProfileBindings,
-    waitForConnected,
     isBindingOf,
     publishSealingKeys,
+    standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, ensureDesignBound, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAudit } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -78,22 +74,16 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         const token = config.tokenAddress as Hex;
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
-        await page.context().grantPermissions(['geolocation']);
-        await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+        await standAtDeliveryDevice(page);
 
         // ── ENSURE the delivery assembly (shared author-if-absent). ──
-        const deliverySlug = await ensureDeliveryAssembly(page);
         // ── BIND (idempotent): Aurora pins the assembly and designates NOBODY.
         //    The co-seller editor is left untouched — the ABSENCE of a
         //    designation is what makes this adoption buyer-assigned. ──
-        const deliveryHash = await ensureDesignBound(page, MERCHANT, deliverySlug);
+        const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         // The scenario's precondition, verified out-of-band: the binding names
         // NO courier — the node is genuinely unbound.
-        const binding = (await memberProfileBindings(MERCHANT)).find((b) => isBindingOf(b, deliveryHash));
-        expect(
-            (binding?.coSellerBindings ?? []).some((cb) => cb.clauseKey.toLowerCase() === deliveryClauseKeys().courier),
-            'the merchant binding designates no courier (buyer-assigned adoption)',
-        ).toBe(false);
+        await expectNoCourierDesignated(MERCHANT, deliveryHash, 'the merchant binding designates no courier (buyer-assigned adoption)');
 
         // ── The COURIER the buyer will pick — DISCOVERED from MembersRegistry
         //    events + IPFS (never a roster): the first seller, not the
@@ -127,12 +117,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         // A multi-binding merchant offers the method choice; a single-binding
         // one preselects. Either way the delivery assembly drives this order.
-        const methodSelect = page.getByTestId('select-method');
-        await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
-        // The select's option values and the static row's data-method are slugs.
-        const method = (await methodSelect.isVisible())
-            ? (await methodSelect.selectOption(deliverySlug))[0]
-            : await page.getByTestId('method-static').getAttribute('data-method');
+        const method = await chooseMethod(page, deliverySlug);
         expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
 
         // The unbound courier node surfaces as the buyer's choice: the P&L row
@@ -214,9 +199,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // ── AUDIT (lean — the runtime legs are local-commerce's assertion on
         //    this same assembly): the financials render a statement per seller
         //    plus the consolidation. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId);
         await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),

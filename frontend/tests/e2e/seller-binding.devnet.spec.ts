@@ -31,7 +31,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { serializeCommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
+import { ERC20_ABI } from '@/lib/core/contracts';
 import {
     discoverAnchoredAssemblies,
     discoverMembers,
@@ -42,6 +42,7 @@ import {
     waitForConnected,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { committedOrders, tokenBalance } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
@@ -54,10 +55,8 @@ test.describe('a seller refuses an order under an assembly it has not bound (dev
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        const committedForBuyer = async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: BUYER.address }, fromBlock: 0n,
-        })).length;
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
+        const committedForBuyer = async () => (await committedOrders(BUYER.address)).length;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const sellerAllowance = () => publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER, core] });
 
         await primeRegisteredClauseSpecs();

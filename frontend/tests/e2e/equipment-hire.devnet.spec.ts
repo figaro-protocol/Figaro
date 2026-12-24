@@ -46,7 +46,6 @@ import {
     seedRegisteredMember,
     memberProfileBindings,
     pinJSONToIPFS,
-    assertPinnedInIpfs,
     localPublicClient,
     latestMemberProfileURI,
     resolveIpfsURI,
@@ -55,13 +54,13 @@ import {
     anchoredProcessDesignHash,
     isBindingOf,
     waitForConnected,
-    witnessedAgreementLocator,
     swapCoordinatorStated,
     publishSealingKeys,
+    pinnedAgreementText,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -224,11 +223,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await acceptNextOrder(page, SELLER_ADDR, { only: true });
 
         const queryCommitted = () => committedOrders(BUYER);
-        await expect.poll(async () => (await queryCommitted()).length, {
-            timeout: 60000, message: 'a new OrderCommitted lands on-chain',
-        }).toBe(committedBefore.length + 1);
-        const committed = await queryCommitted();
-        const event = committed[committed.length - 1];
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
 
         // ── (b) THE COMMITMENT'S CURRENCY, read back from chain, is the pin. ──
@@ -276,12 +271,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
         //    leaf, both with the SAME currency as the pin. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, SELLER_ADDR]);
-        expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
-        const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
-        await assertPinnedInIpfs(agreementCid);
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-        const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+        const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER_ADDR]);
         const agreement = JSON.parse(agreementJson) as {
             clauses: { clause: string; data: Record<string, unknown> }[];
         };
@@ -314,16 +304,6 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
             .toBe(0n);
 
         // ── Audit: the financial statements render for the resolved process. ──
-        await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await expect(
-            page.getByTestId('financials-view'),
-            'the audit package renders the process financials',
-        ).toBeVisible({ timeout: 30000 });
-        await expect(
-            page.getByTestId('document-financial-statements-process'),
-            'the consolidated financial statement renders',
-        ).toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId);
     });
 });

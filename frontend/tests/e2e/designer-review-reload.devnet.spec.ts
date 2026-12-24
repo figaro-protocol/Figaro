@@ -27,7 +27,7 @@
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import type { Page } from '@playwright/test';
-import { keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry } from './devnet-helpers';
 import { composedClauseChip } from './probeAssembly';
 
 let GEO_CLAUSE_KEY: Hex;
@@ -45,9 +45,7 @@ test.beforeAll(async () => {
 async function composeOn(page: Page, orderId: string, clauseKey: Hex) {
     await page.locator(`[data-order-id="${orderId}"]`).first().click();
     await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-    await page.getByTestId(`drawer-node-tab-${orderId}`).click();
-    await page.getByTestId('drawer-tab-registry').click();
-    await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+    await openOrderRegistry(page, orderId);
     const box = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
     await expect(box, `the drawer surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
     await box.check();
@@ -63,14 +61,9 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
 
         // ── COMPOSE: a root and a child, a clause on each, one assembly term,
         //    the editorial identity. ──
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const idsOf = () => orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-        const [rootId] = await idsOf();
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const childId = (await idsOf()).find((id) => id !== rootId)!;
+        const canvas = canvasOrders(page);
+        const rootId = await canvas.soleRootId();
+        const childId = await canvas.addUnder(rootId);
         await composeOn(page, rootId, GEO_CLAUSE_KEY);
         await composeOn(page, childId, SCHEDULE_CLAUSE_KEY);
         const forumToggle = page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`);
@@ -128,8 +121,8 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         await expect(page).toHaveURL(/\/processes\/designer\/new\/?(\?|$)/);
         await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
         await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
-        await expect(orderNodes, 'after the back button: both orders').toHaveCount(2, { timeout: 10000 });
-        expect((await idsOf()).sort(), 'after the back button: the same orders').toEqual([rootId, childId].sort());
+        await expect(canvas.nodes, 'after the back button: both orders').toHaveCount(2, { timeout: 10000 });
+        expect((await canvas.ids()).sort(), 'after the back button: the same orders').toEqual([rootId, childId].sort());
         await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'after the back button: the root\'s clause').toHaveCount(1, { timeout: 30000 });
         await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'after the back button: the child\'s clause').toHaveCount(1, { timeout: 30000 });
         await expect(page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`), 'after the back button: the assembly term')

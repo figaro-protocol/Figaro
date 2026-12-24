@@ -210,6 +210,26 @@ const fetchWitnessBytes = async (contentRef: string): Promise<Hex | null> => {
     }
 };
 
+/**
+ * Every order event and every attestation on the chain, by the raw scans a
+ * stranger runs. The order events are read from the Core and from the batch
+ * verifier, which emits the Core's own for every commit and resolution it
+ * carries; the attestations from the coordinator and from the verifier.
+ */
+function scanOrderEventsAndAttestations(core: Hex, batchVerifier: Hex, coordinator: Hex) {
+    const publicClient = localPublicClient();
+    return Promise.all([
+        Promise.all([core, batchVerifier].map((address) =>
+            publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }))).then((e) => e.flat()),
+        Promise.all([core, batchVerifier].map((address) =>
+            publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }))).then((e) => e.flat()),
+        Promise.all([core, batchVerifier].map((address) =>
+            publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }))).then((e) => e.flat()),
+        publicClient.getContractEvents({ address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
+        publicClient.getContractEvents({ address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
+    ]);
+}
+
 test.describe('DATA EXPLORER — every layer of /data/explore against out-of-band chain facts (devnet)', () => {
     test.setTimeout(300_000);
 
@@ -452,16 +472,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // addresses. This out-of-band mirror folds the same two addresses, for
         // the order events as for the attestations (batched orders stand on the
         // persisted devnet from the devnet-relay specs, when they ran before it).
-        const [allCommitted, allResolved, allProcessResolved, directAttestations, batchAttestations] = await Promise.all([
-            Promise.all([core, batchVerifier].map((address) =>
-                publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }))).then((e) => e.flat()),
-            Promise.all([core, batchVerifier].map((address) =>
-                publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }))).then((e) => e.flat()),
-            Promise.all([core, batchVerifier].map((address) =>
-                publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }))).then((e) => e.flat()),
-            publicClient.getContractEvents({ address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-        ]);
+        const [allCommitted, allResolved, allProcessResolved, directAttestations, batchAttestations] = await scanOrderEventsAndAttestations(core, batchVerifier, coordinator);
         const allAttestations = [...directAttestations, ...batchAttestations];
         const resolvedOrderHashes = new Set(allResolved.map((e) => (e.args.orderHash as string).toLowerCase()));
         const resolvedProcessIds = new Set(allProcessResolved.map((e) => (e.args.processId as string).toLowerCase()));
@@ -807,16 +818,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             // Both resolution paths, as the analyst's corpus spans them: the order
             // events are read from the Core and from the verifier, which emits the
             // Core's own for every batched commit and resolution.
-            const [allCommitted, allResolved, allProcessResolved, directAtt, batchAtt] = await Promise.all([
-                Promise.all([core, batchVerifier].map((address) =>
-                    publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }))).then((e) => e.flat()),
-                Promise.all([core, batchVerifier].map((address) =>
-                    publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }))).then((e) => e.flat()),
-                Promise.all([core, batchVerifier].map((address) =>
-                    publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }))).then((e) => e.flat()),
-                publicClient.getContractEvents({ address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-                publicClient.getContractEvents({ address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-            ]);
+            const [allCommitted, allResolved, allProcessResolved, directAtt, batchAtt] = await scanOrderEventsAndAttestations(core, batchVerifier, coordinator);
             expect(allCommitted.length, 'a committed process exists — the seed test ran on this devnet').toBeGreaterThan(0);
             const resolvedProcessIds = new Set(allProcessResolved.map((e) => (e.args.processId as string).toLowerCase()));
             let recoveredFold = 0;

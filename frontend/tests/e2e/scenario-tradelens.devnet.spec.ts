@@ -49,6 +49,7 @@ import {
     openFreshDesigner,
     publishSealingKeys,
     reviewDraft,
+    openOrderRegistry,
 } from './devnet-helpers';
 import {
     C,
@@ -137,9 +138,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             // each node's clauses through the drawer's registry tab.
             await composeCommerceOn(page, nodeIds);
             for (let i = 0; i < nodePlan().length; i++) {
-                await page.getByTestId(`drawer-node-tab-${nodeIds[i]}`).click();
-                await page.getByTestId('drawer-tab-registry').click();
-                await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+                await openOrderRegistry(page, nodeIds[i]);
                 for (const clauseKey of nodePlan()[i].clauses) {
                     await page.getByTestId(`drawer-registry-clause-${clauseKey}`).check();
                 }

@@ -4,17 +4,18 @@
  * resolves. Each waits for the page it acts on. What a test is about (a fill,
  * a figure, a refusal) stays in the test, between the steps.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createWalletClient, http, parseAbi, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { buildCommitment, buildDomain, calculateBonds, generateSalt } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    anchoredProcessDesignHash, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient, memberProfileBindings, pinJSONToIPFS,
+    anchoredProcessDesignHash, deliveryClauseKeys, discoverSeedAssemblies, ensureDeliveryAssembly, fundDevnetWallets, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient, memberProfileBindings, pinJSONToIPFS,
     readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, type SeedMemberProfile,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet } from './devnet-multi-test';
+import { attachLocalSigner } from './local-signer';
 
 /** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
 export const TEST_TOKEN_ABI = parseAbi([
@@ -95,6 +96,17 @@ export const resolvedProcesses = (buyer: Hex) => localPublicClient().getContract
     address: readLocalDeploymentConfig().figaroCore as Hex, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer }, fromBlock: 0n,
 });
 
+/** How many orders committed on the Core stand in a process no buyer has resolved, whoever's they are. */
+export async function inFlightOrders(): Promise<number> {
+    const core = readLocalDeploymentConfig().figaroCore as Hex;
+    const [allCommitted, allResolved] = await Promise.all([
+        localPublicClient().getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
+        localPublicClient().getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
+    ]);
+    const resolved = new Set(allResolved.map((e) => (e.args.processId as string).toLowerCase()));
+    return allCommitted.filter((e) => !resolved.has((e.args.processId as string).toLowerCase())).length;
+}
+
 /** The buyer puts the seller's first item in the cart and opens the checkout. */
 export async function openCheckout(page: Page, buyer: Hex, seller: Hex): Promise<void> {
     await gotoAsWallet(page, buyer, `/s/view?seller=${seller}&e2e=devnet`);
@@ -143,6 +155,16 @@ export async function acceptNextOrder(page: Page, seller: Hex, { only = false }:
 }
 
 /**
+ * The chain gains one order: `queryCommitted` (a spec's own read of
+ * `OrderCommitted`) reaches `before + 1` events. Returns the newest.
+ */
+export async function nextCommitted<E>(queryCommitted: () => Promise<readonly E[]>, before: number, message: string): Promise<E> {
+    await expect.poll(async () => (await queryCommitted()).length, { timeout: 60000, message }).toBe(before + 1);
+    const events = await queryCommitted();
+    return events[events.length - 1];
+}
+
+/**
  * The seller `seller` accepts the next order waiting on it, in the UI: its
  * orders page, the order's accept, the agreement preview confirmed. Then the
  * CHAIN FACTS, read out of band: `queryCommitted` (the spec's own read of
@@ -164,11 +186,7 @@ export async function acceptOrderAs<E extends {
     const held = whileCommitSent ? await holdWalletSend(page, whileCommitSent.to) : null;
     await acceptNextOrder(page, seller);
     if (held && whileCommitSent) await held.whileHeld(whileCommitSent.check);
-    await expect.poll(async () => (await queryCommitted()).length, {
-        timeout: 60000, message: `${label}'s accept lands OrderCommitted on-chain`,
-    }).toBe(before + 1);
-    const events = await queryCommitted();
-    const event = events[events.length - 1];
+    const event = await nextCommitted(queryCommitted, before, `${label}'s accept lands OrderCommitted on-chain`);
     const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
     expect(receipt.status, `${label}'s commit transaction succeeded`).toBe('success');
     expect(event.args.seller?.toLowerCase(), `${label}'s order committed against ${label}`)
@@ -195,6 +213,64 @@ export async function resolveProcess(page: Page, buyer: Hex, processId: string):
     }).toBe(before + 1);
 }
 
+/**
+ * On the open order page, the seller walks `stages` of the ladder of the
+ * clause `clauseKey` on the capability rail: each stage offered, executed, and
+ * landed on the timeline. Returns the rail's buttons for that clause.
+ */
+export async function walkLadderStages(page: Page, clauseKey: Hex, stages: readonly string[], label: string): Promise<Locator> {
+    const ladderBtn = page.locator(
+        `[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${clauseKey}"]`,
+    );
+    const attest = ladderBtn.first();
+    for (const stage of stages) {
+        await expect(attest, `the rail offers ${label}'s next stage: "${stage}"`)
+            .toContainText(stage, { timeout: 30000 });
+        await expect(attest).toBeEnabled({ timeout: 30000 });
+        await attest.click();
+        await expect(
+            page.getByTestId('order-timeline').getByText(stage),
+            `"${stage}" lands on the timeline`,
+        ).toBeVisible({ timeout: 60000 });
+    }
+    return ladderBtn;
+}
+
+/** The audit page of the process `processId`, opened and connected. */
+export async function openAudit(page: Page, processId: string): Promise<void> {
+    await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
+    await waitForConnected(page);
+}
+
+/** The audit page of the process `processId` renders its financials and the consolidated statement. */
+export async function openAuditFinancials(page: Page, processId: string): Promise<void> {
+    await openAudit(page, processId);
+    await expect(
+        page.getByTestId('financials-view'),
+        'the audit package renders the process financials',
+    ).toBeVisible({ timeout: 30000 });
+    await expect(
+        page.getByTestId('document-financial-statements-process'),
+        'the consolidated financial statement renders',
+    ).toBeVisible({ timeout: 30000 });
+}
+
+/** The audit page's verifier recomputes a merkle root from the agreement's text, and it is the committed `checkoutHash`. */
+export async function verifyAgreementOnAudit(page: Page, agreementJson: string, checkoutHash: Hex): Promise<void> {
+    await page.getByTestId('verify-mode-agreement').click();
+    await page.getByTestId('verify-agreement-input').fill(agreementJson);
+    await page.getByTestId('verify-agreement-expected').fill(checkoutHash);
+    await expect(
+        page.getByTestId('verify-result-computed'),
+        'the audit recomputes a merkle root from the IPFS agreement',
+    ).toBeVisible({ timeout: 15000 });
+    await expect(
+        page.getByTestId('verify-result-status'),
+        'the recomputed root over every leaf matches the on-chain checkoutHash',
+    ).toHaveText(/Matches expected hash/, { timeout: 15000 });
+}
+
 /** `member`'s published profile binds the design `slug`: its editor adds the binding when it is not there. */
 export async function ensureDesignBound(page: Page, member: Hex, slug: string): Promise<Hex> {
     const hash = await anchoredProcessDesignHash(slug);
@@ -210,37 +286,122 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
     return hash;
 }
 
-/** A courier registered with one delivery item at `price`, bound to the design `processDesignHash`. */
-export async function seedCourier(walletKey: Hex, name: string, price: string, processDesignHash: Hex, extra: Partial<SeedMemberProfile> = {}): Promise<void> {
+/** The delivery design exists, authored when the chain holds none, and `merchant`'s published profile binds it. */
+export async function ensureDeliveryBound(page: Page, merchant: Hex): Promise<{ deliverySlug: string; deliveryHash: Hex }> {
+    const deliverySlug = await ensureDeliveryAssembly(page);
+    return { deliverySlug, deliveryHash: await ensureDesignBound(page, merchant, deliverySlug) };
+}
+
+/** `merchant`'s binding of the delivery design names no courier, read from its pinned profile. */
+export async function expectNoCourierDesignated(merchant: Hex, deliveryHash: Hex, message: string): Promise<void> {
+    const binding = (await memberProfileBindings(merchant)).find((b) => isBindingOf(b, deliveryHash));
+    expect(
+        (binding?.coSellerBindings ?? []).some((cb) => cb.clauseKey.toLowerCase() === deliveryClauseKeys().courier),
+        message,
+    ).toBe(false);
+}
+
+/**
+ * The checkout's method row renders, and where the seller offers a choice the
+ * buyer chooses the design `slug`. Returns the slug the order runs under: the
+ * one chosen, or the one the row states when the seller binds a single design.
+ */
+export async function chooseMethod(page: Page, slug: string): Promise<string | null> {
+    const methodSelect = page.getByTestId('select-method');
+    await expect(methodSelect.or(page.getByTestId('method-static')), 'the method row renders').toBeVisible({ timeout: 30000 });
+    // The select's option values and the static row's data-method are slugs.
+    return (await methodSelect.isVisible().catch(() => false))
+        ? (await methodSelect.selectOption(slug))[0]
+        : page.getByTestId('method-static').getAttribute('data-method');
+}
+
+/**
+ * A seller registered with a catalog of one item, paid in the local chain's
+ * token, its profile binding the design `processDesignHash` and no co-seller.
+ */
+export async function seedOneItemSeller(walletKey: Hex, listing: {
+    name: string;
+    description: string;
+    item: { id: string; name: string; description: string; price: string; category: string; image?: string };
+    /** The symbol the profile states for the token. */
+    symbol: string;
+    bindingId: string;
+    processDesignHash: Hex;
+    extra?: Partial<SeedMemberProfile>;
+}): Promise<void> {
     const token = readLocalDeploymentConfig().tokenAddress as Hex;
     const { address } = privateKeyToAccount(walletKey);
-    const tag = address.slice(2, 8).toLowerCase();
     const { uri: catalogURI } = await pinJSONToIPFS({
         subjectAddress: address,
         version: '1.0.0',
         unitSystem: 'metric' as const,
-        items: [{
-            id: `race-delivery-${tag}`,
-            name: 'Raced delivery',
-            description: `Posted delivery rate (${price} MOCK)`,
-            price,
-            category: 'delivery',
-            image: '🚲',
-            available: true,
-        }],
+        items: [{ ...listing.item, available: true }],
     });
     await seedRegisteredMember({
         walletKey,
         profile: {
-            name,
-            description: 'Courier seeded for the market-formation specs',
+            name: listing.name,
+            description: listing.description,
             catalogURI,
-            acceptedTokens: [{ address: token, symbol: 'MOCK', chainId: 31337 }],
+            acceptedTokens: [{ address: token, symbol: listing.symbol, chainId: LOCAL_ANVIL.id }],
             defaultTokenAddress: token,
-            processBindings: [{ bindingId: `race-binding-${tag}`, subjectAddress: address, processDesignHash, coSellerBindings: [] }],
-            ...extra,
+            processBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: [] }],
+            ...listing.extra,
         },
     });
+}
+
+/** A courier registered with one delivery item at `price`, bound to the design `processDesignHash`. */
+export async function seedCourier(walletKey: Hex, name: string, price: string, processDesignHash: Hex, extra: Partial<SeedMemberProfile> = {}): Promise<void> {
+    const tag = privateKeyToAccount(walletKey).address.slice(2, 8).toLowerCase();
+    await seedOneItemSeller(walletKey, {
+        name,
+        description: 'Courier seeded for the market-formation specs',
+        item: { id: `race-delivery-${tag}`, name: 'Raced delivery', description: `Posted delivery rate (${price} MOCK)`, price, category: 'delivery', image: '🚲' },
+        symbol: 'MOCK',
+        bindingId: `race-binding-${tag}`,
+        processDesignHash,
+        extra,
+    });
+}
+
+/**
+ * A spec's own buyer and seller, from its two keys: funded, and signed for in
+ * `page`'s browser with the buyer as the default account. The seller lists
+ * one digital item and binds the seeded single-order process design, and its
+ * pinned profile is read back to hold that binding.
+ */
+export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; seller: Hex }, listing: {
+    sellerName: string;
+    /** The spec's file name, stated in the seller's description. */
+    seededBy: string;
+    item: { id: string; name: string; description: string; price: string };
+    symbol: string;
+    bindingId: string;
+}): Promise<{ buyer: PrivateKeyAccount; seller: PrivateKeyAccount; processDesignHash: Hex }> {
+    const buyer = privateKeyToAccount(keys.buyer);
+    const seller = privateKeyToAccount(keys.seller);
+    await fundDevnetWallets([buyer.address, seller.address]);
+    await attachLocalSigner(page.context(), {
+        accounts: [buyer, seller],
+        chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
+    });
+    const { blank } = await discoverSeedAssemblies();
+    expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
+    const processDesignHash = blank!.processDesignHash;
+    await seedOneItemSeller(keys.seller, {
+        name: listing.sellerName,
+        description: `seeded by ${listing.seededBy}`,
+        item: { ...listing.item, category: 'digital' },
+        symbol: listing.symbol,
+        bindingId: listing.bindingId,
+        processDesignHash,
+    });
+    expect(
+        (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
+        'the seller\'s pinned profile binds the process design',
+    ).toBe(true);
+    return { buyer, seller, processDesignHash };
 }
 
 /**

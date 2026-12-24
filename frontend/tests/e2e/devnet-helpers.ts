@@ -130,6 +130,24 @@ export async function witnessedAgreementLocator(page: Page, checkoutHash: string
     );
 }
 
+/**
+ * The agreement committed under `checkoutHash`, as the network holds it: its
+ * address is the one the page's browser keeps for the first of `wallets` that
+ * witnessed it, an IPFS address the local node has pinned, and its text is
+ * read from that node.
+ */
+export async function pinnedAgreementText(
+    page: Page, checkoutHash: string, wallets: readonly string[],
+    hasLocator = 'the committed agreement has a network (IPFS) locator',
+): Promise<string> {
+    const agreementUri = await witnessedAgreementLocator(page, checkoutHash, wallets);
+    expect(agreementUri, hasLocator).toMatch(/^ipfs:\/\//);
+    const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
+    await assertPinnedInIpfs(agreementCid);
+    const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    return (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+}
+
 // ── Shared devnet preamble ───────────────────────────────────────────────────
 // The chain, a read client, the common ABI fragments, and the per-test snapshot
 // wiring that every spec was re-declaring (the bulk of the e2e clone %). Import
@@ -1265,6 +1283,12 @@ export async function discoverSeedAssemblies(): Promise<{
  *  affordance reads at authoring time, and the typed destination cell. */
 export const DELIVERY_DEVICE = { lat: 37.7749, lon: -122.4194, destination: '9q8yyk' } as const;
 
+/** The page's browser allows reading its location, and stands at the delivery device's coordinates. */
+export async function standAtDeliveryDevice(page: Page): Promise<void> {
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+}
+
 /** A checkout-view general-clause field control, suffix-matched — the testid
  *  is `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]` and the
  *  assembly-local order id varies per assembly. */
@@ -1357,11 +1381,61 @@ export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Prom
 export async function composeCommerceOn(page: Page, orderIds: readonly string[] = []): Promise<void> {
     await primeRegisteredClauseSpecs();
     for (const id of orderIds.length > 0 ? orderIds : [undefined]) {
-        if (id !== undefined) await page.getByTestId(`drawer-node-tab-${id}`).click();
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page, id);
         await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
     }
+}
+
+/** The open order drawer shows the registry's clauses: of the order `orderId`
+ *  when one is named (its tab in the drawer), else of the order it is on. */
+export async function openOrderRegistry(page: Page, orderId?: string): Promise<void> {
+    if (orderId !== undefined) await page.getByTestId(`drawer-node-tab-${orderId}`).click();
+    await page.getByTestId('drawer-tab-registry').click();
+    await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+}
+
+/** The orders on the designer's canvas: their nodes, their ids, and the acts that open and draw them. */
+export function canvasOrders(page: Page) {
+    const nodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
+    const ids = () => nodes.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
+    return {
+        nodes,
+        ids,
+        /** The canvas holds one order, the root: its id. */
+        async soleRootId(): Promise<string> {
+            await expect(nodes).toHaveCount(1, { timeout: 10000 });
+            return (await ids())[0];
+        },
+        /** Opens the drawer on the first order, the root. */
+        async openRoot(): Promise<void> {
+            await nodes.first().waitFor({ state: 'visible', timeout: 10000 });
+            await nodes.first().click();
+            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        },
+        /** Draws an order under `parentId`, and returns the id the canvas gave it. */
+        async addUnder(parentId: string): Promise<string> {
+            const before = await ids();
+            await page.getByTestId(`btn-add-suborder-${parentId}`).click();
+            await expect(nodes).toHaveCount(before.length + 1, { timeout: 10000 });
+            return (await ids()).find((id) => !before.includes(id))!;
+        },
+    };
+}
+
+/**
+ * A new design of two orders, on a fresh canvas: the root and one order drawn
+ * under it, each composing the commerce clause. Leaves the drawer on the
+ * drawn order's registry tab.
+ */
+export async function drawTwoOrderDesign(page: Page): Promise<{ rootId: string; subId: string }> {
+    await openFreshDesigner(page);
+    const canvas = canvasOrders(page);
+    const rootId = await canvas.soleRootId();
+    await canvas.openRoot();
+    const subId = await canvas.addUnder(rootId);
+    await composeCommerceOn(page, [rootId, subId]);
+    await openOrderRegistry(page, subId);
+    return { rootId, subId };
 }
 
 /** Wait for ClientInit's devnet auto-connect (the "Connect Wallet" button goes). */
@@ -1632,17 +1706,13 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
     if (!deliverySlug) {
         await openFreshDesigner(page);
 
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const rootTestId = await orderNodes.first().getAttribute('data-testid');
-        const rootId = rootTestId!.replace('order-node-', '');
+        const canvas = canvasOrders(page);
+        const rootId = await canvas.soleRootId();
 
         // Root order — the merchant's item: the merchant's process ladder + the buyer's
         // committed delivery request (the modalities clause).
-        await orderNodes.first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await canvas.openRoot();
+        await openOrderRegistry(page);
         await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.merchant}`).check();
         // Design time is STRUCTURAL: the designer SELECTS
         // the modalities clause; WHICH modality is the buyer's request — a
@@ -1651,18 +1721,12 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
 
         // The courier order is DRAWN — a second co-equal node under the root
         // (never spawned by a checkbox; the drawn edge IS delivery reality).
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const nodeIds = await orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-        const subId = nodeIds.find((id) => id !== rootId)!;
+        const subId = await canvas.addUnder(rootId);
         await composeCommerceOn(page, [rootId, subId]);
 
         // Compose the courier's process ladder + the hand-off point + the
         // single-band proximity witness + geolocation on the drawn order.
-        await page.getByTestId(`drawer-node-tab-${subId}`).click();
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page, subId);
         await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.courier}`).check();
         await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.handoff}`).check();
         await page

@@ -23,21 +23,13 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createPublicClient, createWalletClient, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL,
     RPC_URL,
-    discoverSeedAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
-    memberProfileBindings,
-    pinJSONToIPFS,
     readLocalDeploymentConfig,
-    seedRegisteredMember,
     waitForConnected,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { TEST_TOKEN_ABI, seedSingleOrderTrade } from './devnet-steps';
 
 
 const keyFor = (role: string) => keccak256(stringToHex(`checkout-first-buyer.devnet.spec.ts:${role}`));
@@ -55,42 +47,14 @@ test.describe('CHECKOUT, FIRST BUYER — a gas line before each act, and no quot
         const decimals = Number(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
         const symbol = String(await chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
 
-        const buyer = privateKeyToAccount(BUYER_KEY);
-        const seller = privateKeyToAccount(SELLER_KEY);
-        await fundDevnetWallets([buyer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, seller],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
-
         // ── SEED ──
-        const { blank } = await discoverSeedAssemblies();
-        expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
-        const processDesignHash = blank!.processDesignHash;
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: seller.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: 'first-buyer-item', name: 'First buyer item', description: 'One item, for a first-time buyer',
-                price: '1', category: 'digital', available: true,
-            }],
+        const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
+            sellerName: 'First buyer seller',
+            seededBy: 'checkout-first-buyer.devnet.spec.ts',
+            item: { id: 'first-buyer-item', name: 'First buyer item', description: 'One item, for a first-time buyer', price: '1' },
+            symbol,
+            bindingId: 'first-buyer',
         });
-        await seedRegisteredMember({
-            walletKey: SELLER_KEY,
-            profile: {
-                name: 'First buyer seller',
-                description: 'seeded by checkout-first-buyer.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: token,
-                processBindings: [{ bindingId: 'first-buyer', subjectAddress: seller.address, processDesignHash, coSellerBindings: [] }],
-            },
-        });
-        expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-            'the seller\'s pinned profile binds the process design',
-        ).toBe(true);
         const buyerClient = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         await chain.waitForTransactionReceipt({
             hash: await buyerClient.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n] }),

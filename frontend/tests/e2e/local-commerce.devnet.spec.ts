@@ -105,15 +105,16 @@ import {
     LOCAL_ANVIL,
     deployPayoutRoutingStandIn,
     namePayoutRoutingContract,
-    witnessedAgreementLocator,
     publishSealingKeys,
+    pinnedAgreementText,
+    standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, walkLadderStages } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -196,8 +197,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // The device-location affordance (geolocation authoring + any runtime
         // fill) reads the browser Geolocation API — pin the coordinates.
-        await page.context().grantPermissions(['geolocation']);
-        await page.context().setGeolocation({ latitude: DELIVERY_DEVICE.lat, longitude: DELIVERY_DEVICE.lon });
+        await standAtDeliveryDevice(page);
 
         // ── AUTHOR (idempotent): the shared author-if-absent helper writes the
         //    scenario on the designer canvas when no anchored assembly matches
@@ -404,22 +404,8 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             await gotoAsWallet(page, seller, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
             await waitForConnected(page);
-            const ladderBtn = page.locator(
-                `[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${clauseKey}"]`,
-            );
-            const attest = ladderBtn.first();
-            for (const stage of stages) {
-                await expect(attest, `the rail offers ${label}'s next stage: "${stage}"`)
-                    .toContainText(stage, { timeout: 30000 });
-                await expect(attest).toBeEnabled({ timeout: 30000 });
-                await attest.click();
-                await expect(
-                    page.getByTestId('order-timeline').getByText(stage),
-                    `"${stage}" lands on the timeline`,
-                ).toBeVisible({ timeout: 60000 });
-            }
             await expect(
-                ladderBtn,
+                await walkLadderStages(page, clauseKey, stages, label),
                 `${label}'s ladder is fully attested — the rail offers no further stage`,
             ).toHaveCount(0, { timeout: 30000 });
         };
@@ -790,18 +776,13 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    (the network SSoT, not a local cache) and the audit's hash
         //    verifier recomputes each merkle root over EVERY leaf to match the
         //    checkoutHash FigaroCore stored — for BOTH orders. ──
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
         let deliveryClauses: AgreementClause[] = [];
         for (const [event, label, expectedLeaves] of [
             [merchantEvent, 'item', [COMMERCE_CLAUSE, MERCHANT_CLAUSE, MODALITIES_CLAUSE]],
             [courierEvent, 'delivery', [COMMERCE_CLAUSE, COURIER_CLAUSE, HANDOFF_CLAUSE, GEO_CLAUSE, PROXIMITY_CLAUSE]],
         ] as const) {
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [BUYER, MERCHANT, COURIER]);
-            expect(agreementUri, `the ${label} agreement has a network (IPFS) locator`).toMatch(/^ipfs:\/\//);
-            const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
-            await assertPinnedInIpfs(agreementCid);
-            const agreementJson = await (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, MERCHANT, COURIER], `the ${label} agreement has a network (IPFS) locator`);
             expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), `the ${label} IPFS agreement rehashes, out of band, to the on-chain checkoutHash`).not.toBeNull();
             const agreement = JSON.parse(agreementJson) as { clauses: AgreementClause[]; follows?: string[] };
             if (label === 'delivery') deliveryClauses = agreement.clauses;

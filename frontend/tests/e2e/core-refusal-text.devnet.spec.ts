@@ -33,27 +33,17 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, stringToHex, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
     advanceChainClock,
     confirmAgreementPreviews,
-    discoverSeedAssemblies,
-    fundDevnetWallets,
-    isBindingOf,
     localPublicClient,
-    memberProfileBindings,
-    pinJSONToIPFS,
     publishSealingKeys,
     readLocalDeploymentConfig,
-    seedRegisteredMember,
     waitForConnected,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
-import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, placeOrder, sendSealed, seedSingleOrderTrade } from './devnet-steps';
 
 
 const keyFor = (role: string) => keccak256(stringToHex(`core-refusal-text.devnet.spec.ts:${role}`));
@@ -77,42 +67,14 @@ test.describe('A REFUSAL OF THE CORE, AS TEXT — a commitment sent past its dea
         const refusal = FIGARO_ERROR_MESSAGES.DeadlineExpired;
         expect(refusal, 'the table of texts holds one for DeadlineExpired').toBeTruthy();
 
-        const buyer = privateKeyToAccount(BUYER_KEY);
-        const seller = privateKeyToAccount(SELLER_KEY);
-        await fundDevnetWallets([buyer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, seller],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
-
         // ── SEED ──
-        const { blank } = await discoverSeedAssemblies();
-        expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
-        const processDesignHash = blank!.processDesignHash;
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: seller.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
-                id: 'core-refusal-item', name: 'Refusal item', description: 'One item, sent past its deadline',
-                price: '1', category: 'digital', available: true,
-            }],
+        const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: SELLER_KEY }, {
+            sellerName: 'Core refusal seller',
+            seededBy: 'core-refusal-text.devnet.spec.ts',
+            item: { id: 'core-refusal-item', name: 'Refusal item', description: 'One item, sent past its deadline', price: '1' },
+            symbol,
+            bindingId: 'core-refusal',
         });
-        await seedRegisteredMember({
-            walletKey: SELLER_KEY,
-            profile: {
-                name: 'Core refusal seller',
-                description: 'seeded by core-refusal-text.devnet.spec.ts',
-                catalogURI,
-                acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: token,
-                processBindings: [{ bindingId: 'core-refusal', subjectAddress: seller.address, processDesignHash, coSellerBindings: [] }],
-            },
-        });
-        expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-            'the seller\'s pinned profile binds the process design',
-        ).toBe(true);
 
         const committedForBuyer = async () => (await chain.getContractEvents({
             address: emitters, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,

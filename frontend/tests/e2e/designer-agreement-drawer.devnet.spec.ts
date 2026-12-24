@@ -50,7 +50,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { composedClauseChip } from './probeAssembly';
 
@@ -81,12 +81,8 @@ test.beforeAll(async () => {
 /** Open the (sole) root order's drawer on its registry tab and return the
  *  geo checkbox, awaited into existence (chain→IPFS spec warm). */
 async function openGeoToggle(page: Page) {
-    const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-    await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-    await rootNode.click();
-    await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-    await page.getByTestId('drawer-tab-registry').click();
-    await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+    await canvasOrders(page).openRoot();
+    await openOrderRegistry(page);
     const box = page.getByTestId(`drawer-registry-clause-${GEO_CLAUSE_KEY}`);
     await expect(box, 'drawer surfaces the geo clause').toHaveCount(1, { timeout: 20000 });
     return box;
@@ -174,17 +170,10 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
 
         // ── Orders and an edge: two children under the root, the second also
         //    following the first (the add-parent affordance). ────────────────
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const idsOf = () => orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-        const [rootId] = await idsOf();
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const bId = (await idsOf()).find((id) => id !== rootId)!;
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(3, { timeout: 10000 });
-        const cId = (await idsOf()).find((id) => id !== rootId && id !== bId)!;
+        const canvas = canvasOrders(page);
+        const rootId = await canvas.soleRootId();
+        const bId = await canvas.addUnder(rootId);
+        const cId = await canvas.addUnder(rootId);
         await page.getByTestId(`select-add-parent-${cId}`).selectOption(bId);
 
         // ── A clause composed on the root in the drawer ───────────────────────
@@ -217,8 +206,8 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         const expectWorkBack = async (when: string) => {
             await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
             await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
-            await expect(orderNodes, `${when}: the three orders are back`).toHaveCount(3, { timeout: 10000 });
-            expect((await idsOf()).sort(), `${when}: the same orders`).toEqual([rootId, bId, cId].sort());
+            await expect(canvas.nodes, `${when}: the three orders are back`).toHaveCount(3, { timeout: 10000 });
+            expect((await canvas.ids()).sort(), `${when}: the same orders`).toEqual([rootId, bId, cId].sort());
             // The edges, read out of the autosave the canvas wrote.
             const follows = await page.evaluate(() => {
                 const raw = window.localStorage.getItem('figaro:designer:autosave:new');
@@ -265,14 +254,9 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
 
         // ── Unsaved edits: a second order, a clause composed on the root, a
         //    new name and a half-typed description, no blur and no Save ──────
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const idsOf = () => orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-        const [rootId] = await idsOf();
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const childId = (await idsOf()).find((id) => id !== rootId)!;
+        const canvas = canvasOrders(page);
+        const rootId = await canvas.soleRootId();
+        const childId = await canvas.addUnder(rootId);
         const geoToggle = await openGeoToggle(page);
         await geoToggle.check();
         const editedName = `${savedName}, edited`;
@@ -295,8 +279,8 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         const expectEditsBack = async (when: string) => {
             await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
             await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
-            await expect(orderNodes, `${when}: both orders are back`).toHaveCount(2, { timeout: 10000 });
-            expect((await idsOf()).sort(), `${when}: the same orders`).toEqual([rootId, childId].sort());
+            await expect(canvas.nodes, `${when}: both orders are back`).toHaveCount(2, { timeout: 10000 });
+            expect((await canvas.ids()).sort(), `${when}: the same orders`).toEqual([rootId, childId].sort());
             await expect(page.getByTestId('designer-name-input'), `${when}: the edited name`).toHaveValue(editedName);
             await expect(page.getByTestId('designer-description-input'), `${when}: the half-typed description`).toHaveValue('The buyer rec');
             await expect(identity, `${when}: the same composition identity`).toHaveText(identityBefore, { timeout: 30000 });
@@ -324,10 +308,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         // composition to identify — derived from the same walk publish
         // anchors. The designer composes the commerce clause first, as any
         // clause: nothing is written in.
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        await canvasOrders(page).openRoot();
         await page.getByTestId('drawer-tab-registry').click();
         await expect(page.getByTestId('drawer-mandatory-article'), 'no clause is written in without a choice').toHaveCount(0);
         const commerceToggle = page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`);
@@ -408,8 +389,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         expect(orderId, 'the canvas node carries its order id').toBeTruthy();
         await rootNode.click();
         await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId('drawer-tab-registry').click();
-        await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderRegistry(page);
         for (const clauseKey of [SCHEDULE_CLAUSE_KEY, ACCEPTANCE_CLAUSE_KEY]) {
             const box = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
             await expect(box, `the drawer surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
