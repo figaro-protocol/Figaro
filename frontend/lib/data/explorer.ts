@@ -178,6 +178,14 @@ export interface MarketRow {
     text: string;
 }
 
+/** The explorer's one neutral order: the block a row first appeared in on
+ *  the chain, earliest first, a row with no block last. No count of use
+ *  enters it, so no order placed later moves a row. Zero on a tie, which the
+ *  caller breaks on the row's own key. */
+function byFirstBlock(a: number | null, b: number | null): number {
+    return (a ?? Infinity) === (b ?? Infinity) ? 0 : (a ?? Infinity) - (b ?? Infinity);
+}
+
 function medianGap(blocks: readonly number[]): number | null {
     if (blocks.length < 2) return null;
     const gaps: number[] = [];
@@ -219,9 +227,8 @@ export function marketRows(shape: MarketShape, nameOf: (key: string) => string |
             text: [name ?? "", group.key, ...volumes.map((v) => v.token)].join(" "),
         });
     }
-    // Most-traded first by PROCESS COUNT — a count, never a value ranking:
-    // volumes in different denominations do not compare.
-    return rows.sort((a, b) => b.processCount - a.processCount || a.name.localeCompare(b.name));
+    // No count orders the rows: a ranking by use is what a fake order buys.
+    return rows.sort((a, b) => byFirstBlock(a.cadence.firstBlock, b.cadence.firstBlock) || a.key.localeCompare(b.key));
 }
 
 // ── The processes behind a market row ───────────────────────────────────────
@@ -359,7 +366,8 @@ export interface OverlayRow {
 }
 
 /** Project extracted overlays into rows — one per clause family the corpus
- *  contains, in descending entry count. Nothing is filtered out: a family
+ *  contains, in the order each first appeared on the chain, never by a
+ *  count. Nothing is filtered out: a family
  *  whose spec never resolved is a ROW, stating exactly that. */
 export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
     const rows = graphs.map((g): OverlayRow => {
@@ -386,7 +394,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Assembly provenance" : ""), g.spec?.description ?? ""].join(" "),
         };
     });
-    return rows.sort((a, b) => b.entryCount - a.entryCount || a.title.localeCompare(b.title));
+    return rows.sort((a, b) => byFirstBlock(a.firstBlock, b.firstBlock) || a.clauseKey.localeCompare(b.clauseKey));
 }
 
 /**
@@ -428,8 +436,8 @@ export interface DenominationRow {
     text: string;
 }
 
-/** The denomination nodes, ordered by how much of the data runs in them —
- *  by COUNTS, because volumes in different tokens are incomparable. */
+/** The denomination nodes, in the order of their token addresses: the graph
+ *  holds no block for a node, and neither a count nor a volume orders them. */
 export function denominationRows(graph: ValueFlowGraph): DenominationRow[] {
     return graph.nodes
         .map((n): DenominationRow => ({
@@ -440,12 +448,7 @@ export function denominationRows(graph: ValueFlowGraph): DenominationRow[] {
             pinned: n.pinned,
             text: n.token,
         }))
-        .sort(
-            (a, b) =>
-                b.processCount - a.processCount ||
-                b.settledOrderCount - a.settledOrderCount ||
-                a.token.localeCompare(b.token),
-        );
+        .sort((a, b) => a.token.toLowerCase().localeCompare(b.token.toLowerCase()));
 }
 
 /** The commit transactions whose funding legs a pass did not read: a

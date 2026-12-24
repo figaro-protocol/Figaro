@@ -407,9 +407,7 @@ did not get back (the gas, the fee's shares to others, the time value of the
 bonds) sells its credit to a faker at par, on either path.
 
 The site's own data explorer ranks nothing by use: its rows stand in a neutral
-order and the reader sorts them. Today it ranks process designs, tokens and clause
-families by their counts (`frontend/lib/data/explorer.ts`), which changes with this
-task.
+order and the reader sorts them.
 
 Check: on the local chain, a batch the relay lands carries each committed order's
 three shares in the same transaction, and a batch whose shares fail does not land.

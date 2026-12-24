@@ -15,6 +15,19 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The data explorer ranks nothing
+
+The data explorer (`/data/explore`) put the process designs with the most processes first, the clause
+families with the most attestations first and the tokens with the most processes first. A ranking by
+a count is the one thing on the site a fake order can buy, so no count orders a row now. Process
+designs and clause families stand in the order each first appeared on the chain, by block, a tie
+broken on the row's own key; tokens stand in the order of their addresses, since the value-flow graph
+holds no block for a token. Every count is still stated on its row. The explorer has no control for
+the reader to sort by a column, and this change adds none. The order is in
+`frontend/lib/data/explorer.ts` (`marketRows`, `overlayRows`, `denominationRows`) and is tested in
+`frontend/tests/lib/dataExplorer.test.ts`, where a row with the higher count is given first and must
+not come out first.
+
 ### The two Nash equilibria
 
 The documents, the manual, the site and the agent prompts name both of the protocol's mechanisms, each
