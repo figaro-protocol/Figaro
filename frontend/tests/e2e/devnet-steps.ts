@@ -37,9 +37,10 @@ export const tokenAllowance = (token: Hex, owner: Hex, spender: Hex): Promise<bi
 
 const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
-/** `who` sends one contract call, and it succeeds on the chain. */
-export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0]) {
-    const receipt = await localPublicClient().waitForTransactionReceipt({ hash: await walletOf(who).writeContract(call) });
+/** `who` sends one contract call, with `value` of the chain's own token when the call takes a payment, and it succeeds on the chain. */
+export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0], value?: bigint) {
+    const sent = value === undefined ? call : { ...call, value } as typeof call;
+    const receipt = await localPublicClient().waitForTransactionReceipt({ hash: await walletOf(who).writeContract(sent) });
     expect(receipt.status, `${String(call.functionName)} succeeded`).toBe('success');
     return receipt;
 }
@@ -175,6 +176,18 @@ export async function sendSealed(page: Page): Promise<void> {
     await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
     await page.getByTestId('send-commitment-sealed').click();
     await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 30000 });
+}
+
+/**
+ * On the open `/sign` page, the page offers the seller its act (`next`: the
+ * counter-sign, the return, the quote) or first asks it to authorize its
+ * bond, which the seller then does. Leaves `next` visible.
+ */
+export async function authorizeIfAsked(page: Page, next: Locator, message?: string): Promise<void> {
+    const authorize = page.getByRole('button', { name: /Authorize Payment/ });
+    await expect(next.or(authorize), message).toBeVisible({ timeout: 60000 });
+    if (await authorize.isVisible().catch(() => false)) await authorize.click();
+    await next.waitFor({ state: 'visible', timeout: 60000 });
 }
 
 /** `wallet`'s orders page, opened and connected. */

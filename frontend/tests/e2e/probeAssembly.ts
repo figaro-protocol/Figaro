@@ -120,8 +120,8 @@ export async function registerProbeClause(spec: unknown): Promise<Hex> {
         address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
     });
     await sendAs(privateKeyToAccount(ANVIL_KEYS[0] as Hex), {
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [CLAUSE_KIND, clauseKey, uri], value: deposit,
-    });
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [CLAUSE_KIND, clauseKey, uri],
+    }, deposit);
     return clauseKey;
 }
 
