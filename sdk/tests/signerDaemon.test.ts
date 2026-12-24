@@ -12,38 +12,22 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Address, Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import {
-    validatePolicy, createSignerDaemon, reviveTypedMessage, signerHealth, APPROVE_SELECTOR,
-    type SignerPolicy,
+    createSignerDaemon,
+    reviveTypedMessage,
+    signerHealth,
 } from "../src/signer/index.js";
 import type { SignerCustody } from "../src/signer/custody.js";
 import { MAX_REQUEST_LINE_CHARS, wireStringify } from "../src/signer/wire.js";
 import { buildCommitment, buildDomain } from "../src/index.js";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, TOKEN, WALLET, policy as basePolicy } from "./signerFixtures.js";
 
-const KEY = ANVIL_KEYS[1] as Hex;
-const WALLET = privateKeyToAccount(KEY).address;
 const OTHER = ANVIL_ACCOUNTS[2] as Address;
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const VERIFIER = "0x2222222222222222222222222222222222222222" as Address;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Address;
-const COMMIT_SELECTOR = "0xaaaaaaaa" as Hex;
 const COMMIT_DATA = `${COMMIT_SELECTOR}00` as Hex;
 
-function policy(): SignerPolicy {
-    const r = validatePolicy({
-        chainId: 11155111,
-        verifyingContracts: [CORE, VERIFIER],
-        contracts: { [CORE]: [COMMIT_SELECTOR], [TOKEN]: [APPROVE_SELECTOR] },
-        token: TOKEN,
-        ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400, perActionNative: "2000000", perPeriodNative: "5000000" },
-        egress: ["https://rpc.example"],
-        rpcUrl: "https://rpc.example",
-    });
-    if (!r.ok) throw new Error(r.errors.join("; "));
-    return r.policy;
-}
+/** A policy that grants ETH: every transaction spends some on its fee. */
+const policy = () => basePolicy({ ceilings: NATIVE_CEILINGS });
 
 interface Stand {
     dir: string;

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { keccak256, toBytes, encodeAbiParameters, pad, type Log, type PublicClient } from "viem";
+import { describe, it, expect } from "vitest";
+import { keccak256, toBytes, encodeAbiParameters, pad, type Log } from "viem";
 import {
     DiscoveryGraph,
     reconstructDiscovery,
@@ -14,6 +14,8 @@ import {
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, FigaroAddresses, Hex } from "../src/types.js";
 import { canonicalize } from "../src/agreement.js";
+import { logClient } from "./coreLogs.js";
+import { CORE } from "./parties.js";
 
 const MEMBER_A = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
 const MEMBER_B = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
@@ -380,22 +382,16 @@ describe("DiscoveryGraph — empty", () => {
 });
 
 describe("fetchDiscoveryEvents — chunked getLogs", () => {
-    /** A stub client whose `getLogs` always answers empty (only the chunking of
-     *  the CALLS themselves is under test here — decoding is covered above),
-     *  and whose calls are recorded for assertion. */
-    function mockClient(): PublicClient {
-        const getLogs = vi.fn(async () => [] as Log[]);
-        return { getLogs } as unknown as PublicClient;
-    }
-
+    // The client answers no log: only the chunking of the calls is under test
+    // here, and decoding is covered above.
     const addresses: FigaroAddresses = {
-        core: "0x000000000000000000000000000000000000c0de" as Address,
+        core: CORE,
         keyRegistry: "0x0000000000000000000000000000000000c1a05e" as Address,
         membersRegistry: "0x0000000000000000000000000000000000dead01" as Address,
     };
 
     it("threads a custom chunkSize through to every configured registry's getLogs calls", async () => {
-        const client = mockClient();
+        const client = logClient();
         await fetchDiscoveryEvents(client, addresses, 0n, 25n, 10n);
         // Two registries (the list of keys, read once for every kind, and the
         // members registry) × three 10-block chunks over [0,25] = 6 calls.
@@ -409,7 +405,7 @@ describe("fetchDiscoveryEvents — chunked getLogs", () => {
     });
 
     it("defaults to DEFAULT_LOG_CHUNK_SIZE, issuing one call per registry on a devnet-sized range", async () => {
-        const client = mockClient();
+        const client = logClient();
         await fetchDiscoveryEvents(client, addresses, 0n, 100n);
         expect(client.getLogs).toHaveBeenCalledTimes(2);
     });

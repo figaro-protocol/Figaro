@@ -23,6 +23,7 @@ import { ERC20_ABI } from "../src/abis.js";
 import type { Address, Hex } from "../src/types.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { writeHarvestedFixture } from "./harvest.js";
+import { BUYER, CORE, OTHER, SELLER } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "fixtures/funding-leg-receipts.json");
 const GENERATED = `${JSON.stringify(buildFundingLegReceipts(), null, 4)}\n`;
@@ -114,18 +115,15 @@ describe("readFundingLegs — the generated receipts", () => {
 
     it("a coordinator this reader is not told about yields no leg", () => {
         const receipt = fixture.receipts.buyerFunded;
-        const other = "0x000000000000000000000000000000000000c0de" as Address;
+        const other = OTHER;
         expect(readFundingLegs(receipt.logs, commitOf(receipt), other)).toEqual([]);
     });
 });
 
 // ── Topologies the devnet fixtures do not carry, in the same log shape ──────
 
-const BUYER = "0x00000000000000000000000000000000000000b1" as Address;
-const SELLER = "0x00000000000000000000000000000000000000c1" as Address;
 const HUB = "0x00000000000000000000000000000000000000d1" as Address;
 const VENUE = "0x00000000000000000000000000000000000000e1" as Address;
-const CORE = "0x00000000000000000000000000000000000000f1" as Address;
 const DENOM = "0x0000000000000000000000000000000000000a01" as Address;
 const IN_A = "0x0000000000000000000000000000000000000a02" as Address;
 const IN_B = "0x0000000000000000000000000000000000000a03" as Address;

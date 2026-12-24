@@ -1,0 +1,39 @@
+/**
+ * The one set of values the SDK's tests name a trade by: its chain, its
+ * contracts, its parties, its token and its ids. Constants only.
+ *
+ * The parties are Anvil's accounts (`test/fixtures/anvilAccounts.ts`), so a
+ * test that signs takes the key of the same index and the signature recovers
+ * to the address here: the buyer is account 0, the seller account 1. The
+ * contracts are the first three addresses Anvil's first account deploys to.
+ *
+ * A test declares a value of its own only where it needs one this set does
+ * not hold: a frozen vector's party, a second token, an address ordered
+ * against another.
+ */
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+
+type Address = `0x${string}`;
+type Hex = `0x${string}`;
+
+/** The local chain's id. */
+export const CHAIN_ID = 31337;
+
+export const CORE: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+export const TOKEN: Address = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
+export const VERIFIER: Address = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
+/** The deployment a sealed order and a published sealing key are bound to. */
+export const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE };
+
+export const BUYER: Address = ANVIL_ACCOUNTS[0];
+export const SELLER: Address = ANVIL_ACCOUNTS[1];
+/** A second seller of the same process. */
+export const SELLER2: Address = ANVIL_ACCOUNTS[16];
+/** An account that is no party to the trade. */
+export const OTHER: Address = ANVIL_ACCOUNTS[2];
+
+export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
+
+/** A process id and an order hash that stand for no real commitment. */
+export const PROCESS_ID: Hex = "0x0000000000000000000000000000000000000000000000000000000000000001";
+export const ORDER_HASH: Hex = "0x0000000000000000000000000000000000000000000000000000000000000010";

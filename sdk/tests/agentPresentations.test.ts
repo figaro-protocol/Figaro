@@ -19,10 +19,10 @@ import {
     type PresentationMaker,
 } from "../src/index.js";
 import { encodePresentationRequest, type PresentationRequestV1 } from "../src/clauses/index.js";
-import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { SELLER, buyerW, sellerW } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -32,15 +32,12 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
 });
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
 const CHAIN_NOW = 1_900_000_000n - 3600n;
 // The handler and the buyer's loop read only the chain id and the chain's
 // clock here; the bond approval is off and no test reaches a commit.
-const pub = { getChainId: async () => CHAIN, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
+const pub = { getChainId: async () => CHAIN_ID, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
 const addresses = { core: CORE } as Parameters<typeof makeSellerOfferHandler>[2];
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n };
+const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
 const fetchJson = async () => null;
 
 function designFor(holder: PresentationRequestV1["holder"]) {
@@ -51,7 +48,7 @@ function designFor(holder: PresentationRequestV1["holder"]) {
 }
 const overrides = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] } };
 const offerParams = (assembly: ReturnType<typeof designFor>, salt: bigint) => ({
-    assembly, seller: SELLER.address, currency: CURRENCY, payment: 1000n, chainId: CHAIN, core: CORE, deadline: 1_900_000_000n, overrides, specs: SPECS, salt,
+    assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, overrides, specs: SPECS, salt,
 });
 const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: { challenge, audience } });
 
@@ -74,7 +71,7 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
     it("a presentation made for this order is shown as verifying, and the seller's rule signs", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 7n));
         const presentations = await makePresentationAttachments({
-            commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, role: "buyer", present: wallet,
+            commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
         });
         const channel = new InProcessChannel();
         const seen: (readonly AgreementPresentationOutcome[])[] = [];
@@ -87,7 +84,7 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
     it("a presentation replayed from another order is shown as not verifying, and the seller's rule declines", async () => {
         const earlier = await buildBuyerOffer(buyerW, offerParams(assembly, 7n));
         const replayed = await makePresentationAttachments({
-            commitment: earlier.commitment, agreement: earlier.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, role: "buyer", present: wallet,
+            commitment: earlier.commitment, agreement: earlier.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
         });
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 8n));
         const channel = new InProcessChannel();
@@ -116,7 +113,7 @@ describe("a seller that holds the credential: its agent attaches the presentatio
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 11n));
         const reply = await channel.sendOffer(SELLER.address, offer);
         expect(reply?.sellerSig).toBeDefined();
-        const ctx = { agreement: offer.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, attachments: reply!.presentations, fetchJson, holder: "seller" as const };
+        const ctx = { agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, attachments: reply!.presentations, fetchJson, holder: "seller" as const };
         expect((await checkAgreementPresentations({ ...ctx, commitment: offer.commitment })).map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
         const other = { ...offer.commitment, salt: offer.commitment.salt + 1n };
         expect((await checkAgreementPresentations({ ...ctx, commitment: other })).map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);

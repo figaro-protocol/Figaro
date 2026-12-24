@@ -11,29 +11,25 @@ import {
 } from "../src/agent/coordination.js";
 import { assertAgreementSignable, publicForm, validatePublicFormAgreement } from "../src/projection.js";
 import { withholdClauseContent, type Agreement } from "../src/agreement.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
-import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
-import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { profiles, recordingFetch } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
 const C = privateKeyToAccount(ANVIL_KEYS[3]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
 const CHAIN_NOW = 1_900_000_000n - 3600n;
-const CTX = { chainId: CHAIN, core: CORE, chainNow: CHAIN_NOW };
+const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
 const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 const walletOf = (account: typeof A) => createWalletClient({ account, transport: http("http://localhost:0") });
 const buyerW = walletOf(BUYER);
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, whose committed set is private: where the
  *  buyer's goods are dropped off. */
 const DROP_OFF = viewOf({
@@ -41,7 +37,7 @@ const DROP_OFF = viewOf({
     version: 1,
     title: "Drop-off place",
     description: "Where the goods are left, known to the counterparty alone.",
-    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
 });
 const PRIVATE_KEY = DROP_OFF.clauseKey;
 const COMMERCE = keyOf("figaro-commerce");
@@ -56,8 +52,8 @@ const publicOnly = hydrateAuthored({
     agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
 });
 
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n };
-const RACE_CTX = { chainId: CHAIN, core: CORE, specs: SPECS };
+const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
+const RACE_CTX = { chainId: CHAIN_ID, core: CORE, specs: SPECS };
 
 /** A race draft for `candidate` at `payment` under `design`: built through
  *  the origination builder, which draws a fresh blinding value for each
@@ -68,7 +64,7 @@ async function draftFor(design: typeof withPrivate, candidate: Address, payment:
     };
     if (design === withPrivate) overrides[PRIVATE_KEY] = { place: SECRET };
     const offer = await buildBuyerOffer(buyerW, {
-        assembly: design, seller: candidate, currency: CURRENCY, payment, chainId: CHAIN, core: CORE,
+        assembly: design, seller: candidate, currency: TOKEN, payment, chainId: CHAIN_ID, core: CORE,
         deadline: 1_900_000_000n, overrides, specs: SPECS,
     });
     const { buyerSig: _stripped, ...draft } = offer;
@@ -205,7 +201,7 @@ describe("a race over a draft that holds a private clause: two steps", () => {
         register(B.address, quoteHandler(B, 500n));
         register(C.address, quoteHandler(C, 900n));
         const requestFor = (seller: Address) => buildQuoteRequest({
-            assembly: withPrivate, buyer: BUYER.address, seller, currency: CURRENCY, ceiling: 1000n, chainId: CHAIN, core: CORE,
+            assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
             pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: 1_900_000_000n, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
@@ -254,7 +250,7 @@ describe("the quote leg's confirmation holds the winner to its answer", () => {
         // B answers 500 on the public form, then quotes 950 on the request whole.
         register(B.address, quoteHandler(B, (d) => (isWhole(d) ? 950n : 500n)));
         const requestFor = (seller: Address) => buildQuoteRequest({
-            assembly: withPrivate, buyer: BUYER.address, seller, currency: CURRENCY, ceiling: 1000n, chainId: CHAIN, core: CORE,
+            assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
             pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: 1_900_000_000n, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
@@ -316,13 +312,12 @@ describe("the candidate's check of a public form beside the sign gate", () => {
 
 describe("a two-step race over the HTTP channel: every message sealed", () => {
     it("the public form and the draft whole both go sealed to each candidate's published key; the winner counter-signs, and no byte on the wire carries a term", async () => {
-        const deployment = { chainId: CHAIN, contract: CORE };
+        const deployment = { chainId: CHAIN_ID, contract: CORE };
         const keys = new Map([A, B, C].map((a) => [a.address.toLowerCase(), generateOrderKeypair()]));
-        const readSealingProfile: MemberProfileReader = async (member) => {
-            const key = keys.get(member.toLowerCase());
-            const document = { name: "Member", ...(key ? { handoffSealingKey: await signedKeyFieldFor([A, B, C], member, key.publicKeyHex, CHAIN) } : {}) };
-            return parseMemberProfileDocument(JSON.parse(JSON.stringify(document)), `profile of ${member}`);
-        };
+        const readSealingProfile = profiles(
+            Object.fromEntries([...keys].map(([member, key]) => [member, key.publicKeyHex])),
+            [A, B, C],
+        );
         // What each candidate's handler was handed, once opened.
         const opened = new Map<string, CommitmentPayload[]>();
         const responders = new Map([A, B, C].map((account) => {
@@ -336,14 +331,7 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
             });
             return [`https://${account.address.toLowerCase()}.example/offer`, respond] as const;
         }));
-        const onWire: string[] = [];
-        const fetchFn = (async (url: unknown, init?: { body?: unknown }) => {
-            const body = String(init?.body ?? "");
-            onWire.push(body);
-            const out = await responders.get(String(url) as `https://${string}.example/offer`)!(body);
-            onWire.push(out.body);
-            return new Response(out.status === 204 ? null : out.body, { status: out.status });
-        }) as unknown as typeof fetch;
+        const { recorded: onWire, fetchFn } = recordingFetch((url) => responders.get(url as `https://${string}.example/offer`)!);
         const channel = new HttpChannel({
             resolveEndpoint: async (seller) => `https://${seller.toLowerCase()}.example/offer`,
             fetchFn,

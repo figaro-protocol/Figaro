@@ -1,24 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { decodeAbiParameters, encodeAbiParameters } from "viem";
 import { decodeContentFromSpec, encodeContentFromSpec } from "../../src/clauses/encode.js";
-import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { validateContent } from "../../src/clauses/validate.js";
+import { parsedSpecWith } from "../specFixtures.js";
 
 // The encoder is clause-agnostic; these specs are synthetic. Stage selection
 // must mirror validateContent's: a declared `stages[N]` override drives the
 // encoding, an undeclared stage falls back to the default fields.
-function specOf(fields: object[], stages?: Record<number, object[]>) {
-    const result = parseClauseSpec({
-        clauseId: "t", version: 1, title: "T", description: "D",
-        fields,
-        ...(stages !== undefined && { stages }),
-    });
-    if (!result.ok) throw new Error("test setup: spec failed to parse: " + JSON.stringify(result.errors));
-    return result.spec;
-}
-
 describe("encodeContentFromSpec — stage selection", () => {
-    const spec = specOf(
+    const spec = parsedSpecWith(
         [{ name: "x", type: "string", required: true }],
         { 1: [
             { name: "grams", type: "integer", required: true, min: 0 },
@@ -68,7 +58,7 @@ describe("encodeContentFromSpec — stage selection", () => {
 
     it("decodeContentFromSpec returns a field named __proto__, constructor or toString as an own property", () => {
         const names = ["__proto__", "constructor", "toString"];
-        const spec = specOf([
+        const spec = parsedSpecWith([
             ...names.map((name) => ({ name, type: "string", required: true })),
             { name: "o", type: "object", required: true, fields: names.map((name) => ({ name, type: "integer", required: true })) },
         ]);
@@ -88,7 +78,7 @@ describe("encodeContentFromSpec — stage selection", () => {
     });
 
     it("integers are SIGNED — a negative witness value round-trips (int256, not uint256)", () => {
-        const cold = specOf([], { 1: [
+        const cold = parsedSpecWith([], { 1: [
             { name: "observedMinC", type: "integer", required: true, min: -273, max: 100 },
             { name: "observedMaxC", type: "integer", required: true, min: -273, max: 100 },
         ] });
@@ -98,7 +88,7 @@ describe("encodeContentFromSpec — stage selection", () => {
     });
 
     it("decodeContentFromSpec maps enum ordinals and nested shapes back to JSON", () => {
-        const rich = specOf([
+        const rich = parsedSpecWith([
             { name: "band", type: "enum", required: true, values: ["zone-wifi", "nearby-ble"] },
             { name: "docs", type: "array", required: false, items: {
                 type: "object", fields: [
@@ -127,7 +117,7 @@ describe("encodeContentFromSpec and decodeContentFromSpec — the edges of each 
     const word = (n: bigint) => encodeAbiParameters([{ type: "int256" }], [n]);
 
     it("an absent optional field of each type encodes as that type's zero value", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "flag", type: "boolean", required: false },
             { name: "count", type: "integer", required: false },
             { name: "amount", type: "bigint", required: false },
@@ -160,32 +150,32 @@ describe("encodeContentFromSpec and decodeContentFromSpec — the edges of each 
     });
 
     it("a boolean is an ABI bool: true and false encode as one and zero, and no other word decodes", () => {
-        const spec = specOf([{ name: "flag", type: "boolean", required: true }]);
+        const spec = parsedSpecWith([{ name: "flag", type: "boolean", required: true }]);
         expect(encodeContentFromSpec(spec, { flag: true })).toBe(word(1n));
         expect(encodeContentFromSpec(spec, { flag: false })).toBe(word(0n));
         expect(() => decodeContentFromSpec(spec, word(2n))).toThrow();
     });
 
     it("a required field given as null is absent", () => {
-        const spec = specOf([{ name: "flag", type: "boolean", required: true }]);
+        const spec = parsedSpecWith([{ name: "flag", type: "boolean", required: true }]);
         expect(() => encodeContentFromSpec(spec, { flag: null })).toThrow("field flag: required field is absent");
         expect(() => encodeContentFromSpec(spec, {})).toThrow("field flag: required field is absent");
     });
 
     it("an enum value the spec does not declare is refused by name", () => {
-        const spec = specOf([{ name: "kind", type: "enum", required: true, values: ["a", "b"] }]);
+        const spec = parsedSpecWith([{ name: "kind", type: "enum", required: true, values: ["a", "b"] }]);
         expect(() => encodeContentFromSpec(spec, { kind: "c" })).toThrow('field kind: "c" is not a declared enum value');
     });
 
     it("an enum's empty string decodes as the empty string, and an ordinal past the values as the ordinal", () => {
-        const spec = specOf([{ name: "kind", type: "enum", required: true, values: ["", "b"] }]);
+        const spec = parsedSpecWith([{ name: "kind", type: "enum", required: true, values: ["", "b"] }]);
         expect(decodeContentFromSpec(spec, word(0n))).toEqual({ kind: "" });
         expect(decodeContentFromSpec(spec, word(1n))).toEqual({ kind: "b" });
         expect(decodeContentFromSpec(spec, word(7n))).toEqual({ kind: 7 });
     });
 
     it("an integer decodes as a number up to each safe bound, and as a bigint one past it", () => {
-        const spec = specOf([{ name: "count", type: "integer", required: true }]);
+        const spec = parsedSpecWith([{ name: "count", type: "integer", required: true }]);
         const max = BigInt(Number.MAX_SAFE_INTEGER);
         const min = BigInt(Number.MIN_SAFE_INTEGER);
         expect(decodeContentFromSpec(spec, word(max))).toEqual({ count: Number.MAX_SAFE_INTEGER });
@@ -195,7 +185,7 @@ describe("encodeContentFromSpec and decodeContentFromSpec — the edges of each 
     });
 
     it("a decoded field is writable and configurable, at the top and inside an object", () => {
-        const spec = specOf([
+        const spec = parsedSpecWith([
             { name: "count", type: "integer", required: true },
             { name: "pair", type: "object", required: true, fields: [{ name: "note", type: "string", required: true }] },
         ]);

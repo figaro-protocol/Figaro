@@ -6,74 +6,64 @@
  */
 
 import { describe, it, expect } from "vitest";
-import type { Address, Hex } from "viem";
+import type { Address } from "viem";
 import {
-    validatePolicy, evaluateTypedData, evaluateTransaction, evaluateSimulation, APPROVE_SELECTOR,
-    type SignerPolicy,
+    evaluateTypedData,
+    evaluateTransaction,
+    evaluateSimulation,
+    APPROVE_SELECTOR,
 } from "../src/signer/index.js";
+import { COMMIT_SELECTOR, CORE, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
 
 const ME = "0x7777777777777777777777777777777777777777" as Address;
 const LOW = "0x0000000000000000000000000000000000000001" as Address;
 const HIGH = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Address;
 /** An allowlisted contract whose address sorts after the token's. */
 const AFTER_TOKEN = "0x4444444444444444444444444444444444444444" as Address;
-const COMMIT_SELECTOR = "0xaaaaaaaa" as Hex;
-const CHAIN = 11155111;
 
-function policy(ceilings: Record<string, unknown> = {}): SignerPolicy {
-    const r = validatePolicy({
-        chainId: CHAIN,
-        verifyingContracts: [CORE],
-        contracts: {
-            [CORE]: [COMMIT_SELECTOR, APPROVE_SELECTOR],
-            [AFTER_TOKEN]: [APPROVE_SELECTOR],
-            [TOKEN]: [APPROVE_SELECTOR],
-        },
-        token: TOKEN,
-        ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400, perActionNative: "5000000", perPeriodNative: "5000000", ...ceilings },
-        egress: ["https://rpc.example"],
-        rpcUrl: "https://rpc.example",
-    });
-    if (!r.ok) throw new Error(r.errors.join("; "));
-    return r.policy;
-}
+/** The Core alone verifies, three contracts are allowlisted, and one action may spend the period's ETH. */
+const policy = (ceilings: Record<string, unknown> = {}) => basePolicy({
+    verifyingContracts: [CORE],
+    contracts: {
+        [CORE]: [COMMIT_SELECTOR, APPROVE_SELECTOR],
+        [AFTER_TOKEN]: [APPROVE_SELECTOR],
+        [TOKEN]: [APPROVE_SELECTOR],
+    },
+    ceilings: { ...NATIVE_CEILINGS, perActionNative: "5000000", ...ceilings },
+});
 
-const NOTHING_SPENT = { token: 0n, native: 0n };
-const refusal = (reason: string) => ({ allow: false, risk: { token: 0n, native: 0n }, reason });
 
 describe("gate — typed data, the domain", () => {
     const typed = (domain: Record<string, unknown>) =>
         evaluateTypedData(policy(), ME, { domain, primaryType: "AttestSeller", message: {} }, NOTHING_SPENT);
 
     it("grants the policy's chain and refuses the chain one above it and one below it", () => {
-        expect(typed({ chainId: CHAIN, verifyingContract: CORE })).toEqual({
+        expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract: CORE })).toEqual({
             allow: true, risk: { token: 0n, native: 0n }, reason: `ok: AttestSeller under ${CORE}`,
         });
-        for (const chainId of [CHAIN + 1, CHAIN - 1, BigInt(CHAIN) + 1n, String(CHAIN + 1)]) {
-            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${String(chainId)} is not the policy chain ${CHAIN}`));
+        for (const chainId of [SIGNER_CHAIN_ID + 1, SIGNER_CHAIN_ID - 1, BigInt(SIGNER_CHAIN_ID) + 1n, String(SIGNER_CHAIN_ID + 1)]) {
+            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${String(chainId)} is not the policy chain ${SIGNER_CHAIN_ID}`));
         }
     });
 
     it("refuses a chain id that is no quantity, a symbol included, and never throws", () => {
         for (const chainId of [Symbol("x"), undefined, null, true, {}, -1, 1.5, "0x", "1e3"]) {
-            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${String(chainId)} is not the policy chain ${CHAIN}`));
+            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${String(chainId)} is not the policy chain ${SIGNER_CHAIN_ID}`));
         }
     });
 
     it("names a verifying contract that is no string as missing", () => {
         for (const verifyingContract of [undefined, 5, true, null, {}, ""]) {
-            expect(typed({ chainId: CHAIN, verifyingContract })).toEqual(refusal("verifyingContract (missing) is not on the domain allowlist"));
+            expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract })).toEqual(refusal("verifyingContract (missing) is not on the domain allowlist"));
         }
-        expect(typed({ chainId: CHAIN, verifyingContract: HIGH })).toEqual(refusal(`verifyingContract ${HIGH} is not on the domain allowlist`));
+        expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract: HIGH })).toEqual(refusal(`verifyingContract ${HIGH} is not on the domain allowlist`));
     });
 });
 
 describe("gate — typed data, a Commitment", () => {
     const commit = (message: Record<string, unknown>, spent = NOTHING_SPENT) => evaluateTypedData(
         policy(), ME,
-        { domain: { chainId: CHAIN, verifyingContract: CORE }, primaryType: "Commitment", message: { token: TOKEN, payment: "100", runningTotal: "300", ...message } },
+        { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType: "Commitment", message: { token: TOKEN, payment: "100", runningTotal: "300", ...message } },
         spent,
     );
     const granted = (token: bigint) => ({ allow: true, risk: { token, native: 0n }, reason: `ok: Commitment under ${CORE}` });
@@ -127,7 +117,7 @@ describe("gate — typed data, a Commitment", () => {
 describe("gate — typed data, a resolution and an unknown type", () => {
     const PROCESS = `0x${"ab".repeat(32)}`;
     const typed = (primaryType: string, message: Record<string, unknown>) =>
-        evaluateTypedData(policy(), ME, { domain: { chainId: CHAIN, verifyingContract: CORE }, primaryType, message }, NOTHING_SPENT);
+        evaluateTypedData(policy(), ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType, message }, NOTHING_SPENT);
 
     it("grants a resolution that accepts a running total of zero", () => {
         expect(typed("ResolveProcess", { processId: PROCESS, runningTotal: "0" })).toEqual({
@@ -151,7 +141,7 @@ describe("gate — typed data, a resolution and an unknown type", () => {
 });
 
 describe("gate — a transaction", () => {
-    const TX = { to: CORE, data: `${COMMIT_SELECTOR}00`, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: CHAIN };
+    const TX = { to: CORE, data: `${COMMIT_SELECTOR}00`, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID };
     const tx = (over: Record<string, unknown>, spent = NOTHING_SPENT, p = policy()) => evaluateTransaction(p, { ...TX, ...over }, spent);
     const granted = (native: bigint, token = 0n, selector: string = COMMIT_SELECTOR, to: string = CORE) =>
         ({ allow: true, risk: { token, native }, reason: `ok: ${selector} on ${to}` });
@@ -163,10 +153,10 @@ describe("gate — a transaction", () => {
     });
 
     it("refuses the chain one above the policy's, and names a chain id of zero as zero", () => {
-        expect(tx({ chainId: CHAIN + 1 })).toEqual(refusal(`transaction chainId ${CHAIN + 1} is not the policy chain ${CHAIN}`));
-        expect(tx({ chainId: CHAIN - 1 })).toEqual(refusal(`transaction chainId ${CHAIN - 1} is not the policy chain ${CHAIN}`));
-        expect(tx({ chainId: 0 })).toEqual(refusal(`transaction chainId 0 is not the policy chain ${CHAIN}`));
-        expect(tx({ chainId: undefined })).toEqual(refusal(`transaction chainId (missing) is not the policy chain ${CHAIN}`));
+        expect(tx({ chainId: SIGNER_CHAIN_ID + 1 })).toEqual(refusal(`transaction chainId ${SIGNER_CHAIN_ID + 1} is not the policy chain ${SIGNER_CHAIN_ID}`));
+        expect(tx({ chainId: SIGNER_CHAIN_ID - 1 })).toEqual(refusal(`transaction chainId ${SIGNER_CHAIN_ID - 1} is not the policy chain ${SIGNER_CHAIN_ID}`));
+        expect(tx({ chainId: 0 })).toEqual(refusal(`transaction chainId 0 is not the policy chain ${SIGNER_CHAIN_ID}`));
+        expect(tx({ chainId: undefined })).toEqual(refusal(`transaction chainId (missing) is not the policy chain ${SIGNER_CHAIN_ID}`));
     });
 
     it("refuses a target that is no string as a contract creation, and never throws", () => {
@@ -214,7 +204,7 @@ describe("gate — an approve", () => {
     const word = (hex: string) => hex.replace(/^0x/, "").padStart(64, "0");
     const approve = (spender: string, amount: bigint, trailing = "") => `${APPROVE_SELECTOR}${word(spender)}${amount.toString(16).padStart(64, "0")}${trailing}`;
     const tx = (to: string, data: string) => evaluateTransaction(
-        policy(), { to, data, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: CHAIN }, NOTHING_SPENT,
+        policy(), { to, data, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID }, NOTHING_SPENT,
     );
     const granted = (token: bigint, to: string) => ({ allow: true, risk: { token, native: 1_000_000n }, reason: `ok: ${APPROVE_SELECTOR} on ${to}` });
 

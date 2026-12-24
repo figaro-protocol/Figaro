@@ -14,10 +14,8 @@ import { computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement, specDenominationPinField, validateCommitmentAgreement } from "../src/projection.js";
 import type { Commitment } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
-const SELLER = ANVIL_ACCOUNTS[16];
 const SIGNED_TOKEN = "0x0000000000000000000000000000000000000001" as const;
 const PINNED_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 

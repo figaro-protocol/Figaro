@@ -24,12 +24,8 @@ import type { HydratedProcessDesign } from "../src/process.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { addressArb } from "./propertyArbs.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, TOKEN, CORE } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
-const SELLER = ANVIL_ACCOUNTS[16];
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
 const NO_SPECS = specSourceFromFixtures([]);
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
@@ -73,7 +69,7 @@ async function ordersOf(payments: readonly bigint[], parents: readonly number[][
     const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
     const orders = await reconstructOrdersFromProcessDesign(assemblyFrom(parents), {
         buyer: BUYER,
-        currency: CURRENCY,
+        currency: TOKEN,
         chainId: 31337,
         core: CORE,
         specs: SPECS,
@@ -121,7 +117,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                     expect(order.commitment.payment).toBe(order.payment);
                     // The commitment alone carries the token and the payment:
                     // no clause of any order restates either.
-                    expect(order.commitment.token).toBe(CURRENCY);
+                    expect(order.commitment.token).toBe(TOKEN);
                     for (const clause of order.agreement.clauses) {
                         expect(clause.data).not.toHaveProperty("currency");
                         expect(clause.data).not.toHaveProperty("payment");

@@ -138,6 +138,7 @@ import {
     removeRelayState,
 } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 requireAnvilBinary();
 requireSequencerBinary();
@@ -145,7 +146,6 @@ requireSequencerBinary();
 /** This file's own chain and relay. */
 const ANVIL_PORT = 18565;
 const RPC_URL = `http://127.0.0.1:${ANVIL_PORT}`;
-const CHAIN_ID = 31337;
 const SEQUENCER_PORT = 13031;
 const SEQUENCER_URL = `http://127.0.0.1:${SEQUENCER_PORT}`;
 const STATE_PATH = path.join(os.tmpdir(), `sequencer-state-traces-${process.pid}.json`);

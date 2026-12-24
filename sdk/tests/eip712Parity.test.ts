@@ -35,11 +35,11 @@ import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } fr
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
 import { writeHarvestedFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/eip712-vectors.json");
 const VERIFIER_SOURCE = path.resolve(__dirname, "../../src/core/verifier/FigaroBatchVerifier.sol");
 
-const CHAIN_ID = 31337;
 // Foundry's deterministic deployer for FigaroCore in the parity tests — the
 // verifyingContract is part of the EIP-712 domain, so it must be pinned.
 const VERIFYING_CONTRACT = "0x2e234DAe75C793f67A35089C9d99245E1C58470b" as const;

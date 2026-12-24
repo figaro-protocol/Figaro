@@ -38,14 +38,13 @@ import {
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
-import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, TOKEN } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
+/** The golden vectors' seller: the frozen agreements carry this address. */
 const SELLER = ANVIL_ACCOUNTS[16];
-/** The commitment's token — the token the golden vectors' envelope signs. */
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 /** The commitment being signed: the gate reads its token, and the clauses
  *  carry no copy of its token or its payment. */
@@ -53,7 +52,7 @@ const COMMITMENT: Commitment = {
     processId: `0x${"00".repeat(32)}`,
     buyer: BUYER,
     seller: SELLER,
-    token: CURRENCY,
+    token: TOKEN,
     payment: 1n,
     runningTotal: 1n,
     checkoutHash: `0x${"00".repeat(32)}`,
@@ -185,7 +184,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     });
 
     it("refuses a commerce clause that restates the token — the spec declares no such field", () => {
-        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: CURRENCY } });
+        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: TOKEN } });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
             .toThrow(/figaro-commerce \$\.currency: unknown field "currency"/);
     });
@@ -216,7 +215,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     it("passes a pinned assembly whose pin equals the commitment's token", () => {
         const { agreement, checkoutHash } = build({
             [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-utility-token")]: { currency: CURRENCY },
+            [keyOf("figaro-utility-token")]: { currency: TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null)).not.toThrow();
     });
@@ -257,8 +256,8 @@ describe("projection — golden-vector byte-exactness", () => {
     // The one harvest path, as the sibling vector suites have: a clause spec
     // edit moves its key and every frozen agreement that carries it, so the
     // three cases below are rewritten from the builders on
-    // `HARVEST_PROJECTION_VECTORS=1`; the ecdh and commitmentPayload sections
-    // carry no clause key and are kept as they are.
+    // `HARVEST_PROJECTION_VECTORS=1`; the commitmentPayload section carries no
+    // clause key and is kept as it is.
     if (process.env.HARVEST_PROJECTION_VECTORS === "1") {
         it("regenerates fixtures/promotion-golden-vectors.json", () => {
             const current = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, unknown>;
@@ -749,7 +748,6 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
 });
 
 describe("a private field's value never reaches a public document", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     /** A clause no one has seen whose spec names its private field among the
      *  design fills (which the sign gate refuses on its own). */
     const PRIVATE_FILL = viewOf({
@@ -757,7 +755,7 @@ describe("a private field's value never reaches a public document", () => {
         version: 1,
         title: "Private design fill",
         description: "A private field the design fills list names.",
-        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
         block: { design: { article: "terms", fills: ["grade"] } },
     });
     /** A clause whose field carries no disposition: public. */
@@ -1133,11 +1131,10 @@ describe("the sign gate's design check — the designer's values against the des
 });
 
 describe("the sign gate and the blinding value of a private clause", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     /** A private clause no one has seen; `block` carries the fill lists under test. */
     const privateRaw = (clauseId: string, block?: Record<string, unknown>) => ({
         clauseId, version: 1, title: "Private", description: "A private value of few possibilities.",
-        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
         ...(block !== undefined && { block }),
     });
     const ONE = viewOf(privateRaw("test-private-one"));
@@ -1232,7 +1229,7 @@ describe("the sign gate and the blinding value of a private clause", () => {
             clauseId: "test-private-nested-named", version: 1, title: "Private", description: "A private value nested in an object.",
             fields: [
                 { name: "terms", type: "object", required: true, disposition: "private", fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }] },
-                BLINDING,
+                BLINDING_FIELD,
             ],
             block: { design: { article: "terms" }, checkout: { profileFills: ["terms"] } },
         });

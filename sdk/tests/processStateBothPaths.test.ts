@@ -8,20 +8,15 @@
  * The logs are encoded with the Core's ABI, as a node returns them. The client
  * answers the getter from a table and the logs by address and topic.
  */
-import { describe, it, expect, vi } from "vitest";
-import { encodeAbiParameters, encodeEventTopics, parseAbiParameters, toEventSelector, type Log, type PublicClient } from "viem";
-import { CORE_ABI } from "../src/abis.js";
+import { describe, it, expect } from "vitest";
+import type { Log } from "viem";
 import { buildCommitmentSafe, buildDomain, fetchRunningTotal } from "../src/commitments.js";
 import { readProcessResolveCapacity, assertOrderFitsResolveCap } from "../src/gasCeilings.js";
 import type { Address, Hex } from "../src/types.js";
+import { logClient, orderCommittedLog, orderResolvedLog, type ProcessSlot } from "./coreLogs.js";
+import { word } from "./hex.js";
+import { BUYER, CHAIN_ID, CORE, SELLER, TOKEN, VERIFIER } from "./parties.js";
 
-const CORE = "0x00000000000000000000000000000000000c0e00" as Address;
-const VERIFIER = "0x0000000000000000000000000000000000ba7c00" as Address;
-const BUYER = "0x00000000000000000000000000000000000b0b00" as Address;
-const SELLER = "0x0000000000000000000000000000000000005e11" as Address;
-const TOKEN = "0x0000000000000000000000000000000000007070" as Address;
-const ZERO = "0x0000000000000000000000000000000000000000" as Address;
-const word = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
 const MAINNET_GAS_LIMIT = 30_000_000n;
 
 const BATCHED = word(0xba7c);
@@ -29,61 +24,20 @@ const OTHER_BATCHED = word(0xba7d);
 const DIRECT = word(0xd1ec);
 const NOWHERE = word(0x0404);
 
-/** An `OrderCommitted` log under `address`, encoded with the Core's ABI. */
-function committedLog(address: Address, processId: Hex, orderN: number, payment: bigint, runningTotal: bigint, blockNumber: bigint): Log {
-    return {
-        address,
-        blockNumber,
-        logIndex: orderN,
-        transactionHash: word(0x7000 + orderN),
-        topics: encodeEventTopics({
-            abi: CORE_ABI,
-            eventName: "OrderCommitted",
-            args: { orderHash: word(orderN), processId, buyer: BUYER },
-        }),
-        data: encodeAbiParameters(
-            parseAbiParameters("address, address, uint256, uint256, bytes32, uint256, uint256"),
-            [SELLER, TOKEN, payment, runningTotal, word(0xc4ec), 1n, 2_000_000_000n],
-        ),
-    } as unknown as Log;
-}
+/** An `OrderCommitted` log of order `orderN` of `processId`, under `address`. */
+const committedLog = (address: Address, processId: Hex, orderN: number, payment: bigint, runningTotal: bigint, blockNumber: bigint): Log =>
+    orderCommittedLog(
+        { address, blockNumber, logIndex: orderN, transactionHash: word(0x7000 + orderN) },
+        { orderHash: word(orderN), processId, payment, runningTotal },
+    );
 
-/** An `OrderResolved` log under `address`, encoded with the Core's ABI. */
-function resolvedLog(address: Address, processId: Hex, orderN: number, blockNumber: bigint): Log {
-    return {
-        address,
-        blockNumber,
-        logIndex: 100 + orderN,
-        topics: encodeEventTopics({
-            abi: CORE_ABI,
-            eventName: "OrderResolved",
-            args: { orderHash: word(orderN), processId },
-        }),
-        data: encodeAbiParameters(parseAbiParameters("uint256, uint256"), [30n, 10n]),
-    } as unknown as Log;
-}
+/** An `OrderResolved` log of order `orderN` of `processId`, under `address`. */
+const resolvedLog = (address: Address, processId: Hex, orderN: number, blockNumber: bigint): Log =>
+    orderResolvedLog({ address, blockNumber, logIndex: 100 + orderN }, { orderHash: word(orderN), processId });
 
-/** The getter answers from `state` (an unknown id reads as the zero struct, as
- *  the mapping does); `getLogs` answers the logs under the queried address and
- *  range, of the queried events when the query names them. */
-function mockClient(state: Record<string, readonly [Address, Address, bigint, bigint]>, logs: Log[]) {
-    const readContract = vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-        if (functionName !== "processes") throw new Error(`unexpected read ${functionName}`);
-        return state[(args?.[0] as string).toLowerCase()] ?? [ZERO, ZERO, 0n, 0n];
-    });
-    const getLogs = vi.fn(async ({ address, fromBlock, toBlock, events }: {
-        address: Address; fromBlock: bigint; toBlock: bigint; events?: readonly unknown[];
-    }) => {
-        const topics = events?.map((e) => toEventSelector(e as Parameters<typeof toEventSelector>[0]));
-        return logs.filter((l) =>
-            l.address.toLowerCase() === address.toLowerCase()
-            && (l.blockNumber as bigint) >= fromBlock && (l.blockNumber as bigint) <= toBlock
-            && (!topics || topics.includes(l.topics[0] as Hex)));
-    });
-    const getBlockNumber = vi.fn(async () => 50n);
-    const getBlock = vi.fn(async () => ({ gasLimit: MAINNET_GAS_LIMIT }));
-    return { readContract, getLogs, getBlockNumber, getBlock };
-}
+/** The Core's getter answers from `processes`, and the logs are served by
+ *  address, range and event. */
+const mockClient = (processes: Record<string, ProcessSlot>, logs: Log[]) => logClient({ processes, logs, gasLimit: MAINNET_GAS_LIMIT });
 
 // BATCHED: three orders landed through batches, payments 100, 40 and 25, so
 // running totals 100, 140 and 165; none resolved. OTHER_BATCHED: one order,
@@ -102,18 +56,18 @@ const READ = { batchVerifier: VERIFIER, fromBlock: 0n };
 
 describe("fetchRunningTotal reads a process on either path", () => {
     it("returns the latest landed running total of a process the Core does not know", async () => {
-        const client = mockClient(STATE, LOGS) as unknown as PublicClient;
+        const client = mockClient(STATE, LOGS);
         await expect(fetchRunningTotal(client, CORE, BATCHED, READ)).resolves.toBe(165n);
     });
 
     it("answers a direct process from the Core's getter, never the verifier's logs", async () => {
         const client = mockClient(STATE, LOGS);
-        await expect(fetchRunningTotal(client as unknown as PublicClient, CORE, DIRECT, READ)).resolves.toBe(700n);
+        await expect(fetchRunningTotal(client, CORE, DIRECT, READ)).resolves.toBe(700n);
         expect(client.getLogs).not.toHaveBeenCalled();
     });
 
     it("answers zero for a process neither contract knows", async () => {
-        const client = mockClient(STATE, LOGS) as unknown as PublicClient;
+        const client = mockClient(STATE, LOGS);
         await expect(fetchRunningTotal(client, CORE, NOWHERE, READ)).resolves.toBe(0n);
         await expect(fetchRunningTotal(client, CORE, NOWHERE)).resolves.toBe(0n);
     });
@@ -121,7 +75,7 @@ describe("fetchRunningTotal reads a process on either path", () => {
 
 describe("buildCommitmentSafe builds a further order of a batched process", () => {
     it("sets runningTotal to the landed total plus the payment, the proof program's rule", async () => {
-        const client = mockClient(STATE, LOGS) as unknown as PublicClient;
+        const client = mockClient(STATE, LOGS);
         const payment = 35n;
         const { commitment } = await buildCommitmentSafe(
             client,
@@ -130,7 +84,7 @@ describe("buildCommitmentSafe builds a further order of a batched process", () =
                 processId: BATCHED, buyer: BUYER, seller: SELLER, token: TOKEN, payment,
                 checkoutHash: word(0xc4ec), salt: 1n, commitDeadline: 2_000_000_000n,
             },
-            buildDomain(31337, VERIFIER),
+            buildDomain(CHAIN_ID, VERIFIER),
             { fromBlock: 0n },
         );
         // The proof program (prover/lib) refuses a sub-order unless its

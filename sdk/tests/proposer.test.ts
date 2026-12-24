@@ -4,19 +4,14 @@ import type { Process, Order, RegisteredProcessDesign } from "../src/types.js";
 import { OrderState } from "../src/types.js";
 import { narrow } from "./narrow.js";
 import type { Hex, Address } from "../src/types.js";
+import { BUYER, SELLER, SELLER2, TOKEN, PROCESS_ID, ORDER_HASH } from "./parties.js";
 
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const SELLER2 = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
-const OH1 = "0x0000000000000000000000000000000000000000000000000000000000000010" as Hex;
 const OH2 = "0x0000000000000000000000000000000000000000000000000000000000000020" as Hex;
 
 function mkOrder(overrides: Partial<Order> = {}): Order {
     return {
-        orderHash: OH1,
-        processId: PID,
+        orderHash: ORDER_HASH,
+        processId: PROCESS_ID,
         buyer: BUYER,
         seller: SELLER,
         token: TOKEN,
@@ -33,9 +28,9 @@ function mkOrder(overrides: Partial<Order> = {}): Order {
 
 function mkProcess(overrides: Partial<Process> = {}): Process {
     const orders = new Map<Hex, Order>();
-    orders.set(OH1, mkOrder());
+    orders.set(ORDER_HASH, mkOrder());
     return {
-        processId: PID,
+        processId: PROCESS_ID,
         rootBuyer: BUYER,
         token: TOKEN,
         runningTotal: 100n,
@@ -84,7 +79,7 @@ describe("proposeActions", () => {
 
         expect(actions.length).toBe(1);
         expect(actions[0].type).toBe("attest-as-seller");
-        expect(narrow(actions[0], "type", "attest-as-seller").orderHashes).toEqual([OH1]);
+        expect(narrow(actions[0], "type", "attest-as-seller").orderHashes).toEqual([ORDER_HASH]);
     });
 
     it("proposes nothing for unrelated address", () => {
@@ -96,7 +91,7 @@ describe("proposeActions", () => {
     it("proposes nothing for resolved process", () => {
         const process = mkProcess({ resolved: true });
         // Mark order as resolved too
-        process.orders.get(OH1)!.state = OrderState.Resolved;
+        process.orders.get(ORDER_HASH)!.state = OrderState.Resolved;
         const actions = proposeActions(process, BUYER);
         expect(actions.length).toBe(0);
     });
@@ -122,7 +117,7 @@ describe("proposeActions", () => {
         // from its bond of twice the payment. Order 1: 2×100+100 and 100;
         // order 2: 2×150+50 and 50.
         expect(resolve.settlements.map((s) => [s.orderHash, s.seller, s.resolution.sellerPayout, s.resolution.buyerPayout]))
-            .toEqual([[OH1, SELLER, 300n, 100n], [OH2, SELLER2, 350n, 50n]]);
+            .toEqual([[ORDER_HASH, SELLER, 300n, 100n], [OH2, SELLER2, 350n, 50n]]);
         expect([resolve.totalSellerPayout, resolve.totalBuyerPayout]).toEqual([650n, 150n]);
     });
 
@@ -170,13 +165,13 @@ describe("the proposer — the edges of each check", () => {
      *  was read: one order active, one resolved. */
     const mixed = (overrides: Partial<Process> = {}) => {
         const orders = new Map<Hex, Order>();
-        orders.set(OH1, mkOrder());
+        orders.set(ORDER_HASH, mkOrder());
         orders.set(OH2, mkOrder({ orderHash: OH2, seller: SELLER2, payment: 50n, runningTotal: 150n, state: OrderState.Resolved }));
         return mkProcess({ orders, ...overrides });
     };
     const allResolved = () => {
         const orders = new Map<Hex, Order>();
-        orders.set(OH1, mkOrder({ state: OrderState.Resolved }));
+        orders.set(ORDER_HASH, mkOrder({ state: OrderState.Resolved }));
         return mkProcess({ orders });
     };
 
@@ -184,7 +179,7 @@ describe("the proposer — the edges of each check", () => {
         const [resolve, attest] = proposeActions(mixed(), BUYER);
         expect(narrow(resolve!, "type", "resolve-process").commitments.map((c) => c.seller)).toEqual([SELLER]);
         expect(resolve!.description).toBe("Resolve process with 1 active order(s). You receive 100 back; sellers receive 300 total.");
-        expect(narrow(attest!, "type", "attest-as-buyer").orderHashes).toEqual([OH1]);
+        expect(narrow(attest!, "type", "attest-as-buyer").orderHashes).toEqual([ORDER_HASH]);
     });
 
     it("names the relay for a process on the batch path, and for no other", () => {

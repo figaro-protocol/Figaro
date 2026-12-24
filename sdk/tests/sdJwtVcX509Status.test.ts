@@ -20,18 +20,20 @@ import { p256 } from "@noble/curves/p256";
 import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 } from "@noble/hashes/sha2";
 import { hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
-import type { Hex } from "viem";
 import {
     checkPresentation,
     presentationChallenge,
     registerPresentationVerifier,
     sdJwtVcVerifier,
-    type Commitment,
     type PresentationCheckInput,
 } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import type { PresentationRequestV1 } from "../src/clauses/index.js";
 import { narrow } from "./narrow.js";
+import { CHAIN_ID } from "./parties.js";
+import {
+    CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
+} from "./sdJwtVcIssuer.js";
 
 // ── DER, written by hand (X.690), for the certificates of RFC 5280 § 4.1 ──
 
@@ -92,8 +94,6 @@ function cert(c: CertSpec): Uint8Array {
 const b64 = (der: Uint8Array) => Buffer.from(der).toString("base64");
 const nodeCert = (der: Uint8Array) => new X509Certificate(Buffer.from(der));
 
-const ISS = "https://issuer.example";
-const VCT = "https://credentials.example/driving-license";
 const NOW = 1_700_000_200;
 
 const p256Key = (): Key => ({ kind: "p256", sk: p256.utils.randomPrivateKey() });
@@ -112,25 +112,10 @@ const OTHER_ROOT = cert({ subject: "Other Root", issuer: "Other Root", key: OTHE
 
 // ── the credential ──
 
-const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value)));
-const digest = (text: string) => b64UrlEncode(sha256(utf8ToBytes(text)));
-const HOLDER_SK = ed25519.utils.randomPrivateKey();
-const HOLDER_JWK = { kty: "OKP", crv: "Ed25519", x: b64UrlEncode(ed25519.getPublicKey(HOLDER_SK)) };
 const ISSUER_KEY = p256Key(), FORGER_KEY = p256Key();
-const p256Jwk = (k: Key, kid: string) => {
-    const pub = p256.getPublicKey(k.sk, false);
-    return { kty: "EC", crv: "P-256", kid, x: b64UrlEncode(pub.slice(1, 33)), y: b64UrlEncode(pub.slice(33)) };
-};
+const jws = (header: Record<string, unknown>, payload: object, key: Key): string =>
+    key.kind === "p256" ? jwsEs256(header, payload, key.sk) : jwsEdDsa(header, payload, key.sk);
 
-function jws(header: Record<string, unknown>, payload: object, key: Key): string {
-    const input = `${enc(header)}.${enc(payload)}`;
-    const sig = key.kind === "p256"
-        ? p256.sign(utf8ToBytes(input), key.sk, { prehash: true }).toCompactRawBytes()
-        : ed25519.sign(utf8ToBytes(input), key.sk);
-    return `${input}.${b64UrlEncode(sig)}`;
-}
-
-const D_CLASS = enc(["salt-1", "license_class", "C"]);
 interface Issue { header?: Record<string, unknown>; payload?: Record<string, unknown>; key?: Key }
 function present(at: { challenge: string; audience: string }, o: Issue = {}): string {
     const payload = { iss: ISS, vct: VCT, iat: 1_700_000_000, _sd: [digest(D_CLASS)], _sd_alg: "sha-256", cnf: { jwk: HOLDER_JWK }, ...o.payload };
@@ -140,12 +125,7 @@ function present(at: { challenge: string; audience: string }, o: Issue = {}): st
     return `${body}${kb}`;
 }
 
-const order: Commitment = {
-    processId: `0x${"00".repeat(32)}`, buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c", seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
-    token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n,
-    checkoutHash: `0x${"4d".repeat(32)}`, salt: 1n, commitDeadline: 2000n,
-};
-const A = presentationChallenge(order, 31337, "0x000000000000000000000000000000000000c0de" as Hex);
+const A = presentationChallenge(order(1n), CHAIN_ID, CONTRACT);
 const QUERY = { id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values: ["C"] }] };
 
 const X509 = "test-sd-jwt-vc-x509";
@@ -155,24 +135,18 @@ const KEYS = "test-sd-jwt-vc-keys";
 const METADATA = "test-sd-jwt-vc-metadata";
 registerPresentationVerifier(X509, sdJwtVcVerifier({ x509TrustAnchors: [ROOT] }));
 registerPresentationVerifier(X509_EMPTY, sdJwtVcVerifier({ x509TrustAnchors: [] }));
-registerPresentationVerifier(KEYS, sdJwtVcVerifier({ issuerKeys: async (iss) => iss === ISS ? { keys: [p256Jwk(ISSUER_KEY, "k1")] } : undefined }));
+registerPresentationVerifier(KEYS, sdJwtVcVerifier({ issuerKeys: async (iss) => iss === ISS ? { keys: [p256Jwk(ISSUER_KEY.sk, "k1")] } : undefined }));
 registerPresentationVerifier(METADATA, sdJwtVcVerifier());
 
-const serve = (docs: Record<string, unknown>) => async (uri: string) => {
-    if (!Object.prototype.hasOwnProperty.call(docs, uri)) throw new Error(`no document at ${uri}`);
-    return docs[uri];
-};
 const input = (standard: string, text: string, over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => {
     const request: PresentationRequestV1 = { holder: "seller", standard, issuers: [ISS], query: QUERY };
     return {
         request, presentation: { standard, presentation: text }, challenge: A.challenge, audience: A.audience,
-        fetchJson: serve({ "https://issuer.example/.well-known/jwt-vc-issuer": { issuer: ISS, jwks: { keys: [p256Jwk(ISSUER_KEY, "k1")] } } }),
+        fetchJson: serve({ [METADATA_URL]: { issuer: ISS, jwks: { keys: [p256Jwk(ISSUER_KEY.sk, "k1")] } } }),
         now: NOW, ...over,
     };
 };
 const outcome = (i: PresentationCheckInput) => checkPresentation(i);
-const refusal = async (i: PresentationCheckInput) => narrow(await outcome(i), "kind", "does-not-verify").reason;
-const uncheckedReason = async (i: PresentationCheckInput) => narrow(await outcome(i), "kind", "unchecked").reason;
 const x5c = (...ders: Uint8Array[]) => ({ x5c: ders.map(b64) });
 const viaX509 = (chain: Uint8Array[], o: Issue = {}) => present(A, { key: LEAF_KEY, ...o, header: { ...x5c(...chain), ...o.header } });
 

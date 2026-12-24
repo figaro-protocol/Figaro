@@ -13,29 +13,15 @@ import {
     validatePolicy, evaluateTypedData, GATED_PRIMARY_TYPES, type SignerPolicy,
 } from "../src/signer/index.js";
 import { policyForbidsPrimaryType } from "../src/signer/policy.js";
+import { COMMIT_SELECTOR, CORE, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy } from "./signerFixtures.js";
 
 const ME = "0x7777777777777777777777777777777777777777" as Address;
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Address;
-const CHAIN = 11155111;
 const PROCESS = `0x${"ab".repeat(32)}`;
 const ORDER = `0x${"cd".repeat(32)}`;
 
-const RAW = {
-    chainId: CHAIN,
-    verifyingContracts: [CORE],
-    contracts: { [CORE]: ["0xaaaaaaaa"] },
-    token: TOKEN,
-    ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-    egress: ["https://rpc.example"],
-    rpcUrl: "https://rpc.example",
-};
-
-function policy(extra: Record<string, unknown> = {}): SignerPolicy {
-    const r = validatePolicy({ ...RAW, ...extra });
-    if (!r.ok) throw new Error(r.errors.join("; "));
-    return r.policy;
-}
+/** The Core alone verifies and is the one contract allowlisted. */
+const RAW = { ...RAW_POLICY, verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] } };
+const policy = (extra: Record<string, unknown> = {}) => basePolicy({ ...RAW, ...extra });
 
 const MESSAGES: Record<string, Record<string, unknown>> = {
     ResolveProcess: { processId: PROCESS, runningTotal: "1" },
@@ -44,7 +30,7 @@ const MESSAGES: Record<string, Record<string, unknown>> = {
 };
 
 const sign = (p: SignerPolicy, primaryType: string) =>
-    evaluateTypedData(p, ME, { domain: { chainId: CHAIN, verifyingContract: CORE }, primaryType, message: MESSAGES[primaryType] ?? {} }, { token: 0n, native: 0n });
+    evaluateTypedData(p, ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType, message: MESSAGES[primaryType] ?? {} }, { token: 0n, native: 0n });
 
 describe("policy — the primary types a wallet signs", () => {
     it("a policy that names none allows the four types the gate reads", () => {

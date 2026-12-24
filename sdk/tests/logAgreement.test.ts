@@ -10,9 +10,9 @@ import {
     checkEndpointLogAgreement,
     fetchEndpointLogAgreement,
 } from "../src/logAgreement.js";
-import type { Address } from "../src/types.js";
+import { logClient } from "./coreLogs.js";
+import { CORE } from "./parties.js";
 
-const ADDRESS = "0x000000000000000000000000000000000000c0de" as Address;
 const RANGE = { fromBlock: 100n, toBlock: 200n };
 
 interface Ev { id: string }
@@ -110,29 +110,21 @@ describe("checkEndpointLogAgreement", () => {
 describe("fetchEndpointLogAgreement", () => {
     function fakeLog(blockNumber: bigint, transactionHash: string, logIndex: number): Log {
         // A real log names its contract: the queried one.
-        return { blockNumber, transactionHash, logIndex, address: ADDRESS } as unknown as Log;
-    }
-
-    /** A stub client answering the pinned range from a fixed log set. */
-    function mockClient(allLogs: Log[]): PublicClient {
-        const getLogs = vi.fn(async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) =>
-            allLogs.filter((l) => (l.blockNumber as bigint) >= fromBlock && (l.blockNumber as bigint) <= toBlock),
-        );
-        return { getLogs } as unknown as PublicClient;
+        return { blockNumber, transactionHash, logIndex, address: CORE } as unknown as Log;
     }
 
     const L1 = fakeLog(110n, "0xaaa", 0);
     const L2 = fakeLog(150n, "0xbbb", 3);
 
     it("fetches the same pinned range from every client and reports divergence", async () => {
-        const full = mockClient([L1, L2]);
-        const short = mockClient([L1]);
+        const full = logClient({ logs: [L1, L2] });
+        const short = logClient({ logs: [L1] });
         const report = await fetchEndpointLogAgreement(
             [
                 { endpoint: "https://rpc-full.example", client: full },
                 { endpoint: "https://rpc-short.example", client: short },
             ],
-            { address: ADDRESS, fromBlock: 100n, toBlock: 200n },
+            { address: CORE, fromBlock: 100n, toBlock: 200n },
         );
         expect(report.verdict).toBe("diverge");
         expect(report.unionCount).toBe(2);
@@ -141,17 +133,17 @@ describe("fetchEndpointLogAgreement", () => {
             { endpoint: "https://rpc-short.example", count: 1, missing: ["150:0xbbb:3"] },
         ]);
         // Every client was asked the SAME pinned range.
-        expect(full.getLogs).toHaveBeenCalledWith({ address: ADDRESS, fromBlock: 100n, toBlock: 200n });
-        expect(short.getLogs).toHaveBeenCalledWith({ address: ADDRESS, fromBlock: 100n, toBlock: 200n });
+        expect(full.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 100n, toBlock: 200n });
+        expect(short.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 100n, toBlock: 200n });
     });
 
     it("a log in block 0, or first in its block, is not the log with no block or no index", async () => {
-        const range = { address: ADDRESS, fromBlock: 0n, toBlock: 200n };
+        const range = { address: CORE, fromBlock: 0n, toBlock: 200n };
         const answering = (log: unknown) => ({ getLogs: vi.fn(async () => [log]) }) as unknown as PublicClient;
         const verdict = async (one: unknown, other: unknown) => (await fetchEndpointLogAgreement(
             [{ endpoint: "https://one.example", client: answering(one) }, { endpoint: "https://other.example", client: answering(other) }], range,
         )).verdict;
-        const log = { blockNumber: 0n, transactionHash: "0xaaa", logIndex: 0, address: ADDRESS };
+        const log = { blockNumber: 0n, transactionHash: "0xaaa", logIndex: 0, address: CORE };
         expect(await verdict(log, { ...log })).toBe("agree");
         expect(await verdict(log, { ...log, blockNumber: null })).toBe("diverge");
         expect(await verdict(log, { ...log, logIndex: null })).toBe("diverge");
@@ -160,10 +152,10 @@ describe("fetchEndpointLogAgreement", () => {
     it("identical answers agree", async () => {
         const report = await fetchEndpointLogAgreement(
             [
-                { endpoint: "a", client: mockClient([L1, L2]) },
-                { endpoint: "b", client: mockClient([L1, L2]) },
+                { endpoint: "a", client: logClient({ logs: [L1, L2] }) },
+                { endpoint: "b", client: logClient({ logs: [L1, L2] }) },
             ],
-            { address: ADDRESS, fromBlock: 100n, toBlock: 200n },
+            { address: CORE, fromBlock: 100n, toBlock: 200n },
         );
         expect(report.verdict).toBe("agree");
         expect(report.disputedKeys).toEqual([]);
@@ -175,10 +167,10 @@ describe("fetchEndpointLogAgreement", () => {
         } as unknown as PublicClient;
         await expect(fetchEndpointLogAgreement(
             [
-                { endpoint: "a", client: mockClient([L1]) },
+                { endpoint: "a", client: logClient({ logs: [L1] }) },
                 { endpoint: "b", client: bad },
             ],
-            { address: ADDRESS, fromBlock: 100n, toBlock: 200n },
+            { address: CORE, fromBlock: 100n, toBlock: 200n },
         )).rejects.toThrow("endpoint down");
     });
 });

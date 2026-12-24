@@ -33,6 +33,7 @@ import {
     type CommitmentPayload,
 } from "../src/agent/coordination.js";
 import type { Commitment } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
 
 const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as const;
 
@@ -74,7 +75,6 @@ function encodeType(types: Record<string, readonly { name: string; type: string 
 const COORDINATOR = "0x1111111111111111111111111111111111111111" as const;
 const ROUTER = "0x2222222222222222222222222222222222222222" as const;
 const INPUT_TOKEN = "0x3333333333333333333333333333333333333333" as const;
-const CHAIN_ID = 31337;
 
 const COMMITMENT: Commitment = {
     processId: `0x${"00".repeat(32)}`,

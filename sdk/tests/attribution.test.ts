@@ -4,22 +4,21 @@
  * Conflicting attestations leave a process contested and unattributed.
  */
 import { describe, expect, it } from "vitest";
-import { keccak256, toHex, type Hex } from "viem";
+import { keccak256, type Hex } from "viem";
 import { attributeProcessDesigns } from "../src/derive/attribution.js";
 import type { OverlayEntry, OverlayGraph } from "../src/derive/overlay.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "../src/agreement.js";
+import { labelHash } from "./hex.js";
+import { BUYER, SELLER } from "./parties.js";
 
-const h = (label: string): Hex => keccak256(toHex(label));
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000c1" as const;
-const [P1, P2] = [h("process-1"), h("process-2")];
-const [DESIGN_A, DESIGN_B] = [h("design-a"), h("design-b")];
-const AGREEMENT = h("agreement");
+const [P1, P2] = [labelHash("process-1"), labelHash("process-2")];
+const [DESIGN_A, DESIGN_B] = [labelHash("design-a"), labelHash("design-b")];
+const AGREEMENT = labelHash("agreement");
 
 /** A provenance-leaf attestation of `processId` naming (AGREEMENT, design). */
 function entry(processId: Hex, design: Hex, attester: Hex, opts: { decoded?: boolean; block?: number } = {}): OverlayEntry {
     return {
-        orderHash: h(`order-of-${processId}`),
+        orderHash: labelHash(`order-of-${processId}`),
         processId,
         attester,
         stage: 0,
@@ -73,7 +72,7 @@ describe("attributeProcessDesigns", () => {
     });
 
     it("reads the provenance leaf's graph only", () => {
-        const other: OverlayGraph = { ...graph([entry(P1, DESIGN_A, BUYER)]), clauseKey: h("a clause"), provenanceLeaf: false };
+        const other: OverlayGraph = { ...graph([entry(P1, DESIGN_A, BUYER)]), clauseKey: labelHash("a clause"), provenanceLeaf: false };
         expect(attributeProcessDesigns({ overlays: [other] }).byProcess.size).toBe(0);
     });
 });
@@ -94,7 +93,7 @@ describe("attributeProcessDesigns — the edges of each check", () => {
     });
 
     it("reads the provenance leaf's graph wherever it stands among the overlays", () => {
-        const other: OverlayGraph = { ...graph([entry(P2, DESIGN_B, BUYER)]), clauseKey: h("a clause"), provenanceLeaf: false };
+        const other: OverlayGraph = { ...graph([entry(P2, DESIGN_B, BUYER)]), clauseKey: labelHash("a clause"), provenanceLeaf: false };
         const { byProcess } = attributeProcessDesigns({ overlays: [other, graph([entry(P1, DESIGN_A, BUYER)])] });
         expect([...byProcess.keys()]).toEqual([P1.toLowerCase()]);
     });
