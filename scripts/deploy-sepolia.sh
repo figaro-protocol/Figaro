@@ -247,17 +247,9 @@ if [ "${VERIFIER_ONLY:-}" = "1" ]; then
   read_back_verifier_wiring
 
   # Update the record in place: only the verifier and the key it pins change.
-  # A FORK REHEARSAL must never clobber the real record.
-  select_record_dir
-  mkdir -p "$DEPLOY_DIR"
-  OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-  echo ""
-  echo "✍️  Updating $OUT_RECORD ..."
-  jq --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
-     '.batchVerifier = $bv | .programVKey = $vk' \
-     "$RECORD_PATH" > "$OUT_RECORD.tmp"
-  mv "$OUT_RECORD.tmp" "$OUT_RECORD"
-  write_signer_policy "$OUT_RECORD"
+  # A FORK REHEARSAL must never clobber the real record (update_record).
+  update_record "$RECORD_PATH" --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
+     '.batchVerifier = $bv | .programVKey = $vk'
 
   echo ""
   echo "✅ Verifier redeploy complete!"

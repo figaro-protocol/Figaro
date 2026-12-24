@@ -715,6 +715,24 @@ write_signer_policy() { # <record path>
   fi
 }
 
+# ── A record that stands, updated in place ──────────────────────────────────
+# For a deploy that adds or replaces one contract of a stack that stands: the
+# live record with a jq edit applied, written where select_record_dir says (a
+# fork rehearsal never clobbers the real record), then the signer policy of the
+# record as it now reads. Sets OUT_RECORD.
+update_record() { # <live record> <jq argument>...
+  local live="$1"
+  shift
+  select_record_dir
+  mkdir -p "$DEPLOY_DIR"
+  OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
+  echo ""
+  echo "✍️  Updating $OUT_RECORD ..."
+  jq "$@" "$live" > "$OUT_RECORD.tmp"
+  mv "$OUT_RECORD.tmp" "$OUT_RECORD"
+  write_signer_policy "$OUT_RECORD"
+}
+
 # ── After the wiring is read back ───────────────────────────────────────────
 # The record, the signer policy, the verification and the summary, the same on
 # every public chain.
