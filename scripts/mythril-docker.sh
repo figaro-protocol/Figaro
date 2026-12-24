@@ -45,10 +45,10 @@ if [ ! -x "$SOLC" ]; then
   mv "$SOLC.part" "$SOLC"
 fi
 
-# The remappings, each made absolute under the container's mount.
-jq -Rn --arg evm "$EVM_VERSION" --argjson runs "$OPTIMIZER_RUNS" \
-  '{remappings: [inputs | select(length > 0) | sub("="; "=/workspace/")], optimizer: {enabled: true, runs: $runs}, evmVersion: $evm}' \
-  < "$PROJECT_ROOT/remappings.txt" > "$CACHE/solc.json"
+# The remappings (foundry_remappings), each made absolute under the container's mount.
+foundry_remappings | jq -Rn --arg evm "$EVM_VERSION" --argjson runs "$OPTIMIZER_RUNS" \
+  '{remappings: [inputs | sub("="; "=/workspace/")], optimizer: {enabled: true, runs: $runs}, evmVersion: $evm}' \
+  > "$CACHE/solc.json"
 
 docker run --rm \
   -v "$PROJECT_ROOT:/workspace:ro" \
