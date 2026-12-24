@@ -15,6 +15,22 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### One read of a committed order's signed edges, and one definition of a wallet's processes
+
+The site read an order's edges off the agreement held under its `checkoutHash`; the SDK's
+`processEdges` first checked that the agreement's leaves hash to that `checkoutHash`. The check is now
+in one function, `signedFollows` (`@figaro-protocol/sdk/derive`), which `processEdges` and the site's
+canvas, order page and evidence file all read through. On the site, an agreement that does not hash
+to its order's `checkoutHash`, or whose topology leaf holds a blank link or is no list, now gives that
+order no edge, where its links were read before with the blank ones dropped. The site's fetch already
+refuses such a document, so no page changes for an agreement read from the network.
+
+`FigaroContext.getMyProcesses` takes its list from `walletRecord`: a process is the wallet's when the
+wallet is the buyer or the seller of one of its orders. It was the root buyer or a seller before.
+FigaroCore refuses a later order whose buyer is not the root buyer, so the two agree on every process
+a chain holds. The SDK also exports `parseKeyRegistryLogs`, the parse of the list of keys' events by
+kind, which the site's one fold of the three families reads.
+
 ### One reading of a clause spec's `block` hints
 
 The SDK and the site each parsed the design and checkout hints of a clause spec's `block`, with
