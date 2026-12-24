@@ -10,7 +10,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { AUTHOR, SLUG, view } from "../support/designerViewPage";
+import { AUTHOR, SLUG, publishedBy, view } from "../support/designerViewPage";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
@@ -38,6 +38,17 @@ describe("the designer view page — the process design's image", () => {
         const { container } = render(<ViewAssemblyClient slug={SLUG} />);
         await screen.findByText("Point of sale", undefined, { timeout: 15_000 });
         expect(container.querySelector("img")).toBeNull();
+    }, 30_000);
+
+    it("the registration is read again while the document is being fetched: the first fetch's answer is dropped and the page shows the document once", async () => {
+        view.doc = { imageURI: `ipfs://${CID}`, imageAlt: "A harbor at dawn" };
+        const page = render(<ViewAssemblyClient slug={SLUG} />);
+        // A new read of the same registration, before the first fetch has answered.
+        view.published = publishedBy(AUTHOR);
+        page.rerender(<ViewAssemblyClient slug={SLUG} />);
+        await screen.findByAltText("A harbor at dawn", undefined, { timeout: 15_000 });
+        expect(screen.getAllByAltText("A harbor at dawn")).toHaveLength(1);
+        expect(screen.getAllByText("Point of sale").length).toBeGreaterThan(0);
     }, 30_000);
 
     it("leaves nothing in its place when the image fails to load", async () => {
