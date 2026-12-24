@@ -48,6 +48,9 @@ jobs:
         if: inputs.job == 'all' || inputs.job == 'xmtpd-stack'
         runs-on: ubuntu-24.04
         timeout-minutes: 40
+        env:
+            # The node's API (dev/local.env).
+            XMTPD_GRPC_PORTS: "5050"
 
         steps:
             # Upstream's repo, pinned to its latest release. fetch-depth: 0 is
@@ -100,22 +103,24 @@ jobs:
             # the registered node serves its gRPC surface (reflection lists
             # xmtp services) and the stack's chain answers. Reflection is on
             # (dev/run sets XMTPD_REFLECTION_ENABLE), so grpcurl needs no
-            # proto files.
-            - name: Assert the stack serves
+            # proto files. The ports are the job's XMTPD_GRPC_PORTS.
+            - &xmtpd-serves
+              name: Wait for the gRPC surface and check it names xmtp
               run: |
                   go install github.com/fullstorydev/grpcurl/cmd/grpcurl@v1.9.3
                   GRPCURL="$(go env GOPATH)/bin/grpcurl"
-
-                  for _ in $(seq 1 150); do
-                      if "$GRPCURL" -plaintext 127.0.0.1:5050 list >/dev/null 2>&1; then break; fi
-                      sleep 2
+                  for port in $XMTPD_GRPC_PORTS; do
+                      for _ in $(seq 1 150); do
+                          if "$GRPCURL" -plaintext "127.0.0.1:$port" list >/dev/null 2>&1; then break; fi
+                          sleep 2
+                      done
+                      echo "── gRPC services on :$port ──"
+                      "$GRPCURL" -plaintext "127.0.0.1:$port" list | tee "/tmp/grpc-$port.txt"
+                      grep -qi "xmtp" "/tmp/grpc-$port.txt" || { echo "no xmtp service on :$port"; exit 1; }
                   done
 
-                  echo "── gRPC services the node serves ──"
-                  SERVICES="$("$GRPCURL" -plaintext 127.0.0.1:5050 list)"
-                  echo "$SERVICES"
-                  echo "$SERVICES" | grep -qi "xmtp" || { echo "no xmtp service on the node's gRPC surface"; exit 1; }
-
+            - name: Assert the stack's chain answers
+              run: |
                   echo "── the stack's local chain answers ──"
                   curl -s -X POST http://127.0.0.1:7545 \
                       -H 'Content-Type: application/json' \
@@ -422,6 +427,9 @@ jobs:
         # one export build (about 15), and the spec with its devnet-authoring
         # dependency (the wizard, then a 7-minute test budget, one retry).
         timeout-minutes: 75
+        env:
+            # The node's API and the gateway's.
+            XMTPD_GRPC_PORTS: "5050 5152"
 
         steps:
             # Figaro first: a checkout cleans the workspace, so the broker's
@@ -462,19 +470,8 @@ jobs:
                   nohup dev/run > /tmp/xmtpd.log 2>&1 &
                   nohup dev/run-gateway > /tmp/xmtpd-gateway.log 2>&1 &
 
-            - name: Wait for the node and the gateway to serve
-              run: |
-                  go install github.com/fullstorydev/grpcurl/cmd/grpcurl@v1.9.3
-                  GRPCURL="$(go env GOPATH)/bin/grpcurl"
-                  for port in 5050 5152; do
-                      for _ in $(seq 1 150); do
-                          if "$GRPCURL" -plaintext "127.0.0.1:$port" list >/dev/null 2>&1; then break; fi
-                          sleep 2
-                      done
-                      echo "── gRPC services on :$port ──"
-                      "$GRPCURL" -plaintext "127.0.0.1:$port" list | tee "/tmp/grpc-$port.txt"
-                      grep -qi "xmtp" "/tmp/grpc-$port.txt" || { echo "no xmtp service on :$port"; exit 1; }
-                  done
+            # Job 1's wait, over the node's port and the gateway's.
+            - *xmtpd-serves
 
             # ── The devnet stack, as devnet-e2e-ci.yml runs it ──────────
             - name: Install the devnet stack's tools, start Kubo and Anvil
