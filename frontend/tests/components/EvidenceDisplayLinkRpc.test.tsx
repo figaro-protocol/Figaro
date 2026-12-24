@@ -18,6 +18,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PROCESS } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 
@@ -42,7 +43,6 @@ import { pageRpcUrl as namedPageRpcUrl } from "@/lib/shared/publicClient";
 if (!namedPageRpcUrl) throw new Error("the page names no endpoint on the local chain");
 const pageRpcUrl: string = namedPageRpcUrl;
 
-const PROCESS = `0x${"5e".repeat(32)}`;
 const OUTSIDE_RPC = "https://rpc.outside.example";
 const OUTSIDE_CORE = "0x00000000000000000000000000000000000ffe01";
 

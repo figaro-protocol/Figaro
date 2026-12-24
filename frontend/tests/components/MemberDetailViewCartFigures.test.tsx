@@ -6,11 +6,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { MemberCatalog } from "@/lib/registries/types";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
-const TOKEN = "0x00000000000000000000000000000000000007ed";
 
 const CATALOG: MemberCatalog = {
     name: "Test Seller",

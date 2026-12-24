@@ -10,6 +10,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 const m = vi.hoisted(() => ({
@@ -39,7 +40,7 @@ vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import { BUYER, ORDER, PROCESS, SELLER, TOKEN, oneOrderProcess } from "../support/orderPage";
+import { oneOrderProcess } from "../support/orderPage";
 
 function resolvedModel(currency: `0x${string}` | undefined) {
     return oneOrderProcess({

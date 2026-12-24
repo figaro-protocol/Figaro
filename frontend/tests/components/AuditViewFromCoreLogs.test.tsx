@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, PROCESS, SELLER_2 } from "../support/parties";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { buildOrderAgreement, type Agreement, type Hex } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -59,14 +60,11 @@ import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/c
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { shownEntry, shownLine } from "../support/statementRows";
 
-const PROCESS = word(0xba7c);
 const OTHER_PROCESS = word(0xba7d);
 const ORDER_1 = word(0x0bd1);
 const ORDER_2 = word(0x0bd2);
 const OTHER_ORDER = word(0x0bd9);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 const SELLER_1 = "0x00000000000000000000000000000000000000a1" as const;
-const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 
 const spec = pinSpec({
     clauseId: "figaro-test-audit-from-logs",

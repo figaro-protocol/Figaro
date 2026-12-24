@@ -11,6 +11,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORDER } from "../support/parties";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -19,7 +20,6 @@ const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
 const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const ORDER = `0x${"cf".repeat(32)}` as Hex;
 
 const net = vi.hoisted(() => ({ filed: [] as unknown[] }));
 

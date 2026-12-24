@@ -13,6 +13,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, CHAIN_ID, SELLER } from "../support/parties";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { keccak256, type Hex } from "viem";
@@ -26,15 +27,13 @@ vi.mock("@/lib/core/witnessContent", () => ({
         held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? published.get(place.contentRef.toLowerCase()) ?? null,
 }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: "0x2222222222222222222222222222222222222222", chainId: 31337 }) }));
+vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: SELLER, chainId: CHAIN_ID }) }));
 
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const COURIER = "0x3333333333333333333333333333333333333333";
 const DOC = `0x${"ab".repeat(32)}`;
 const OTHER_DOC = `0x${"cd".repeat(32)}`;

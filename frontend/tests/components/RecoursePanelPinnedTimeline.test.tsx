@@ -15,6 +15,7 @@
  * print as the blob.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog, encodeAbiParameters, keccak256 } from "viem";
 import { CORE_ABI, type Agreement, type Hex } from "@figaro-protocol/sdk";
@@ -74,11 +75,7 @@ vi.mock("@react-pdf/renderer", () => ({
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 
-const PROCESS = `0x${"ab".repeat(32)}` as const;
-const ORDER = `0x${"0d".repeat(32)}` as const;
 const CHECKOUT = `0x${"cd".repeat(32)}` as const;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
 /** A clause no one has seen: a private witness stage. */

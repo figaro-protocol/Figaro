@@ -36,6 +36,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
@@ -131,9 +132,6 @@ vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const CHECKOUT = word(0xc4ec);
 const RELAY = "http://relay.test";
 const AGREEMENT: Agreement = {
@@ -182,7 +180,6 @@ function committedAt(emitter: string) {
 /** A second order of the process, after the first: a payment of 200, so a
  *  running total of 500, which differs from its payment. */
 const ORDER_2 = word(0x0bd2);
-const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 function secondCommittedAt(emitter: string) {
     return decoded(orderCommittedLog({ address: emitter, blockNumber: 5n, orderHash: ORDER_2, processId: PROCESS, buyer: BUYER, seller: SELLER_2, payment: 200n, runningTotal: 500n, checkoutHash: CHECKOUT }));
 }

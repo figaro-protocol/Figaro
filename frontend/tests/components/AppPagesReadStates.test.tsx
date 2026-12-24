@@ -20,12 +20,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PROCESS, WALLET } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const PROCESS = `0x${"5e".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending";
 

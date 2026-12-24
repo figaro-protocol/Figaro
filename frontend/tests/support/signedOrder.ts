@@ -2,6 +2,7 @@ import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } f
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
+import { TOKEN } from "./parties";
 
 /** A direct order of one item at 1000 base units from `seller` to `buyer`,
  *  carrying a stand-in for each signature named. Prime `figaro-commerce` first. */
@@ -37,7 +38,7 @@ export function markedOrder(parties: { processId: Hex; buyer: string; seller: st
     return {
         commitment: {
             ...parties,
-            token: "0x00000000000000000000000000000000000000c1",
+            token: TOKEN,
             payment: 25_000_000n,
             runningTotal: 25_000_000n,
             checkoutHash: `0x${"22".repeat(32)}`,

@@ -7,10 +7,11 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { privateGradeClause } from "../support/privateGradeClause";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, SELLER, subOrderPlan } from "../support/checkoutPageMock";
+import { CO_SELLER, DENOM, subOrderPlan } from "../support/checkoutPageMock";
 
 // The private clause's key, set once its spec is pinned (the sdk mock reads it lazily).
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));

@@ -48,7 +48,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
     fetchMemberProfile: async () => ({
         name: "Seller",
-        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", unsent.sealingKey),
+        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(ANVIL_ACCOUNTS[2], unsent.sealingKey),
     }),
 }));
 

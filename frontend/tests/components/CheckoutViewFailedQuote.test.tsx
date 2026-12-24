@@ -18,8 +18,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { SELLER } from "../support/checkoutPageMock";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
 const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
@@ -46,7 +46,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
         read: {
             status: "present",
             value: [{
-                address: "0x00000000000000000000000000000000000000aa",
+                address: SELLER,
                 name: "Seller",
                 defaultTokenAddress: "0x00000000000000000000000000000000000000b1",
                 acceptedTokens: m.accepted,

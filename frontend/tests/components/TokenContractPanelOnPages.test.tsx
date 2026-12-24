@@ -14,6 +14,8 @@
  */
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+// The kitchen of `checkoutPageMock`, the lead seller of the checkout.
+import { SELLER as LEAD } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -24,7 +26,6 @@ const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const DENOM = "0x00000000000000000000000000000000000000d2";
-const LEAD = "0x00000000000000000000000000000000000000aa";
 
 const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
@@ -96,8 +97,7 @@ vi.mock("@/lib/checkout", () => ({
         order: { step: "idle", error: null, payload: null },
     }),
 }));
-const CART = { items: [{ sellerId: "0x00000000000000000000000000000000000000aa", catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
-vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
+vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));

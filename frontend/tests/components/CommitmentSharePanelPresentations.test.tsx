@@ -17,6 +17,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
@@ -84,7 +85,6 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
     if (p.challenge !== challenge || p.audience !== audience) throw new Error("the presentation was made for another order");
     return { kind: "shown", issuer: p.issuer, disclosed: {} };
 });
-const CHAIN = 31337;
 
 let clauseKey: Hex;
 
@@ -116,7 +116,7 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
     it("takes the buyer's presentation before the order leaves, and sends it with the order", async () => {
         const payload = orderHeldBy("buyer");
         render(<CommitmentSharePanel payload={payload} step="awaiting-seller" tokenDecimals={6} />);
-        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN, CORE);
+        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
         expect((await screen.findByTestId("share-own-presentations-challenge")).textContent).toBe(challenge);
         const pasted = JSON.stringify({ standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-b" } });
         await act(async () => {
@@ -129,7 +129,7 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
         const sent = shareCalls[0]!.payload;
         expect(sent.presentations).toHaveLength(1);
         const outcomes = await checkAgreementPresentations({
-            commitment: sent.commitment, agreement: sent.agreement!, specs: specSource(), chainId: CHAIN, contract: CORE,
+            commitment: sent.commitment, agreement: sent.agreement!, specs: specSource(), chainId: CHAIN_ID, contract: CORE,
             attachments: sent.presentations, fetchJson: async () => null, holder: "buyer",
         });
         expect(outcomes.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
@@ -137,8 +137,8 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
         // hash on the path it is signed for: exactly what was sent.
         const sentAttachment = sent.presentations![0]!;
         const [field, text] = Object.entries(sentAttachment.content)[0]!;
-        expect(heldOwnPresentation({ address: BUYER, chainId: CHAIN }, {
-            orderHash: computeOrderHash(payload.commitment, CHAIN, CORE), clause: sentAttachment.clause, stage: sentAttachment.stage, field,
+        expect(heldOwnPresentation({ address: BUYER, chainId: CHAIN_ID }, {
+            orderHash: computeOrderHash(payload.commitment, CHAIN_ID, CORE), clause: sentAttachment.clause, stage: sentAttachment.stage, field,
         })).toBe(text);
     });
 

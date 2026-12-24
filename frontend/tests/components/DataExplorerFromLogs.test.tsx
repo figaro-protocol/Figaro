@@ -10,9 +10,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
-import { cachedGetLogsMock, CORE, VERIFIER } from "../support/graphCorpusNet";
+import { cachedGetLogsMock } from "../support/graphCorpusNet";
 
 const { NO_ASSEMBLIES, nav } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
@@ -36,10 +37,6 @@ vi.mock("@/lib/data/analystEndpoint", () => ({
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const PAYMENT = 7n;
 
 const committed = orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });

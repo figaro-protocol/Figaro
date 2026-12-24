@@ -6,15 +6,15 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { render } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const TOKEN = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
 
 // The failed read: wagmi's query errored. Its error is whatever the transport
 // or the node said — an unreachable RPC, a revert — and neither is a verdict.
 const read = vi.hoisted(() => ({ error: new Error("unset") as Error | null, symbol: undefined as string | undefined }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }, {
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }, {
     useReadContract: () => ({ data: read.symbol, isLoading: false, isError: read.error !== null, error: read.error }),
 }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
@@ -29,7 +29,7 @@ const STATE = {
     },
 };
 vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: ADDRESS, update: vi.fn() }),
+    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update: vi.fn() }),
     onboardingNextHref: () => "/members/next",
 }));
 

@@ -24,6 +24,7 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, TOKEN } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import {
@@ -41,10 +42,9 @@ import { useDispatchRace } from "@/lib/checkout/dispatchRace";
 import type { MemberCatalog } from "@/lib/registries/types";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { ANVIL_KEYS } from "../anvilAccounts";
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
-const CHAIN_ID = 31337;
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -76,9 +76,8 @@ vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: { getBlock: async () => ({ timestamp: 1_900_000_000n }) },
 }));
 
-const BUYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
+const BUYER = ANVIL_ACCOUNTS[0].toLowerCase() as Hex;
 const LEAD = "0x2222222222222222222222222222222222222222" as Hex;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Hex;
 
 /** Four sellers, each with a key of its own. */
 const FORGER = privateKeyToAccount(ANVIL_KEYS[1]);

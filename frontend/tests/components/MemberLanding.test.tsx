@@ -5,9 +5,9 @@
  * withdrawal request itself stands.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const TX = `0x${"ab".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
@@ -89,7 +89,7 @@ const REGISTERED = {
 };
 
 beforeEach(() => {
-    mocks.account = { address: ADDRESS, isConnected: true, status: "connected" };
+    mocks.account = { address: WALLET, isConnected: true, status: "connected" };
     mocks.profile = REGISTERED;
     mocks.withdrawal = {
         pending: { status: "present", value: 0n },
@@ -101,7 +101,7 @@ beforeEach(() => {
     mocks.withdraw.mockReset();
     mocks.withdraw.mockResolvedValue(TX);
     mocks.fetchProfile.mockReset();
-    mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: ADDRESS });
+    mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: WALLET });
 });
 
 describe("MemberLanding — a failed read says so, shows no record and takes no action", () => {

@@ -26,15 +26,13 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, CHAIN_ID, PROCESS } from "../support/parties";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
-const BUYER = "0x00000000000000000000000000000000000000b1";
 const MERCHANT = "0x00000000000000000000000000000000000000a1";
 const COURIER = "0x00000000000000000000000000000000000000c1";
 const ORDER_A = `0x${"0a".repeat(32)}`;
 const ORDER_B = `0x${"0b".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
-const CHAIN = 31337;
 
 const { wallet, orders, bodies } = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined },
@@ -100,9 +98,9 @@ beforeEach(() => {
     window.localStorage.clear();
     delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
     // The buyer signed both orders; the courier received its own.
-    saveAgreementUri({ address: BUYER, chainId: CHAIN }, checkoutA, "ipfs://QmItem");
-    saveAgreementUri({ address: BUYER, chainId: CHAIN }, checkoutB, "ipfs://QmDelivery");
-    saveAgreementUri({ address: COURIER, chainId: CHAIN }, checkoutB, "ipfs://QmDelivery");
+    saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutA, "ipfs://QmItem");
+    saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutB, "ipfs://QmDelivery");
+    saveAgreementUri({ address: COURIER, chainId: CHAIN_ID }, checkoutB, "ipfs://QmDelivery");
 });
 
 afterEach(() => {

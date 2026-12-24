@@ -5,9 +5,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { render, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const BOUND = `0x${"ab".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     cachedGetContractEvents: vi.fn(),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
@@ -27,9 +27,9 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) => {
 });
 // The seller's saved draft: one assembly bound.
 const ONBOARDING = {
-    state: { assemblies: [{ bindingId: `binding:${ADDRESS}:${BOUND}`, subjectAddress: ADDRESS, processDesignHash: BOUND }] },
+    state: { assemblies: [{ bindingId: `binding:${WALLET}:${BOUND}`, subjectAddress: WALLET, processDesignHash: BOUND }] },
     loaded: true,
-    subject: ADDRESS,
+    subject: WALLET,
     update: mocks.update,
 };
 vi.mock("@/lib/registries/onboardingState", () => ({
@@ -55,7 +55,7 @@ describe("OnboardingAssembliesForm — a failed registry read takes no action", 
         render(<OnboardingAssembliesForm />);
         await waitFor(() => expect(mocks.update).toHaveBeenCalled());
         const written = mocks.update.mock.calls.at(-1)![0] as { assemblies: Array<{ processDesignHash: string; subjectAddress: string }> };
-        expect(written.assemblies.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[ADDRESS, BOUND]]);
+        expect(written.assemblies.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[WALLET, BOUND]]);
     });
 
     it("the list of keys (process design kind) read fails: no autosave wipes the seller's bindings", async () => {

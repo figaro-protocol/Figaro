@@ -18,6 +18,7 @@
  * the owner the row handed it.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { COMMITMENT_TYPES, buildDomain, computeCheckoutHash, type Agreement, type Commitment } from "@figaro-protocol/sdk";
@@ -26,8 +27,6 @@ import { contractRevertMessage } from "@/lib/shared/errors";
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
-const CHAIN_ID = 31337;
 const DEADLINE = 2_000_000_000n;
 
 const m = vi.hoisted(() => ({
@@ -80,7 +79,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 }));
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));
 
 import { ordersChain } from "../support/ordersListPage";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";

@@ -16,8 +16,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
-const SELLER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+
+// Anvil accounts, in lower case: the seller's published key is signed by its own account.
+const BUYER = ANVIL_ACCOUNTS[1].toLowerCase();
+const SELLER = ANVIL_ACCOUNTS[2].toLowerCase();
 const SELLER_KEY = generateOrderKeypair();
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER }, {

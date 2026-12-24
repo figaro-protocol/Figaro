@@ -23,6 +23,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
@@ -75,10 +76,6 @@ vi.mock("@/lib/core/agreementFetch", () => ({
 
 import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 
-const PROCESS = word(0x9a7e);
-const ORDER = word(0x0de1);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 // `orderCommittedLog` commits every order under this checkoutHash.
 const CHECKOUT = word(0xc4ec);
 const OTHER_AGREEMENT = `0x${"b2".repeat(32)}`;

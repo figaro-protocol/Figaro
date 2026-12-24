@@ -5,10 +5,9 @@
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SELLER, TOKEN } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const SELLER = "0x2222222222222222222222222222222222222222";
-const TOKEN = "0x3333333333333333333333333333333333333333";
 const state = vi.hoisted(() => ({ onChain: undefined as string | undefined, declared: undefined as string | undefined }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: state.onChain }) }));
 vi.mock("@/lib/registries/memberListing", () => ({ bindsAssembly: () => true }));

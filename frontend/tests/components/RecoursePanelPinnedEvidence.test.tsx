@@ -14,6 +14,7 @@
  * page could print.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, keccak256 } from "viem";
 import type { Agreement, Hex } from "@figaro-protocol/sdk";
@@ -52,11 +53,7 @@ vi.mock("@react-pdf/renderer", () => ({
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 
-const PROCESS = `0x${"ab".repeat(32)}` as const;
-const ORDER = `0x${"0d".repeat(32)}`;
 const CHECKOUT = `0x${"cd".repeat(32)}`;
-const BUYER = "0x00000000000000000000000000000000000000b1";
-const SELLER = "0x00000000000000000000000000000000000000a1";
 const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
 /** A clause no one has seen: a private committed set and a private witness stage. */

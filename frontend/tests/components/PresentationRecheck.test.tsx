@@ -29,6 +29,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { keccak256 } from "viem";
 
@@ -87,11 +88,10 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
     return { kind: "shown", issuer: p.issuer, disclosed: p.claims };
 });
 
-const CHAIN = 31337;
 const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = WALLET as Hex;
 const ZERO = `0x${"00".repeat(32)}` as Hex;
-const HOLDER = { address: WALLET, chainId: CHAIN };
+const HOLDER = { address: WALLET, chainId: CHAIN_ID };
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
 
 let clauseKey: Hex;
@@ -103,11 +103,11 @@ let order: Order;
 /** The committed row of `c` on the direct path, as the order readers fold it. */
 function rowOf(c: Commitment, path: "direct" | "batch" | undefined): Order {
     const contract = path === "batch" ? VERIFIER : CORE;
-    const processId = c.processId === ZERO ? computeCommitmentProcessId(c, CHAIN, contract) : c.processId;
+    const processId = c.processId === ZERO ? computeCommitmentProcessId(c, CHAIN_ID, contract) : c.processId;
     return {
         ...c,
         processId,
-        orderHash: computeOrderHash(c, CHAIN, contract),
+        orderHash: computeOrderHash(c, CHAIN_ID, contract),
         state: OrderState.Active,
         sellerBond: c.runningTotal * 2n,
         buyerBond: c.payment * 2n,
@@ -118,7 +118,7 @@ function rowOf(c: Commitment, path: "direct" | "batch" | undefined): Order {
 
 /** The presentation the holder's wallet would make for `c` on the direct path. */
 function madeFor(c: Commitment) {
-    const { challenge, audience } = presentationChallenge(c, CHAIN, CORE);
+    const { challenge, audience } = presentationChallenge(c, CHAIN_ID, CORE);
     return { standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } } };
 }
 
@@ -158,18 +158,18 @@ beforeEach(() => {
 
 describe("signedOrderOnPath — the commitment and the contract, from the committed row", () => {
     it("gives back the signed commitment and the path's contract", () => {
-        const read = signedOrderOnPath(order, CHAIN);
+        const read = signedOrderOnPath(order, CHAIN_ID);
         expect(read).toEqual({ ok: true, commitment: signed, contract: CORE });
     });
 
     it("a row whose path was not read gives a reason, never the Core's address", () => {
-        const read = signedOrderOnPath(rowOf(signed, undefined), CHAIN);
+        const read = signedOrderOnPath(rowOf(signed, undefined), CHAIN_ID);
         expect(read.ok).toBe(false);
         expect(!read.ok && read.reason).toMatch(/path this order was committed on was not read/);
     });
 
     it("a row read under the other path's domain does not hash to its order hash", () => {
-        const read = signedOrderOnPath({ ...order, path: "batch" }, CHAIN);
+        const read = signedOrderOnPath({ ...order, path: "batch" }, CHAIN_ID);
         expect(read.ok).toBe(false);
         expect(!read.ok && read.reason).toMatch(/does not hash to its order hash/);
     });
@@ -187,7 +187,7 @@ describe("heldPresentationAttachments — what the reader holds, checked against
 
     it("another wallet, or no wallet, holds nothing", () => {
         const att = attestKept(order, madeFor(signed));
-        expect(heldPresentationAttachments(agreement, [att], heldWitnessReader({ address: BUYER, chainId: CHAIN }))).toEqual([]);
+        expect(heldPresentationAttachments(agreement, [att], heldWitnessReader({ address: BUYER, chainId: CHAIN_ID }))).toEqual([]);
         expect(heldPresentationAttachments(agreement, [att], heldWitnessReader(null))).toEqual([]);
     });
 
@@ -203,7 +203,7 @@ describe("recheckOrderPresentations — the three outcomes, for every request", 
 
     it("a presentation made for this order verifies against the request", async () => {
         const attachments = heldPresentationAttachments(agreement, [attestKept(order, madeFor(signed))], heldWitnessReader(HOLDER));
-        const outcomes = await recheckOrderPresentations({ order, agreement, chainId: CHAIN, attachments, now: 1_900_000_100, fetchJson });
+        const outcomes = await recheckOrderPresentations({ order, agreement, chainId: CHAIN_ID, attachments, now: 1_900_000_100, fetchJson });
         expect(outcomes).toHaveLength(1);
         expect(outcomes[0]!.holder).toBe("seller");
         expect(outcomes[0]!.outcome.kind).toBe("verifies-against-request");
@@ -212,20 +212,20 @@ describe("recheckOrderPresentations — the three outcomes, for every request", 
     it("a presentation made for another order does not verify, with the verifier's reason", async () => {
         const other = { ...signed, salt: 8n } as Commitment;
         const attachments = heldPresentationAttachments(agreement, [attestKept(order, madeFor(other))], heldWitnessReader(HOLDER));
-        const [o] = await recheckOrderPresentations({ order, agreement, chainId: CHAIN, attachments, fetchJson });
+        const [o] = await recheckOrderPresentations({ order, agreement, chainId: CHAIN_ID, attachments, fetchJson });
         expect(o!.outcome.kind).toBe("does-not-verify");
         expect(o!.outcome.kind !== "verifies-against-request" && o!.outcome.reason).toMatch(/another challenge/);
     });
 
     it("a reader that holds no presentation sees the request unchecked", async () => {
-        const [o] = await recheckOrderPresentations({ order, agreement, chainId: CHAIN, attachments: [], fetchJson });
+        const [o] = await recheckOrderPresentations({ order, agreement, chainId: CHAIN_ID, attachments: [], fetchJson });
         expect(o!.outcome.kind).toBe("unchecked");
         expect(o!.outcome.kind !== "verifies-against-request" && o!.outcome.reason).toMatch(/no presentation is attached/);
     });
 
     it("an order whose path was not read leaves every request unchecked, with that reason", async () => {
         const attachments = heldPresentationAttachments(agreement, [attestKept(order, madeFor(signed))], heldWitnessReader(HOLDER));
-        const [o] = await recheckOrderPresentations({ order: rowOf(signed, undefined), agreement, chainId: CHAIN, attachments, fetchJson });
+        const [o] = await recheckOrderPresentations({ order: rowOf(signed, undefined), agreement, chainId: CHAIN_ID, attachments, fetchJson });
         expect(o!.outcome.kind).toBe("unchecked");
         expect(o!.outcome.kind !== "verifies-against-request" && o!.outcome.reason).toMatch(/was not read/);
     });
@@ -236,7 +236,7 @@ describe("recheckOrderPresentations — the three outcomes, for every request", 
             clauses: [{ clause: clauseKey, data: { [fields.request]: encodePresentationRequest({ ...REQUEST, holder: "buyer" }) } }],
         };
         const c = { ...signed, checkoutHash: computeCheckoutHash(buyerAgreement) } as Commitment;
-        const [o] = await recheckOrderPresentations({ order: rowOf(c, "direct"), agreement: buyerAgreement, chainId: CHAIN, attachments: [], fetchJson });
+        const [o] = await recheckOrderPresentations({ order: rowOf(c, "direct"), agreement: buyerAgreement, chainId: CHAIN_ID, attachments: [], fetchJson });
         expect(o!.holder).toBe("buyer");
         expect(o!.outcome.kind).toBe("unchecked");
     });

@@ -7,15 +7,15 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { act, render } from "@testing-library/react";
 import { present } from "@/lib/shared/networkRead";
 import { emptyCorpus } from "../support/emptyCorpus";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
 const EMPTY_CORPUS = emptyCorpus();
 
 vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams({ view: "wallet", wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" }),
+    useSearchParams: () => new URLSearchParams({ view: "wallet", wallet: WALLET }),
     useRouter: () => ({ push: () => undefined, replace: () => undefined }),
     usePathname: () => "/data/explore",
 }));

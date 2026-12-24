@@ -10,6 +10,7 @@
  * wire carry neither the private value nor a public term.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedKeyRead } from "../support/signedSealingKey";
 import {
@@ -38,7 +39,7 @@ import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingServi
 import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { BUYER, coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
+import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;

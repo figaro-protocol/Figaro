@@ -17,10 +17,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const NAMED = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const OTHER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc" as const;
+const OTHER = ANVIL_ACCOUNTS[2].toLowerCase() as `0x${string}`;
 const KEY = `0x${"a1".repeat(32)}` as const;
 
 const m = vi.hoisted(() => ({
@@ -96,17 +97,17 @@ beforeEach(() => {
 
 describe("a registration list with no wallet connected", () => {
     it.each(LISTS)("%s, a named address: its rows show, read-only, and no hint to connect stands in for them", (_n, List, prefix, rowId, reclaimId) => {
-        m.named = NAMED;
+        m.named = WALLET;
         const { container } = render(<List />);
         expect(screen.getByTestId(rowId)).toBeInTheDocument();
-        expect(m.readFor.every((a) => a === NAMED)).toBe(true);
+        expect(m.readFor.every((a) => a === WALLET)).toBe(true);
         expect(screen.queryByTestId(`${prefix}-no-address`)).toBeNull();
         expect(container.textContent).not.toMatch(/Connect a wallet to see/);
     });
 
     const RECLAIMS = LISTS.filter((row) => row[4] !== null).map(([name, List, , , reclaimId]) => [name, List, reclaimId as string] as const);
     it.each(RECLAIMS)("%s, a named address: no reclaim control is offered", (_n, List, reclaimId) => {
-        m.named = NAMED;
+        m.named = WALLET;
         render(<List />);
         expect(screen.queryByTestId(reclaimId)).toBeNull();
     });
@@ -125,14 +126,14 @@ describe("a registration list with no wallet connected", () => {
 describe("the reclaim is offered to the registrant only", () => {
     it.each(LISTS.filter(([, , , , reclaimId]) => reclaimId !== null))("%s: a connected wallet that is not the address shown is offered no reclaim", (_n, List, _p, rowId, reclaimId) => {
         m.connected = OTHER;
-        m.named = NAMED;
+        m.named = WALLET;
         render(<List />);
         expect(screen.getByTestId(rowId)).toBeInTheDocument();
         expect(screen.queryByTestId(reclaimId as string)).toBeNull();
     });
 
     it.each(LISTS.filter(([, , , , reclaimId]) => reclaimId !== null))("%s: the connected wallet, shown, is offered the reclaim of its own registration", (_n, List, _p, rowId, reclaimId) => {
-        m.connected = NAMED;
+        m.connected = WALLET;
         render(<List />);
         expect(screen.getByTestId(rowId)).toBeInTheDocument();
         expect(screen.getByTestId(reclaimId as string)).toBeInTheDocument();

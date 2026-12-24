@@ -11,10 +11,11 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { privateGradeClause } from "../support/privateGradeClause";
-import { SELLER, subOrderPlan } from "../support/checkoutPageMock";
+import { subOrderPlan } from "../support/checkoutPageMock";
 
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 

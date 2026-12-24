@@ -14,6 +14,7 @@
  * pin are stood in for.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
@@ -28,10 +29,8 @@ import {
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair, openSealedOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[2]);
+const BUYER = privateKeyToAccount(ANVIL_KEYS[1]);
 const SELLER = ANVIL_ACCOUNTS[2];
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
-const CHAIN_ID = 31337;
 
 const m = vi.hoisted(() => ({
     address: "" as string,
@@ -47,7 +46,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", m.sellerKey) }),
+    fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, m.sellerKey) }),
 }));
 
 vi.mock("wagmi", () => ({
@@ -88,7 +87,7 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({
     }),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: async () => undefined }));
 
 import { ordersChain } from "../support/ordersListPage";

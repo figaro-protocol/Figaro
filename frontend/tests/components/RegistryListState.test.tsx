@@ -7,9 +7,9 @@
  * in flight shows a loading line; a resolved-empty read its empty state.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
 type Scan = { read: { status: "pending" } | { status: "absent" } | { status: "failed" } | { status: "present"; value: unknown[] }; refetch: () => void };
 

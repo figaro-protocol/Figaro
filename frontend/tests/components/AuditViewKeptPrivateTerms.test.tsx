@@ -17,13 +17,10 @@
  */
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const BUYER = "0x00000000000000000000000000000000000000b1";
-const SELLER = "0x00000000000000000000000000000000000000a1";
 const OTHER = "0x00000000000000000000000000000000000000e1";
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
 
 const { wallet, orders, agreementReads } = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined },

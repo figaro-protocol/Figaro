@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
@@ -17,7 +18,6 @@ import {
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
-const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const TOKEN_A = "0x1111111111111111111111111111111111111111";
 const TOKEN_B = "0x2222222222222222222222222222222222222222";
 

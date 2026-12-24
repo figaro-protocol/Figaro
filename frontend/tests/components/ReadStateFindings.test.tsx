@@ -16,16 +16,13 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, SELLER, WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 import { buildOrderAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const ORDER = `0x${"0d".repeat(32)}` as const;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 
 // One committed clause puts an order's evidence block on the page: the agreement
 // is the one the SDK builds over a pinned spec, and the page reads it through its

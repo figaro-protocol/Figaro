@@ -8,10 +8,9 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { ORDER, PROCESS } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
 const HELD_REF = `0x${"e1".repeat(32)}`;
 const NOT_HELD_REF = `0x${"e2".repeat(32)}`;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" }] };

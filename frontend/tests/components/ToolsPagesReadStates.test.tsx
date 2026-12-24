@@ -15,9 +15,9 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 
-const NAMED = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const KEY = `0x${"a1".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending" | "present";
@@ -105,7 +105,7 @@ async function renderAs(c: ReadCase, Page: () => React.ReactElement) {
 
 describe("the tool pages that list one address's registrations", () => {
     beforeEach(() => {
-        m.connected = NAMED;
+        m.connected = WALLET;
         m.named = undefined;
     });
 
@@ -134,7 +134,7 @@ describe("the tool pages that list one address's registrations", () => {
 
     it.each(PAGES)("%s — no wallet, an address named: each list shows the address's row, and no prompt to connect stands in for it", async (_route, Page, rows) => {
         m.connected = undefined;
-        m.named = NAMED;
+        m.named = WALLET;
         const { text } = await renderAs("present", Page);
         for (const id of rows) {
             const row = screen.getByTestId(id);

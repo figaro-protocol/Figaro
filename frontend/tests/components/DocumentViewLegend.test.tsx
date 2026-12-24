@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { describe, expect, it } from "vitest";
+import { PROCESS } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
@@ -15,7 +16,6 @@ import type { Order as SdkOrder } from "@figaro-protocol/sdk";
 
 const BACKING = { boundary: "protocol-enforced", source: "derived at read time from the order events" } as const;
 
-const PROCESS = `0x${"ab".repeat(32)}` as const;
 // A sub-order as the event fold builds it: its running total differs from its payment.
 const orderIn = (state: OrderState) => orderFromSdk({
     orderHash: `0x${"0a".repeat(32)}`, processId: PROCESS,

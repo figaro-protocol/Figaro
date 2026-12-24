@@ -14,12 +14,11 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-const SELLER = "0x00000000000000000000000000000000000000a1";
-const BUYER = "0x00000000000000000000000000000000000000b1";
 
 const approval = vi.hoisted(() => ({
     covered: false,

@@ -18,6 +18,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CORE } from "../support/parties";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { encodeEventTopics } from "viem";
@@ -31,7 +32,6 @@ const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const CORE = "0x2222222222222222222222222222222222222222" as Hex;
 
 const node = vi.hoisted(() => ({
     client: {
@@ -51,7 +51,7 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
-        contracts: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
+        contracts: { core: CORE, batchVerifier: "" },
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));

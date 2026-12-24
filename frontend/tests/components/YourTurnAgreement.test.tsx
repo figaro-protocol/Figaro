@@ -6,6 +6,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { CLIENT } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -27,7 +28,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     useWalletClient: () => ({ data: undefined }),
     useWatchContractEvent: () => undefined,
 }));
-const CLIENT = { chain: { id: 31337 } };
 const SERVICES = {
     evidenceTransport: { resolveFetchUrl: (uri: string) => uri },
     handoffMessaging: {

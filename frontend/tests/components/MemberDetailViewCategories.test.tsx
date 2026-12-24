@@ -1,10 +1,10 @@
 import React from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import type { MemberCatalog } from "@/lib/registries/types";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
 
 const CATALOG: MemberCatalog = {
     name: "Test Seller",

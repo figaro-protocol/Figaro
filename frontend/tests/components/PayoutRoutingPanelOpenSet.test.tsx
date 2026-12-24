@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 /**
@@ -11,7 +12,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
  */
 
 const OWNER = "0x00000000000000000000000000000000000000aa" as const;
-const TOKEN = "0x00000000000000000000000000000000000007ed" as const;
 const RECIPIENT = "0x0000000000000000000000000000000000005e11" as const;
 /** A contract that answers the second reader, and one that answers none. */
 const STRUCT_SPLITTER = "0x0000000000000000000000000000000000057c75" as const;

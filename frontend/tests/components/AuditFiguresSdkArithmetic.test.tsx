@@ -16,6 +16,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { BUYER, PROCESS, TOKEN } from "../support/parties";
 import { render, waitFor, within } from "@testing-library/react";
 import { calculateBonds, calculateResolution, OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
 
@@ -36,11 +37,8 @@ import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
 import type { RenderedDocument } from "@/lib/data/audit/documentProjection";
 import { shownEntry, shownLine } from "../support/statementRows";
 
-const PROCESS = `0x${"ab".repeat(32)}` as const;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 const ROOT_SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
 
 /** The two orders of one process, as the event fold builds them. */
 function orders(state: OrderState): Order[] {

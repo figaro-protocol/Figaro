@@ -11,8 +11,8 @@
  * `./checkoutPageQuiet` above the import of `CheckoutView`.
  */
 import { vi } from "vitest";
+import { BUYER, SELLER } from "./parties";
 
-export const SELLER = "0x00000000000000000000000000000000000000aa";
 export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
 export const DENOM = "0x00000000000000000000000000000000000000d2";
 export const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
@@ -161,7 +161,7 @@ export function recordedSigning(H: SwapRecord) {
 /** `@/lib/checkout` for a connected buyer whose signing steps are recorded in `H`; `flow` adds to the order flow. */
 export function recordedCheckoutMock(H: SwapRecord, flow: () => Record<string, unknown>) {
     const signing = recordedSigning(H);
-    return checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ ...flow(), ...signing }));
+    return checkoutMock(() => BUYER, () => ({ ...flow(), ...signing }));
 }
 
 /**

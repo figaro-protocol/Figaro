@@ -22,6 +22,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PROCESS, SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
@@ -79,8 +80,6 @@ vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
 import "../support/orderPageNoActs";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
-const PROCESS = word(0xba7c);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 
 /** Two landed orders of one open process under `emitter`, payments 7 and 3. */
 function twoOrders(emitter: string): FixtureLog[] {

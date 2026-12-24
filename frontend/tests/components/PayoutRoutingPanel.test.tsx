@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 /**
@@ -52,7 +53,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 
-const TOKEN = "0x00000000000000000000000000000000000007ed" as const;
 const RECIPIENT = "0x0000000000000000000000000000000000005e11";
 const ROUTER = "0x00000000000000000000000000000000000d15e5" as const;
 

@@ -17,14 +17,10 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: BUYER, seller: SELLER }] };
 const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
     rows: [] as unknown[],

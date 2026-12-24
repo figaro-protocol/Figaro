@@ -9,6 +9,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, PROCESS, SELLER } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { orderCommittedLog, word } from "../lib/__fixtures__/coreLogs";
 
@@ -44,14 +45,11 @@ import { computeCheckoutHash, withholdClauseContent, type Agreement } from "@fig
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
 import { HashVerifier } from "@/app/(app)/audit/_components/HashVerifier";
 
-const PROCESS = word(0xba7c);
 const OTHER_PROCESS = word(0xba7d);
 const ORDER = word(0x0bd1);
 const OTHER_ORDER = word(0x0bd9);
 const CHECKOUT = word(0xc0c1);
 const OTHER_CHECKOUT = word(0xc0c9);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 
 function search(hash: string) {
     fireEvent.click(screen.getByTestId("verify-mode-search"));

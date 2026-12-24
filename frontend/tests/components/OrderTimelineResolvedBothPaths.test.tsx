@@ -35,6 +35,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ORDER, PROCESS, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
@@ -75,9 +76,6 @@ import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const PAYMENT = 7n * 10n ** 18n;
 /** The token `orderCommittedLog` names in every commitment. */
 const CURRENCY = "0x00000000000000000000000000000000000000c1";

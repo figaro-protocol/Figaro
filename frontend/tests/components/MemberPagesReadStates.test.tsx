@@ -18,10 +18,10 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { act, render } from "@testing-library/react";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
 const m = vi.hoisted(() => ({
     /** Whether a wallet is connected; the read-state cases run connected. */

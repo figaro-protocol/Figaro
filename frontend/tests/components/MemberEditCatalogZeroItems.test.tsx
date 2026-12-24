@@ -6,10 +6,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WALLET } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogItemMetadata, MemberCatalogMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const ITEM: CatalogItemMetadata = { id: "i1", name: "Bread", description: "", price: "2", available: true };
 
 const m = vi.hoisted(() => {

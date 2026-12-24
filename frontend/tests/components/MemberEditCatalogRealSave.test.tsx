@@ -53,7 +53,7 @@ vi.mock("wagmi", () => {
         waitForTransactionReceipt: async () => ({ status: "success" }),
     };
     return {
-        useAccount: () => ({ address: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", isConnected: true }),
+        useAccount: () => ({ address: SELLER, isConnected: true }),
         useChainId: () => 31337,
         usePublicClient: () => client,
         useWriteContract: () => ({

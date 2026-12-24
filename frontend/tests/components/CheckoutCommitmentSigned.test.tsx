@@ -19,14 +19,13 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { BUYER, CORE } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { computeCheckoutHash, type Agreement, type Commitment } from "@figaro-protocol/sdk";
 
 const SELLER = "0x00000000000000000000000000000000000000aa";
 const COURIER = "0x00000000000000000000000000000000000000cc";
-const BUYER = "0x00000000000000000000000000000000000000b1";
 const DENOM = "0x00000000000000000000000000000000000000d2";
-const CORE = "0x1111111111111111111111111111111111111111";
 
 const H = vi.hoisted(() => ({
     /** Each order the page handed the signing call: the root and each sub-order. */

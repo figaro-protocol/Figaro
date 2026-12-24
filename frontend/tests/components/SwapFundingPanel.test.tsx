@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
 import { fundingMargin } from "@/lib/composability/useFundingMargin";
@@ -10,7 +11,6 @@ vi.mock("wagmi", async () => {
     return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
 });
 
-const TOKEN = "0x1111111111111111111111111111111111111111" as const;
 const PARTY = "0x2222222222222222222222222222222222222222" as const;
 
 describe("SwapFundingPanel — the panel shows the state it was given", () => {
