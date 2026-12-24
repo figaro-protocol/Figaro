@@ -835,8 +835,8 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
 // deadline and one whose bond it cannot pull, so the page offers neither.
 describe("/sign — sending a fully signed order checks what /orders checks", () => {
     const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
-    async function openSigned() {
-        m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
+    async function openSigned(order: CommitmentPayload = { ...payload(), sellerSig: SELLER_SIG }) {
+        m.search = await sealedLink(order);
         render(<SignPage />);
         await flush();
         await flush();
@@ -884,6 +884,38 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
         await flush();
         await expect(m.commits[0].opts.beforeBroadcast!()).resolves.toBeUndefined();
         expect(m.approved).toEqual([]);
+    });
+
+    // An order still awaiting this wallet's signature approves its bond in a
+    // step of its own, before the signature. Past the deadline the Core
+    // refuses the commit, so an approval sent then is gas paid for nothing:
+    // the step and the counter-signature are held to the same block.
+    it.each([
+        ["a buyer-signed order", () => payload()],
+        ["a draft", () => { const { buyerSig: _b, ...draft } = payload(); return draft as CommitmentPayload; }],
+    ])("%s awaiting this wallet's signature, past the deadline: no bond approval and no counter-signature is offered, and the page says why", async (_name, order) => {
+        m.block = { timestamp: payload().commitment.commitDeadline + 1n };
+        m.approved = [];
+        await openSigned(order());
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+        expect(screen.queryByTestId("btn-counter-sign-return")).toBeNull();
+        expect(m.approved).toEqual([]);
+    });
+
+    it("an order awaiting this wallet's signature, with the chain's time unread: no bond approval is offered until it is read", async () => {
+        m.block = null;
+        await openSigned(payload());
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.getByTestId("sign-counter-sign-time-unread")).toBeTruthy();
+    });
+
+    it("an order awaiting this wallet's signature, before the deadline: the bond approval is offered and no hold line shows", async () => {
+        await openSigned(payload());
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
+        expect(screen.queryByTestId("sign-counter-sign-expired")).toBeNull();
+        expect(screen.queryByTestId("sign-counter-sign-time-unread")).toBeNull();
     });
 });
 

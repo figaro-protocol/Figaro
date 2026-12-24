@@ -441,11 +441,15 @@ function SignPageContent() {
     // No act is offered while the path is read, or on the batch path while
     // the relays are checked or none is in use. These are the reads of every
     // commit act (`useCommitActReads`), `/orders`' included.
-    // An order both parties signed is sent as it stands: its deadline is
-    // held against the chain's latest block only while it is the one on
-    // screen, and the sender's own bond is approved inside the send.
+    // An order both parties signed is sent as it stands, and the sender's
+    // own bond is approved inside the send. An order awaiting this wallet's
+    // signature approves its bond in a step of its own, before the
+    // signature. Either way the order's deadline is held against the chain's
+    // latest block while the order is the one on screen: past it the Core
+    // refuses the commit, so neither the approval nor the signature is
+    // offered (an approval sent then is gas paid for nothing).
     const sendsSigned = !needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig;
-    const commitAct = useCommitActReads(parsed, address, { unsignedIsDirect: true, watchDeadline: sendsSigned });
+    const commitAct = useCommitActReads(parsed, address, { unsignedIsDirect: true, watchDeadline: sendsSigned || needsMySignature });
     const { pathRead, orderPath, relays: signRelays, relay: signRelay, pathReady } = commitAct;
 
     // Token and bond amount for approval flow
@@ -936,7 +940,8 @@ function SignPageContent() {
                             {sellerBinding.reason}
                         </p>
                     )}
-                    {needsMySignature && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
+                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">
@@ -1035,8 +1040,8 @@ function SignPageContent() {
                     {/* Counter-sign button — a draft (no signatures) returns to
                         the buyer; a QUOTE REQUEST names a price first; a
                         buyer-signed order counter-signs & submits. */}
-                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest || isDraft) && answerNotice}
-                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest ? (
+                    {needsMySignature && commitAct.offered && approvalDone && pathReady && (isQuoteRequest || isDraft) && answerNotice}
+                    {needsMySignature && commitAct.offered && approvalDone && pathReady && (isQuoteRequest ? (
                         <div className="space-y-2">
                             <p className="text-xs text-ink-body">
                                 The buyer asks for your price — at most {quoteCeiling}. Your counter-signature binds you at YOUR figure
