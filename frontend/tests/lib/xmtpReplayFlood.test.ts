@@ -12,32 +12,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { EcdhPubkeyMessage } from "@figaro-protocol/sdk/handoff";
-import { controllableStream, type XmtpWireMessage } from "../support/xmtpStream";
+import { controllableStream, signMessage, type XmtpWireMessage } from "../support/xmtpStream";
 
 const stream = controllableStream();
 
-vi.mock("@xmtp/browser-sdk", () => ({
-    IdentifierKind: { Ethereum: "Ethereum" },
-    generateInboxId: vi.fn(),
-    Client: {
-        create: vi.fn(async () => ({
-            inboxId: "own-inbox",
-            installationId: "inst",
-            preferences: { inboxState: async () => ({ installations: [] }) },
-            revokeInstallations: vi.fn(),
-            close: vi.fn(),
-            conversations: {
-                streamAllMessages: async () => stream.iterate(),
-                syncAll: async () => undefined,
-                list: async () => [],
-            },
-        })),
-    },
-}));
+vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream, { ownInbox: true }));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
 
-const signMessage = async () => `0x${"11".repeat(65)}` as `0x${string}`;
 const WALLET = "0xAaAa000000000000000000000000000000000001";
 const COUNTERPARTY = "0xBbBb000000000000000000000000000000000002";
 const ORDER = `0x${"0d".repeat(32)}`;

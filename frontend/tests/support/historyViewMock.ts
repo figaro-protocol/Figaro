@@ -13,6 +13,8 @@
  * names no endpoint and keeps no cursor, so no read scope is ever stated
  * (`coreReadScope`).
  */
+import { vi } from "vitest";
+
 const NONE: readonly never[] = [];
 
 export function historyViewMock(client: () => unknown = () => undefined) {
@@ -25,4 +27,33 @@ export function historyViewMock(client: () => unknown = () => undefined) {
         scanServiceHost: () => null,
         scannedThrough: () => null,
     };
+}
+
+/**
+ * `historyViewMock` beside a test's own scan, the whole of a
+ * `vi.mock("@/lib/core/eventCache", …)` factory: every scan is answered by
+ * `cachedGetLogs`, no receipt is read, and no new head arrives, so a watcher
+ * scans once, at mount.
+ *
+ *     vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args) => cachedGetLogsMock(...args)));
+ */
+export function scanOnceCacheMock(cachedGetLogs: (...args: never[]) => unknown) {
+    return {
+        ...historyViewMock(),
+        cachedGetLogs,
+        cachedGetReceiptLogs: vi.fn(),
+        watchScanHead: () => () => undefined,
+    };
+}
+
+/** `scanOnceCacheMock` over the Core's logs alone: a scan of `core` answers
+ *  `logs()` by event name and a scan of any other address answers nothing. */
+export function coreLogsCacheMock(core: string, logs: () => Record<string, unknown[]>) {
+    return scanOnceCacheMock(async (_chainId: number, opts: { address: string; eventName: string }) =>
+        (opts.address.toLowerCase() === core ? (logs()[opts.eventName] ?? []) : []));
+}
+
+/** `historyViewMock` beside a test's own scan of contract events, the whole factory. */
+export function contractEventsCacheMock(cachedGetContractEvents: (...args: never[]) => unknown) {
+    return { ...historyViewMock(), cachedGetContractEvents };
 }

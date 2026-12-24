@@ -18,17 +18,11 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { encodeEventTopics } from "viem";
-import {
-    AGREEMENT_KIND,
-    EV_ORDER_SELLER,
-    PROCESS_DESIGN_KIND,
-    canonicalize,
-    processDesignHashOf,
-    type Hex,
-} from "@figaro-protocol/sdk";
-import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
+import { EV_ORDER_SELLER, type Hex } from "@figaro-protocol/sdk";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -61,11 +55,6 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The pages' other reads, as their own tests stand them in.
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
@@ -85,7 +74,8 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, emit, keyRegistered, memberRegistered, net, pin, pinText } from "../support/registryNet";
+import { clearNet, emit, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
+import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 
 /** One order as the Core logs it at commit: `OrderCommitted` and its `OrderSeller`. */
 function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; payment: bigint; block: bigint }) {
@@ -112,19 +102,10 @@ describe("the member pages — the registries' members and the Core's history, r
         clearNet();
 
         // The designer's registrations: each agreement, then the process design over them.
-        const { assembly, agreements } = referenceAssembly("pos.json");
-        let block = 10n;
-        for (const [agreementHash, doc] of Object.entries(agreements)) {
-            keyRegistered(AGREEMENT_KIND, agreementHash as Hex, pinText(canonicalize(doc)), block++);
-        }
-        designHash = processDesignHashOf(assembly);
-        keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(assembly)), block++);
+        designHash = registerReferenceDesign("pos.json");
 
         // Two members. The first binds the registered design and names a catalog.
-        const catalogURI = pin({
-            subjectAddress: SELLER, version: "1",
-            items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
-        });
+        const catalogURI = pinMealCatalog(SELLER);
         memberRegistered(SELLER, pin({
             name: "Kitchen",
             description: "Warm meals",

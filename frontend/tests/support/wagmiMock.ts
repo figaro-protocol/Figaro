@@ -49,3 +49,17 @@ export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, 
         ...extra,
     };
 }
+
+/**
+ * `wagmiMock` for a connected wallet on a page whose reads go through the
+ * event cache: nothing is watched, read or written through wagmi's contract
+ * hooks.
+ */
+export function idleContractsWagmiMock(address: () => string | undefined) {
+    return wagmiMock({ address }, {
+        useWatchContractEvent: () => undefined,
+        useReadContract: () => ({ data: undefined }),
+        useWriteContract: () => ({}),
+        useWaitForTransactionReceipt: () => ({}),
+    });
+}

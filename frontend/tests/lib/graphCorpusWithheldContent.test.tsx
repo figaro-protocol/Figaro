@@ -17,30 +17,16 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
+import { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT } from "../support/graphCorpusNet";
 
-const { cachedGetLogsMock, gateway, CORE, COORDINATOR, VERIFIER, CLIENT, NO_ASSEMBLIES, SPECS, params } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
+const { gateway, NO_ASSEMBLIES, params } = vi.hoisted(() => ({
     gateway: { release: null as null | (() => void), asked: 0 },
-    CORE: "0x1111111111111111111111111111111111111111",
-    COORDINATOR: "0x3333333333333333333333333333333333333333",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
-    SPECS: { version: 0, loaded: true },
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => null,
-}));
 // The gateway holds every read open until the test releases it, then answers
 // absence: the content was withheld.
 vi.mock("@/lib/core/witnessContent", () => ({
@@ -55,15 +41,9 @@ vi.mock("@/lib/core/witnessContent", () => ({
         });
     },
 }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => params.current,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";

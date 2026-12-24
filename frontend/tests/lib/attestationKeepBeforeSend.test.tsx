@@ -14,7 +14,6 @@ import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 const ORDER = `0x${"0d".repeat(32)}` as Hex;
 
 const w = vi.hoisted(() => ({
-    clauseKeys: [] as string[],
     keptAtWrite: [] as Array<string | null>,
     write: vi.fn(),
 }));
@@ -22,28 +21,6 @@ const w = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x2222222222222222222222222222222222222222" }, {
     useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false }),
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-}));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
-vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }],
-    getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
-}));
-vi.mock("@/lib/core/signedCommitment", () => ({ committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c }));
-vi.mock("@/lib/core/agreementFetch", () => ({
-    fetchAgreement: async () => ({
-        status: "present",
-        value: {
-            version: "a1",
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            clauses: w.clauseKeys.map((clause) => ({ clause, data: { note: "committed" } })),
-        },
-    }),
-}));
-vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
-    publishWitnessContent: async () => undefined,
 }));
 // The write: note what this browser held at the moment of sending.
 vi.mock("@/lib/shared/contractWrite", () => ({
@@ -55,6 +32,7 @@ vi.mock("@/lib/shared/contractWrite", () => ({
     },
 }));
 
+import { filing } from "../support/attestationFiling";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { KEPT_WITNESS_STORAGE_KEY, readKeptWitnessContent, readKeptWitnessValues } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -90,7 +68,7 @@ beforeAll(async () => {
     setClauseSpecFetcher(async (uri) => (uri === "mem://private" ? PRIVATE_DELIVERY.bytes : PUBLIC_DELIVERY.bytes));
     await loadClauseSpec(PRIVATE_DELIVERY.clauseKey, "mem://private");
     await loadClauseSpec(PUBLIC_DELIVERY.clauseKey, "mem://public");
-    w.clauseKeys = [PRIVATE_DELIVERY.clauseKey, PUBLIC_DELIVERY.clauseKey];
+    filing.clauseKeys = [PRIVATE_DELIVERY.clauseKey, PUBLIC_DELIVERY.clauseKey];
 });
 
 const ARTIFACT_HASH = keccak256("0x0102");

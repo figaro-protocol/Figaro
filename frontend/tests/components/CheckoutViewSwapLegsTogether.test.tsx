@@ -12,30 +12,16 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { FUNDING_TOKEN, SELLER, subOrderPlan, type SwapRecord } from "../support/checkoutPageMock";
+import { FUNDING_TOKEN, SELLER, type SwapRecord } from "../support/checkoutPageMock";
 
 const H = vi.hoisted(() => ({ attempts: [], quoted: [], marginAsked: [], floor: false }) as SwapRecord);
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
-    const { catalogsMock, kitchen, DENOM, FUNDING_TOKEN } = await import("../support/checkoutPageMock");
-    return catalogsMock(kitchen({ acceptedTokens: [{ address: DENOM, symbol: "DNM" }, { address: FUNDING_TOKEN, symbol: "FND" }] }));
-});
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).twoTokenKitchenMock());
 vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
-    agreementClauses: () => ({}),
-    processDesignHashOf: () => `0x${"ab".repeat(32)}`,
-    planSubOrderSellers: () => subOrderPlan(),
-}));
-vi.mock("@/lib/checkout", async () => {
-    const { checkoutMock, recordedSigning } = await import("../support/checkoutPageMock");
-    const signing = recordedSigning(H);
-    return checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({
-        balance: 10n ** 30n, ...signing,
-    }));
-});
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).unboundSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).recordedCheckoutMock(H, () => ({ balance: 10n ** 30n })));
 // Two orders: the root and one sub-order.
 vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),

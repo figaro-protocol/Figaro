@@ -74,26 +74,11 @@ vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => 
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
 
 // /s/checkout
-const CATALOGS = vi.hoisted(() => ({
-    read: {
-        status: "present",
-        value: [{
-            address: "0x00000000000000000000000000000000000000aa",
-            name: "Kitchen",
-            defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-            acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-            items: [{ id: "meal", name: "Meal", price: "5", available: true }],
-        }],
-    },
-}));
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => ({
-        status: "present",
-        value: [{ slug: "plain", name: "Plain", hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } }, coSellerBindings: [] }],
-    }),
-    withBoundCoSellers: (a: unknown) => a,
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { catalogsMock, kitchen, MEAL } = await import("../support/checkoutPageMock");
+    return catalogsMock(kitchen({ items: [MEAL] }));
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }]));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",

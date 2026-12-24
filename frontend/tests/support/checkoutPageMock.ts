@@ -29,10 +29,35 @@ export const courier = (items: () => unknown[]) => ({
     get items() { return items(); },
 });
 
+/** The kitchen's one item, as its catalog lists it. */
+export const MEAL = { id: "meal", name: "Meal", price: "5", available: true };
+
 /** `useRegisteredCatalogs`, answering one read across renders. */
 export function catalogsMock(...catalogs: unknown[]) {
     const answer = { read: { status: "present", value: catalogs } };
     return { useRegisteredCatalogs: () => answer };
+}
+
+/** `useRegisteredCatalogs`: the kitchen alone, accepting the denomination and the funding token. */
+export const twoTokenKitchenMock = () => catalogsMock(kitchen({ acceptedTokens: [DENOM_ACCEPTED, { address: FUNDING_TOKEN, symbol: "FND" }] }));
+
+/** `useRegisteredCatalogs`: the kitchen's meal and the courier's one ride. */
+export const mealAndRideCatalogsMock = () => catalogsMock(kitchen({ items: [MEAL] }), courier(() => RIDES));
+const RIDES = [{ id: "ride", name: "Ride", price: "2", available: true }];
+
+/**
+ * `useMemberBoundAssemblies`: one design, read anew on every render.
+ * `agreements` are its orders; `more` adds what a test binds to it (co-seller
+ * bindings, paths).
+ */
+export function designMock(slug: string, name: string, agreements: () => { id: string }[], more: () => Record<string, unknown> = () => ({})) {
+    return {
+        useMemberBoundAssemblies: () => ({
+            status: "present",
+            value: [{ slug, name, hydratedAssembly: { assembly: { agreements: agreements(), processClauses: {} } }, coSellerBindings: [], ...more() }],
+        }),
+        withBoundCoSellers: (a: unknown) => a,
+    };
 }
 
 /** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
@@ -72,6 +97,21 @@ export function checkoutMock(address: () => string | undefined = () => undefined
 
 /** The plan of one sub-order, `agreement-1`, bound to `seller` and the item named for it. */
 export const subOrderPlan = (seller?: string, itemId?: string) => [{ node: { nodeId: "agreement-1", clauses: {} }, seller, itemId }];
+
+/**
+ * `@figaro-protocol/sdk` for a design whose sub-order no seller is bound to:
+ * the real module, the design pinned to the denomination, composing no
+ * clause, its one sub-order left for the buyer to fill.
+ */
+export function unboundSubOrderSdkMock<M extends object>(actual: M) {
+    return {
+        ...actual,
+        readUtilityTokenPin: () => DENOM,
+        agreementClauses: () => ({}),
+        processDesignHashOf: () => `0x${"ab".repeat(32)}`,
+        planSubOrderSellers: () => subOrderPlan(),
+    };
+}
 
 /** What a won race for `agreement-1` answers. */
 const WON_RACE = {
@@ -116,6 +156,12 @@ export function recordedSigning(H: SwapRecord) {
             return request;
         },
     };
+}
+
+/** `@/lib/checkout` for a connected buyer whose signing steps are recorded in `H`; `flow` adds to the order flow. */
+export function recordedCheckoutMock(H: SwapRecord, flow: () => Record<string, unknown>) {
+    const signing = recordedSigning(H);
+    return checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ ...flow(), ...signing }));
 }
 
 /**

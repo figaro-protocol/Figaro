@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { callbacks, makeServices, useAccountMock, useWalletClientMock, wrapper } from "../support/orderInbox";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
     usePendingSellerSignature,
@@ -6,29 +7,9 @@ import {
     awaitsMyCounterSign,
 } from "@/lib/checkout/orderPendingSellerSignature";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
-import { callbacks, makeServices, wrapper } from "../support/orderInbox";
 
 const SELLER = "0x1111111111111111111111111111111111111111";
 const BUYER = "0x2222222222222222222222222222222222222222";
-
-const useAccountMock = vi.fn();
-const useWalletClientMock = vi.fn();
-
-vi.mock("wagmi", () => ({
-    useAccount: () => useAccountMock(),
-    useWalletClient: () => useWalletClientMock(),
-    useChainId: () => 31337,
-    usePublicClient: () => CLIENT,
-}));
-const CLIENT = { chain: { id: 31337 } };
-
-// The order history the committed-order filter reads: no order is on-chain yet.
-vi.mock("@/lib/core/indexer", () => ({
-    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 // The pin gate verifies a counterparty signature before pinning;
 // these tests exercise dismiss/resubscription with fixture

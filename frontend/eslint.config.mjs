@@ -17,6 +17,7 @@ const VITEST_ASSERTIONS = [
     "expectLabel",
     "expectNoneNamed",
     "expectOwnLabel",
+    "expectSellerBondApprovedToCore",
 ];
 const PLAYWRIGHT_ASSERTIONS = [
     "expect",

@@ -87,6 +87,7 @@ import { registerHandoffTransport, type HandoffTransportPair } from "@/lib/data/
 import type { FigaroHandoffChannel } from "@/lib/data/handoff/sealedOrders";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { connectedWallet } from "../support/recordingChannel";
 
 /** One mailbox per wallet: each entry is the message as an opaque string. */
 const mailboxes = new Map<string, string[]>();
@@ -146,13 +147,7 @@ beforeAll(async () => {
     net.hash = (content) => keccak256(content as Hex);
 });
 
-function connect(account: PrivateKeyAccount) {
-    net.connected = {
-        address: account.address,
-        signMessage: ({ message }) => account.signMessage({ message }),
-        signTypedData: (typed) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
-    };
-}
+const connect = (account: PrivateKeyAccount) => { net.connected = connectedWallet(account); };
 
 beforeEach(() => {
     cleanup();

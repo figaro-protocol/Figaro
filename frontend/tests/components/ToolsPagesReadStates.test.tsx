@@ -16,7 +16,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import type { WithdrawGate } from "@figaro-protocol/sdk/derive";
 
 const NAMED = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const KEY = `0x${"a1".repeat(32)}` as const;
@@ -70,22 +69,10 @@ vi.mock("@/lib/registries/useRegisterClause", async (importOriginal) => ({
     useRegisteredClausesByWallet: reads.clauses,
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: reads.agreements,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => ({ name: "Courier leg", clauses: {} }),
-    useRegisteredAgreementsVersion: () => 0,
-}));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawClause: () => ({ withdraw: async () => undefined }),
-    useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
-}));
-vi.mock("@/lib/registries/withdrawGate", async () => {
-    const actual = await vi.importActual<typeof import("@/lib/registries/withdrawGate")>("@/lib/registries/withdrawGate");
-    const open = { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } as WithdrawGate;
-    return { ...actual, useWithdrawGate: () => ({ gate: { status: "present", value: open } }) };
-});
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(reads.agreements));
+vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
+vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
+    (await import("../support/designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/registryWrites")>()),

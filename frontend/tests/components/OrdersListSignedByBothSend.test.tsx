@@ -32,7 +32,6 @@ const DEADLINE = 2_000_000_000n;
 
 const m = vi.hoisted(() => ({
     address: "" as string,
-    committed: [] as string[],
     /** The latest block the chain answers; null while the read fails. */
     block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
     commitOrder: (async () => "0x01") as (payload: unknown, opts: unknown) => Promise<unknown>,
@@ -50,18 +49,6 @@ vi.mock("wagmi", () => ({
     useDisconnect: () => ({ disconnect: () => undefined }),
     useBlock: () => (m.block ? { data: m.block, isError: false } : { data: undefined, isError: true }),
 }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
-vi.mock("@/lib/core/indexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
-    getCoreEvents: async () => {
-        const events = { orderCommitted: m.committed.map((orderHash) => ({ orderHash })), orderResolved: [], processResolved: [] };
-        return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
-    },
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
     usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
@@ -94,8 +81,8 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
+import { ordersChain } from "../support/ordersListPage";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { SIGNED_SENT_STORAGE_KEY, keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { ANVIL_KEYS } from "../anvilAccounts";
@@ -133,7 +120,7 @@ beforeEach(() => {
     cleanup();
     sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
     m.address = BUYER.address;
-    m.committed = [];
+    ordersChain.committed = [];
     m.block = { timestamp: 1_000_000_000n };
     m.commitOrder = async () => "0x01";
     m.calls = [];
@@ -202,7 +189,7 @@ describe("/orders — an order signed by both, sent to the chain from its row", 
         await screen.findByTestId("order-signed-both-sent");
         first.unmount();
 
-        m.committed = [id];
+        ordersChain.committed = [id];
         render(<OrdersList />);
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-signed-both-row")).toBeNull();

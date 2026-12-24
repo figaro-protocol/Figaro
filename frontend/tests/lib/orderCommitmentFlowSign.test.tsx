@@ -184,6 +184,34 @@ beforeEach(() => {
     legCheck.calls = [];
 });
 
+/**
+ * Runs `body` as the seller, with `send` as the channel's sealed send and a
+ * buyer who has published a sealing key; the channel and the buyer's profile
+ * are as they were once it ends.
+ */
+async function sellerSendingSealed(send: unknown, body: () => Promise<void>) {
+    s.address = SELLER;
+    const handoff = services.handoffMessaging as Record<string, unknown>;
+    handoff.sendSealedOrder = send;
+    buyerProfile.read = "with-key";
+    buyerProfile.key = generateOrderKeypair().publicKeyHex;
+    try {
+        await body();
+    } finally {
+        delete handoff.sendSealedOrder;
+        buyerProfile.read = "absent";
+    }
+}
+
+/** A request for the seller's price on the one line of an order drafted at 500. */
+function quoteRequestAt500(): CommitmentPayload {
+    const p = preview(500n, 500n);
+    return {
+        commitment: p.commitment, agreement: p.agreement,
+        quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
+    };
+}
+
 describe("signCommitment — the buyer's signature", () => {
     it("asks the wallet for the Commitment over the FigaroCore domain, after the confirm, and stands awaiting the seller", async () => {
         const p = preview();
@@ -433,14 +461,8 @@ describe("signAndShare — the signed order relayed to the seller", () => {
 
 describe("counterSignAndReturn — a countersigned offer the channel refuses", () => {
     it("stands at error with the refusal and never at awaiting-buyer", async () => {
-        s.address = SELLER;
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = (message: Parameters<ReturnType<typeof createNullChannel>["sendSealedOrder"]>[0]) =>
-            createNullChannel().sendSealedOrder(message);
         // The buyer publishes a sealing key: the answer goes sealed, to the floor.
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
+        await sellerSendingSealed((message: Parameters<ReturnType<typeof createNullChannel>["sendSealedOrder"]>[0]) => createNullChannel().sendSealedOrder(message), async () => {
             const p = preview();
             const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
             const steps: string[] = [];
@@ -451,22 +473,14 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
             expect(result.current.step).toBe("error");
             expect(result.current.error).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
             expect(steps).not.toContain("awaiting-buyer");
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 
 describe("counterSignAndReturn — a countersignature that leaves", () => {
     it("keeps the seller's own copy as sent, since the sealed answer never comes back to it", async () => {
-        s.address = SELLER;
         const sent: unknown[] = [];
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
+        await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
             const p = preview();
             const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
             const { result } = renderHook(() => useOrderCommitmentFlow());
@@ -474,27 +488,15 @@ describe("counterSignAndReturn — a countersignature that leaves", () => {
             expect(sent).toHaveLength(1);
             expect(result.current.step).toBe("awaiting-buyer");
             expect(Object.values(sentOrders(SELLER)).map(deserializeCommitmentPayload)).toEqual([value]);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 
 describe("quoteAndReturn — a quote that leaves", () => {
     it("keeps the seller's own copy of the quoted order as sent, in the tab's store, since the sealed answer never comes back to it", async () => {
-        s.address = SELLER;
         const sent: unknown[] = [];
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
-            const p = preview(500n, 500n);
-            const request: CommitmentPayload = {
-                commitment: p.commitment, agreement: p.agreement,
-                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
-            };
+        await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
+            const request = quoteRequestAt500();
             const { result } = renderHook(() => useOrderCommitmentFlow());
             const { value, caught } = await run(() => result.current.quoteAndReturn(request, 300n));
             expect(caught).toBeUndefined();
@@ -505,24 +507,12 @@ describe("quoteAndReturn — a quote that leaves", () => {
             expect(kept).toEqual([value]);
             expect(kept[0].commitment.payment).toBe(300n);
             expect(kept[0].sellerSig).toBe(SIG);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 
     it("the kept quote reads back for the seller under the quoted order's hash, never the request's, and for no other wallet", async () => {
-        s.address = SELLER;
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async () => undefined;
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
-            const p = preview(500n, 500n);
-            const request: CommitmentPayload = {
-                commitment: p.commitment, agreement: p.agreement,
-                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
-            };
+        await sellerSendingSealed(async () => undefined, async () => {
+            const request = quoteRequestAt500();
             const { result } = renderHook(() => useOrderCommitmentFlow());
             const { value } = await run(() => result.current.quoteAndReturn(request, 300n));
             const quoted = value as CommitmentPayload;
@@ -536,10 +526,7 @@ describe("quoteAndReturn — a quote that leaves", () => {
             expect(read[0].payload.quoteRequest).toBeUndefined();
             expect(renderHook(() => useSentOrders(BUYER, 31337)).result.current).toEqual([]);
             expect(unsentOrdersOf(SELLER)).toEqual([]);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 

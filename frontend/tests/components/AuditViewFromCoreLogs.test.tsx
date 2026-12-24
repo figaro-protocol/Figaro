@@ -33,14 +33,8 @@ const { net, CORE, CLIENT } = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: async (_chainId: number, opts: { address: string; eventName: string }) =>
-        (opts.address.toLowerCase() === CORE ? (net.logs[opts.eventName] ?? []) : []),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).coreLogsCacheMock(CORE, () => net.logs));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: CORE, batchVerifier: "" }, batchVerifier: () => null, coordinator: () => "0x3333333333333333333333333333333333333333",
@@ -63,6 +57,7 @@ import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClau
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { shownEntry, shownLine } from "../support/statementRows";
 
 const PROCESS = word(0xba7c);
 const OTHER_PROCESS = word(0xba7d);
@@ -99,21 +94,6 @@ function committed(): FixtureLog[] {
         orderCommittedLog({ address: CORE, blockNumber: 5n, orderHash: ORDER_2, processId: PROCESS, buyer: BUYER, seller: SELLER_2, payment: 200n, runningTotal: 500n, checkoutHash: agreement2.checkoutHash }),
         orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: OTHER_ORDER, processId: OTHER_PROCESS, buyer: BUYER, seller: SELLER_1, payment: 7n, checkoutHash: word(0xdead) }),
     ];
-}
-
-/** The figure a statement shows beside `label`. */
-function shownEntry(statement: HTMLElement, label: string): string | undefined {
-    const row = within(statement).getAllByText(label, { exact: true })[0]?.parentElement;
-    return row?.querySelectorAll("span")[1]?.textContent ?? undefined;
-}
-
-/** The cash-flow row of `kind` for one order. */
-function shownLine(statement: HTMLElement, kind: string, orderHash: string): string | undefined {
-    const row = Array.from(statement.querySelectorAll("tbody tr")).find((tr) => {
-        const cells = tr.querySelectorAll("td");
-        return cells[0]?.textContent === kind && cells[1]?.textContent === orderHash;
-    });
-    return row?.querySelectorAll("td")[3]?.textContent ?? undefined;
 }
 
 describe("/audit/view reads its orders from the Core's logs", () => {

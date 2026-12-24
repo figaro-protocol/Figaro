@@ -256,6 +256,16 @@ const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: CURRENCY, symbol:
 /** The seller's catalog, listed in a token other than the order's denomination. */
 const LISTED_ELSEWHERE = { ...CATALOG, defaultTokenAddress: OTHER_TOKEN, acceptedTokens: [{ address: OTHER_TOKEN }] };
 
+/** The registered seller, with its profile, opens the link of an order in a 6-decimal token. */
+async function sellerOpensLink() {
+    m.address = SELLER;
+    m.search = await linkedPayload();
+    m.decimals = 6;
+    m.symbol = "TKN";
+    m.registration = REGISTERED;
+    m.profile = async () => PROFILE;
+}
+
 async function renderSign() {
     const { container } = render(<SignPage />);
     await flush();
@@ -269,12 +279,7 @@ async function renderSign() {
 describe("/sign — the seller's profile read and the catalog read", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
     beforeEach(async () => {
-        m.address = SELLER;
-        m.search = await linkedPayload();
-        m.decimals = 6;
-        m.symbol = "TKN";
-        m.registration = REGISTERED;
-        m.profile = async () => PROFILE;
+        await sellerOpensLink();
         m.catalogs = present([LISTED_ELSEWHERE]);
     });
 
@@ -315,12 +320,7 @@ const SUB_PROCESS = `0x${"5b".repeat(32)}` as Hex;
 describe("/sign — the denomination's decimals and symbol, and the process's capacity", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
     beforeEach(async () => {
-        m.address = SELLER;
-        m.search = await linkedPayload();
-        m.decimals = 6;
-        m.symbol = "TKN";
-        m.registration = REGISTERED;
-        m.profile = async () => PROFILE;
+        await sellerOpensLink();
         m.catalogs = present([]);
         m.capacity = null;
     });

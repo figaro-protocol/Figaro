@@ -103,8 +103,7 @@ import AuditPage from "@/app/(app)/audit/page";
 import DataExplorePage from "@/app/(app)/data/explore/page";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
-import type { GraphCorpus } from "@/lib/data/graphCorpus";
-import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
+import { emptyCorpus } from "../support/emptyCorpus";
 import { OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
 import { orderFromSdk } from "@/lib/core/store";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
@@ -128,23 +127,8 @@ const EMPTY_TIMELINE: ProcessTimeline = {
     summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },
 } as unknown as ProcessTimeline;
 
-/** The network's own answer that nothing was committed, attested or resolved:
- *  the graphs the SDK projects from no events. */
-const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
-const EMPTY_CORPUS = {
-    chainId: 31337,
-    process: projectProcessGraph(NO_EVENTS),
-    resolution: projectResolutionGraph(NO_EVENTS),
-    overlays: [],
-    valueFlow: { boundary: "composition-derived", nodes: [], edges: [] },
-    market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
-    substance: { attempted: 0, recovered: 0, total: 0 },
-    tokenMeta: new Map(),
-    fundingUnread: { receipts: 0, transactions: 0 },
-    assemblyNames: new Map(),
-    attributionByProcess: new Map(),
-    contestedProcesses: new Set(),
-} as unknown as GraphCorpus;
+/** The network's own answer that nothing was committed, attested or resolved. */
+const EMPTY_CORPUS = emptyCorpus();
 
 function setReads(c: ReadCase) {
     const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? FAILED : c === "pending" ? PENDING : present(value));

@@ -157,3 +157,9 @@ export function keyWithdrawn(kind: Hex, key: Hex, blockNumber: bigint) {
         eventName: "DepositWithdrawn", args: { ...args, amount: 1n },
     });
 }
+
+/** A member's catalog of one meal at 5, pinned; answers its URI. */
+export const pinMealCatalog = (member: string) => pin({
+    subjectAddress: member, version: "1",
+    items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
+});

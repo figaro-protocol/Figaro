@@ -49,57 +49,27 @@ const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CORE, VE
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
 }));
 
-// The party transfer panel reads the token and opens a write; what it shows is
-// PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
-vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
     useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
     useWatchContractEvent: () => undefined,
     useReadContract: () => ({ data: undefined, isLoading: false }),
     useSignTypedData: () => ({ signTypedDataAsync: vi.fn() }),
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
-// The agreement body is party-private and not witnessed here; the attestation
-// log is empty unless a test fills it.
-vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
+// The attestation log is empty unless a test fills it.
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: async () => attestations }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-
-// The token's metadata, as its contract answers.
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
-
-// The action hooks: nothing is sent in this test.
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: vi.fn(), hash: undefined, isPending: false }) }));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({ isPending: false, isConfirming: false, isSuccess: false, submitAttestation: vi.fn() }),
-}));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 // The seller has named a payout-routing contract; the hook's writes are held elsewhere.
 vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
     usePayoutRoutingActions: () => ({ contract: "0x00000000000000000000000000000000000d1501", setContract: () => true, splitInterface: { status: "answered", role: "recipient-and-amount-arrays" }, routeTokenPayout: routeTokenPayoutMock, isRouting: false, isAvailable: true }),
 }));
-vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({ createCapabilityExecutors: () => ({ executorCallbacks: {} }) }));
 
+import "../support/orderPageNoActs";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";

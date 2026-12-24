@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { callbacks, makeServices, useAccountMock, useWalletClientMock, wrapper } from "../support/orderInbox";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { COMMITMENT_TYPES, buildDomain, type Commitment, type Hex } from "@figaro-protocol/sdk";
@@ -8,7 +9,6 @@ import {
     awaitsMyCounterSign,
     isCommitmentParty,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { callbacks, makeServices, wrapper } from "../support/orderInbox";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
@@ -38,25 +38,6 @@ const BUYER = buyerAccount.address;
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const VERIFIER = "0x00000000000000000000000000000000000000b0" as Hex;
-
-const useAccountMock = vi.fn();
-const useWalletClientMock = vi.fn();
-
-vi.mock("wagmi", () => ({
-    useAccount: () => useAccountMock(),
-    useWalletClient: () => useWalletClientMock(),
-    useChainId: () => 31337,
-    usePublicClient: () => CLIENT,
-}));
-const CLIENT = { chain: { id: 31337 } };
-
-// The order history the committed-order filter reads: no order is on-chain yet.
-vi.mock("@/lib/core/indexer", () => ({
-    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 // A stable devnet core and batch verifier so the signature gate has both
 // domains (partial mock — other modules import MEMBERS_REGISTRY_ABI etc. from here).
