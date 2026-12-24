@@ -61,17 +61,17 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredAssemblies, readLocalDeploymentConfig, memberProfileBindings, waitForConnected,
-    publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, latestMemberProfileURI, resolveIpfsURI, publishSealingKeys, reviewDraft,
-    onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, localPublicClient,
+    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredAssemblies, readLocalDeploymentConfig, memberProfileBindings,
+    publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
+    openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openAudit, openSellerPage, cartToCheckout, resolveOpenProcess } from './devnet-steps';
+import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -193,14 +193,10 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         type ProfileBindings = Awaited<ReturnType<typeof memberProfileBindings>>;
         const isConformant = (bindings: ProfileBindings): boolean => {
             const b = bindings.find((x) => isBindingOf(x, kitHash));
-            const designated = (clauseKey: Hex, addr: Hex) =>
-                (b?.coSellerBindings ?? []).some(
-                    (cb) => cb.clauseKey.toLowerCase() === clauseKey && cb.addresses.some((a) => a.toLowerCase() === addr.toLowerCase()),
-                );
             return !!b
-                && designated(DELIVERY_CLAUSES.merchant, SUPPLIER_B)
-                && designated(DELIVERY_CLAUSES.merchant, SUPPLIER_C)
-                && designated(DELIVERY_CLAUSES.courier, SUPPLIER_D);
+                && designates(b, DELIVERY_CLAUSES.merchant, SUPPLIER_B)
+                && designates(b, DELIVERY_CLAUSES.merchant, SUPPLIER_C)
+                && designates(b, DELIVERY_CLAUSES.courier, SUPPLIER_D);
         };
         const onboardLead = () => onboardSeller(page, {
             wallet: LEAD.address,
@@ -251,12 +247,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await openSellerPage(page, BUYER, LEAD.address);
         // The lead's product, located by its id on the catalog the lead's
         // profile pins, read out of band (chain → IPFS).
-        const leadItemId = await (async () => {
-            const profileURI = await latestMemberProfileURI(LEAD.address);
-            const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI?: string };
-            const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI!))).json() as { items?: Array<{ id: string; name: string }> };
-            return catalog.items?.find((i) => i.name === LEAD.product.name)?.id;
-        })();
+        const leadItemId = (await pinnedCatalogOf(LEAD.address)).catalog?.items?.find((i) => i.name === LEAD.product.name)?.id;
         expect(leadItemId, "the lead's pinned catalog lists its product").toBeTruthy();
         await cartToCheckout(page, leadItemId);
         await chooseMethod(page, kitSlug!);
@@ -325,8 +316,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         // ── THE DIAMOND, merkle-bound: the leaf's pinned agreement commits
         //    BOTH parents' REAL order hashes in its topology leaf. ──
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
+        await openOrderPage(page, BUYER, processId);
         const dAgreement = JSON.parse(await pinnedAgreementText(
             page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D],
             "the leaf's committed agreement has a network (IPFS) locator",
@@ -345,7 +335,6 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         ).toEqual([bEvent.args.orderHash!.toLowerCase(), cEvent.args.orderHash!.toLowerCase()].sort());
 
         // ── RESOLVE: ONE signature resolves the whole diamond atomically. ──
-        await waitForConnected(page);
         await resolveOpenProcess(page, BUYER, processId);
 
         // ── RESOLUTION: every party paid by the one signature. ──
@@ -361,8 +350,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
 
         // ── AUDIT: the full four-order record. ──
-        await openAudit(page, processId);
-        await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId);
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial-statements document per seller (lead + three suppliers)',

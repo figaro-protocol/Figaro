@@ -59,26 +59,12 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    authorizeFundingToken,
-    confirmAgreementPreviews,
-    discoverSeedAssemblies,
-    latestMemberProfileURI,
-    readLocalDeploymentConfig,
-    memberProfileBindings,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    isBindingOf,
-    waitForConnected,
-    RPC_URL,
-    LOCAL_ANVIL,
-    swapCoordinatorStated,
-    publishSealingKeys,
-    onboardSeller,
-    committedThrough, localPublicClient,
+    confirmAgreementPreviews, discoverSeedAssemblies, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
+    waitForConnected, RPC_URL, LOCAL_ANVIL, swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -126,8 +112,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
         const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const balanceOfPermit = (who: Hex) =>
-            publicClient.readContract({ address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const balanceOfPermit = (who: Hex) => tokenBalance(permitToken, who);
 
         // ── DISCOVER from chain + IPFS (never a roster): resolve every anchored
         //    assembly's assembly and pick the two seeds by SHAPE — the
@@ -148,15 +133,10 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         type ProfileBindings = Awaited<ReturnType<typeof memberProfileBindings>>;
         const isConformant = (bindings: ProfileBindings): boolean => {
             const chainBinding = bindings.find((b) => isBindingOf(b, chainHash));
-            const designated = (clauseKey: Hex, addr: Hex) =>
-                (chainBinding?.coSellerBindings ?? []).some(
-                    (cb) => cb.clauseKey.toLowerCase() === clauseKey
-                        && cb.addresses.some((a) => a.toLowerCase() === addr.toLowerCase()),
-                );
             return !!chainBinding
                 && bindings.some((b) => isBindingOf(b, singleHash))
-                && designated(COURIER_CLAUSE, COURIER)
-                && designated(SUPPLIER_CLAUSE, SUPPLIER);
+                && designates(chainBinding, COURIER_CLAUSE, COURIER)
+                && designates(chainBinding, SUPPLIER_CLAUSE, SUPPLIER);
         };
         const conformant = isConformant(await memberProfileBindings(LEAD.address));
 
@@ -252,7 +232,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
 
         // The buyer's modality request — a transaction particular authored at
         // checkout (assemblies arrive value-free by construction).
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-delivery"]`).first().check();
+        await checkoutField(page, keyOf('figaro-modalities'), 'modality-delivery').check();
 
         await placeOrder(page);
 
@@ -301,12 +281,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // Bond authorization auto-completes when a prior run's allowance
             // survives — the click is conditional (devnet persists).
             const counterSign = page.getByTestId('btn-counter-sign');
-            const approveBond = page.getByRole('button', { name: /Authorize Payment/ });
-            await expect(counterSign.or(approveBond), 'either the authorize step or the counter-sign renders')
-                .toBeVisible({ timeout: 60000 });
-            if (await approveBond.isVisible()) {
-                await approveBond.click();
-            }
+            await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
             // The on-ramp: fund the cumulative-scaled bond from MPMT. The
             // panel AUTO-OPENS from /sign's balance-read effect when the
             // seller's denomination balance is short of the bond; otherwise it
@@ -314,25 +289,16 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // Which case holds is a CHAIN FACT read here, never the screen's
             // state at one instant: the auto-opened panel flips the toggle to
             // its collapse label, which only the effect's run renders.
-            const fundingPanel = page.getByTestId('swap-funding-panel');
-            const fundingToggle = page.getByTestId('seller-funding-toggle');
             const courierBond = calculateBonds(rootEvent.args.runningTotal! + parseEther('1'), parseEther('1')).sellerBond;
             const courierShort = (await balanceOf(COURIER)) < courierBond;
             // The balance read decides the one right label: short of the bond,
             // the panel opened by itself; covered, it stays collapsed and the
             // toggle opens it.
-            await expect(fundingToggle, courierShort
-                ? 'the balance read auto-opened the funding panel (short of the bond)'
-                : 'the funding panel stays collapsed when the bond is covered')
-                .toHaveText(courierShort ? /Bond from the order's token instead/ : /Fund bond from another token/, { timeout: 30000 });
-            if (!courierShort) await fundingToggle.click();
-            await fundingPanel.waitFor({ state: 'visible', timeout: 30000 });
-            await page.getByTestId(`funding-token-option-${permitToken.toLowerCase()}`).click();
             // Permit2 authorization is conditional on the persisted chain
             // (prior runs' approvals survive): the panel's own state says
             // whether it is needed, and the counter-sign stays disabled until
             // the token is authorized.
-            await authorizeFundingToken(page);
+            await fundBondFromToken(page, permitToken, courierShort);
             await expect(counterSign, 'the counter-sign waits for the funding authorization').toBeEnabled({ timeout: 60000 });
             // CHAIN FACTS before the act, never the screen's word for them: the
             // two allowances swapAndCommit pulls against — FigaroCore's pull of
@@ -340,12 +306,10 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // funding token. A first attempt on a fresh chain once counter-signed
             // while one of them still read zero and reverted
             // ERC20InsufficientAllowance; this names which, with the numbers.
-            const allowanceOf = (owner: Hex, spender: Hex, erc20: Hex) =>
-                publicClient.readContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [owner, spender] }) as Promise<bigint>;
             const { permit2 } = await swapCoordinatorStated(publicClient);
             await expect.poll(async () => {
-                const toCore = await allowanceOf(COURIER, core, token);
-                const toPermit2 = await allowanceOf(COURIER, permit2, permitToken);
+                const toCore = await tokenAllowance(token, COURIER, core);
+                const toPermit2 = await tokenAllowance(permitToken, COURIER, permit2);
                 return `core=${toCore} permit2=${toPermit2}`;
             }, {
                 timeout: 30000,
@@ -353,11 +317,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             }).not.toMatch(/(core=0 |permit2=0$)/);
             await counterSign.click();
             await confirmPreview(page);
-            await expect.poll(async () => (await queryCommitted()).length, {
-                timeout: 60000, message: "the courier's funded accept lands OrderCommitted on-chain",
-            }).toBe(before + 1);
-            const events = await queryCommitted();
-            const event = events[events.length - 1];
+            const event = await nextCommitted(queryCommitted, before, "the courier's funded accept lands OrderCommitted on-chain");
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receipt.status, "the courier's funded commit transaction succeeded").toBe('success');
             expect(event.args.seller?.toLowerCase(), "the courier's order committed against the courier")
@@ -412,9 +372,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const attestAs = async (
             seller: Hex, stageLabel: string, expectedOnTimeline: number, label: string,
         ) => {
-            await gotoAsWallet(page, seller, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
+            await openOrderPage(page, seller, processId);
             const attest = page.getByTestId('capability-execute-submit-clause-attestation').first();
             await expect(attest, `${label}'s generic attest capability surfaces`).toBeVisible({ timeout: 30000 });
             await expect(attest).toBeEnabled({ timeout: 30000 });
@@ -481,20 +439,15 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // attestation stages (read from the event log, never a local cache).
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
-        for (const title of [
+        // A title shows once under each order that committed or attested
+        // it (commerce under all three), so any one of them is the leaf.
+        await expectEvidenceLeaves(evidence, [
             'Commerce terms',
             'Modalities',
             'Merchant internal process events',
             'Courier internal process events',
             'Preparation started',
             'En route to pickup',
-        ]) {
-            // A title shows once under each order that committed or attested
-            // it (commerce under all three), so any one of them is the leaf.
-            await expect(
-                evidence.getByText(title).first(),
-                `the "${title}" evidence leaf surfaces in the audit`,
-            ).toBeVisible({ timeout: 30000 });
-        }
+        ]);
     });
 });

@@ -88,15 +88,15 @@ import { maxUint256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryAssembly, fillDeliveryCheckout, ladderLabelsOf,
-    readLocalDeploymentConfig, memberProfileBindings, anchoredProcessDesignHash, isBindingOf, waitForConnected, deployPayoutRoutingStandIn, namePayoutRoutingContract,
-    publishSealingKeys, pinnedAgreementText, standAtDeliveryDevice, localPublicClient,
+    readLocalDeploymentConfig, memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
+    pinnedAgreementText, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { anchorAgreement, ATTESTATION_COORDINATOR_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
+import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, walkLadderStages } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -168,7 +168,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // The transfer ladders' stage labels, derived from the REGISTERED specs
@@ -198,10 +197,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const merchantConformant = async (): Promise<boolean> => {
             const bindings = await memberProfileBindings(MERCHANT);
             const binding = bindings.find((b) => isBindingOf(b, deliveryHash));
-            return !!binding && (binding.coSellerBindings ?? []).some(
-                (cb) => cb.clauseKey.toLowerCase() === COURIER_CLAUSE
-                    && cb.addresses.some((a) => a.toLowerCase() === COURIER.toLowerCase()),
-            );
+            return designates(binding, COURIER_CLAUSE, COURIER);
         };
         if (!(await merchantConformant())) {
             await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
@@ -382,9 +378,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    (data-clause-key): the proximity WITNESS capability shares the
         //    rail and — by ruling — stays offered while the order is active. ──
         const walkLadder = async (seller: Hex, clauseKey: Hex, stages: string[], label: string) => {
-            await gotoAsWallet(page, seller, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
+            await openOrderPage(page, seller, processId);
             await expect(
                 await walkLadderStages(page, clauseKey, stages, label),
                 `${label}'s ladder is fully attested — the rail offers no further stage`,
@@ -405,12 +399,10 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    the courier picks the detected band and files. No engine
         //    pairing: custody is reader-derived from the composed clauses'
         //    events, and the diary stays a pure diary. ──
-        const courierWitnessCap = page.locator(
-            `[data-testid="capability-submit-clause-attestation"][data-clause-key="${PROXIMITY_CLAUSE}"]`,
-        );
+        const courierWitnessCap = witnessCapability(page, PROXIMITY_CLAUSE);
         await expect(courierWitnessCap, 'the witness capability derives for the courier').toBeVisible({ timeout: 30000 });
-        await page.getByTestId(`capability-input-${PROXIMITY_CLAUSE}-band-zone-wifi`).check();
-        await courierWitnessCap.getByTestId('capability-execute-submit-clause-attestation').click();
+        await witnessInput(page, PROXIMITY_CLAUSE, 'band-zone-wifi').check();
+        await witnessExecute(courierWitnessCap).click();
         // Witness rows carry the stable `timeline-event-stage-1` testid (the
         // spec title renders twice per row — eventLabel + clause line — so a
         // text count would double-count).
@@ -422,10 +414,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // LADDER's arrived-pickup is ALSO ordinal 1, so the witness filter
         // must pin the proximity clause's key, not the stage alone.
         const proximityIdHash = PROXIMITY_CLAUSE.toLowerCase();
-        const proximityWitnessEvents = async () => (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { processId }, fromBlock: 0n,
-        })).filter((e) => e.args.stage === 1
+        const proximityWitnessEvents = async () => (await attestations({ processId })).filter((e) => e.args.stage === 1
             && (e.args.clauseId as string).toLowerCase() === proximityIdHash
             && (e.args.orderHash as string).toLowerCase() === courierEvent.args.orderHash!.toLowerCase());
         await expect.poll(async () => (await proximityWitnessEvents())
@@ -473,66 +462,53 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // leaving the page earlier drops it, and the buyer's form never opens.
         await expect(page.getByTestId('interaction-address-request')).toContainText(/Requested/, { timeout: 30000 });
 
-        // The buyer answers: fills the addressee block, sends it encrypted,
-        // and the anchor lands on-chain (poll the Attestation event —
-        // chain truth, out-of-band).
-        const attestationsBefore = (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        await page.getByTestId('interaction-address-name').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId('interaction-address-name').fill(ADDRESSEE.name);
-        await page.getByTestId('interaction-address-street').fill(ADDRESSEE.street);
-        await page.getByTestId('interaction-address-unit').fill(ADDRESSEE.unit);
-        await page.getByTestId('interaction-address-instructions').fill(ADDRESSEE.instructions);
-        await page.getByTestId('interaction-address-handling').fill(ADDRESSEE.handling);
-        await page.getByTestId('interaction-address-notifyName').fill(ADDRESSEE.notifyName);
-        await page.getByTestId('interaction-address-notifyContact').fill(ADDRESSEE.notifyContact);
-        await page.getByTestId('interaction-address-send').click();
-        await expect(
-            page.getByTestId('interaction-address-sent'),
-            'the buyer shared the address privately + anchored its fingerprint',
-        ).toBeVisible({ timeout: 60000 });
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: "the buyer's anchor attestation lands on-chain" })
-            .toBe(attestationsBefore + 1);
-        const anchorEvents = await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: BUYER }, fromBlock: 0n,
-        });
-        expect(
-            (anchorEvents.at(-1)!.args as { orderHash?: string }).orderHash?.toLowerCase(),
-            "the anchor binds the courier order's geolocation clause",
-        ).toBe(courierEvent.args.orderHash!.toLowerCase());
+        // One party of the courier order shares an address block with the
+        // other: on its open order page it fills the block (each key of `block`
+        // is a field of the form, `interaction-address-<key>`), sends it
+        // encrypted, and the anchor lands on-chain (poll the Attestation
+        // event — chain truth, out-of-band) on the courier order.
+        const shareAddress = async (sharer: Hex, block: Record<string, string>, words: { sent: string; landed: string; binds: string }) => {
+            const anchorsBefore = (await attestations({ attester: sharer })).length;
+            for (const [field, value] of Object.entries(block)) await page.getByTestId(`interaction-address-${field}`).fill(value);
+            await page.getByTestId('interaction-address-send').click();
+            await expect(page.getByTestId('interaction-address-sent'), words.sent).toBeVisible({ timeout: 60000 });
+            await expect.poll(async () => (await attestations({ attester: sharer })).length, { timeout: 60000, message: words.landed })
+                .toBe(anchorsBefore + 1);
+            expect((await attestations({ attester: sharer })).at(-1)!.args.orderHash?.toLowerCase(), words.binds)
+                .toBe(courierEvent.args.orderHash!.toLowerCase());
+        };
+        // The other party opens the order page, decrypts the block, and the
+        // panel verifies the received blob against the on-chain anchor —
+        // readable address, tamper-evident.
+        const readAddress = async (reader: Hex, block: { name: string; street: string; unit: string; handling: string }, words: { reads: string; handling: string; verified: string }) => {
+            await openOrderPage(page, reader, processId);
+            const detail = page.getByTestId('interaction-address-detail');
+            await detail.waitFor({ state: 'visible', timeout: 30000 });
+            await expect(detail, words.reads).toContainText(block.street);
+            await expect(detail).toContainText(block.name);
+            await expect(detail).toContainText(block.unit);
+            await expect(page.getByTestId('interaction-address-detail-handling'), words.handling).toContainText(block.handling);
+            await expect(page.getByTestId('interaction-address-verified'), words.verified).toBeVisible({ timeout: 30000 });
+        };
 
-        // The courier decrypts and the panel verifies the received blob
-        // against the on-chain anchor — readable address, tamper-evident.
-        await gotoAsWallet(page, COURIER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const addressDetail = page.getByTestId('interaction-address-detail');
-        await addressDetail.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(addressDetail, 'the courier reads the decrypted addressee block')
-            .toContainText(ADDRESSEE.street);
-        await expect(addressDetail).toContainText(ADDRESSEE.name);
-        await expect(addressDetail).toContainText(ADDRESSEE.unit);
-        await expect(
-            page.getByTestId('interaction-address-detail-handling'),
-            'the courier reads the special-handling marks',
-        ).toContainText(ADDRESSEE.handling);
+        // The buyer answers with the addressee block.
+        await openOrderPage(page, BUYER, processId);
+        await page.getByTestId('interaction-address-name').waitFor({ state: 'visible', timeout: 30000 });
+        await shareAddress(BUYER, ADDRESSEE, {
+            sent: 'the buyer shared the address privately + anchored its fingerprint',
+            landed: "the buyer's anchor attestation lands on-chain",
+            binds: "the anchor binds the courier order's geolocation clause",
+        });
+
+        await readAddress(COURIER, ADDRESSEE, {
+            reads: 'the courier reads the decrypted addressee block',
+            handling: 'the courier reads the special-handling marks',
+            verified: 'the decrypted detail matches the on-chain anchor',
+        });
         await expect(
             page.getByTestId('interaction-address-detail-notify'),
             'the courier reads who to notify on arrival, contact included',
         ).toContainText(`${ADDRESSEE.notifyName} — ${ADDRESSEE.notifyContact}`);
-        await expect(
-            page.getByTestId('interaction-address-verified'),
-            'the decrypted detail matches the on-chain anchor',
-        ).toBeVisible({ timeout: 30000 });
 
         // ── THE REVERSE DRIVING ROLE — same interaction, wallets swapped:
         //    the ceremony is SYMMETRIC over the order edge. The buyer's
@@ -541,63 +517,28 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    point, encrypted to the buyer, its fingerprint anchored as a
         //    SELLER attestation on the same geolocation clause. One
         //    role-neutral panel drives both directions. ──
-        const sellerAnchorsBefore = (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: COURIER }, fromBlock: 0n,
-        })).length;
-        await page.getByTestId('interaction-address-name').fill(PICKUP.name);
-        await page.getByTestId('interaction-address-street').fill(PICKUP.street);
-        await page.getByTestId('interaction-address-unit').fill(PICKUP.unit);
-        await page.getByTestId('interaction-address-handling').fill(PICKUP.handling);
-        await page.getByTestId('interaction-address-send').click();
-        await expect(
-            page.getByTestId('interaction-address-sent'),
-            'the courier shared its pickup point privately + anchored its fingerprint',
-        ).toBeVisible({ timeout: 60000 });
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: COURIER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: "the courier's anchor lands as a SELLER attestation" })
-            .toBe(sellerAnchorsBefore + 1);
-        const sellerAnchorEvents = await publicClient.getContractEvents({
-            address: config.attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: 'Attestation', args: { attester: COURIER }, fromBlock: 0n,
+        await shareAddress(COURIER, PICKUP, {
+            sent: 'the courier shared its pickup point privately + anchored its fingerprint',
+            landed: "the courier's anchor lands as a SELLER attestation",
+            binds: "the seller anchor binds the same courier order's geolocation clause",
         });
-        expect(
-            (sellerAnchorEvents.at(-1)!.args as { orderHash?: string }).orderHash?.toLowerCase(),
-            "the seller anchor binds the same courier order's geolocation clause",
-        ).toBe(courierEvent.args.orderHash!.toLowerCase());
 
         // The BUYER decrypts the pickup point and the panel verifies it
         // against the courier's on-chain anchor — the receiving seat this
         // time, same tamper-evidence.
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const pickupDetail = page.getByTestId('interaction-address-detail');
-        await pickupDetail.waitFor({ state: 'visible', timeout: 30000 });
-        await expect(pickupDetail, 'the buyer reads the decrypted pickup point')
-            .toContainText(PICKUP.street);
-        await expect(pickupDetail).toContainText(PICKUP.name);
-        await expect(pickupDetail).toContainText(PICKUP.unit);
-        await expect(
-            page.getByTestId('interaction-address-detail-handling'),
-            'handling marks travel the reverse direction too',
-        ).toContainText(PICKUP.handling);
-        await expect(
-            page.getByTestId('interaction-address-verified'),
-            "the pickup point matches the courier's on-chain anchor",
-        ).toBeVisible({ timeout: 30000 });
+        await readAddress(BUYER, PICKUP, {
+            reads: 'the buyer reads the decrypted pickup point',
+            handling: 'handling marks travel the reverse direction too',
+            verified: "the pickup point matches the courier's on-chain anchor",
+        });
 
         // ── BUYER CO-WITNESS: the same witness capability derives for the
         //    BUYER (who must witness is never engine policy — bilateral when
         //    both are present, unilateral + device identifier at a dead drop).
         //    The buyer files through the rail's standalone witness form. ──
-        const buyerWitnessCap = page.locator(
-            `[data-testid="capability-submit-clause-attestation"][data-clause-key="${PROXIMITY_CLAUSE}"]`,
-        );
+        const buyerWitnessCap = witnessCapability(page, PROXIMITY_CLAUSE);
         await expect(buyerWitnessCap, 'the witness capability derives for the buyer too').toBeVisible({ timeout: 30000 });
-        await page.getByTestId(`capability-input-${PROXIMITY_CLAUSE}-band-zone-wifi`).check();
+        await witnessInput(page, PROXIMITY_CLAUSE, 'band-zone-wifi').check();
 
         // ── DEVICE-LAYER EVIDENCE: the buyer captures the geolocation
         //    cross-check — the universal browser capture (NFC/BLE are
@@ -605,8 +546,8 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    pinned artifact's URI fills the witness's evidenceUri through the
         //    format-registry input. The spec declares the format; the field
         //    gets the capture with zero clause-specific code. ──
-        await page.getByTestId(`capability-input-${PROXIMITY_CLAUSE}-evidenceUri-capture-geolocation-cross-check`).click();
-        const evidenceField = page.getByTestId(`capability-input-${PROXIMITY_CLAUSE}-evidenceUri`);
+        await witnessInput(page, PROXIMITY_CLAUSE, 'evidenceUri-capture-geolocation-cross-check').click();
+        const evidenceField = witnessInput(page, PROXIMITY_CLAUSE, 'evidenceUri');
         await expect.poll(async () => evidenceField.inputValue(), {
             timeout: 30000, message: 'the captured evidence pins and its URI fills the field',
         }).toMatch(/^ipfs:\/\/.+/);
@@ -630,7 +571,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
                 .toMatch(/^0x[0-9a-f]{64}$/);
         }
 
-        await buyerWitnessCap.getByTestId('capability-execute-submit-clause-attestation').click();
+        await witnessExecute(buyerWitnessCap).click();
         await expect(
             page.getByTestId('timeline-event-stage-1'),
             "the buyer's co-witness joins the courier's witness on the timeline",
@@ -657,9 +598,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    resolved institution accepts no further attestations — the rail
         //    derives nothing for any party, witness capabilities included
         //    (on-chain, AttestationCoordinator reverts OrderResolved). ──
-        await gotoAsWallet(page, COURIER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrderPage(page, COURIER, processId);
         await expect(
             page.getByTestId('capability-execute-submit-clause-attestation'),
             'no attestation capability survives resolution — the evidence window is closed',
@@ -676,9 +615,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    its own order's (the pointer is the witnessing wallet's own,
         //    `agreementFetch.ts`), and its audit names the other order's
         //    agreement as not loaded. ──
-        await gotoAsWallet(page, BUYER, `/audit/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openAudit(page, processId, BUYER);
         await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
         // One individual statement per seller (merchant + courier) …
         await expect(
@@ -698,7 +635,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });
-        for (const text of [
+        await expectEvidenceLeaves(evidence, [
             'Commerce terms',
             'Modalities',
             'Hand-off point',
@@ -708,12 +645,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             'Proximity-verification policy',
             ...merchantStages,
             ...courierStages,
-        ]) {
-            await expect(
-                evidence.getByText(text).first(),
-                `the "${text}" evidence leaf surfaces in the audit`,
-            ).toBeVisible({ timeout: 30000 });
-        }
+        ]);
 
         // The two hand-off witnesses (the courier's + the buyer's co-witness):
         // each receipted by the FINGERPRINT the chain carries, AND decoded —
@@ -776,13 +708,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
                 agreement.clauses.map((s) => s.clause.toLowerCase()),
                 `the ${label} merkle tree carries every committed leaf`,
             ).toEqual(expect.arrayContaining([...expectedLeaves]));
-            await page.getByTestId('verify-mode-agreement').click();
-            await page.getByTestId('verify-agreement-input').fill(agreementJson);
-            await page.getByTestId('verify-agreement-expected').fill(checkoutHash);
-            await expect(
-                page.getByTestId('verify-result-status'),
-                `the recomputed ${label} root matches the on-chain checkoutHash`,
-            ).toHaveText(/Matches expected hash/, { timeout: 15000 });
+            await verifyAgreementOnAudit(page, agreementJson, checkoutHash, `the recomputed ${label} root matches the on-chain checkoutHash`);
         }
 
         // ── SELECTIVE DISCLOSURE (Mode B — the privacy model under the
@@ -872,14 +798,11 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const MERCHANT_SUPPLIER = '0x00000000000000000000000000000000000000a1' as Hex;
         const MERCHANT_LANDLORD = '0x00000000000000000000000000000000000000b2' as Hex;
         const payoutRouter = await deployPayoutRoutingStandIn();
-        const allowanceToRouter = () =>
-            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [MERCHANT, payoutRouter] }) as Promise<bigint>;
+        const allowanceToRouter = () => tokenAllowance(token, MERCHANT, payoutRouter);
         const [supplier0, landlord0, merchantSettled, allowance0] = await Promise.all([
             balanceOf(MERCHANT_SUPPLIER), balanceOf(MERCHANT_LANDLORD), balanceOf(MERCHANT), allowanceToRouter(),
         ]);
-        await gotoAsWallet(page, MERCHANT, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrderPage(page, MERCHANT, processId);
         const routing = page.getByTestId('payout-routing');
         await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 30000 });
         await namePayoutRoutingContract(page, payoutRouter);
