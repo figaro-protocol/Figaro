@@ -552,7 +552,10 @@ expect_eq() { # label, got, want
 read_call() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}"; }
 
 # The batch verifier's two bindings. Reads BATCH_VERIFIER_ADDR; sets
-# PROGRAM_VKEY_ONCHAIN.
+# PROGRAM_VKEY_ONCHAIN, the guest fingerprint the verifier pins, read back from
+# the chain. It is recorded beside the addresses: a relay's guest must hash to
+# exactly this value (`sequencer --vkey`), and the sequencer refuses to start
+# otherwise. The one read-back of it in every wrapper and mode.
 _expect_verifier_wiring() {
   expect_eq "batchVerifier.verifier()"       "$(read_call "$BATCH_VERIFIER_ADDR" 'verifier()(address)')"       "$SP1_VERIFIER"
   PROGRAM_VKEY_ONCHAIN=$(read_call "$BATCH_VERIFIER_ADDR" 'programVKey()(bytes32)')
