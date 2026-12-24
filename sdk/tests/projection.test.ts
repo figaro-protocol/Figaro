@@ -242,6 +242,18 @@ describe("the sign gate reads the token and the payment from the commitment, nev
 
 describe("projection — golden-vector byte-exactness", () => {
     const FIXTURE = path.resolve(__dirname, "fixtures/promotion-golden-vectors.json");
+    /** The frozen design: a root and a child that follows it, each composing
+     *  the commerce clause, with the applicable-law clause on the process. */
+    const goldenVectorChain = () => buildProcessDesign({
+        name: "Golden Vector Chain",
+        orders: [
+            { orderHash: "synthetic-root", follows: [] },
+            { orderHash: "synthetic-child", follows: ["synthetic-root"] },
+        ],
+        clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
+        processClauses: { [keyOf("figaro-applicable-law")]: {} },
+        specs: SPECS,
+    });
     // The one harvest path, as the sibling vector suites have: a clause spec
     // edit moves its key and every frozen agreement that carries it, so the
     // three cases below are rewritten from the builders on
@@ -258,16 +270,7 @@ describe("projection — golden-vector byte-exactness", () => {
                 [keyOf("figaro-commerce")]: commerceData(),
                 [keyOf("figaro-merchant-process")]: {},
             }, SPECS);
-            const built = buildProcessDesign({
-                name: "Golden Vector Chain",
-                orders: [
-                    { orderHash: "synthetic-root", follows: [] },
-                    { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-                ],
-                clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-                processClauses: { [keyOf("figaro-applicable-law")]: {} },
-                specs: SPECS,
-            });
+            const built = goldenVectorChain();
             const assembly = serializeProcessDesign(built.assembly);
             current.agreementProjection = {
                 defaults: { canonicalAgreement: canonicalize(defaults.agreement), checkoutHash: defaults.checkoutHash },
@@ -314,16 +317,7 @@ describe("projection — golden-vector byte-exactness", () => {
         // with no design fill: the designer composes it with no values and the
         // buyer fills it at checkout, so the assembly carries the clause under
         // its key with an empty value, and that is what the frozen output holds.
-        const built = buildProcessDesign({
-            name: "Golden Vector Chain",
-            orders: [
-                { orderHash: "synthetic-root", follows: [] },
-                { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-            ],
-            clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-            processClauses: { [keyOf("figaro-applicable-law")]: {} },
-            specs: SPECS,
-        });
+        const built = goldenVectorChain();
         const assembly = serializeProcessDesign(built.assembly);
         expect(assembly.json).toBe(vectors.assembly.canonicalJson);
         expect(assembly.processDesignHash).toBe(vectors.assembly.processDesignHash);

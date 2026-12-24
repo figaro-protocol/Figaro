@@ -12,6 +12,24 @@ import {
 } from "../src/agent/did.js";
 import type { DIDDocument } from "../src/agent/did.js";
 
+/** did:web:example.com's document: one mainnet account under the
+ *  verification method `fragment` names. */
+function exampleDocument(fragment: string): DIDDocument {
+    return {
+        "@context": "https://www.w3.org/ns/did/v1",
+        id: "did:web:example.com",
+        verificationMethod: [
+            {
+                id: `did:web:example.com#${fragment}`,
+                type: "EcdsaSecp256k1RecoveryMethod2020",
+                controller: "did:web:example.com",
+                blockchainAccountId:
+                    "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            },
+        ],
+    };
+}
+
 // ── isDidWeb ────────────────────────────────────────────────────────────────
 
 describe("isDidWeb", () => {
@@ -90,19 +108,7 @@ describe("didWebToUrl", () => {
 // ── validateDidDocument ─────────────────────────────────────────────────────
 
 describe("validateDidDocument", () => {
-    const validDoc: DIDDocument = {
-        "@context": "https://www.w3.org/ns/did/v1",
-        id: "did:web:example.com",
-        verificationMethod: [
-            {
-                id: "did:web:example.com#key-0",
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:example.com",
-                blockchainAccountId:
-                    "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
-            },
-        ],
-    };
+    const validDoc = exampleDocument("key-0");
 
     it("accepts a valid DID Document", () => {
         expect(validateDidDocument(validDoc)).toBeNull();
@@ -238,19 +244,7 @@ describe("extractServiceEndpoints", () => {
 
 describe("extractEthereumAddresses", () => {
     it("extracts CAIP-10 Ethereum address", () => {
-        const doc: DIDDocument = {
-            "@context": "https://www.w3.org/ns/did/v1",
-            id: "did:web:example.com",
-            verificationMethod: [
-                {
-                    id: "did:web:example.com#key-0",
-                    type: "EcdsaSecp256k1RecoveryMethod2020",
-                    controller: "did:web:example.com",
-                    blockchainAccountId:
-                        "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
-                },
-            ],
-        };
+        const doc = exampleDocument("key-0");
 
         const result = extractEthereumAddresses(doc);
         expect(result).toHaveLength(1);
@@ -391,19 +385,7 @@ describe("didDocumentMatchesAddress", () => {
 // ── resolveDidWeb ───────────────────────────────────────────────────────────
 
 describe("resolveDidWeb", () => {
-    const validDoc: DIDDocument = {
-        "@context": "https://www.w3.org/ns/did/v1",
-        id: "did:web:example.com",
-        verificationMethod: [
-            {
-                id: "did:web:example.com#controller",
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:example.com",
-                blockchainAccountId:
-                    "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
-            },
-        ],
-    };
+    const validDoc = exampleDocument("controller");
 
     it("resolves a valid DID Document", async () => {
         const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(validDoc)));
@@ -632,19 +614,7 @@ describe("assertSafeResolutionUrl", () => {
 // ── resolveDidWeb — SSRF hardening ───────────────────────────────────────────
 
 describe("resolveDidWeb — SSRF hardening", () => {
-    const validDoc: DIDDocument = {
-        "@context": "https://www.w3.org/ns/did/v1",
-        id: "did:web:example.com",
-        verificationMethod: [
-            {
-                id: "did:web:example.com#controller",
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:example.com",
-                blockchainAccountId:
-                    "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
-            },
-        ],
-    };
+    const validDoc = exampleDocument("controller");
 
     it("refuses internal hosts WITHOUT making a request", async () => {
         for (const did of [

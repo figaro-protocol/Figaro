@@ -8,8 +8,7 @@
  * audience it was made for, and refuses any other.
  */
 import { describe, expect, it } from "vitest";
-import { createWalletClient, http, type Hex, type PublicClient } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import type { Hex, PublicClient } from "viem";
 import { buildBuyerOffer, makeSellerOfferHandler, originateProcess, type OfferPolicy } from "../src/agent/originate.js";
 import { InProcessChannel } from "../src/agent/coordination.js";
 import {
@@ -23,7 +22,7 @@ import { encodePresentationRequest, type PresentationRequestV1 } from "../src/cl
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, buyerW, sellerW } from "./offerHandshake.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
@@ -33,14 +32,10 @@ registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audienc
 });
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
 const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CORE = "0x000000000000000000000000000000000000c0de" as Address;
 const CHAIN = 31337;
 const CHAIN_NOW = 1_900_000_000n - 3600n;
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://localhost:0") });
 // The handler and the buyer's loop read only the chain id and the chain's
 // clock here; the bond approval is off and no test reaches a commit.
 const pub = { getChainId: async () => CHAIN, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
