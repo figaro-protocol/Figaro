@@ -6,17 +6,12 @@ import { sha256 } from "viem";
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
-
-/** The CIDv1 of `bytes` as one raw block under sha2-256, in base 16: the
- *  address a node or a service answers for a one-chunk file. */
-function rawCidOf(bytes: Uint8Array): string {
-    return `f01551220${sha256(bytes).slice(2)}`;
-}
+import { cidOf } from "../support/contentAddress";
 
 /** The address of the file a multipart publish carries. */
 async function addressOfFormFile(body: unknown): Promise<string> {
     const file = (body as FormData).get("file") as Blob;
-    return rawCidOf(new Uint8Array(await file.arrayBuffer()));
+    return cidOf(new Uint8Array(await file.arrayBuffer()));
 }
 
 /** A JSON answer with `status`. */
@@ -106,7 +101,7 @@ describe("ipfsService", () => {
 
             const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-            expect(result.cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+            expect(result.cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
             const [url, init] = fetchMock.mock.calls[0];
             expect(url).toBe("https://pins.example.com/pinning/pinFileToIPFS");
             expect(init?.headers).toEqual({ Authorization: "Bearer user-token" });
@@ -126,7 +121,7 @@ describe("ipfsService", () => {
 
             const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-            expect(result.cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+            expect(result.cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
             expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["http://my-node:5001/api/v0/add?pin=true"]);
         });
 
@@ -188,7 +183,7 @@ describe("ipfsService", () => {
                 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
                     if (url === "https://store.example.org/v2/objects") {
                         const bytes = new Uint8Array(await (init?.body as Blob).arrayBuffer());
-                        return jsonAnswer({ data: { address: rawCidOf(bytes) } });
+                        return jsonAnswer({ data: { address: cidOf(bytes) } });
                     }
                     return jsonAnswer({});
                 });
@@ -197,7 +192,7 @@ describe("ipfsService", () => {
                 const cid = await DEFAULT_IPFS_SERVICE.pinJSON({ a: 1 });
                 await DEFAULT_IPFS_SERVICE.unpin(cid);
 
-                expect(cid).toBe(rawCidOf(new TextEncoder().encode('{"a":1}')));
+                expect(cid).toBe(cidOf(new TextEncoder().encode('{"a":1}')));
                 expect(fetchMock.mock.calls.slice(0, 1).map(([url, init]) => [url, init?.method])).toEqual([["https://store.example.org/v2/objects", "PUT"]]);
                 expect(fetchMock.mock.calls.some(([url, init]) => url === `https://store.example.org/v2/objects/${cid}` && init?.method === "DELETE")).toBe(true);
                 expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/pinning/"))).toBe(false);
@@ -206,7 +201,7 @@ describe("ipfsService", () => {
             it("the address check refuses a service that answers another address", async () => {
                 vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
                 setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
-                const other = rawCidOf(new TextEncoder().encode("other bytes"));
+                const other = cidOf(new TextEncoder().encode("other bytes"));
                 globalThis.fetch = vi.fn(async () => jsonAnswer({ IpfsHash: other })) as unknown as typeof fetch;
 
                 await expect(DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" })).rejects.toThrow(
@@ -236,7 +231,7 @@ describe("ipfsService", () => {
 
                 const cid = await DEFAULT_IPFS_SERVICE.pinJSON({ hello: "world" });
 
-                expect(cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+                expect(cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
                 const pin = fetchMock.mock.calls.find(([url]) => url === "https://psa.example.net/pins");
                 expect(pin?.[1]?.method).toBe("POST");
                 expect((pin?.[1]?.headers as Record<string, string>).Authorization).toBe("Bearer t");
@@ -246,7 +241,7 @@ describe("ipfsService", () => {
             it("the IPFS Pinning Service API asks no pin of an address the check refused", async () => {
                 setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 const fetchMock = vi.fn(async (url: string) =>
-                    url.endsWith("/api/v0/add?pin=true") ? jsonAnswer({ Hash: rawCidOf(new TextEncoder().encode("x")) }) : jsonAnswer({}, 202));
+                    url.endsWith("/api/v0/add?pin=true") ? jsonAnswer({ Hash: cidOf(new TextEncoder().encode("x")) }) : jsonAnswer({}, 202));
                 globalThis.fetch = fetchMock as unknown as typeof fetch;
 
                 await expect(DEFAULT_IPFS_SERVICE.pinJSON({ hello: "world" })).rejects.toThrow(/does not hash to/);
@@ -318,7 +313,7 @@ describe("ipfsService", () => {
 
         const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-        const cid = rawCidOf(new TextEncoder().encode('{"hello":"world"}'));
+        const cid = cidOf(new TextEncoder().encode('{"hello":"world"}'));
         expect(result).toEqual({
             cid,
             uri: `ipfs://${cid}`,
@@ -335,7 +330,7 @@ describe("ipfsService", () => {
         });
         const cid = await DEFAULT_IPFS_SERVICE.pinBlob(blob);
 
-        expect(cid).toBe(rawCidOf(new Uint8Array([0x25, 0x50, 0x44, 0x46])));
+        expect(cid).toBe(cidOf(new Uint8Array([0x25, 0x50, 0x44, 0x46])));
         // pinBlob skips the image-only allowlist that uploadFile enforces.
         expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
@@ -347,7 +342,7 @@ describe("ipfsService", () => {
             makeFile("photo.jpg", "image/jpeg", 1024),
         );
 
-        const cid = rawCidOf(new Uint8Array(1024));
+        const cid = cidOf(new Uint8Array(1024));
         expect(result.cid).toBe(cid);
         expect(result.uri).toBe(`ipfs://${cid}`);
         expect(result.path).toBe(`/ipfs/${cid}`);
@@ -604,7 +599,7 @@ describe("ipfsService", () => {
         for (const type of types) {
             const file = makeFile("test", type, 100);
             const result = await DEFAULT_IPFS_SERVICE.uploadFile(file);
-            expect(result.cid).toBe(rawCidOf(new Uint8Array(100)));
+            expect(result.cid).toBe(cidOf(new Uint8Array(100)));
         }
     });
 

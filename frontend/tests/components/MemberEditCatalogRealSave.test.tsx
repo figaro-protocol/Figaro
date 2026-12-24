@@ -75,7 +75,8 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    const { cidOf, net, pinnedDocuments } = await import("../support/registryNet");
+    const { net, pinnedDocuments } = await import("../support/registryNet");
+    const { cidOf } = await import("../support/contentAddress");
     // The pin transport: the node stores the bytes under their CID, and drops them on unpin.
     Object.assign(actual.DEFAULT_IPFS_SERVICE, {
         pinJSON: async (data: unknown) => {

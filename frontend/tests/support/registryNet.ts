@@ -9,11 +9,11 @@
  *         ...(await import("../support/registryNet")).logReads(),
  *     }));
  */
-import { createHash } from "node:crypto";
 import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type AbiEvent, type Hex } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { cidOf } from "./contentAddress";
 import { registeredLog } from "./registeredLog";
 
 type Contracts = typeof import("@/lib/registries/contracts");
@@ -105,9 +105,6 @@ export function pinnedDocuments(actual: IpfsService, missing = 404) {
 }
 
 // ── What a case puts on the network ────────────────────────────────────────
-
-/** The CID of a document's own bytes. */
-export const cidOf = (text: string) => `f01551220${createHash("sha256").update(text).digest("hex")}`;
 
 /** The URI a registrant records for `body`, with nothing served. */
 export const uriOf = (body: unknown) => `ipfs://${cidOf(JSON.stringify(body))}`;
