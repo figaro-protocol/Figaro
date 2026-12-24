@@ -186,6 +186,7 @@ import {
     computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
     buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
+    computeDeadline, generateSalt, readChainTimestamp,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figaro-protocol/sdk/agent';
@@ -544,8 +545,8 @@ await approveIfNeeded(sellerWallet, 'seller', sellerAllowance, bonds.sellerBond)
 // Batch-path signatures are over the VERIFIER's EIP-712 domain.
 
 const domain = buildDomain(chainId, verifier);
-const chainNow = (await publicClient.getBlock()).timestamp; // chain time, never local
-const salt = BigInt(`0x${randomBytes(32).toString('hex')}`);
+const chainNow = await readChainTimestamp(publicClient); // chain time, never local
+const salt = generateSalt();
 
 const { commitment, typedData } = buildCommitment({
     processId: '0x0000000000000000000000000000000000000000000000000000000000000000',
@@ -556,7 +557,7 @@ const { commitment, typedData } = buildCommitment({
     runningTotal: PAYMENT,
     checkoutHash,
     salt,
-    commitDeadline: chainNow + 7200n,
+    commitDeadline: computeDeadline(chainNow, 7200),
 }, domain);
 
 const buyerSig = await buyerWallet.signTypedData(typedData);
