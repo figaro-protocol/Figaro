@@ -3,7 +3,7 @@
  *
  * TRADELENS GENESIS PROCESS DESIGN — the design-canvas scenario leg (families
  * 6 freight + 7 cold-chain/regulated + 10 cross-border + recourse; the
- * decided composition lives in the project_tradelens_assembly memory;
+ * decided composition is `process-designs/tradelens.json`;
  * /papers/after-tradelens is NARRATIVE, never spec; shared vocabulary in
  * tradelensScenario.ts — the runtime leg consumes the same process design).
  *
