@@ -6,7 +6,8 @@
  * does not.
  */
 import { describe, it, expect } from "vitest";
-import type { Address } from "viem";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { hexToBigInt, numberToHex, parseSignature, serializeSignature, verifyTypedData, type Address, type Hex } from "viem";
 import { buildDomain, COMMITMENT_TYPES, RESOLVE_PROCESS_TYPES, verifyCommitmentSignature, verifyResolveProcessSignature } from "../src/commitments.js";
 import type { Commitment } from "../src/types.js";
 import { BUYER, SELLER, buyerW } from "./offerHandshake.js";
@@ -37,6 +38,16 @@ async function sign(c: Commitment) {
     });
 }
 
+/** The high-s twin of a signature: (r, n - s, the other parity). It recovers
+ *  to the same signer, and FigaroCore and the proof refuse it
+ *  (docs/THREAT_MODEL.md C-8). */
+function highSTwin(signature: Hex): Hex {
+    const n = secp256k1.CURVE.n;
+    const { r, s, yParity } = parseSignature(signature);
+    expect(hexToBigInt(s)).toBeLessThanOrEqual(n / 2n);
+    return serializeSignature({ r, s: numberToHex(n - hexToBigInt(s), { size: 32 }), yParity: yParity === 0 ? 1 : 0 });
+}
+
 describe("verifyCommitmentSignature", () => {
     it("recovers a genuine signature to its signer", async () => {
         const sig = await sign(commitment);
@@ -54,6 +65,34 @@ describe("verifyCommitmentSignature", () => {
         const sig = await sign(commitment);
         const tampered = { ...commitment, payment: 999_999n };
         expect(await verifyCommitmentSignature(tampered, sig, BUYER.address, CTX)).toBe(false);
+    });
+
+    it("refuses the high-s twin of a genuine signature, as FigaroCore does, though viem recovers the signer from it", async () => {
+        const twin = highSTwin(await sign(commitment));
+        const recovered = await verifyTypedData({
+            address: BUYER.address,
+            domain: buildDomain(CHAIN_ID, CORE),
+            types: COMMITMENT_TYPES,
+            primaryType: "Commitment",
+            message: commitment,
+            signature: twin,
+        });
+        expect(recovered).toBe(true);
+        expect(await verifyCommitmentSignature(commitment, twin, BUYER.address, CTX)).toBe(false);
+    });
+
+    it("refuses a genuine signature written with a last byte of 0 or 1, as FigaroCore does", async () => {
+        const sig = await sign(commitment);
+        const zeroOrOne = `${sig.slice(0, 130)}${sig.endsWith("1b") ? "00" : "01"}` as Hex;
+        expect(await verifyTypedData({
+            address: BUYER.address,
+            domain: buildDomain(CHAIN_ID, CORE),
+            types: COMMITMENT_TYPES,
+            primaryType: "Commitment",
+            message: commitment,
+            signature: zeroOrOne,
+        })).toBe(true);
+        expect(await verifyCommitmentSignature(commitment, zeroOrOne, BUYER.address, CTX)).toBe(false);
     });
 
     it("rejects a garbage signature", async () => {
@@ -105,6 +144,11 @@ describe("verifyResolveProcessSignature — the batch path's signed resolve", ()
     it("rejects it under FigaroCore's domain rather than the verifier's", async () => {
         const sig = await signResolve(PROCESS, 1000n);
         expect(await verifyResolveProcessSignature(PROCESS, 1000n, sig, BUYER.address, CTX)).toBe(false);
+    });
+
+    it("refuses the high-s twin of the buyer's resolve signature, as the proof does", async () => {
+        const sig = await signResolve(PROCESS, 1000n);
+        expect(await verifyResolveProcessSignature(PROCESS, 1000n, highSTwin(sig), BUYER.address, VCTX)).toBe(false);
     });
 
     it("returns false on a malformed signature, never a throw", async () => {

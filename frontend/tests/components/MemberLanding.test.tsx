@@ -164,6 +164,20 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
         expect(screen.queryByRole("alert")).toBeNull();
         expect(document.body.textContent).not.toMatch(/Loading profile|Couldn't/);
     });
+
+    it("a registration that names no profile URI shows the member's card with no 'Loading profile…' line, and reads no document", async () => {
+        mocks.profile = { ...REGISTERED_MEMBER, read: { status: "present", value: { registered: true, metadataURI: "", registeredBlock: 1n } } };
+        render(<MemberLanding />);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(document.body.textContent).not.toMatch(/Loading profile/);
+        expect(mocks.fetchProfile).not.toHaveBeenCalled();
+    });
+
+    it("a registration that names a profile URI shows 'Loading profile…' while the document is read", async () => {
+        mocks.fetchProfile.mockReturnValue(new Promise(() => {}));
+        render(<MemberLanding />);
+        expect(await screen.findByText("Loading profile…")).toBeTruthy();
+    });
 });
 
 describe("MemberLanding — leaving the registry", () => {

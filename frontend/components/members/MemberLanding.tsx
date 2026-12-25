@@ -163,14 +163,16 @@ function RegisteredCard({
     // A profile no gateway answered with is `failed`; a document that is
     // no profile is `absent`. Either shows no heading, and no endless
     // loading line. A new profile URI reads as pending from the render it
-    // changes in.
+    // changes in. A registration that names no URI has no profile to read
+    // (`MembersRegistry.register` accepts an empty one), so it shows no
+    // loading line either.
     const profileRead = useMemberProfileDocument(metadataURI);
     const profile = presentValue(profileRead);
 
     return (
         <div className="space-y-8">
             <header className="space-y-2">
-                {profileRead.status === "pending" && (
+                {metadataURI !== "" && profileRead.status === "pending" && (
                     <p className="text-sm text-ink-muted">Loading profile…</p>
                 )}
                 {profile?.name && (
