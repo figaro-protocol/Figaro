@@ -38,7 +38,7 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
@@ -46,7 +46,7 @@ import { publishProbeAssembly } from './probeAssembly';
 import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, sendAs, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller } from './devnet-steps';
+import { confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
@@ -87,9 +87,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
         // The one catalog item is priced at 1 token: the order's payment.
         const payment = 10n ** BigInt(decimals);
         const bonds = calculateBonds(payment, payment);
-        for (const who of [buyer.address, seller.address]) {
-            await sendAs(relaySigner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, bonds.sellerBond * 2n] });
-        }
+        await mintTestTokens([buyer.address, seller.address], bonds.sellerBond * 2n, token);
 
         // The relay lets the app under test submit from the browser: its origin
         // is the one BROWSER_SUBMIT_ORIGINS entry.

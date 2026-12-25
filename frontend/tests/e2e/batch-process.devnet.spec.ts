@@ -28,14 +28,14 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
 import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, sendAs, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller } from './devnet-steps';
+import { confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -76,9 +76,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         const payment = 10n ** BigInt(decimals);
         const rootBonds = calculateBonds(payment, payment);
         const subBonds = calculateBonds(2n * payment, payment);
-        for (const who of [buyer.address, lead.address, coSeller.address]) {
-            await sendAs(relaySigner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, subBonds.sellerBond * 4n] });
-        }
+        await mintTestTokens([buyer.address, lead.address, coSeller.address], subBonds.sellerBond * 4n, token);
 
         expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
         const appOrigin = new URL(baseURL!).origin;

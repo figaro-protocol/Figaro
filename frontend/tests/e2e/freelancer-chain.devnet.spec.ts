@@ -53,7 +53,7 @@ import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainAssembly, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
-    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, VENUE_ABI, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient,
+    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { CORE_ABI } from '@/lib/core/contracts';
@@ -340,10 +340,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         expect(await tokenBalance(mockToken, c1.address), 'contributor-1 holds none of the denomination before it countersigns').toBe(0n);
 
         // A non-unit venue rate (3 out per 7 in), restored after.
-        const [rateNumBefore, rateDenBefore] = await Promise.all([
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateDenominator' }),
-        ]);
+        const [rateNumBefore, rateDenBefore] = await venueRate(venue);
         await setVenueRate(3n, 7n);
         try {
             const queryCommitted = () => committedOrders(BUYER);

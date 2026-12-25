@@ -72,7 +72,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeAssembly } from './probeAssembly';
 import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
@@ -84,7 +84,7 @@ import {
 import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
-import { TEST_TOKEN_ABI, tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit } from './devnet-steps';
+import { tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, fundDevnetWallets, mintTestTokens } from './devnet-steps';
 
 const RELAY_PORT = 3011;
 
@@ -153,8 +153,8 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
 
             // ── Both agents fund their bonds on the devnet token. ──
             const bonds = calculateBonds(PAYMENT, PAYMENT);
-            await sendAs(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-            await sendAs(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
+            await mintTestTokens([BUYER.address], bonds.buyerBond, token);
+            await mintTestTokens([SELLER.address], bonds.sellerBond, token);
             await sendAs(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.buyerBond] });
             await sendAs(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.sellerBond] });
             const buyerBefore = await balanceOf(BUYER.address);
